@@ -78,12 +78,14 @@ impl Builder {
 
         let stem = build_dir.path().join(name);
         let log = fs::read(stem.with_extension("log")).unwrap_or_default();
-        let mut problems = parse_log(&String::from_utf8_lossy(&log));
+        let mut log = String::from_utf8_lossy(&log).into_owned();
+        let mut problems = parse_log(&log);
         if !success && !problems.iter().any(|problem| problem.is_error) {
             console.rewind()?;
             let mut text = Vec::new();
             console.read_to_end(&mut text)?;
             let text = String::from_utf8_lossy(&text);
+            log = format!("{log}\n{text}");
             let last = text.lines().rfind(|line| !line.trim().is_empty());
             problems.insert(
                 0,
@@ -100,7 +102,11 @@ impl Builder {
         } else {
             None
         };
-        Ok(Some(Output { pdf, problems }))
+        Ok(Some(Output {
+            pdf,
+            problems,
+            log: Some(log),
+        }))
     }
 }
 

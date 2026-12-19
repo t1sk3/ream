@@ -6,7 +6,7 @@ use gpui_kit::{
 };
 
 // Icons we use that the toolkit does not embed by default.
-icon_assets!(ExtraIcons, [SunDim, X]);
+icon_assets!(ExtraIcons, [FileDown, X]);
 
 pub struct AppAssets;
 
@@ -35,13 +35,14 @@ mod tests {
     fn every_icon_we_show_is_embedded() {
         for icon in [
             IconName::CircleX,
+            IconName::FileDown,
             IconName::FileText,
             IconName::Folder,
             IconName::FolderOpen,
             IconName::Moon,
             IconName::Star,
             IconName::Sun,
-            IconName::SunDim,
+            IconName::Settings,
             IconName::TriangleAlert,
             IconName::X,
         ] {

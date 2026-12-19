@@ -48,10 +48,12 @@ Opening a `.tex` file builds it. Rustex ignores `latexmkrc` files and turns shel
 | --- | --- |
 | Ctrl+O, Ctrl+Shift+O | Open a file, open a folder |
 | Ctrl+S | Save; also builds LaTeX |
+| Ctrl+E | Export the preview as PDF |
+| Ctrl+F, Ctrl+H | Find, replace |
 | Ctrl+W, Ctrl+Q | Close the tab, quit |
 | Ctrl+Shift+D | Switch between light and dark mode |
 
-Right-click the light and dark button to follow the system again. To preview a whole document from any of its parts, right-click its main file in the file tree and choose "Main file", or start a LaTeX part with `% !TEX root = ../thesis.tex`.
+The gear menu holds the other settings, such as following the system theme and saving automatically. To preview a whole document from any of its parts, right-click its main file in the file tree and choose "Main file", or start a LaTeX part with `% !TEX root = ../thesis.tex`.
 
 Settings are in `rustex/settings.json` in your configuration folder (`~/.config` on Linux).
 

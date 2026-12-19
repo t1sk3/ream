@@ -22,6 +22,11 @@ impl TextFile {
         Ok((file, text))
     }
 
+    /// A file that is missing now; saving creates it.
+    pub fn missing(path: PathBuf) -> Self {
+        Self { path, crlf: false }
+    }
+
     /// Creates an empty file, or empties the one that is there.
     pub fn create(path: &Path) -> io::Result<Self> {
         fs::write(path, "")?;

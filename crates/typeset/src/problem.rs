@@ -23,4 +23,6 @@ pub struct Output {
     /// Missing when the document has errors.
     pub pdf: Option<Vec<u8>>,
     pub problems: Vec<Problem>,
+    /// Everything LaTeX printed.
+    pub log: Option<String>,
 }

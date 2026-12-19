@@ -2,27 +2,28 @@ use std::{
     collections::HashMap,
     path::{Path, PathBuf},
     rc::Rc,
+    time::Duration,
 };
 
 use gpui_kit::{
-    App, AppContext as _, Context, Entity, Focusable as _, InteractiveElement as _, IntoElement,
-    ParentElement as _, PathPromptOptions, PromptLevel, Render, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
+    Anchor, App, AppContext as _, Context, Entity, Focusable as _, InteractiveElement as _,
+    IntoElement, ParentElement as _, PathPromptOptions, PromptLevel, Render, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Subscription, Task, WeakEntity, Window,
     assets::IconName,
     component::{
         ActiveTheme as _, Icon, Selectable as _, Sizable as _,
         button::{Button, ButtonVariants as _},
         list::ListItem,
-        menu::{ContextMenuExt as _, PopupMenuItem},
+        menu::{DropdownMenu as _, PopupMenu, PopupMenuItem},
         resizable::{h_resizable, resizable_panel},
         tab::{Tab, TabBar},
         tree::{TreeEntry, TreeItem, TreeState, tree},
     },
     div,
     prelude::FluentBuilder as _,
-    px,
+    px, uniform_list,
 };
-use rustex_project::{Entry, TextFile, scan};
+use rustex_project::{Entry, TextFile, Unsaved, scan};
 use rustex_typeset::{Problem, latex::root_comment};
 
 use crate::{
@@ -35,7 +36,15 @@ use crate::{
 
 gpui_kit::actions!(
     rustex,
-    [Save, OpenFile, OpenFolder, CloseTab, Quit, ToggleAppearance]
+    [
+        Save,
+        OpenFile,
+        OpenFolder,
+        ExportPdf,
+        CloseTab,
+        Quit,
+        ToggleAppearance
+    ]
 );
 
 const WELCOME: &str =
@@ -46,6 +55,7 @@ const UNTITLED: &str = "/untitled.typ";
 
 struct OpenDocument {
     document: Entity<Document>,
+    autosave: Task<()>,
     _subscriptions: [Subscription; 2],
 }
 
@@ -63,6 +73,9 @@ pub struct Workspace {
     /// By main file. Several documents may share one.
     previews: HashMap<PathBuf, OpenPreview>,
     status: SharedString,
+    show_log: bool,
+    /// How many documents a crash left unsaved, until the next save.
+    restored: Option<usize>,
     scanning: Task<()>,
     /// A question about unsaved changes is on screen.
     asking: bool,
@@ -72,12 +85,18 @@ pub struct Workspace {
 /// What to open first.
 pub enum Start {
     Welcome,
-    File(TextFile, String),
+    File(PathBuf),
     Folder(PathBuf),
 }
 
 impl Workspace {
-    pub fn new(start: Start, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    /// `unsaved` is what a crash left behind.
+    pub fn new(
+        start: Start,
+        unsaved: Vec<(u64, Unsaved)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         apply_appearance(window, cx);
         let this = cx.weak_entity();
         window.on_window_should_close(cx, move |window, cx| {
@@ -99,20 +118,30 @@ impl Workspace {
             active: 0,
             previews: HashMap::new(),
             status: "".into(),
+            show_log: false,
+            restored: None,
             scanning: Task::ready(()),
             asking: false,
             _subscriptions: subscriptions,
         };
+        if let Start::Folder(folder) = &start {
+            this.open_folder(folder.clone(), cx);
+        }
+        let restored = unsaved.len();
+        for (id, unsaved) in unsaved {
+            let document = cx.new(|cx| Document::restore(id, unsaved, window, cx));
+            this.add(document, window, cx);
+        }
         match start {
-            Start::Welcome => {
+            Start::Welcome if restored == 0 => {
                 let document = cx.new(|cx| Document::untitled(WELCOME, window, cx));
                 this.add(document, window, cx);
             }
-            Start::File(file, text) => {
-                let document = cx.new(|cx| Document::open(file, text, window, cx));
-                this.add(document, window, cx);
-            }
-            Start::Folder(folder) => this.open_folder(folder, cx),
+            Start::File(path) => this.open_path(&path, None, window, cx),
+            _ => {}
+        }
+        if restored > 0 {
+            this.restored = Some(restored);
         }
         this
     }
@@ -130,11 +159,13 @@ impl Workspace {
                 |this, document, _: &Changed, window, cx| {
                     this.status = "".into();
                     this.refresh_preview_of(document, false, window, cx);
+                    this.schedule_autosave(document, window, cx);
                 },
             ),
         ];
         self.documents.push(OpenDocument {
             document,
+            autosave: Task::ready(()),
             _subscriptions: subscriptions,
         });
         self.activate(self.documents.len() - 1, window, cx);
@@ -144,6 +175,10 @@ impl Workspace {
         self.active = index;
         if let Some(document) = self.active_document().cloned() {
             self.ensure_preview_of(&document, window, cx);
+            // The document may have been opened after the last build.
+            if let Some(preview) = self.preview_of(&document, cx) {
+                self.mark_problems(&preview, cx);
+            }
             window.focus(&document.read(cx).editor.focus_handle(cx), cx);
         }
         self.drop_unused_previews(cx);
@@ -444,7 +479,118 @@ impl Workspace {
         })
     }
 
+    /// Saves once typing pauses, if the user wants that. Never asks anything:
+    /// documents that need a decision stay unsaved.
+    fn schedule_autosave(
+        &mut self,
+        document: &Entity<Document>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !cx.global::<Settings>().autosave {
+            return;
+        }
+        let Some(open) = self
+            .documents
+            .iter_mut()
+            .find(|it| &it.document == document)
+        else {
+            return;
+        };
+        let document = document.clone();
+        open.autosave = cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor().timer(Duration::from_secs(1)).await;
+            this.update_in(cx, |this, window, cx| {
+                // The setting may have changed, or a question about this very
+                // document may be open.
+                let wanted = cx.global::<Settings>().autosave && !this.asking;
+                let state = document.read(cx);
+                if !wanted || !state.is_dirty() || state.path().is_none() {
+                    return;
+                }
+                if document.update(cx, |document, cx| document.conflicts_with_disk(cx)) {
+                    let name = document.read(cx).title();
+                    this.status =
+                        format!("Not saved: another program changed {name}. Save it to decide.")
+                            .into();
+                    cx.notify();
+                } else if let Err(error) = document.update(cx, |document, cx| document.save(cx)) {
+                    this.report_save(Err(error), cx);
+                } else if this
+                    .preview_of(&document, cx)
+                    .is_some_and(|preview| !preview.read(cx).is_live())
+                {
+                    this.refresh_preview_of(&document, true, window, cx);
+                }
+            })
+            .ok();
+        });
+    }
+
+    fn toggle_autosave(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        Settings::update(cx, |settings| settings.autosave = !settings.autosave);
+        let documents: Vec<_> = self
+            .documents
+            .iter()
+            .map(|it| it.document.clone())
+            .collect();
+        for document in documents {
+            self.schedule_autosave(&document, window, cx);
+        }
+    }
+
+    /// Writes the document that the preview shows to a place the user picks.
+    fn export_pdf(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let main = self
+            .active_document()
+            .and_then(|document| self.main_file_of(document.read(cx), cx));
+        let preview = self.active_preview(cx);
+        let Some((main, preview)) = main.zip(preview) else {
+            self.status = "This file has no preview to export".into();
+            return cx.notify();
+        };
+        let Some(pdf) = preview.read(cx).pdf.clone() else {
+            self.status = "Nothing to export yet: there is no finished preview".into();
+            return cx.notify();
+        };
+        let outdated = preview.read(cx).problems.iter().any(|it| it.is_error);
+        let untitled = main == Path::new(UNTITLED);
+        let folder = match main.parent() {
+            Some(folder) if !untitled => folder.to_path_buf(),
+            _ => dirs::home_dir().unwrap_or_default(),
+        };
+        let name = main.with_extension("pdf");
+        let name = name.file_name().map(|it| it.to_string_lossy());
+        let answer = cx.prompt_for_new_path(&folder, name.as_deref());
+        cx.spawn_in(window, async move |this, cx| {
+            let status = match answer.await {
+                Ok(Ok(Some(path))) => {
+                    let shown = path.display().to_string();
+                    match cx
+                        .background_spawn(async move { std::fs::write(path, &*pdf) })
+                        .await
+                    {
+                        Ok(()) if outdated => {
+                            format!("Exported {shown}, from before the current errors")
+                        }
+                        Ok(()) => format!("Exported {shown}"),
+                        Err(error) => format!("Could not export {shown}: {error}"),
+                    }
+                }
+                Ok(Err(error)) => format!("Cannot show the file dialog: {error:#}"),
+                _ => return,
+            };
+            this.update(cx, |this, cx| {
+                this.status = status.into();
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     fn report_save(&mut self, result: std::io::Result<()>, cx: &mut Context<Self>) {
+        self.restored = None;
         self.status = match result {
             Ok(()) => "Saved".into(),
             Err(error) => format!("Could not save: {error}").into(),
@@ -499,7 +645,12 @@ impl Workspace {
                     }
                     true
                 }
-                Ok(1) => true,
+                Ok(1) => {
+                    for document in dirty {
+                        document.update(cx, |document, cx| document.forget_backup(cx));
+                    }
+                    true
+                }
                 _ => false,
             }
         })
@@ -676,8 +827,7 @@ impl Workspace {
 
     fn render_tools(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let dark = cx.theme().is_dark();
-        let settings = cx.global::<Settings>();
-        let (appearance, dim) = (settings.appearance, settings.dim_pages);
+        let this = cx.weak_entity();
         let icon = if dark { IconName::Sun } else { IconName::Moon };
         let hint = if dark { "Light mode" } else { "Dark mode" };
         div()
@@ -696,51 +846,49 @@ impl Workspace {
                         this.ask_for_path(true, window, cx);
                     })),
             )
-            .when(dark, |tools| {
-                tools.child(
-                    Button::new("dim-pages")
-                        .ghost()
-                        .small()
-                        .selected(dim)
-                        .icon(Icon::new(IconName::SunDim))
-                        .tooltip("Dim preview pages")
-                        .accessibility_label("Dim preview pages")
-                        .on_click(cx.listener(|_, _, window, cx| {
-                            Settings::update(cx, |it| it.dim_pages = !it.dim_pages);
-                            window.refresh();
-                        })),
-                )
-            })
             .child(
-                div()
-                    .id("appearance-area")
-                    .child(
-                        Button::new("appearance")
-                            .ghost()
-                            .small()
-                            .icon(Icon::new(icon))
-                            .tooltip(format!("{hint} (right-click for more)"))
-                            .accessibility_label(hint)
-                            .on_click(|_, window, cx| toggle_appearance(window, cx)),
-                    )
-                    .context_menu(move |menu, _, _| {
-                        [
-                            ("Same as system", Appearance::System),
-                            ("Light", Appearance::Light),
-                            ("Dark", Appearance::Dark),
-                        ]
-                        .into_iter()
-                        .fold(menu, |menu, (label, choice)| {
-                            menu.item(
-                                PopupMenuItem::new(label)
-                                    .checked(choice == appearance)
-                                    .on_click(move |_, window, cx| {
-                                        set_appearance(choice, window, cx);
-                                    }),
-                            )
-                        })
+                Button::new("export")
+                    .ghost()
+                    .small()
+                    .icon(Icon::new(IconName::FileDown))
+                    .tooltip("Export PDF")
+                    .accessibility_label("Export PDF")
+                    .on_click(cx.listener(|this, _, window, cx| this.export_pdf(window, cx))),
+            )
+            .child(
+                Button::new("appearance")
+                    .ghost()
+                    .small()
+                    .icon(Icon::new(icon))
+                    .tooltip(hint)
+                    .accessibility_label(hint)
+                    .on_click(|_, window, cx| toggle_appearance(window, cx)),
+            )
+            .child(
+                Button::new("settings")
+                    .ghost()
+                    .small()
+                    .icon(Icon::new(IconName::Settings))
+                    .tooltip("Settings")
+                    .accessibility_label("Settings")
+                    .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, cx| {
+                        settings_menu(menu, &this, cx)
                     }),
             )
+    }
+
+    fn render_log(&self, log: Rc<Vec<SharedString>>, cx: &App) -> impl IntoElement + use<> {
+        uniform_list("log", log.len(), move |range, _, _| {
+            range
+                .map(|line| div().px_3().whitespace_nowrap().child(log[line].clone()))
+                .collect()
+        })
+        .h(px(250.))
+        .flex_none()
+        .border_t_1()
+        .border_color(cx.theme().border)
+        .font_family(cx.theme().mono_font_family.clone())
+        .text_sm()
     }
 
     fn render_problems(
@@ -803,6 +951,42 @@ impl Workspace {
     }
 }
 
+fn settings_menu(menu: PopupMenu, workspace: &WeakEntity<Workspace>, cx: &App) -> PopupMenu {
+    let settings = cx.global::<Settings>();
+    let menu = [
+        ("Same as system", Appearance::System),
+        ("Light", Appearance::Light),
+        ("Dark", Appearance::Dark),
+    ]
+    .into_iter()
+    .fold(menu, |menu, (label, choice)| {
+        menu.item(
+            PopupMenuItem::new(label)
+                .checked(choice == settings.appearance)
+                .on_click(move |_, window, cx| set_appearance(choice, window, cx)),
+        )
+    });
+    let workspace = workspace.clone();
+    menu.separator()
+        .item(
+            PopupMenuItem::new("Dim pages in dark mode")
+                .checked(settings.dim_pages)
+                .on_click(|_, window, cx| {
+                    Settings::update(cx, |it| it.dim_pages = !it.dim_pages);
+                    window.refresh();
+                }),
+        )
+        .item(
+            PopupMenuItem::new("Save automatically")
+                .checked(settings.autosave)
+                .on_click(move |_, window, cx| {
+                    workspace
+                        .update(cx, |this, cx| this.toggle_autosave(window, cx))
+                        .ok();
+                }),
+        )
+}
+
 fn path_of(entry: &TreeEntry) -> PathBuf {
     PathBuf::from(entry.item().id.as_ref())
 }
@@ -836,7 +1020,24 @@ impl Render for Workspace {
         let editor = self
             .active_document()
             .map(|document| document.read(cx).editor.clone());
-        let status = if self.status.is_empty() {
+        let log = preview.as_ref().and_then(|it| it.read(cx).log.clone());
+        let log_button = log.is_some().then(|| {
+            Button::new("show-log")
+                .ghost()
+                .xsmall()
+                .selected(self.show_log)
+                .label("Log")
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.show_log = !this.show_log;
+                    cx.notify();
+                }))
+        });
+        let log = log
+            .filter(|_| self.show_log)
+            .map(|log| self.render_log(log, cx));
+        let status = if let (true, Some(count)) = (self.status.is_empty(), self.restored) {
+            format!("Rustex closed unexpectedly. Restored unsaved changes: {count}").into()
+        } else if self.status.is_empty() {
             preview
                 .as_ref()
                 .map_or_else(Default::default, |it| it.read(cx).status.clone())
@@ -874,6 +1075,9 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &OpenFolder, window, cx| {
                 this.ask_for_path(true, window, cx);
             }))
+            .on_action(cx.listener(|this, _: &ExportPdf, window, cx| {
+                this.export_pdf(window, cx);
+            }))
             .on_action(cx.listener(|this, _: &CloseTab, window, cx| {
                 this.close_tab(this.active, window, cx);
             }))
@@ -886,20 +1090,34 @@ impl Render for Workspace {
             .child(self.render_tabs(cx))
             .child(
                 div().flex_1().min_h_0().child(
-                    h_resizable("panes")
+                    // Nested, so that the files keep their width when a
+                    // preview comes or goes.
+                    h_resizable("files-and-text")
                         .when_some(files, |panes, files| {
                             panes.child(resizable_panel().size(px(220.)).child(files))
                         })
-                        .child(resizable_panel().child(match editor {
-                            Some(editor) => editor.into_any_element(),
-                            None => empty.into_any_element(),
-                        }))
-                        .when_some(preview, |panes, preview| {
-                            panes.child(resizable_panel().child(preview))
-                        }),
+                        .child(
+                            resizable_panel().child(
+                                // Separate names, so that a new preview gets
+                                // half of the space.
+                                h_resizable(if preview.is_some() {
+                                    "text-and-preview"
+                                } else {
+                                    "text"
+                                })
+                                .child(resizable_panel().child(match editor {
+                                    Some(editor) => editor.into_any_element(),
+                                    None => empty.into_any_element(),
+                                }))
+                                .when_some(preview, |panes, preview| {
+                                    panes.child(resizable_panel().child(preview))
+                                }),
+                            ),
+                        ),
                 ),
             )
             .children(problems)
+            .children(log)
             .child(
                 div()
                     .h(px(26.))
@@ -910,7 +1128,8 @@ impl Render for Workspace {
                     .border_t_1()
                     .border_color(border)
                     .text_sm()
-                    .child(status),
+                    .child(div().flex_1().min_w_0().truncate().child(status))
+                    .children(log_button),
             )
     }
 }

@@ -26,6 +26,8 @@ pub struct Settings {
     pub appearance: Appearance,
     /// Darken preview pages in dark mode.
     pub dim_pages: bool,
+    /// Save shortly after each change.
+    pub autosave: bool,
     /// The chosen main file of each project folder.
     pub main_files: BTreeMap<PathBuf, PathBuf>,
     /// `None` keeps the settings in memory.

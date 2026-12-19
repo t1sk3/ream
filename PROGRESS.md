@@ -4,7 +4,7 @@ Follows the milestones in [PLAN.md](PLAN.md). Last updated 2026-12-19.
 
 ## Now
 
-Milestone 0 is done except for the items marked open. Milestone 1, the MVP, is in progress. Next: crash recovery and autosave.
+Milestone 0 is done except for the items marked open. Milestone 1, the MVP, is in progress. Next: jumping between source and preview, then completion.
 
 ## Milestone 0: foundation and risk checks
 
@@ -23,18 +23,19 @@ Milestone 0 is done except for the items marked open. Milestone 1, the MVP, is i
 - [x] Highlighting for `.tex` and `.typ`
 - [x] Save in one step, line endings preserved
 - [x] Error list under the editor, with a click to the line, and marks in the text
-- [ ] Raw LaTeX log
+- [x] Raw LaTeX log, behind the Log button in the status bar
 - [x] Project folder, file tree and tabs. Typst previews use unsaved text from every open tab.
 - [x] Ask before closing with unsaved changes, and before overwriting a change made by another program
 - [x] Light and dark mode toggle that starts from the system setting and is remembered, with optional dimmed pages
 - [x] Choose the main file, in the file tree or with `% !TEX root`
-- [ ] Autosave and crash recovery
-- [ ] Find and replace: the editor component has it; not checked yet
+- [x] Crash recovery: unsaved text is copied every second and comes back at the next start
+- [x] Autosave, off by default. It never overwrites a change made by another program.
+- [x] Find and replace, from the editor component. Replacing has not been tried.
 - [ ] Highlighting for `.bib`
 - [ ] Completion and hover through tinymist and texlab
 - [ ] Jump between source and preview (LaTeX builds already write SyncTeX data)
 - [ ] Download Tectonic, tinymist and texlab
-- [ ] PDF export
+- [x] PDF export
 
 ## Findings
 
@@ -52,6 +53,9 @@ Milestone 0 is done except for the items marked open. Milestone 1, the MVP, is i
 - The interface thread owns the document; the network code only passes updates along. Merging elsewhere would let someone type between the merge and the editor showing it.
 - Crates from the plan are added when they have content. `toolchain`, `agents` and `node` do not exist yet.
 
+- Autosave is off by default, because each save starts a LaTeX build.
+- Each running Rustex locks its own recovery folder. An unlocked one was left by a crash, so two windows never take each other's text.
+
 ## What went wrong
 
 - **Whole-document edits.** After composing a character such as é, the editor reports that the entire text was replaced. Passed on, that would have scrambled simultaneous edits by others. Edits are now trimmed to what changed.
@@ -65,14 +69,13 @@ Milestone 0 is done except for the items marked open. Milestone 1, the MVP, is i
 
 ## Known gaps
 
-- Building on this computer needs `sudo dnf install libxkbcommon-x11-devel`. Until then linking fails with "unable to find -lxkbcommon-x11".
 - A collaborator's edit above the visible part shifts the text on screen.
 - Edits from others are not shown in a read-only editor, which the viewer role will need.
 - Typst packages are refused until the download manager exists.
-- A crash loses unsaved changes.
+- A crash loses at most the last second of typing. The copies are plain text in the user's data folder, readable only by that user on Linux and macOS.
 - The file tree only shows files; creating, renaming and deleting them is missing. It refreshes when the window gets focus or a file is saved.
 - LaTeX builds use the saved files, so other tabs with unsaved changes are not in the result. Nor does a change by another program start a build.
-- File and folder dialogs, the right-click menus and clicks in the error list have not been tried by hand. The system theme changing while Rustex runs has not either.
+- File and folder dialogs have not been tried by hand, nor has the system theme changing while Rustex runs.
 - A LaTeX build that never ends keeps running if Rustex is closed meanwhile, and the temporary build folder may stay behind.
 - LaTeX builds are tested on Linux only. The Windows code for stopping a build has never been compiled.
 

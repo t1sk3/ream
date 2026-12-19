@@ -56,6 +56,7 @@ impl SharedEditor {
         let state = cx.new(|cx| {
             EditorState::new(window, cx)
                 .language(language)
+                .searchable(true)
                 .line_number(true)
                 .default_value(doc.text())
         });
@@ -86,6 +87,17 @@ impl SharedEditor {
 
     pub fn text(&self) -> String {
         self.doc.text()
+    }
+
+    #[cfg(test)]
+    pub fn marks(&self, cx: &App) -> usize {
+        let marks = self.state.read(cx).diagnostics();
+        marks.map_or(0, |marks| marks.iter().count())
+    }
+
+    #[cfg(test)]
+    pub fn is_searching(&self, cx: &App) -> bool {
+        self.state.read(cx).search_session().open
     }
 
     pub fn set_language(&mut self, language: &'static str, cx: &mut Context<Self>) {

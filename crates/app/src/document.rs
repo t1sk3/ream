@@ -1,15 +1,22 @@
-use std::{io, path::Path};
+use std::{io, path::Path, time::Duration};
 
 use gpui_kit::{
-    App, AppContext as _, Context, Entity, EventEmitter, SharedString, Subscription, Window,
+    App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Subscription, Task,
+    Window,
 };
 use rustex_collab::SharedText;
-use rustex_project::TextFile;
+use rustex_project::{Recovery, TextFile, Unsaved};
 
 use crate::{
     languages::language_of,
     shared_editor::{Changed, SharedEditor},
 };
+
+/// Keeps copies of unsaved text in case we crash. `None` if it cannot.
+#[derive(Default)]
+pub struct Backups(pub Option<Recovery>);
+
+impl Global for Backups {}
 
 /// An open text and the file it belongs to.
 pub struct Document {
@@ -17,6 +24,9 @@ pub struct Document {
     /// What the file held when we last read or wrote it.
     saved: String,
     dirty: bool,
+    backup_id: Option<u64>,
+    /// The next backup, if one is due.
+    backup: Option<Task<()>>,
     pub editor: Entity<SharedEditor>,
     _subscription: Subscription,
 }
@@ -45,6 +55,7 @@ impl Document {
         let editor = cx.new(|cx| SharedEditor::new(shared, language, window, cx));
         let subscription = cx.subscribe(&editor, |this, editor, _: &Changed, cx| {
             this.dirty = editor.read(cx).text() != this.saved;
+            this.schedule_backup(cx);
             cx.emit(Changed);
             cx.notify();
         });
@@ -52,8 +63,72 @@ impl Document {
             file,
             saved: text,
             dirty: false,
+            backup_id: None,
+            backup: None,
             editor,
             _subscription: subscription,
+        }
+    }
+
+    /// Brings back unsaved text after a crash. Undoing leads to the file as it
+    /// is on disk.
+    pub fn restore(id: u64, unsaved: Unsaved, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let Unsaved { path, saved, text } = unsaved;
+        let mut this = match path.as_deref().map(TextFile::open) {
+            Some(Ok((file, disk))) => Self::open(file, disk, window, cx),
+            _ => {
+                let language = path.as_deref().map_or("typst", language_of);
+                // Without its folder, the file needs a new place.
+                let path = path.filter(|it| it.parent().is_some_and(Path::is_dir));
+                let file = path.map(TextFile::missing);
+                Self::new(file, String::new(), language, window, cx)
+            }
+        };
+        this.saved = saved;
+        this.dirty = true;
+        this.backup_id = Some(id);
+        this.editor
+            .update(cx, |editor, cx| editor.replace_text(&text, window, cx));
+        this
+    }
+
+    fn schedule_backup(&mut self, cx: &mut Context<Self>) {
+        if self.backup.is_some() {
+            return;
+        }
+        self.backup = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_secs(1)).await;
+            this.update(cx, |this, cx| {
+                this.backup = None;
+                this.back_up(cx);
+            })
+            .ok();
+        }));
+    }
+
+    fn back_up(&mut self, cx: &mut Context<Self>) {
+        if !self.dirty {
+            return self.forget_backup(cx);
+        }
+        let unsaved = Unsaved {
+            path: self.path().map(Path::to_path_buf),
+            saved: self.saved.clone(),
+            text: self.text(cx),
+        };
+        let Some(recovery) = &mut cx.global_mut::<Backups>().0 else {
+            return;
+        };
+        let id = *self.backup_id.get_or_insert_with(|| recovery.new_id());
+        if let Err(error) = recovery.keep(id, &unsaved) {
+            eprintln!("rustex: cannot back up unsaved text: {error}");
+        }
+    }
+
+    /// Call when the changes are saved or no longer wanted.
+    pub fn forget_backup(&mut self, cx: &mut Context<Self>) {
+        self.backup = None;
+        if let (Some(id), Some(recovery)) = (self.backup_id.take(), &cx.global::<Backups>().0) {
+            recovery.forget(id);
         }
     }
 
@@ -103,6 +178,7 @@ impl Document {
         file.save(&text)?;
         self.saved = text;
         self.dirty = false;
+        self.forget_backup(cx);
         cx.notify();
         Ok(())
     }

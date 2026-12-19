@@ -79,6 +79,7 @@ impl Compiler {
         Output {
             pdf,
             problems: diagnostics.iter().map(|it| self.problem(it)).collect(),
+            log: None,
         }
     }
 

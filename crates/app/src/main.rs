@@ -8,14 +8,17 @@ mod settings;
 mod shared_editor;
 mod workspace;
 
-use std::{env, path::PathBuf, process::ExitCode};
+use std::{env, io, path::PathBuf, process::ExitCode};
 
 use gpui_kit::{App, AppContext as _, KeyBinding, TaskExt as _, TitlebarOptions, WindowOptions};
-use rustex_project::TextFile;
+use rustex_project::{Recovery, TextFile, Unsaved};
 
 use crate::{
+    document::Backups,
     settings::Settings,
-    workspace::{CloseTab, OpenFile, OpenFolder, Quit, Save, Start, ToggleAppearance, Workspace},
+    workspace::{
+        CloseTab, ExportPdf, OpenFile, OpenFolder, Quit, Save, Start, ToggleAppearance, Workspace,
+    },
 };
 
 fn main() -> ExitCode {
@@ -23,7 +26,7 @@ fn main() -> ExitCode {
         None => Start::Welcome,
         Some(path) if path.is_dir() => Start::Folder(path),
         Some(path) => match TextFile::open(&path) {
-            Ok((file, text)) => Start::File(file, text),
+            Ok((file, _)) => Start::File(file.path().to_path_buf()),
             Err(error) => {
                 eprintln!("rustex: cannot open {}: {error}", path.display());
                 return ExitCode::FAILURE;
@@ -34,6 +37,14 @@ fn main() -> ExitCode {
         .with_assets(assets::AppAssets)
         .run(move |cx: &mut App| {
             init(Settings::load(Settings::default_path()), cx);
+            let (recovery, unsaved) = match start_recovery() {
+                Ok((recovery, unsaved)) => (Some(recovery), unsaved),
+                Err(error) => {
+                    eprintln!("rustex: cannot keep copies of unsaved text: {error}");
+                    (None, Vec::new())
+                }
+            };
+            cx.set_global(Backups(recovery));
             cx.on_window_closed(|cx, _| {
                 if cx.windows().is_empty() {
                     cx.quit();
@@ -49,11 +60,16 @@ fn main() -> ExitCode {
                 ..Default::default()
             };
             gpui_kit::open_window(options, cx, |window, cx| {
-                cx.new(|cx| Workspace::new(start, window, cx))
+                cx.new(|cx| Workspace::new(start, unsaved, window, cx))
             })
             .detach_and_log_err(cx);
         });
     ExitCode::SUCCESS
+}
+
+fn start_recovery() -> io::Result<(Recovery, Vec<(u64, Unsaved)>)> {
+    let data = dirs::data_local_dir().ok_or_else(|| io::Error::other("no data folder"))?;
+    Recovery::start(&data.join("rustex").join("recovery"))
 }
 
 /// A key with Command on macOS and Control elsewhere.
@@ -73,10 +89,12 @@ fn init(settings: Settings, cx: &mut App) {
     gpui_kit::init(cx);
     languages::register();
     cx.set_global(settings);
+    cx.set_global(Backups::default());
     cx.bind_keys([
         KeyBinding::new(key!("s"), Save, None),
         KeyBinding::new(key!("o"), OpenFile, None),
         KeyBinding::new(key!("shift-o"), OpenFolder, None),
+        KeyBinding::new(key!("e"), ExportPdf, None),
         KeyBinding::new(key!("w"), CloseTab, None),
         KeyBinding::new(key!("q"), Quit, None),
         KeyBinding::new(key!("shift-d"), ToggleAppearance, None),

@@ -5,7 +5,8 @@ use gpui_kit::{
 };
 
 use super::*;
-use crate::key;
+use crate::{document::Backups, key};
+use rustex_project::Recovery;
 
 struct Fixture {
     folder: tempfile::TempDir,
@@ -16,7 +17,11 @@ struct Fixture {
 impl Fixture {
     /// Opens a project with the given files.
     fn new(files: &[(&str, &str)], cx: &mut TestAppContext) -> Self {
-        cx.update(|cx| crate::init(Settings::default(), cx));
+        Self::with_settings(Settings::default(), files, cx)
+    }
+
+    fn with_settings(settings: Settings, files: &[(&str, &str)], cx: &mut TestAppContext) -> Self {
+        cx.update(|cx| crate::init(settings, cx));
         let folder = tempfile::tempdir().unwrap();
         for (name, text) in files {
             fs::write(folder.path().join(name), text).unwrap();
@@ -24,7 +29,7 @@ impl Fixture {
         let start = Start::Folder(folder.path().to_path_buf());
         let mut workspace = None;
         let window = cx.add_window(|window, cx| {
-            let view = cx.new(|cx| Workspace::new(start, window, cx));
+            let view = cx.new(|cx| Workspace::new(start, Vec::new(), window, cx));
             workspace = Some(view.clone());
             Root::new(view, window, cx)
         });
@@ -57,6 +62,11 @@ impl Fixture {
         });
         cx.update_window(self.window, |_, window, cx| window.render_frame(cx))
             .unwrap();
+    }
+
+    fn finish_build(&self, cx: &mut TestAppContext) {
+        cx.executor().advance_clock(Duration::from_secs(1));
+        cx.run_until_parked();
     }
 
     fn type_text(&self, text: &str, cx: &mut TestAppContext) {
@@ -217,4 +227,122 @@ fn parts_are_built_through_their_main_file(cx: &mut TestAppContext) {
     });
     assert_eq!(main_of("part.typ", cx), Some(folder.join("main.typ")));
     assert_eq!(main_of("chapter.tex", cx), Some(folder.join("thesis.tex")));
+}
+
+#[gpui_kit::test]
+fn autosave_waits_for_a_pause_and_never_overwrites_others(cx: &mut TestAppContext) {
+    let mut settings = Settings::default();
+    settings.autosave = true;
+    let fixture = Fixture::with_settings(settings, &[("a.txt", "a")], cx);
+    fixture.open("a.txt", cx);
+    fixture.type_text("x", cx);
+    assert_eq!(fixture.disk("a.txt"), "a");
+    cx.executor().advance_clock(Duration::from_secs(2));
+    cx.run_until_parked();
+    assert_eq!(fixture.disk("a.txt"), "xa");
+
+    fs::write(fixture.folder.path().join("a.txt"), "theirs").unwrap();
+    fixture.type_text("y", cx);
+    cx.executor().advance_clock(Duration::from_secs(2));
+    cx.run_until_parked();
+    assert_eq!(fixture.disk("a.txt"), "theirs");
+    assert!(!cx.has_pending_prompt());
+}
+
+#[gpui_kit::test]
+fn unsaved_text_survives_a_crash_until_saved(cx: &mut TestAppContext) {
+    let backups = tempfile::tempdir().unwrap();
+    let fixture = Fixture::new(&[("a.txt", "a")], cx);
+    let (recovery, _) = Recovery::start(backups.path()).unwrap();
+    cx.update(|cx| cx.set_global(Backups(Some(recovery))));
+    fixture.open("a.txt", cx);
+    fixture.type_text("x", cx);
+    cx.executor().advance_clock(Duration::from_secs(2));
+    cx.run_until_parked();
+
+    // "Crash", then start again in the same process.
+    cx.update(|cx| cx.set_global(Backups(None)));
+    let (recovery, mut unsaved) = Recovery::start(backups.path()).unwrap();
+    cx.update(|cx| cx.set_global(Backups(Some(recovery))));
+    assert_eq!(unsaved.len(), 1);
+    let (id, unsaved) = unsaved.remove(0);
+    let restored = fixture.update(cx, |_, window, cx| {
+        cx.new(|cx| Document::restore(id, unsaved, window, cx))
+    });
+    restored.read_with(cx, |document, cx| {
+        assert_eq!(document.text(cx), "xa");
+        assert!(document.is_dirty());
+    });
+    restored.update(cx, |document, cx| {
+        assert!(!document.conflicts_with_disk(cx));
+        document.save(cx).unwrap();
+    });
+    assert_eq!(fixture.disk("a.txt"), "xa");
+
+    cx.update(|cx| cx.set_global(Backups(None)));
+    let (_recovery, unsaved) = Recovery::start(backups.path()).unwrap();
+    assert!(unsaved.is_empty());
+}
+
+#[gpui_kit::test]
+fn discarded_text_does_not_come_back(cx: &mut TestAppContext) {
+    let backups = tempfile::tempdir().unwrap();
+    let fixture = Fixture::new(&[("a.txt", "a")], cx);
+    let (recovery, _) = Recovery::start(backups.path()).unwrap();
+    cx.update(|cx| cx.set_global(Backups(Some(recovery))));
+    fixture.open("a.txt", cx);
+    fixture.type_text("x", cx);
+    cx.executor().advance_clock(Duration::from_secs(2));
+    cx.run_until_parked();
+    fixture.press(key!("w"), cx);
+    cx.simulate_prompt_answer("Discard");
+    cx.run_until_parked();
+    cx.update(|cx| cx.set_global(Backups(None)));
+    let (_recovery, unsaved) = Recovery::start(backups.path()).unwrap();
+    assert!(unsaved.is_empty());
+}
+
+#[gpui_kit::test]
+fn find_opens_in_the_editor(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.txt", "some text")], cx);
+    fixture.open("a.txt", cx);
+    fixture.press(key!("f"), cx);
+    fixture.workspace.read_with(cx, |this, cx| {
+        let editor = this.documents[0].document.read(cx).editor.clone();
+        assert!(editor.read(cx).is_searching(cx));
+    });
+}
+
+#[gpui_kit::test]
+fn files_opened_after_a_build_show_their_errors(cx: &mut TestAppContext) {
+    let files = [("main.typ", "#include \"part.typ\""), ("part.typ", "#nope")];
+    let fixture = Fixture::new(&files, cx);
+    let main = fixture
+        .folder
+        .path()
+        .canonicalize()
+        .unwrap()
+        .join("main.typ");
+    fixture.update(cx, |this, window, cx| {
+        this.choose_main_file(Some(main), window, cx);
+    });
+    fixture.open("main.typ", cx);
+    fixture.finish_build(cx);
+    fixture.open("part.typ", cx);
+    fixture.workspace.read_with(cx, |this, cx| {
+        let editor = this.documents[1].document.read(cx).editor.clone();
+        assert_eq!(editor.read(cx).marks(cx), 1);
+    });
+}
+
+#[gpui_kit::test]
+fn the_preview_is_exported_as_pdf(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.typ", "Hello")], cx);
+    let target = fixture.folder.path().join("out.pdf");
+    fixture.open("a.typ", cx);
+    fixture.finish_build(cx);
+    fixture.press(key!("e"), cx);
+    cx.simulate_new_path_selection(|_| Some(target.clone()));
+    cx.run_until_parked();
+    assert!(fs::read(&target).unwrap().starts_with(b"%PDF"));
 }

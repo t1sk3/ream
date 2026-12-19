@@ -1,5 +1,6 @@
 use std::{
     path::{Path, PathBuf},
+    rc::Rc,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
@@ -42,6 +43,10 @@ pub struct Preview {
     folder: PathBuf,
     compiler: Compiler,
     pages: Vec<Page>,
+    /// The document the pages show.
+    pub pdf: Option<Arc<Vec<u8>>>,
+    /// Lines of the raw LaTeX log.
+    pub log: Option<Rc<Vec<SharedString>>>,
     pub problems: Vec<Problem>,
     pub status: SharedString,
     task: Task<()>,
@@ -72,6 +77,8 @@ impl Preview {
             folder: folder.to_path_buf(),
             compiler,
             pages: Vec::new(),
+            pdf: None,
+            log: None,
             problems: Vec::new(),
             status: "".into(),
             task: Task::ready(()),
@@ -120,14 +127,23 @@ impl Preview {
             this.update(cx, |this, cx| {
                 match result {
                     Ok(None) => return,
-                    Ok(Some((pages, problems))) => {
+                    Ok(Some(Built {
+                        document,
+                        problems,
+                        log,
+                    })) => {
                         // Keep the last good pages while the text has errors.
-                        if let Some(pages) = pages {
+                        if let Some((pdf, pages)) = document {
+                            this.pdf = Some(pdf);
                             let pages = pages.into_iter().map(|page| to_page(page, scale));
                             for old in std::mem::replace(&mut this.pages, pages.collect()) {
                                 cx.drop_image(old.image, None);
                             }
                         }
+                        this.log = log.map(|log| {
+                            let lines = log.lines().map(|line| line.to_string().into());
+                            Rc::new(lines.collect())
+                        });
                         this.problems = problems;
                         this.status = if live {
                             "".into()
@@ -150,9 +166,14 @@ impl Drop for Preview {
     }
 }
 
-type Built = (Option<Vec<PageImage>>, Vec<Problem>);
+struct Built {
+    /// Missing if the text has errors.
+    document: Option<(Arc<Vec<u8>>, Vec<PageImage>)>,
+    problems: Vec<Problem>,
+    log: Option<String>,
+}
 
-/// `None` if cancelled; no pages if the document has errors.
+/// `None` if cancelled.
 fn build(
     compiler: &Compiler,
     open: &[(PathBuf, String)],
@@ -163,11 +184,17 @@ fn build(
         Compiler::Typst(compiler) => Some(compiler.lock().expect("compiler lock").compile(open)),
         Compiler::Latex(builder) => builder.build(cancel)?,
     };
-    let Some(Output { pdf, problems }) = output else {
+    let Some(Output { pdf, problems, log }) = output else {
         return Ok(None);
     };
-    let pages = pdf.map(|pdf| render_pages(pdf, scale)).transpose()?;
-    Ok(Some((pages, problems)))
+    let document = pdf
+        .map(|pdf| anyhow::Ok((Arc::new(pdf.clone()), render_pages(pdf, scale)?)))
+        .transpose()?;
+    Ok(Some(Built {
+        document,
+        problems,
+        log,
+    }))
 }
 
 fn to_page(page: PageImage, scale: f32) -> Page {
