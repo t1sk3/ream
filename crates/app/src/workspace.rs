@@ -7,12 +7,13 @@ use std::{
 };
 
 use gpui_kit::{
-    Anchor, App, AppContext as _, Context, Entity, Focusable as _, InteractiveElement as _,
-    IntoElement, ParentElement as _, PathPromptOptions, PromptLevel, Render, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Subscription, Task, WeakEntity, Window,
+    Anchor, App, AppContext as _, Context, Decorations, Entity, Focusable as _,
+    InteractiveElement as _, IntoElement, ParentElement as _, PathPromptOptions, PromptLevel,
+    Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task,
+    WeakEntity, Window,
     assets::IconName,
     component::{
-        ActiveTheme as _, Icon, Selectable as _, Sizable as _,
+        ActiveTheme as _, Icon, Selectable as _, Sizable as _, TitleBar,
         button::{Button, ButtonVariants as _},
         list::ListItem,
         menu::{DropdownMenu as _, PopupMenu, PopupMenuItem},
@@ -90,6 +91,7 @@ pub struct Workspace {
     /// Kept while hidden, so that an agent can go on working.
     chat: Option<Entity<Chat>>,
     chat_is_shown: bool,
+    title: SharedString,
     status: SharedString,
     show_log: bool,
     /// How many documents a crash left unsaved, until the next save.
@@ -143,6 +145,7 @@ impl Workspace {
             servers: HashMap::new(),
             chat: None,
             chat_is_shown: false,
+            title: "".into(),
             status: "".into(),
             show_log: false,
             restored: None,
@@ -1036,6 +1039,47 @@ impl Workspace {
             .child(new_folder)
     }
 
+    /// Such as `paper.tex – thesis – Rustex`.
+    fn title(&self, cx: &App) -> SharedString {
+        let document = self.active_document().map(|it| it.read(cx).title());
+        let folder = self.folder.as_deref().and_then(Path::file_name);
+        let folder = folder.map(|it| it.to_string_lossy().into_owned().into());
+        let parts: Vec<SharedString> = [document, folder, Some("Rustex".into())]
+            .into_iter()
+            .flatten()
+            .collect();
+        parts.join(" – ").into()
+    }
+
+    /// Some Linux desktops, such as GNOME, leave the title bar with its buttons
+    /// to the application. Everyone else draws one around the window.
+    fn render_title_bar(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
+        if !matches!(window.window_decorations(), Decorations::Client { .. }) {
+            return None;
+        }
+        let this = cx.weak_entity();
+        let title = div()
+            .flex_1()
+            .min_w_0()
+            .truncate()
+            .text_sm()
+            .child(self.title.clone());
+        Some(
+            TitleBar::new()
+                .child(title)
+                .on_close_window(move |_, window, cx| {
+                    let may_close = this.update(cx, |this, cx| this.may_close(window, cx));
+                    if may_close.unwrap_or(true) {
+                        window.remove_window();
+                    }
+                }),
+        )
+    }
+
     fn render_tabs(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let this = cx.weak_entity();
         let tabs = self.documents.iter().enumerate().map(|(index, open)| {
@@ -1268,7 +1312,12 @@ fn tree_items(entries: Vec<Entry>, expanded: &[SharedString]) -> Vec<TreeItem> {
 }
 
 impl Render for Workspace {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let title = self.title(cx);
+        if title != self.title {
+            window.set_window_title(&title);
+            self.title = title;
+        }
         let preview = self.active_preview(cx);
         let problems = preview.as_ref().and_then(|preview| {
             self.render_problems(preview, cx)
@@ -1377,6 +1426,7 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &ToggleChat, window, cx| {
                 this.toggle_chat(window, cx);
             }))
+            .children(self.render_title_bar(window, cx))
             .child(self.render_tabs(cx))
             .child(
                 div().flex_1().min_h_0().child(

@@ -110,6 +110,8 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 
 - **An approved change was not saved.** The editor passes new text on a moment later, so saving right after changing it wrote the old text. A test caught it; the file is now written first.
 
+- **No close button on GNOME.** GNOME leaves the title bar to each application, and the window was only ever tried under X11, where the desktop draws one. Rustex now draws its own where needed. Windows are also tried in a headless GNOME session from now on.
+
 ## Known gaps
 
 - The questions cover what an agent does through Rustex. An agent is a program with the user's rights, and one that uses its own tools decides itself when to ask. It may also read files directly and then misses unsaved text.
