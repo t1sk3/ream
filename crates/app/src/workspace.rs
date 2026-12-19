@@ -27,7 +27,7 @@ use gpui_kit::{
 };
 use rustex_language::Server;
 use rustex_project::{Entry, TextFile, Unsaved, scan};
-use rustex_toolchain::Tool;
+use rustex_toolchain::{Tool, Versions};
 use rustex_typeset::{
     Place, Problem,
     latex::{missing_file, root_comment},
@@ -78,6 +78,7 @@ gpui_kit::actions!(
         ToggleDimPages,
         BuildNow,
         ShowPrograms,
+        ShowVersions,
         ShowAgents,
         ShowSharing
     ]
@@ -100,6 +101,8 @@ struct OpenPreview {
 /// The window: a project folder, open documents and the preview.
 pub struct Workspace {
     folder: Option<PathBuf>,
+    /// What the project in the folder asks for.
+    versions: Versions,
     files: Entity<TreeState>,
     documents: Vec<OpenDocument>,
     active: usize,
@@ -168,6 +171,7 @@ impl Workspace {
         window.focus(&focus, cx);
         let mut this = Self {
             folder: None,
+            versions: Versions::default(),
             files: cx.new(|cx| TreeState::new(cx)),
             documents: Vec::new(),
             active: 0,
@@ -272,19 +276,87 @@ impl Workspace {
         }
     }
 
-    fn use_changed_tools(&mut self, cx: &mut Context<Self>) {
+    /// Returns whether the project asks for other versions than before.
+    fn read_versions(&mut self) -> bool {
+        let versions = match self.folder.as_deref().map(Versions::read) {
+            Some(Ok(versions)) => versions,
+            Some(Err(error)) => {
+                self.status = format!("Problem {error:#}").into();
+                // Perhaps it is only half written.
+                return false;
+            }
+            None => Versions::default(),
+        };
+        let has_changed = versions != self.versions;
+        self.versions = versions;
+        has_changed
+    }
+
+    fn use_versions(&mut self, cx: &mut Context<Self>) {
+        if !self.read_versions() {
+            return;
+        }
+        for open in self.previews.values() {
+            let versions = &self.versions;
+            open.preview.update(cx, |it, _| it.use_versions(versions));
+        }
         self.servers.clear();
         self.attach_language_servers(cx);
-        // Builds LaTeX if that has become possible.
-        if let Some(document) = self.active_document().cloned()
-            && self.preview_of(&document, cx).is_some_and(|preview| {
-                let preview = preview.read(cx);
-                // Perhaps the missing package is there now.
-                preview.pdf.is_none() || preview.problems.iter().any(|it| it.is_error)
-            })
-        {
-            self.refresh_preview_of(&document, true, cx);
-        }
+        self.refresh_previews(true, |_| true, cx);
+        // The file with the versions may be new, also for others in a session.
+        self.scan_folder(cx);
+    }
+
+    fn use_changed_tools(&mut self, cx: &mut Context<Self>) {
+        self.use_versions(cx);
+        self.servers.clear();
+        self.attach_language_servers(cx);
+        // Perhaps the missing compiler or package is there now.
+        let has_failed =
+            |it: &Preview| it.pdf.is_none() || it.problems.iter().any(|it| it.is_error);
+        self.refresh_previews(true, has_failed, cx);
+    }
+
+    /// Offers the version of a tool that the project asks for.
+    fn render_version_offer(&self, cx: &App) -> Option<impl IntoElement + use<>> {
+        let path = self.active_document()?.read(cx).path()?;
+        let wanted = match language_of(path) {
+            "typst" => [Tool::Typst, Tool::Tinymist],
+            "latex" | "bibtex" => [Tool::Tectonic, Tool::Texlab],
+            _ => return None,
+        };
+        let tools = Tools::shared(cx);
+        let (tool, version) = wanted.into_iter().find_map(|tool| {
+            let version = self.versions.get(tool)?;
+            let is_missing = tools.read(cx).version(tool, version).is_err();
+            is_missing.then(|| (tool, version.clone()))
+        })?;
+        let is_busy = tools.read(cx).is_downloading(tool);
+        let problem = tools.read(cx).problem(tool);
+        let label = if is_busy {
+            format!("Downloading {} {version}…", tool.name())
+        } else {
+            format!("Get {} {version}", tool.name())
+        };
+        let button = Button::new("get-version")
+            .primary()
+            .xsmall()
+            .label(label)
+            .disabled(is_busy)
+            .tooltip("This project asks for this version")
+            .on_click(move |_, _, cx| {
+                tools.update(cx, |tools, cx| {
+                    tools.install_version(tool, version.clone(), cx);
+                });
+            });
+        Some(
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .children(problem)
+                .child(button),
+        )
     }
 
     /// Offers Tectonic to people who open a LaTeX file without having LaTeX.
@@ -292,7 +364,10 @@ impl Workspace {
         let path = self.active_document()?.read(cx).path()?;
         let tools = Tools::shared(cx);
         let tools = tools.read(cx);
-        if language_of(path) != "latex" || tools.latex_engine().is_some() {
+        if language_of(path) != "latex"
+            || self.versions.get(Tool::Tectonic).is_some()
+            || tools.latex_engine(&self.versions).is_ok()
+        {
             return None;
         }
         let label = if tools.is_downloading(Tool::Tectonic) {
@@ -325,7 +400,7 @@ impl Workspace {
         {
             return server.clone();
         }
-        let server = match language_server::start(key, root, cx)? {
+        let server = match language_server::start(key, root, &self.versions, cx)? {
             Ok(server) => Some(Arc::new(server)),
             Err(error) => {
                 self.status = format!("No completion: {error:#}").into();
@@ -437,6 +512,7 @@ impl Workspace {
         self.close_untouched_welcome(cx);
         self.active = 0;
         self.folder = Some(folder);
+        self.read_versions();
         // Typst files may now refer to the whole folder.
         self.previews.clear();
         // Language servers look after one folder each.
@@ -546,7 +622,7 @@ impl Workspace {
         if self.previews.contains_key(&main) {
             return;
         }
-        let preview = match Preview::new(self.folder.as_deref(), &main) {
+        let preview = match Preview::new(self.folder.as_deref(), &main, &self.versions) {
             Ok(preview) => cx.new(|_| preview),
             Err(error) => {
                 self.status = format!("No preview: {error:#}").into();
@@ -584,6 +660,10 @@ impl Workspace {
         saved: bool,
         cx: &mut Context<Self>,
     ) {
+        if saved {
+            // The file with them may be the one that was saved.
+            self.use_versions(cx);
+        }
         let Some(preview) = self.preview_of(document, cx) else {
             return;
         };
@@ -603,6 +683,17 @@ impl Workspace {
 
     /// Shows changes in files that are not open, such as images.
     fn refresh_live_previews(&mut self, cx: &mut Context<Self>) {
+        self.use_versions(cx);
+        self.refresh_previews(false, |_| true, cx);
+    }
+
+    /// Rebuilds once per main file of the open documents.
+    fn refresh_previews(
+        &mut self,
+        saved: bool,
+        is_wanted: impl Fn(&Preview) -> bool,
+        cx: &mut Context<Self>,
+    ) {
         let mut seen = Vec::new();
         let documents: Vec<_> = self
             .documents
@@ -611,9 +702,11 @@ impl Workspace {
             .collect();
         for document in documents {
             let preview = self.preview_of(&document, cx);
-            if let Some(preview) = preview.filter(|it| !seen.contains(it)) {
+            if let Some(preview) = preview.filter(|it| !seen.contains(it))
+                && is_wanted(preview.read(cx))
+            {
                 seen.push(preview);
-                self.refresh_preview_of(&document, false, cx);
+                self.refresh_preview_of(&document, saved, cx);
             }
         }
     }
@@ -1688,6 +1781,11 @@ impl Render for Workspace {
             .on_action(after_menu(cx, |_, _: &ShowPrograms, window, cx| {
                 tools::open_dialog(window, cx);
             }))
+            .on_action(after_menu(cx, |this, _: &ShowVersions, window, cx| {
+                if let Some(folder) = this.folder.clone() {
+                    tools::open_versions(folder, window, cx);
+                }
+            }))
             .on_action(|_: &FollowSystem, window, cx| {
                 set_appearance(Appearance::System, window, cx);
             })
@@ -1732,6 +1830,7 @@ impl Render for Workspace {
                         ),
                     )
                     .child(div().flex_1().min_w_0().truncate().child(status))
+                    .children(self.render_version_offer(cx))
                     .children(self.render_latex_offer(cx))
                     .children(self.render_people(cx))
                     .children(log_button)

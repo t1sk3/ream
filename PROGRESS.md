@@ -2,11 +2,11 @@
 
 <!-- progress -->
 ```text
-Everything   ██████████████████░░░░░░░░░░░░  62%  40 of 64 steps
+Everything   ███████████████████░░░░░░░░░░░  64%  41 of 64 steps
 
 0 █████████████████░░░  6/7  foundation and risk checks
 1 ████████████████████ 21/21 MVP
-2 ████████░░░░░░░░░░░░  2/5  full download manager
+2 ████████████░░░░░░░░  3/5  full download manager
 3 ████████████████████  6/6  AI chat over ACP
 4 ████████████░░░░░░░░  5/8  serverless collaboration
 5 ░░░░░░░░░░░░░░░░░░░░  0/5  always available
@@ -59,7 +59,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 
 ## Milestone 2: full download manager
 
-- [ ] Update and pin versions of Typst, Tectonic and the language servers, per project. Installing and removing them is part of the MVP.
+- [x] Update Tectonic and the language servers, and bind a project to versions of them and of Typst, in `rustex.toml`. Another Typst than the built-in one builds on saving and has no jumps between text and page.
 - [x] TeX Live in the user's folder, without administrator rights, in three sizes; it can be extended and removed. The installer's signature is checked with a key that is part of Rustex. The user tried it on their machines.
 - [x] A missing LaTeX package can be installed from its error message, if Rustex installed the TeX Live
 - [ ] Browse Typst Universe packages, manage fonts, work offline
@@ -116,12 +116,13 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - An approved change is refused if the file has changed since the question was asked, so it never replaces text the user has not seen compared.
 - The chat loads no images from an agent's answer and opens only web links. Text in a project could otherwise trick an agent into sending data out through an image address.
 
-- Checksums of the downloads are part of Rustex. A file that was changed on the server is refused, but a new version of a tool needs a new version of Rustex. Milestone 2 has to find a better balance.
+- The checksums of the recommended versions are part of Rustex. For other versions Rustex uses the checksums that GitHub publishes, which show damage but not a break-in at the project itself. Versions from before mid-2025 have none and are marked.
 - "Accept edits" does not cover hidden files. A file in `.git/hooks`, for example, is a program that runs by itself.
 - TeX Live checks signatures of its packages only if `gpg` is on the system, which Windows and macOS usually lack. Without it, packages are protected by the encrypted connection to the mirror and checksums from that same mirror.
 
 ## What went wrong
 
+- **Versions changed in another tab.** Only the visible document was built again after a change to `rustex.toml`. A test caught it.
 - **A broken mirror.** TeX Live comes from a random mirror each time. One of them failed at the last step, and Rustex threw away the finished installation. It now tries others and keeps what is there.
 - **The error that stayed.** After the missing package was installed, latexmk repeated the old error because the document had not changed. Rustex now forces a fresh build after a failure. Both were only found by clicking through the real thing.
 - **A test build used up the memory.** The release build ran 20 compilers at once, beside other builds and with its files in `/tmp`, which is memory here. Such builds now use 4 at a time and the disk.

@@ -711,3 +711,37 @@ fn a_joined_project_is_opened(cx: &mut TestAppContext) {
         .read_with(cx, |this, _| assert!(this.session.is_none()));
     assert!(root.join("main.txt").exists());
 }
+
+#[gpui_kit::test]
+fn projects_can_ask_for_versions(cx: &mut TestAppContext) {
+    let wanted = "[versions]\ntypst = \"0.1.0\"\n";
+    let files = [("a.typ", "Hello"), ("rustex.toml", wanted)];
+    let fixture = Fixture::new(&files, cx);
+    fixture.open("a.typ", cx);
+    fixture.finish_build(cx);
+    let preview = |cx: &mut TestAppContext| {
+        fixture.workspace.read_with(cx, |this, cx| {
+            let preview = this.active_preview(cx).unwrap();
+            let preview = preview.read(cx);
+            (
+                preview.is_live(),
+                preview.page_count(),
+                preview.status.to_string(),
+            )
+        })
+    };
+    // Another version must not be used silently.
+    let (is_live, pages, status) = preview(cx);
+    assert_eq!((is_live, pages), (false, 0));
+    assert!(status.contains("typst 0.1.0 is not installed"), "{status}");
+
+    // Saving the file is enough to change it.
+    fixture.open("rustex.toml", cx);
+    fixture.press(key!("a"), cx);
+    fixture.type_text("# nothing", cx);
+    fixture.press(key!("s"), cx);
+    fixture.open("a.typ", cx);
+    fixture.finish_build(cx);
+    let (is_live, pages, _) = preview(cx);
+    assert_eq!((is_live, pages), (true, 1));
+}

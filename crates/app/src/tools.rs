@@ -1,7 +1,7 @@
 //! The programs Rustex works with: finding, downloading and removing them.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     ffi::OsString,
     path::{Path, PathBuf},
     time::Duration,
@@ -13,7 +13,7 @@ use gpui_kit::{
     IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _,
     Styled as _, Subscription, Window,
     component::{
-        ActiveTheme as _, Disableable as _, Sizable as _, WindowExt as _,
+        ActiveTheme as _, Disableable as _, Selectable as _, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
     },
     div,
@@ -22,7 +22,8 @@ use gpui_kit::{
 };
 use rustex_agents::Command;
 use rustex_toolchain::{
-    InstalledAgent, Offer, Progress, Scheme, TexLive, Tool, Toolbox, offers, on_path, with_path,
+    InstalledAgent, Offer, PROJECT_FILE, Progress, Release, Scheme, TexLive, Tool, Toolbox,
+    Version, Versions, offers, on_path, with_path,
 };
 use rustex_typeset::latex::Engine;
 
@@ -39,9 +40,15 @@ pub struct Tools {
     /// The one that Rustex installed.
     texlive: Option<TexLive>,
     found: HashMap<Tool, PathBuf>,
+    /// Every downloaded version.
+    versions: HashMap<(Tool, Version), PathBuf>,
     downloads: HashMap<Item, Progress>,
     problems: HashMap<Item, SharedString>,
     agents: Vec<InstalledAgent>,
+    /// What is published, newest first, once asked.
+    releases: HashMap<Tool, Vec<Release>>,
+    /// Tools whose releases are being looked up.
+    looking: HashSet<Tool>,
     /// What the registry has, once asked.
     offers: Vec<Offer>,
     /// Why there are no offers yet.
@@ -83,9 +90,12 @@ impl Tools {
                 has_latexmk: false,
                 texlive: None,
                 found: HashMap::new(),
+                versions: HashMap::new(),
                 downloads: HashMap::new(),
                 problems: HashMap::new(),
                 agents: Vec::new(),
+                releases: HashMap::new(),
+                looking: HashSet::new(),
                 offers: Vec::new(),
                 offers_state: "".into(),
             };
@@ -107,6 +117,16 @@ impl Tools {
             .as_ref()
             .map(Toolbox::agents)
             .unwrap_or_default();
+        self.versions.clear();
+        if let Some(toolbox) = &self.toolbox {
+            for tool in Tool::FOR_PROJECTS {
+                for version in toolbox.versions(tool) {
+                    if let Some(program) = toolbox.version(tool, &version) {
+                        self.versions.insert((tool, version), program);
+                    }
+                }
+            }
+        }
         self.found = Tool::ALL
             .into_iter()
             .filter_map(|tool| {
@@ -124,29 +144,114 @@ impl Tools {
     }
 
     /// An installed LaTeX comes first, because it has all its packages at hand.
-    /// `None` if nothing can build LaTeX.
-    pub fn latex_engine(&self) -> Option<Engine> {
+    /// But if a project asks for a version of Tectonic, it means Tectonic.
+    pub fn latex_engine(&self, versions: &Versions) -> Result<Engine> {
+        if let Some(version) = versions.get(Tool::Tectonic) {
+            return Ok(Engine::Tectonic(self.version(Tool::Tectonic, version)?));
+        }
         if let Some(texlive) = &self.texlive {
             // Someone chose to install it, even if the system has another.
-            return Some(Engine::Latexmk(Some(texlive.programs.clone())));
+            return Ok(Engine::Latexmk(Some(texlive.programs.clone())));
         }
         if self.has_latexmk {
-            return Some(Engine::Latexmk(None));
+            return Ok(Engine::Latexmk(None));
         }
-        let tectonic = self.path(Tool::Tectonic)?;
-        Some(Engine::Tectonic(tectonic.to_path_buf()))
+        let tectonic = self.path(Tool::Tectonic);
+        let tectonic = tectonic.context("LaTeX is not installed")?;
+        Ok(Engine::Tectonic(tectonic.to_path_buf()))
+    }
+
+    /// The program of a certain version.
+    pub fn version(&self, tool: Tool, version: &Version) -> Result<PathBuf> {
+        // Asked for while drawing, so it must not look at the disk each time.
+        self.versions
+            .get(&(tool, version.clone()))
+            .cloned()
+            .with_context(|| format!("{} {version} is not installed", tool.name()))
+    }
+
+    /// The version to offer to those who do not need a certain one.
+    fn newest(&self, tool: Tool) -> Option<Release> {
+        let published = self.releases.get(&tool).into_iter().flatten().cloned();
+        published
+            .filter(|it| tool.suits(&it.version))
+            .chain(tool.recommended())
+            .max_by(|a, b| a.version.cmp(&b.version))
+    }
+
+    /// Asks for the published versions, unless that has been done.
+    fn look_for_releases(&mut self, tools: &[Tool], cx: &mut Context<Self>) {
+        for &tool in tools {
+            if self.releases.contains_key(&tool) || !self.looking.insert(tool) {
+                continue;
+            }
+            self.problems.remove(&Item::Tool(tool));
+            let releases = cx.background_spawn(async move { tool.releases() });
+            cx.spawn(async move |this, cx| {
+                let releases = releases.await;
+                this.update(cx, |this, cx| {
+                    this.looking.remove(&tool);
+                    match releases {
+                        Ok(releases) => {
+                            this.releases.insert(tool, releases);
+                        }
+                        Err(error) => {
+                            let problem = format!("No list of versions: {error:#}");
+                            this.problems.insert(Item::Tool(tool), problem.into());
+                        }
+                    }
+                    cx.notify();
+                })
+                .ok();
+            })
+            .detach();
+        }
+        cx.notify();
+    }
+
+    /// Why the last download of a tool failed.
+    pub fn problem(&self, tool: Tool) -> Option<SharedString> {
+        self.problems.get(&Item::Tool(tool)).cloned()
+    }
+
+    /// Downloads a certain version beside others.
+    pub fn install_version(&mut self, tool: Tool, version: Version, cx: &mut Context<Self>) {
+        self.run(
+            Item::Tool(tool),
+            move |toolbox, progress| {
+                let release = tool.release(&version)?;
+                toolbox.install_release(&release, progress).map(drop)
+            },
+            cx,
+        );
     }
 
     pub fn is_downloading(&self, tool: Tool) -> bool {
         self.downloads.contains_key(&Item::Tool(tool))
     }
 
-    pub fn install(&mut self, tool: Tool, cx: &mut Context<Self>) {
+    /// Installs or updates a tool.
+    fn install(&mut self, tool: Tool, cx: &mut Context<Self>) {
+        let Some(release) = self.newest(tool) else {
+            return;
+        };
         self.run(
             Item::Tool(tool),
-            move |toolbox, progress| toolbox.install(tool, progress).map(drop),
+            move |toolbox, progress| toolbox.install_release(&release, progress).map(drop),
             cx,
         );
+    }
+
+    /// Removes the versions that only projects can use.
+    fn remove_spare(&mut self, tool: Tool, cx: &mut Context<Self>) {
+        let Some(toolbox) = &self.toolbox else { return };
+        if let Err(error) = toolbox.remove_spare(tool) {
+            let problem = format!("Not removed: {error}").into();
+            self.problems.insert(Item::Tool(tool), problem);
+        }
+        self.look();
+        cx.emit(ToolsChanged);
+        cx.notify();
     }
 
     /// Installs TeX Live or extends it.
@@ -356,28 +461,54 @@ fn describe(progress: &Progress) -> String {
 /// The list of programs in the dialog.
 struct ToolList {
     tools: Entity<Tools>,
+    /// Shows the versions for this project instead of all programs.
+    folder: Option<PathBuf>,
+    versions: Versions,
+    /// Why the project file cannot be used.
+    problem: Option<SharedString>,
+    /// The tool whose versions are shown to choose from.
+    choosing: Option<Tool>,
     _subscription: Subscription,
 }
 
 pub fn open_dialog(window: &mut Window, cx: &mut App) {
+    open_list("Programs", None, window, cx);
+}
+
+/// Lets people bind a project to certain versions.
+pub fn open_versions(folder: PathBuf, window: &mut Window, cx: &mut App) {
+    open_list("Versions for this project", Some(folder), window, cx);
+}
+
+fn open_list(title: &'static str, folder: Option<PathBuf>, window: &mut Window, cx: &mut App) {
     let tools = Tools::shared(cx);
-    let list = cx.new(|cx| ToolList {
-        _subscription: cx.observe(&tools, |_, _, cx| cx.notify()),
-        tools,
+    let list = cx.new(|cx| {
+        let mut list = ToolList {
+            _subscription: cx.observe(&tools, |_, _, cx| cx.notify()),
+            tools,
+            folder,
+            versions: Versions::default(),
+            problem: None,
+            choosing: None,
+        };
+        list.read_versions();
+        list
     });
     window.open_dialog(cx, move |dialog, _, _| {
-        dialog.title("Programs").w(px(620.)).child(list.clone())
+        dialog.title(title).w(px(620.)).child(list.clone())
     });
 }
 
 impl ToolList {
     fn render_tool(&self, tool: Tool, cx: &App) -> impl IntoElement + use<> {
         let tools = self.tools.read(cx);
-        let is_ours = tools
-            .toolbox
-            .as_ref()
-            .is_some_and(|it| it.downloaded(tool).is_some());
-        let size = tool.download_size().filter(|_| tools.toolbox.is_some());
+        let toolbox = tools.toolbox.as_ref();
+        let ours = toolbox.and_then(|it| {
+            let mut versions = it.versions(tool).into_iter();
+            versions.find(|it| tool.suits(it))
+        });
+        let spare = toolbox.map(|it| it.spare(tool)).unwrap_or_default();
+        let newest = tools.newest(tool).filter(|_| toolbox.is_some());
         let item = Item::Tool(tool);
         let act = |action: fn(&mut Tools, Tool, &mut Context<Tools>)| {
             let tools = self.tools.clone();
@@ -386,18 +517,27 @@ impl ToolList {
             }
         };
         let button = |label: String| Button::new(tool.name()).small().label(label);
-        let (state, button) = if let Some(progress) = tools.downloads.get(&item) {
+        let mut update = None;
+        let (state, button) = if tool == Tool::Typst {
+            (format!("Version {}", tool.version()), None)
+        } else if let Some(progress) = tools.downloads.get(&item) {
             let cancel = button("Cancel".into())
                 .on_click(act(|tools, tool, _| tools.cancel(&Item::Tool(tool))));
             (describe(progress), Some(cancel))
-        } else if is_ours {
+        } else if let Some(ours) = ours {
+            if let Some(newest) = newest.filter(|it| it.version > ours) {
+                let label = format!("Update to {}", newest.version);
+                let button = Button::new(SharedString::from(format!("update-{}", tool.name())));
+                let button = button.small().primary().label(label);
+                update = Some(button.on_click(act(Tools::install)));
+            }
             let remove = button("Remove".into())
                 .on_click(act(|tools, tool, cx| tools.remove(Item::Tool(tool), cx)));
-            (format!("Version {}", tool.version()), Some(remove))
+            (format!("Version {ours}"), Some(remove))
         } else if tools.path(tool).is_some() {
             ("Installed on this system".into(), None)
-        } else if let Some(size) = size {
-            let download = button(format!("Download ({} MB)", megabytes(size)))
+        } else if let Some(newest) = newest {
+            let download = button(format!("Download ({} MB)", megabytes(newest.size)))
                 .primary()
                 .on_click(act(Tools::install));
             (String::new(), Some(download))
@@ -424,6 +564,22 @@ impl ToolList {
                                 .child("Not needed: your installed LaTeX is used"),
                         )
                     })
+                    .when(!spare.is_empty(), |row| {
+                        let spare: Vec<_> = spare.iter().map(Version::to_string).collect();
+                        let label = format!("For projects: {}", spare.join(", "));
+                        let id = SharedString::from(format!("spare-{}", tool.name()));
+                        let remove = Button::new(id).xsmall().ghost().label("Remove");
+                        row.child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_1()
+                                .text_sm()
+                                .text_color(muted)
+                                .child(label)
+                                .child(remove.on_click(act(Tools::remove_spare))),
+                        )
+                    })
                     .children(tools.problems.get(&item).map(|problem| {
                         div()
                             .text_sm()
@@ -432,11 +588,151 @@ impl ToolList {
                     })),
             )
             .child(div().text_sm().text_color(muted).child(state))
+            .children(update)
             .children(button)
     }
-}
 
-impl ToolList {
+    fn read_versions(&mut self) {
+        match self.folder.as_deref().map(Versions::read) {
+            Some(Ok(versions)) => {
+                self.versions = versions;
+                self.problem = None;
+            }
+            Some(Err(error)) => self.problem = Some(format!("Problem {error:#}").into()),
+            None => {}
+        }
+    }
+
+    /// Writes the choice to the project file and gets what is missing.
+    fn choose(&mut self, tool: Tool, version: Option<Version>, cx: &mut Context<Self>) {
+        let Some(folder) = &self.folder else { return };
+        self.choosing = None;
+        if let Err(error) = Versions::set(folder, tool, version.as_ref()) {
+            self.problem = Some(format!("Not changed: {error:#}").into());
+            cx.notify();
+            return;
+        }
+        self.read_versions();
+        self.tools.update(cx, |tools, cx| {
+            cx.emit(ToolsChanged);
+            if let Some(version) = version
+                && tools.version(tool, &version).is_err()
+                && !(tool == Tool::Typst && version.to_string() == tool.version())
+            {
+                tools.install_version(tool, version, cx);
+            }
+        });
+        cx.notify();
+    }
+
+    /// Which versions the open project is bound to.
+    fn render_project(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let muted = cx.theme().muted_foreground;
+        let hint = format!(
+            "They are kept in {PROJECT_FILE}, so that everyone who \
+             works on it gets the same result."
+        );
+        let rows = Tool::FOR_PROJECTS.map(|tool| {
+            let chosen = self.versions.get(tool).cloned();
+            let is_open = self.choosing == Some(tool);
+            let state = match &chosen {
+                Some(version) => format!("Always {version}"),
+                None => "Any".into(),
+            };
+            let id = SharedString::from(format!("choose-{}", tool.name()));
+            let toggle = Button::new(id)
+                .small()
+                .label(if is_open { "Close" } else { "Choose…" })
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.choosing = (!is_open).then_some(tool);
+                    if !is_open {
+                        this.tools
+                            .update(cx, |tools, cx| tools.look_for_releases(&[tool], cx));
+                    }
+                    cx.notify();
+                }));
+            let row = div()
+                .flex()
+                .items_center()
+                .gap_3()
+                .child(div().flex_1().child(tool.name()))
+                .child(div().text_sm().text_color(muted).child(state))
+                .child(toggle);
+            let choices = is_open.then(|| self.render_choices(tool, chosen, cx));
+            div()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .pl_3()
+                .child(row)
+                .children(choices)
+        });
+        div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(div().text_sm().text_color(muted).child(hint))
+            .children(
+                self.problem
+                    .clone()
+                    .map(|problem| div().text_sm().text_color(cx.theme().danger).child(problem)),
+            )
+            .children(rows)
+    }
+
+    fn render_choices(
+        &self,
+        tool: Tool,
+        chosen: Option<Version>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        const SHOWN: usize = 12;
+        let tools = self.tools.read(cx);
+        let releases = tools.releases.get(&tool).cloned().unwrap_or_default();
+        let state = tools.looking.contains(&tool).then_some("Asking GitHub…");
+        let problem = tools.problem(tool);
+        let is_unchecked = releases.iter().take(SHOWN).any(|it| !it.is_checked());
+        let any = Button::new("any-version")
+            .small()
+            .label("Any")
+            .selected(chosen.is_none())
+            .on_click(cx.listener(move |this, _, _, cx| this.choose(tool, None, cx)));
+        let versions: Vec<_> = releases
+            .into_iter()
+            .take(SHOWN)
+            .map(|release| {
+                let mark = if release.is_checked() { "" } else { "*" };
+                let version = release.version;
+                Button::new(SharedString::from(format!("version-{version}")))
+                    .small()
+                    .label(format!("{version}{mark}"))
+                    .selected(chosen.as_ref() == Some(&version))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.choose(tool, Some(version.clone()), cx);
+                    }))
+            })
+            .collect();
+        let muted = cx.theme().muted_foreground;
+        div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap_1()
+                    .child(any)
+                    .children(versions),
+            )
+            .children(state.map(|it| div().text_sm().text_color(muted).child(it)))
+            .children(problem.map(|it| div().text_sm().text_color(cx.theme().danger).child(it)))
+            .when(is_unchecked, |list| {
+                let hint = "* published without a checksum";
+                list.child(div().text_xs().text_color(muted).child(hint))
+            })
+    }
+
     fn render_texlive(&self, cx: &App) -> impl IntoElement + use<> {
         let tools = self.tools.read(cx);
         let muted = cx.theme().muted_foreground;
@@ -535,7 +831,28 @@ impl ToolList {
 
 impl Render for ToolList {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let has_place = self.tools.read(cx).toolbox.is_some();
+        if self.folder.is_some() {
+            return self.render_project(cx).into_any_element();
+        }
+        let tools = self.tools.read(cx);
+        let has_place = tools.toolbox.is_some();
+        let updatable = [Tool::Tinymist, Tool::Texlab, Tool::Tectonic];
+        let is_looking = updatable.iter().any(|it| tools.looking.contains(it));
+        let has_looked = updatable.iter().all(|it| tools.releases.contains_key(it));
+        let look = Button::new("look-for-updates")
+            .small()
+            .label(match (is_looking, has_looked) {
+                (true, _) => "Looking for updates…",
+                (_, true) => "Looked for updates",
+                _ => "Look for updates",
+            })
+            .disabled(is_looking || has_looked)
+            .on_click({
+                let tools = self.tools.clone();
+                move |_, _, cx| {
+                    tools.update(cx, |tools, cx| tools.look_for_releases(&updatable, cx));
+                }
+            });
         div()
             .id("programs")
             .max_h(px(520.))
@@ -544,7 +861,9 @@ impl Render for ToolList {
             .flex()
             .flex_col()
             .gap_4()
+            .child(self.render_tool(Tool::Typst, cx))
             .children(Tool::ALL.map(|tool| self.render_tool(tool, cx)))
+            .when(has_place, |list| list.child(div().flex().child(look)))
             .when(has_place, |list| list.child(self.render_texlive(cx)))
             .child(
                 div()
@@ -552,6 +871,7 @@ impl Render for ToolList {
                     .text_color(cx.theme().muted_foreground)
                     .child("Downloads come from each project's own page and are checked."),
             )
+            .into_any_element()
     }
 }
 

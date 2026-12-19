@@ -13,12 +13,13 @@ use gpui_kit::{
 };
 use lsp_types::{CompletionContext, CompletionResponse, Hover};
 use rustex_language::Server;
-use rustex_toolchain::Tool;
+use rustex_toolchain::{Tool, Versions};
 
 use crate::tools::Tools;
 
-/// The server for a language, if it is installed.
-pub fn start(language: &str, root: &Path, cx: &App) -> Option<Result<Server>> {
+/// The server for a language, if it is installed. Another version than the
+/// project asks for is better than none.
+pub fn start(language: &str, root: &Path, versions: &Versions, cx: &App) -> Option<Result<Server>> {
     let (tool, arguments): (_, &[&str]) = match language {
         "typst" => (Tool::Tinymist, &["lsp"]),
         "latex" | "bibtex" => (Tool::Texlab, &[]),
@@ -28,12 +29,10 @@ pub fn start(language: &str, root: &Path, cx: &App) -> Option<Result<Server>> {
     let tools = tools.read(cx);
     // texlab asks LaTeX which packages there are.
     let path = tools.path_with_texlive();
-    Some(Server::start(
-        tools.path(tool)?,
-        arguments,
-        root,
-        path.as_deref(),
-    ))
+    let wanted = versions.get(tool);
+    let wanted = wanted.and_then(|it| tools.version(tool, it).ok());
+    let program = wanted.or_else(|| tools.path(tool).map(Path::to_path_buf))?;
+    Some(Server::start(&program, arguments, root, path.as_deref()))
 }
 
 /// What a server offers for one file.

@@ -3,6 +3,7 @@
 mod agents;
 mod downloads;
 mod texlive;
+mod versions;
 
 use std::{
     env::{self, consts},
@@ -23,10 +24,14 @@ use ureq::tls::{RootCerts, TlsConfig};
 
 pub use agents::{InstalledAgent, Launch, Offer, offers};
 use downloads::{DOWNLOADS, Download};
+pub use semver::Version;
 pub use texlive::{Scheme, TexLive, with_path};
+pub use versions::{PROJECT_FILE, Release, Versions};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Tool {
+    /// Part of Rustex. Downloaded only for projects that need another version.
+    Typst,
     Tectonic,
     Tinymist,
     Texlab,
@@ -34,11 +39,13 @@ pub enum Tool {
 }
 
 impl Tool {
+    /// Those that everyone may want to download.
     pub const ALL: [Self; 4] = [Self::Tinymist, Self::Texlab, Self::Tectonic, Self::Node];
 
     /// The name of its program.
     pub fn name(self) -> &'static str {
         match self {
+            Self::Typst => "typst",
             Self::Tectonic => "tectonic",
             Self::Tinymist => "tinymist",
             Self::Texlab => "texlab",
@@ -46,8 +53,10 @@ impl Tool {
         }
     }
 
+    /// The version that is built in or recommended.
     pub fn version(self) -> &'static str {
         match self {
+            Self::Typst => "0.15.1",
             Self::Tectonic => "0.17.0",
             // Must understand the Typst version that is built in.
             Self::Tinymist => "0.15.14",
@@ -58,6 +67,7 @@ impl Tool {
 
     pub fn purpose(self) -> &'static str {
         match self {
+            Self::Typst => "Part of Rustex. A project can ask for another version",
             Self::Tectonic => "Builds LaTeX without a TeX installation",
             Self::Tinymist => "Completion and help for Typst",
             Self::Texlab => "Completion and help for LaTeX",
@@ -65,15 +75,32 @@ impl Tool {
         }
     }
 
-    /// Bytes to download, or `None` if there is no build for this computer.
-    pub fn download_size(self) -> Option<u64> {
-        Some(self.download()?.size)
+    /// The version that this Rustex was tried with, or `None` if there is no
+    /// build for this computer.
+    pub fn recommended(self) -> Option<Release> {
+        let download = self.download(consts::OS, consts::ARCH)?;
+        Some(Release {
+            tool: self,
+            version: Version::parse(self.version()).ok()?,
+            url: download.url.into(),
+            size: download.size,
+            sha256: Some(download.sha256.into()),
+        })
     }
 
-    fn download(self) -> Option<&'static Download> {
+    fn download(self, os: &str, arch: &str) -> Option<&'static Download> {
         DOWNLOADS
             .iter()
-            .find(|it| it.tool == self && it.os == consts::OS && it.arch == consts::ARCH)
+            .find(|it| it.tool == self && it.os == os && it.arch == arch)
+    }
+
+    /// Whether this version can be used where no project asks for a certain one.
+    pub fn suits(self, version: &Version) -> bool {
+        // tinymist contains a Typst, which must be like the one in Rustex.
+        let Ok(typst) = Version::parse(Self::Typst.version()) else {
+            return false;
+        };
+        self != Self::Tinymist || (version.major, version.minor) == (typst.major, typst.minor)
     }
 
     fn file_name(self) -> String {
@@ -172,38 +199,61 @@ impl Toolbox {
         self.downloaded(tool).or_else(|| on_path(tool.name()))
     }
 
+    /// The newest one that suits this Rustex.
     pub fn downloaded(&self, tool: Tool) -> Option<PathBuf> {
-        let program = self.folder(tool).join(tool.program());
+        let newest = self.versions(tool).into_iter().find(|it| tool.suits(it))?;
+        self.version(tool, &newest)
+    }
+
+    /// The downloaded versions, newest first.
+    pub fn versions(&self, tool: Tool) -> Vec<Version> {
+        let folders = fs::read_dir(self.root.join(tool.name()));
+        let mut versions: Vec<_> = folders
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|it| Version::parse(it.file_name().to_str()?).ok())
+            .filter(|it| self.version(tool, it).is_some())
+            .collect();
+        versions.sort_by(|a, b| b.cmp(a));
+        versions
+    }
+
+    /// The program of a certain version, if it was downloaded.
+    pub fn version(&self, tool: Tool, version: &Version) -> Option<PathBuf> {
+        let program = self.folder(tool, version).join(tool.program());
         program.is_file().then_some(program)
     }
 
-    fn folder(&self, tool: Tool) -> PathBuf {
-        self.root.join(tool.name()).join(tool.version())
+    fn folder(&self, tool: Tool, version: &Version) -> PathBuf {
+        self.root.join(tool.name()).join(version.to_string())
     }
 
-    /// Downloads a tool and returns its program. Blocks until done.
+    /// Downloads the recommended version and returns its program. Blocks until
+    /// done.
     pub fn install(&self, tool: Tool, progress: &Progress) -> Result<PathBuf> {
-        let download = tool
-            .download()
+        let release = tool
+            .recommended()
             .with_context(|| format!("there is no {} build for this computer", tool.name()))?;
-        progress.set_total(download.size);
-        let mut response = http().get(download.url).call().context("downloading")?;
-        self.install_from(
-            tool,
-            &mut response.body_mut().as_reader(),
-            download,
-            progress,
-        )
+        self.install_release(&release, progress)
+    }
+
+    /// Downloads a certain version beside others, and returns its program.
+    /// Blocks until done.
+    pub fn install_release(&self, release: &Release, progress: &Progress) -> Result<PathBuf> {
+        progress.set_total(release.size);
+        let mut response = http().get(&release.url).call().context("downloading")?;
+        self.install_from(&mut response.body_mut().as_reader(), release, progress)
     }
 
     fn install_from(
         &self,
-        tool: Tool,
         source: &mut dyn Read,
-        download: &Download,
+        release: &Release,
         progress: &Progress,
     ) -> Result<PathBuf> {
-        let target = self.folder(tool);
+        let tool = release.tool;
+        let target = self.folder(tool, &release.version);
         let parent = self.root.join(tool.name());
         fs::create_dir_all(&parent)?;
         // Same file system as the target, so that moving it is one step.
@@ -214,8 +264,8 @@ impl Toolbox {
         fetch(
             source,
             &mut archive,
-            download.size,
-            Some(download.sha256),
+            release.size,
+            release.sha256.as_deref(),
             progress,
         )?;
 
@@ -224,12 +274,19 @@ impl Toolbox {
             unpack_all(&mut archive, &files)?;
             // Everything is in one folder with the name of the version.
             let folder = fs::read_dir(&files)?.next().context("an empty archive")??;
-            return replace(&folder.path(), &target, &parent).map(|()| target.join(tool.program()));
+            replace(&folder.path(), &target)?;
+            // Takes much space, and no project asks for an old one.
+            for old in self.versions(tool) {
+                if old != release.version {
+                    fs::remove_dir_all(self.folder(tool, &old)).ok();
+                }
+            }
+            return Ok(target.join(tool.program()));
         }
 
         let name = tool.file_name();
         let program = staging.path().join(&name);
-        unpack(&mut archive, download.url, &name, &program)?;
+        unpack(&mut archive, &release.url, &name, &program)?;
         drop(archive);
         #[cfg(unix)]
         {
@@ -237,8 +294,28 @@ impl Toolbox {
             fs::set_permissions(&program, fs::Permissions::from_mode(0o755))?;
             fs::set_permissions(staging.path(), fs::Permissions::from_mode(0o755))?;
         }
-        replace(staging.path(), &target, &parent)?;
+        replace(staging.path(), &target)?;
         Ok(target.join(name))
+    }
+
+    /// Removes the versions that only projects can use: all except the newest,
+    /// or all of a tool that is part of Rustex.
+    pub fn remove_spare(&self, tool: Tool) -> io::Result<()> {
+        for version in self.spare(tool) {
+            fs::remove_dir_all(self.folder(tool, &version))?;
+        }
+        Ok(())
+    }
+
+    /// The versions that [`Self::remove_spare`] removes.
+    pub fn spare(&self, tool: Tool) -> Vec<Version> {
+        let mut versions = self.versions(tool);
+        if tool != Tool::Typst
+            && let Some(newest) = versions.iter().position(|it| tool.suits(it))
+        {
+            versions.remove(newest);
+        }
+        versions
     }
 
     /// Removes a downloaded tool. One that came with the system stays.
@@ -317,20 +394,12 @@ fn fetch(
     Ok(())
 }
 
-/// Moves `new` to `target` and removes other versions next to it.
-fn replace(new: &Path, target: &Path, parent: &Path) -> Result<()> {
+/// Moves `new` to `target`.
+fn replace(new: &Path, target: &Path) -> io::Result<()> {
     if target.exists() {
         fs::remove_dir_all(target)?;
     }
-    fs::rename(new, target)?;
-    // Versions from before an update of Rustex.
-    for old in fs::read_dir(parent)?.flatten() {
-        let hidden = old.file_name().to_string_lossy().starts_with('.');
-        if old.path() != target && !hidden {
-            fs::remove_dir_all(old.path()).ok();
-        }
-    }
-    Ok(())
+    fs::rename(new, target)
 }
 
 /// Unpacks a whole archive, whose kind shows in its first bytes. The libraries
@@ -365,7 +434,12 @@ fn unpack(archive: &mut File, url: &str, name: &str, target: &Path) -> Result<()
             }
         }
     } else {
-        let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(archive));
+        let archive: Box<dyn Read> = if url.ends_with(".xz") {
+            Box::new(lzma_rust2::XzReader::new(archive, true))
+        } else {
+            Box::new(flate2::read::GzDecoder::new(archive))
+        };
+        let mut archive = tar::Archive::new(archive);
         for entry in archive.entries()? {
             let mut entry = entry?;
             let is_file = entry.header().entry_type().is_file();
@@ -412,45 +486,50 @@ mod tests {
         archive.finish().unwrap().into_inner()
     }
 
-    fn describe(bytes: &[u8], url: &'static str) -> Download {
+    fn describe(bytes: &[u8], url: &str, version: &str) -> Release {
         let hash: String = Sha256::digest(bytes)
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect();
-        Download {
+        Release {
             tool: Tool::Texlab,
-            os: "",
-            arch: "",
-            url,
+            version: Version::parse(version).unwrap(),
+            url: url.into(),
             size: bytes.len() as u64,
-            sha256: hash.leak(),
+            sha256: Some(hash),
         }
     }
 
     #[test]
-    fn installs_replaces_and_removes() {
+    fn installs_versions_and_removes_them() {
         let root = tempfile::tempdir().unwrap();
         let toolbox = Toolbox::new(root.path().into());
-        let old = root.path().join("texlab").join("1.0.0");
-        fs::create_dir_all(&old).unwrap();
         let path = format!("some folder/{}", Tool::Texlab.file_name());
-        for (bytes, url) in [
-            (tar_gz(&path, b"one"), "a.tar.gz"),
-            (zipped(&path, b"two"), "a.zip"),
+        for (bytes, url, version) in [
+            (tar_gz(&path, b"one"), "a.tar.gz", "9.0.0"),
+            (tar_gz(&path, b"one"), "a.tar.gz", "10.0.0"),
+            (zipped(&path, b"two"), "a.zip", "10.0.0"),
         ] {
             let progress = Progress::default();
-            let download = describe(&bytes, url);
+            let download = describe(&bytes, url, version);
             let program = toolbox
-                .install_from(Tool::Texlab, &mut &*bytes, &download, &progress)
+                .install_from(&mut &*bytes, &download, &progress)
                 .unwrap();
             let expected: &[u8] = if url == "a.zip" { b"two" } else { b"one" };
             assert_eq!(fs::read(&program).unwrap(), expected);
             assert_eq!(toolbox.find(Tool::Texlab), Some(program));
             assert_eq!(progress.bytes(), download.size);
         }
-        // Only the current version is left, without temporary files.
+        // No temporary files are left.
         let tools = root.path().join("texlab");
-        assert_eq!(fs::read_dir(tools).unwrap().count(), 1);
+        assert_eq!(fs::read_dir(tools).unwrap().count(), 2);
+        let version = |text| Version::parse(text).unwrap();
+        let all = [version("10.0.0"), version("9.0.0")];
+        assert_eq!(toolbox.versions(Tool::Texlab), all);
+        assert!(toolbox.version(Tool::Texlab, &all[1]).is_some());
+        assert_eq!(toolbox.spare(Tool::Texlab), all[1..]);
+        toolbox.remove_spare(Tool::Texlab).unwrap();
+        assert_eq!(toolbox.versions(Tool::Texlab), all[..1]);
         toolbox.remove(Tool::Texlab).unwrap();
         toolbox.remove(Tool::Texlab).unwrap();
         assert_eq!(toolbox.downloaded(Tool::Texlab), None);
@@ -461,10 +540,10 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let toolbox = Toolbox::new(root.path().into());
         let good = tar_gz(&Tool::Texlab.file_name(), b"program");
-        let download = describe(&good, "a.tar.gz");
+        let download = describe(&good, "a.tar.gz", "1.0.0");
         let install = |mut bytes: &[u8], progress: &Progress| {
             toolbox
-                .install_from(Tool::Texlab, &mut bytes, &download, progress)
+                .install_from(&mut bytes, &download, progress)
                 .unwrap_err()
                 .to_string()
         };

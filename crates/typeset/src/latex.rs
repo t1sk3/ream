@@ -3,21 +3,20 @@
 
 use std::{
     env, fs,
-    io::{self, ErrorKind, Read as _, Seek as _},
+    io::{self, Read as _, Seek as _},
     iter,
     path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
+    process::{Command, Stdio},
     sync::{
-        Arc, Mutex,
+        Mutex,
         atomic::{AtomicBool, Ordering},
     },
-    thread,
-    time::Duration,
 };
 
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Context as _, Result};
 
-use crate::{Output, Place, Problem, Spot, Target, synctex::Links};
+pub use crate::process::Cancel;
+use crate::{Output, Place, Problem, Spot, Target, process::run, synctex::Links};
 
 /// What builds the documents.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,20 +26,6 @@ pub enum Engine {
     Latexmk(Option<PathBuf>),
     /// The program of this name. It downloads the packages it needs.
     Tectonic(PathBuf),
-}
-
-/// Stops the build it was handed to.
-#[derive(Clone, Default)]
-pub struct Cancel(Arc<AtomicBool>);
-
-impl Cancel {
-    pub fn cancel(&self) {
-        self.0.store(true, Ordering::Relaxed);
-    }
-
-    fn is_cancelled(&self) -> bool {
-        self.0.load(Ordering::Relaxed)
-    }
 }
 
 /// Builds one LaTeX document. Intermediate files stay out of the project and
@@ -117,7 +102,7 @@ impl Builder {
             .stdin(Stdio::null())
             .stdout(console.try_clone()?)
             .stderr(console.try_clone()?);
-        let Some(success) = run(&mut command, cancel)? else {
+        let Some(success) = run(&mut command, "LaTeX", cancel)? else {
             return Ok(None);
         };
         self.has_failed.store(!success, Ordering::Relaxed);
@@ -212,10 +197,6 @@ impl Builder {
     }
 }
 
-/// Keeps Windows from opening a console.
-#[cfg(windows)]
-const NO_WINDOW: u32 = 0x0800_0000;
-
 /// Honours `% !TEX program = xelatex`, as most LaTeX editors do.
 fn engine_option(source: &str) -> &'static str {
     let program = magic_comment(source, &["program", "ts-program"]);
@@ -239,55 +220,6 @@ fn magic_comment<'a>(source: &'a str, keys: &[&str]) -> Option<&'a str> {
         let mut words = key.split_whitespace();
         (words.next()? == "!tex" && keys.contains(&words.next()?)).then(|| value.trim())
     })
-}
-
-/// Returns whether the command succeeded, or `None` if it was cancelled.
-fn run(command: &mut Command, cancel: &Cancel) -> Result<Option<bool>> {
-    // latexmk starts other programs, which have to stop with it.
-    #[cfg(unix)]
-    std::os::unix::process::CommandExt::process_group(command, 0);
-    #[cfg(windows)]
-    std::os::windows::process::CommandExt::creation_flags(command, NO_WINDOW);
-    if cancel.is_cancelled() {
-        return Ok(None);
-    }
-    let mut child = match command.spawn() {
-        Ok(child) => child,
-        Err(error) if error.kind() == ErrorKind::NotFound => {
-            bail!("LaTeX is not installed")
-        }
-        Err(error) => return Err(error).context("starting LaTeX"),
-    };
-    loop {
-        if let Some(status) = child.try_wait()? {
-            return Ok(Some(status.success()));
-        }
-        if cancel.is_cancelled() {
-            stop(&mut child);
-            child.wait()?;
-            return Ok(None);
-        }
-        thread::sleep(Duration::from_millis(20));
-    }
-}
-
-#[cfg(unix)]
-fn stop(child: &mut Child) {
-    use rustix::process::{Pid, Signal, kill_process_group};
-    if let Some(group) = Pid::from_raw(child.id().cast_signed()) {
-        kill_process_group(group, Signal::KILL).ok();
-    }
-}
-
-#[cfg(windows)]
-fn stop(child: &mut Child) {
-    Command::new("taskkill")
-        .args(["/T", "/F", "/PID", &child.id().to_string()])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .ok();
-    child.kill().ok();
 }
 
 /// Tectonic stops at the first error and reports it on the console.

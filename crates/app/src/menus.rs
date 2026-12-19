@@ -101,6 +101,8 @@ fn menus(state: &MenuState) -> Vec<Menu> {
             MenuItem::action("Work Together…", ws::ShowSharing),
             line(),
             MenuItem::action("Programs…", ws::ShowPrograms),
+            MenuItem::action("Versions for This Project…", ws::ShowVersions)
+                .disabled(!state.has_folder),
             MenuItem::action("AI Agents…", ws::ShowAgents),
         ]),
     ]);

@@ -5,20 +5,21 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anyhow::{Context as _, Result};
+use anyhow::{Result, bail};
 use futures_channel::oneshot;
 use futures_util::future::{Either, select};
 use gpui_kit::{
-    AppContext as _, Context, EventEmitter, InteractiveElement as _, IntoElement, MouseButton,
+    App, AppContext as _, Context, EventEmitter, InteractiveElement as _, IntoElement, MouseButton,
     MouseDownEvent, ParentElement as _, PinchEvent, Pixels, Point, Render, RenderImage,
     ScrollEvent, ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _, Task,
     Window, black, canvas, component::ActiveTheme as _, div, img, px, rgba, white,
 };
+use rustex_toolchain::{Tool, Version, Versions};
 use rustex_typeset::{
     Output, Place, Problem, Spot, Target,
     latex::{self, Cancel, Engine},
     pdf::{Document, PageImage},
-    typst,
+    typst, typst_program,
 };
 
 use crate::{languages::language_of, settings::Settings, tools::Tools};
@@ -41,6 +42,35 @@ enum Compiler {
     Typst(Arc<Mutex<typst::Compiler>>),
     /// Runs on the saved files.
     Latex(Arc<latex::Builder>),
+    /// A version of Typst that the project asks for. Runs on the saved files.
+    OtherTypst(Arc<typst_program::Builder>, Version),
+}
+
+impl Compiler {
+    fn new(root: &Path, main: &Path, versions: &Versions) -> Result<Self> {
+        if language_of(main) != "typst" {
+            return Ok(Self::Latex(Arc::new(latex::Builder::new(main)?)));
+        }
+        match versions.get(Tool::Typst) {
+            Some(version) if version.to_string() != Tool::Typst.version() => {
+                let builder = typst_program::Builder::new(root, main)?;
+                Ok(Self::OtherTypst(Arc::new(builder), version.clone()))
+            }
+            _ => {
+                let compiler = typst::Compiler::new(root, main)?;
+                Ok(Self::Typst(Arc::new(Mutex::new(compiler))))
+            }
+        }
+    }
+}
+
+const NO_JUMPS: &str = "only the Typst that is part of Rustex knows where text ended up";
+
+/// A compiler with the program it needs.
+enum Job {
+    Typst(Arc<Mutex<typst::Compiler>>),
+    Latex(Arc<latex::Builder>, Engine),
+    OtherTypst(Arc<typst_program::Builder>, PathBuf),
 }
 
 /// Only pages near the visible part have an image.
@@ -55,6 +85,9 @@ struct Page {
 pub struct Preview {
     /// Folder that the files in [`Self::problems`] are relative to.
     folder: PathBuf,
+    main: PathBuf,
+    /// What the project asks for.
+    versions: Versions,
     compiler: Compiler,
     pages: Vec<Page>,
     layout: Layout,
@@ -90,20 +123,15 @@ pub fn can_compile(path: &Path) -> bool {
 
 impl Preview {
     /// `root` is the project folder; Typst files may use anything inside it.
-    pub fn new(root: Option<&Path>, main: &Path) -> Result<Self> {
+    pub fn new(root: Option<&Path>, main: &Path, versions: &Versions) -> Result<Self> {
         let parent = main.parent().unwrap_or(Path::new("/"));
-        let (folder, compiler) = if language_of(main) == "typst" {
-            let root = root.filter(|root| main.starts_with(root)).unwrap_or(parent);
-            let compiler = typst::Compiler::new(root, main)?;
-            (root, Compiler::Typst(Arc::new(Mutex::new(compiler))))
-        } else {
-            (
-                parent,
-                Compiler::Latex(Arc::new(latex::Builder::new(main)?)),
-            )
-        };
+        let root = root.filter(|root| main.starts_with(root) && language_of(main) == "typst");
+        let folder = root.unwrap_or(parent);
+        let compiler = Compiler::new(folder, main, versions)?;
         Ok(Self {
             folder: folder.to_path_buf(),
+            main: main.to_path_buf(),
+            versions: versions.clone(),
             compiler,
             pages: Vec::new(),
             layout: Layout {
@@ -125,6 +153,31 @@ impl Preview {
             task: Task::ready(()),
             cancel: Cancel::default(),
             waiting: Vec::new(),
+        })
+    }
+
+    /// Uses the versions that the project asks for from the next build on.
+    pub fn use_versions(&mut self, versions: &Versions) {
+        if self.versions == *versions {
+            return;
+        }
+        match Compiler::new(&self.folder, &self.main, versions) {
+            Ok(compiler) => self.compiler = compiler,
+            Err(error) => self.status = format!("Preview failed: {error:#}").into(),
+        }
+        self.versions = versions.clone();
+    }
+
+    fn job(&self, cx: &App) -> Result<Job> {
+        let tools = Tools::shared(cx).read(cx);
+        Ok(match &self.compiler {
+            Compiler::Typst(compiler) => Job::Typst(compiler.clone()),
+            Compiler::Latex(builder) => {
+                Job::Latex(builder.clone(), tools.latex_engine(&self.versions)?)
+            }
+            Compiler::OtherTypst(builder, version) => {
+                Job::OtherTypst(builder.clone(), tools.version(Tool::Typst, version)?)
+            }
         })
     }
 
@@ -153,6 +206,7 @@ impl Preview {
                         Ok(compiler.spot_of(&file, offset))
                     }
                     Compiler::Latex(builder) => builder.spot_of(&file, line),
+                    Compiler::OtherTypst(..) => bail!(NO_JUMPS),
                 }
             });
             let spot = spot.await;
@@ -180,6 +234,7 @@ impl Preview {
                         Ok(compiler.target_at(spot))
                     }
                     Compiler::Latex(builder) => builder.target_at(spot),
+                    Compiler::OtherTypst(..) => bail!(NO_JUMPS),
                 }
             });
             let target = target.await;
@@ -371,12 +426,11 @@ impl Preview {
         self.cancel.cancel();
         self.cancel = Cancel::default();
         let cancel = self.cancel.clone();
-        let compiler = self.compiler.clone();
         let live = self.is_live();
-        let engine = Tools::shared(cx).read(cx).latex_engine();
+        let job = self.job(cx);
         if !live {
-            self.status = match &engine {
-                Some(Engine::Tectonic(_)) if self.pages.is_empty() => {
+            self.status = match &job {
+                Ok(Job::Latex(_, Engine::Tectonic(_))) if self.pages.is_empty() => {
                     "Building… Tectonic downloads missing packages, so the first time takes minutes"
                         .into()
                 }
@@ -392,8 +446,7 @@ impl Preview {
                     .await;
             }
             let start = Instant::now();
-            let mut building = cx
-                .background_spawn(async move { build(&compiler, engine.as_ref(), &open, &cancel) });
+            let mut building = cx.background_spawn(async move { build(job?, &open, &cancel) });
             let result = loop {
                 let pause = cx.background_executor().timer(Duration::from_millis(300));
                 match select(building, pause).await {
@@ -468,18 +521,11 @@ struct Built {
 }
 
 /// `None` if cancelled.
-fn build(
-    compiler: &Compiler,
-    engine: Option<&Engine>,
-    open: &[(PathBuf, String)],
-    cancel: &Cancel,
-) -> Result<Option<Built>> {
-    let output = match compiler {
-        Compiler::Typst(compiler) => Some(compiler.lock().expect("compiler lock").compile(open)),
-        Compiler::Latex(builder) => {
-            let engine = engine.context("LaTeX is not installed")?;
-            builder.build(engine, cancel)?
-        }
+fn build(job: Job, open: &[(PathBuf, String)], cancel: &Cancel) -> Result<Option<Built>> {
+    let output = match job {
+        Job::Typst(compiler) => Some(compiler.lock().expect("compiler lock").compile(open)),
+        Job::Latex(builder, engine) => builder.build(&engine, cancel)?,
+        Job::OtherTypst(builder, program) => builder.build(&program, cancel)?,
     };
     let Some(Output { pdf, problems, log }) = output else {
         return Ok(None);

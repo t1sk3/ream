@@ -73,6 +73,15 @@ Settings are in `rustex/settings.json` in your configuration folder (`~/.config`
 
 Completion and help on hover come from [tinymist](https://github.com/Myriad-Dreamin/tinymist) (Typst) and [texlab](https://github.com/latex-lsp/texlab) (LaTeX). Download them under "Programs…" in the Tools menu, along with [Tectonic](https://tectonic-typesetting.github.io), which builds LaTeX if you have no LaTeX installed. Rustex also finds them on your `PATH`.
 
+"Look for updates" there finds newer versions. "Versions for This Project…" in the Tools menu binds a project to certain versions of Typst, Tectonic and the two helpers. They are kept in `rustex.toml` in the project's folder, so that everyone who works on it gets the same result:
+
+```toml
+[versions]
+typst = "0.14.2"
+```
+
+Rustex offers to download what is missing. Another Typst than the built-in one updates the preview when you save instead of while you type, and cannot jump between text and page.
+
 The same place offers the complete [TeX Live](https://tug.org/texlive/) in three sizes, from 250 MB to 1.8 GB to download. It stays in Rustex's own folder, needs no administrator rights, and can be extended or removed there. Once installed, Rustex uses it instead of other LaTeX installations, and an error about a missing package gets a button that installs the package. On Linux it needs Perl.
 
 Typst packages are downloaded when a document imports them, into the same folder that the `typst` command uses.
