@@ -6,6 +6,7 @@ mod document;
 mod language_server;
 mod languages;
 mod preview;
+mod prompt;
 mod settings;
 mod shared_editor;
 mod tools;
@@ -17,6 +18,7 @@ use gpui_kit::{
     App, AppContext as _, KeyBinding, TaskExt as _, TitlebarOptions, WindowOptions,
     base::input::ShowCompletions,
 };
+use rustex_agents::tools::{ARGUMENT, connect};
 use rustex_project::{Recovery, TextFile, Unsaved};
 
 use crate::{
@@ -30,6 +32,15 @@ use crate::{
 };
 
 fn main() -> ExitCode {
+    if env::args_os().nth(1).is_some_and(|it| it == ARGUMENT) {
+        return match connect() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("rustex: cannot reach the window: {error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let start = match env::args_os().nth(1).map(PathBuf::from) {
         None => Start::Welcome,
         Some(path) if path.is_dir() => Start::Folder(path),
@@ -45,6 +56,9 @@ fn main() -> ExitCode {
         .with_assets(assets::AppAssets)
         .run(move |cx: &mut App| {
             init(Settings::load(Settings::default_path()), cx);
+            if cfg!(target_os = "linux") {
+                prompt::use_own_prompts(cx);
+            }
             let (recovery, unsaved) = match start_recovery() {
                 Ok((recovery, unsaved)) => (Some(recovery), unsaved),
                 Err(error) => {

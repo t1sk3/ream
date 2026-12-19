@@ -6,6 +6,7 @@ use std::{
 };
 
 use anyhow::{Context as _, Result};
+use futures_channel::oneshot;
 use gpui_kit::{
     AppContext as _, Context, EventEmitter, InteractiveElement as _, IntoElement, MouseButton,
     MouseDownEvent, ParentElement as _, Pixels, Point, Render, RenderImage, ScrollHandle,
@@ -64,6 +65,8 @@ pub struct Preview {
     jump: Task<()>,
     task: Task<()>,
     cancel: Cancel,
+    /// Who waits for the end of the current build.
+    waiting: Vec<oneshot::Sender<()>>,
 }
 
 /// Whether a file of this name can be compiled on its own.
@@ -99,6 +102,7 @@ impl Preview {
             jump: Task::ready(()),
             task: Task::ready(()),
             cancel: Cancel::default(),
+            waiting: Vec::new(),
         })
     }
 
@@ -202,6 +206,18 @@ impl Preview {
         });
     }
 
+    /// Resolves after the build that runs or is about to start. Fails if the
+    /// preview is closed before.
+    pub fn next_build(&mut self) -> oneshot::Receiver<()> {
+        let (sender, receiver) = oneshot::channel();
+        self.waiting.push(sender);
+        receiver
+    }
+
+    pub fn page_count(&self) -> usize {
+        self.pages.len()
+    }
+
     /// Compiles in the background with the unsaved text of `open` files. A
     /// newer build replaces an older one, whose result is dropped.
     pub fn refresh(
@@ -268,6 +284,9 @@ impl Preview {
                         };
                     }
                     Err(error) => this.status = format!("Preview failed: {error:#}").into(),
+                }
+                for waiting in this.waiting.drain(..) {
+                    waiting.send(()).ok();
                 }
                 cx.notify();
             })

@@ -19,6 +19,7 @@ rustex-language = { path = "crates/language" }
 
 agent-client-protocol-schema = { version = "1.26", default-features = false }
 anyhow = "1"
+base64 = "0.22"
 dirs = "7"
 flate2 = "1"
 futures-channel = "0.3"
@@ -44,12 +45,13 @@ tree-sitter-latex = { package = "codebook-tree-sitter-latex", version = "0.6" }
 tree-sitter-typst = { package = "codebook-tree-sitter-typst", version = "0.12" }
 
 # The UI toolkit is young: pin it exactly and upgrade deliberately.
+getrandom = "0.4"
 gpui-kit = { version = "=1.0.0", features = ["tree-sitter"] }
 hayro = "0.10"
 iroh = "1.7"
 loro = "1.21"
 lsp-types = "0.97"
-image = { version = "0.25", default-features = false }
+image = { version = "0.25", default-features = false, features = ["png"] }
 # One Typst release across all of its crates.
 typst = "=0.15.1"
 typst-ide = "=0.15.1"

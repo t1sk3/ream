@@ -78,6 +78,8 @@ An agent is a program that runs with your rights. Changes it makes through Ruste
 
 Tick "Accept edits" below the input to let agents change ordinary project files without asking. Rustex remembers this per project. Commands, hidden files such as those in `.git`, and files outside of the project still ask.
 
+Rustex also offers agents two tools of its own: one builds the open document and returns its errors, the other shows a finished page as a picture.
+
 ## Code layout
 
 | Crate | Contents |

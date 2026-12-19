@@ -1,0 +1,287 @@
+//! Lets an agent look at the finished document.
+//!
+//! Agents get tools through the Model Context Protocol: they start a program
+//! and talk to it. That program is Rustex itself, which then only connects the
+//! agent to the window it belongs to.
+
+use std::{
+    env,
+    io::{self, BufRead, BufReader, Read, Write},
+    net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream},
+    path::Path,
+    sync::{Arc, atomic::AtomicBool, atomic::Ordering, mpsc as blocking},
+    thread,
+    time::Duration,
+};
+
+use base64::{Engine as _, prelude::BASE64_STANDARD};
+use futures_channel::mpsc;
+use serde_json::{Value, json};
+
+use crate::protocol::{EnvVariable, McpServer, McpServerStdio};
+
+const ADDRESS: &str = "RUSTEX_TOOLS_ADDRESS";
+const TOKEN: &str = "RUSTEX_TOOLS_TOKEN";
+
+/// The argument that makes the Rustex program call [`connect`].
+pub const ARGUMENT: &str = "--agent-tools";
+
+/// No request is this long.
+const MAX_REQUEST: u64 = 1024 * 1024;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Look {
+    /// Build the document and tell what is wrong with it.
+    Check,
+    /// Show a page, counted from 1.
+    Page(usize),
+}
+
+pub enum Sight {
+    Text(String),
+    Png(Vec<u8>),
+}
+
+pub type Answer = Result<Sight, String>;
+
+/// A request and where to send the answer.
+pub type Looks = mpsc::UnboundedReceiver<(Look, blocking::Sender<Answer>)>;
+
+/// Listens on this computer until dropped. A random token keeps other programs
+/// out.
+pub struct ToolServer {
+    address: SocketAddr,
+    token: String,
+    is_closed: Arc<AtomicBool>,
+}
+
+impl ToolServer {
+    pub fn start() -> io::Result<(Self, Looks)> {
+        let mut secret = [0; 32];
+        getrandom::fill(&mut secret).map_err(io::Error::other)?;
+        let token = BASE64_STANDARD.encode(secret);
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+        let this = Self {
+            address: listener.local_addr()?,
+            token: token.clone(),
+            is_closed: Arc::default(),
+        };
+        let (looks, receiver) = mpsc::unbounded();
+        let is_closed = this.is_closed.clone();
+        thread::spawn(move || {
+            for stream in listener.incoming() {
+                if is_closed.load(Ordering::Relaxed) {
+                    return;
+                }
+                let (Ok(stream), token, looks) = (stream, token.clone(), looks.clone()) else {
+                    continue;
+                };
+                thread::spawn(move || serve(&stream, &token, &looks).ok());
+            }
+        });
+        Ok((this, receiver))
+    }
+
+    /// What tells an agent how to get the tools.
+    pub fn describe(&self, program: &Path) -> McpServer {
+        let server = McpServerStdio::new("rustex", program)
+            .args(vec![ARGUMENT.to_string()])
+            .env(vec![
+                EnvVariable::new(ADDRESS, self.address.to_string()),
+                EnvVariable::new(TOKEN, self.token.clone()),
+            ]);
+        McpServer::Stdio(server)
+    }
+}
+
+impl Drop for ToolServer {
+    fn drop(&mut self) {
+        self.is_closed.store(true, Ordering::Relaxed);
+        // Wakes the listening thread.
+        TcpStream::connect_timeout(&self.address, Duration::from_secs(1)).ok();
+    }
+}
+
+/// What the program that the agent starts does: pass everything along.
+pub fn connect() -> io::Result<()> {
+    let setting = |name| env::var(name).map_err(io::Error::other);
+    let address: SocketAddr = setting(ADDRESS)?.parse().map_err(io::Error::other)?;
+    let mut stream = TcpStream::connect(address)?;
+    writeln!(stream, "{}", setting(TOKEN)?)?;
+    let mut answers = stream.try_clone()?;
+    thread::spawn(move || {
+        io::copy(&mut io::stdin().lock(), &mut stream).ok();
+        stream.shutdown(Shutdown::Write).ok();
+    });
+    let mut output = io::stdout().lock();
+    let mut buffer = vec![0; 64 * 1024];
+    loop {
+        let count = answers.read(&mut buffer)?;
+        if count == 0 {
+            return Ok(());
+        }
+        output.write_all(&buffer[..count])?;
+        output.flush()?;
+    }
+}
+
+type Requests = mpsc::UnboundedSender<(Look, blocking::Sender<Answer>)>;
+
+fn serve(mut stream: &TcpStream, token: &str, looks: &Requests) -> io::Result<()> {
+    let mut input = BufReader::new(stream);
+    let mut line = String::new();
+    stream.set_read_timeout(Some(Duration::from_secs(10)))?;
+    (&mut input).take(1000).read_line(&mut line)?;
+    if line.trim_end() != token {
+        return Ok(());
+    }
+    stream.set_read_timeout(None)?;
+    loop {
+        line.clear();
+        let length = (&mut input).take(MAX_REQUEST).read_line(&mut line)?;
+        if length == 0 || length as u64 == MAX_REQUEST {
+            return Ok(());
+        }
+        let Ok(request) = serde_json::from_str::<Value>(&line) else {
+            continue;
+        };
+        // Messages without a number want no answer.
+        let Some(id) = request.get("id") else {
+            continue;
+        };
+        let mut answer = json!({ "jsonrpc": "2.0", "id": id });
+        match respond(&request, looks) {
+            Some(result) => answer["result"] = result,
+            None => answer["error"] = json!({ "code": -32601, "message": "not supported" }),
+        }
+        let mut answer = answer.to_string();
+        answer.push('\n');
+        stream.write_all(answer.as_bytes())?;
+    }
+}
+
+fn respond(request: &Value, looks: &Requests) -> Option<Value> {
+    let parameters = &request["params"];
+    match request["method"].as_str()? {
+        "initialize" => Some(json!({
+            "protocolVersion": parameters["protocolVersion"].as_str().unwrap_or("2025-06-18"),
+            "capabilities": { "tools": {} },
+            "serverInfo": { "name": "rustex", "version": env!("CARGO_PKG_VERSION") },
+        })),
+        "ping" => Some(json!({})),
+        "tools/list" => Some(json!({ "tools": [
+            {
+                "name": "check_document",
+                "description": "Builds the Typst or LaTeX document that is open in Rustex and \
+                    returns its errors, warnings and number of pages. Use it after changing the \
+                    document.",
+                "inputSchema": { "type": "object", "properties": {} },
+                "annotations": { "readOnlyHint": true },
+            },
+            {
+                "name": "view_page",
+                "description": "Returns a picture of a page of the document as it was last built. \
+                    Use it to check the layout.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "page": { "type": "integer", "minimum": 1, "description": "Counted from 1" },
+                    },
+                    "required": ["page"],
+                },
+                "annotations": { "readOnlyHint": true },
+            },
+        ] })),
+        "tools/call" => {
+            let look = match parameters["name"].as_str()? {
+                "check_document" => Look::Check,
+                "view_page" => {
+                    let page = parameters["arguments"]["page"].as_u64().unwrap_or(1);
+                    Look::Page(usize::try_from(page).unwrap_or(usize::MAX))
+                }
+                _ => return None,
+            };
+            let (sender, answer) = blocking::channel();
+            looks.unbounded_send((look, sender)).ok();
+            let answer = answer
+                .recv()
+                .unwrap_or_else(|_| Err("Rustex did not answer".to_string()));
+            Some(match answer {
+                Ok(Sight::Text(text)) => json!({ "content": [{ "type": "text", "text": text }] }),
+                Ok(Sight::Png(image)) => json!({ "content": [{
+                    "type": "image",
+                    "data": BASE64_STANDARD.encode(image),
+                    "mimeType": "image/png",
+                }] }),
+                Err(error) => json!({
+                    "content": [{ "type": "text", "text": error }],
+                    "isError": true,
+                }),
+            })
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use futures_executor::block_on_stream;
+
+    use super::*;
+
+    fn ask(stream: &TcpStream, request: &Value) -> Value {
+        let mut writer = stream;
+        writeln!(writer, "{request}").unwrap();
+        let mut line = String::new();
+        BufReader::new(stream).read_line(&mut line).unwrap();
+        serde_json::from_str(&line).unwrap()
+    }
+
+    #[test]
+    fn offers_its_tools() {
+        let (server, looks) = ToolServer::start().unwrap();
+        thread::spawn(move || {
+            for (look, answer) in block_on_stream(looks) {
+                let sight = match look {
+                    Look::Check => Ok(Sight::Text("fine".into())),
+                    Look::Page(2) => Ok(Sight::Png(b"png".to_vec())),
+                    Look::Page(_) => Err("no such page".into()),
+                };
+                answer.send(sight).ok();
+            }
+        });
+        let mut stream = TcpStream::connect(server.address).unwrap();
+        writeln!(stream, "{}", server.token).unwrap();
+        let hello = json!({ "id": 0, "method": "initialize",
+            "params": { "protocolVersion": "2025-03-26" } });
+        assert_eq!(
+            ask(&stream, &hello)["result"]["protocolVersion"],
+            "2025-03-26"
+        );
+        writeln!(stream, r#"{{ "method": "notifications/initialized" }}"#).unwrap();
+        let tools = ask(&stream, &json!({ "id": 1, "method": "tools/list" }));
+        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 2);
+
+        let call = |name: &str, page: u64| {
+            let parameters = json!({ "name": name, "arguments": { "page": page } });
+            let request = json!({ "id": 2, "method": "tools/call", "params": parameters });
+            ask(&stream, &request)["result"].clone()
+        };
+        assert_eq!(call("check_document", 0)["content"][0]["text"], "fine");
+        assert_eq!(call("view_page", 2)["content"][0]["data"], "cG5n");
+        assert_eq!(call("view_page", 3)["isError"], true);
+        let unknown = ask(&stream, &json!({ "id": 3, "method": "resources/list" }));
+        assert_eq!(unknown["error"]["code"], -32601);
+    }
+
+    #[test]
+    fn hangs_up_on_strangers() {
+        let (server, _looks) = ToolServer::start().unwrap();
+        let mut stream = TcpStream::connect(server.address).unwrap();
+        writeln!(stream, "guess\n{{\"id\": 1, \"method\": \"ping\"}}").unwrap();
+        let mut answer = String::new();
+        // Either end of the connection may notice first.
+        stream.read_to_string(&mut answer).ok();
+        assert_eq!(answer, "");
+    }
+}

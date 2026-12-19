@@ -37,6 +37,7 @@ use rustex_agents::{
         SelectedPermissionOutcome, SessionId, StopReason, ToolCall, ToolCallContent, ToolCallId,
         ToolCallStatus, ToolKind, WriteTextFileRequest, WriteTextFileResponse,
     },
+    tools::ToolServer,
 };
 
 use crate::{settings::Settings, workspace::Workspace};
@@ -86,6 +87,8 @@ pub struct Chat {
     name: SharedString,
     agent: Option<Agent>,
     login_methods: Vec<AuthMethod>,
+    /// Lets the agent see the finished document.
+    tools: Option<ToolServer>,
     state: State,
     conversation: Conversation,
     questions: Vec<Question>,
@@ -101,6 +104,7 @@ pub struct Chat {
     /// Starting, logging in or waiting for the end of a turn.
     task: Task<()>,
     listening: Task<()>,
+    answering: Task<()>,
     _subscription: Subscription,
 }
 
@@ -131,6 +135,7 @@ impl Chat {
             name: "".into(),
             agent: None,
             login_methods: Vec::new(),
+            tools: None,
             state: State::Choosing,
             conversation: Conversation::default(),
             questions: Vec::new(),
@@ -142,6 +147,7 @@ impl Chat {
             input,
             task: Task::ready(()),
             listening: Task::ready(()),
+            answering: Task::ready(()),
             _subscription: subscription,
         }
     }
@@ -150,11 +156,32 @@ impl Chat {
         self.leave(cx);
         match Agent::start(command, &self.root) {
             Ok((agent, events)) => {
+                self.offer_tools(window, cx);
                 self.begin(command.name.clone().into(), agent, events, window, cx);
             }
             Err(error) => self.problem = format!("{error:#}").into(),
         }
         cx.notify();
+    }
+
+    fn offer_tools(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Ok((server, mut looks)) = ToolServer::start() else {
+            // The agent can still work, only with less insight.
+            return;
+        };
+        self.tools = Some(server);
+        self.answering = cx.spawn_in(window, async move |this, cx| {
+            while let Some((look, reply)) = looks.next().await {
+                let answer = this.update_in(cx, |this, window, cx| {
+                    this.workspace
+                        .update(cx, |it, cx| it.look_for_agent(look, window, cx))
+                });
+                let Ok(Ok(answer)) = answer else { return };
+                // Another request may come in meanwhile.
+                cx.background_spawn(async move { reply.send(answer.await).ok() })
+                    .detach();
+            }
+        });
     }
 
     fn begin(
@@ -197,7 +224,10 @@ impl Chat {
         if let State::Ready(session) = &self.state {
             agent.cancel(session.clone());
         }
-        let session = agent.new_session(&self.root);
+        let program = std::env::current_exe().ok();
+        let tools = self.tools.as_ref().zip(program);
+        let tools = tools.map(|(tools, program)| tools.describe(&program));
+        let session = agent.new_session(&self.root, tools.into_iter().collect());
         self.clear(cx);
         self.state = State::Starting;
         self.task = cx.spawn_in(window, async move |this, cx| {
@@ -251,7 +281,9 @@ impl Chat {
         self.clear(cx);
         self.listening = Task::ready(());
         self.task = Task::ready(());
+        self.answering = Task::ready(());
         self.agent = None;
+        self.tools = None;
         self.state = State::Choosing;
         cx.notify();
     }

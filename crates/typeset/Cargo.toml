@@ -20,7 +20,7 @@ typst-pdf.workspace = true
 rustix.workspace = true
 
 [dev-dependencies]
-image = { workspace = true, features = ["png"] }
+image.workspace = true
 
 [lints]
 workspace = true

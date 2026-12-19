@@ -8860,6 +8860,7 @@ dependencies = [
  "codebook-tree-sitter-latex",
  "codebook-tree-sitter-typst",
  "dirs 7.0.0",
+ "futures-channel",
  "futures-util",
  "gpui-kit",
  "image",
@@ -8884,8 +8885,10 @@ version = "0.1.0"
 dependencies = [
  "agent-client-protocol-schema",
  "anyhow",
+ "base64 0.22.1",
  "futures-channel",
  "futures-executor",
+ "getrandom 0.4.4",
  "rustix",
  "serde",
  "serde_json",

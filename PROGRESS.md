@@ -2,12 +2,12 @@
 
 <!-- progress -->
 ```text
-Everything   █████████████░░░░░░░░░░░░░░░░░  43%  25 of 57 steps
+Everything   █████████████░░░░░░░░░░░░░░░░░  45%  26 of 57 steps
 
 0 ██████████████░░░░░░  5/7  foundation and risk checks
 1 ████████████████████ 18/18 MVP
 2 ░░░░░░░░░░░░░░░░░░░░  0/5  full download manager
-3 ██████░░░░░░░░░░░░░░  2/6  AI chat over ACP
+3 ██████████░░░░░░░░░░  3/6  AI chat over ACP
 4 ░░░░░░░░░░░░░░░░░░░░  0/7  serverless collaboration
 5 ░░░░░░░░░░░░░░░░░░░░  0/5  always available
 6 ░░░░░░░░░░░░░░░░░░░░  0/5  complete writing environment
@@ -21,7 +21,7 @@ Follows the milestones in [PLAN.md](PLAN.md). Last updated 2026-12-19.
 
 ## Now
 
-Milestone 0 is done except for the items marked open. All steps of milestone 1, the MVP, are done on Linux; it still has to be tried on macOS and Windows. Milestone 3, AI chat, is in progress. Next there: giving agents the compile errors, and several conversations.
+Milestone 0 is done except for the items marked open. All steps of milestone 1, the MVP, are done on Linux; it still has to be tried on macOS and Windows. Milestone 3, AI chat, is in progress. Next there: several conversations and history.
 
 ## Milestone 0: foundation and risk checks
 
@@ -60,7 +60,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - [ ] Install agents. Installed ones are found, and others can be added under `agents` in the settings file; nothing is downloaded yet.
 - [ ] Find or download Node for agents that need it
 - [x] Changes appear as a diff to accept or reject, or are accepted without asking if the user wants that for a project; commands and files outside of the project ask first
-- [ ] Give agents compile errors and rendered pages
+- [x] Give agents compile errors and rendered pages, through two tools that Rustex offers them
 - [x] Logins stay with the agent; Rustex stores no keys
 
 ## Findings
@@ -114,6 +114,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 
 ## Known gaps
 
+- The document tools for agents show the document of the active tab. They were tried with a stand-in agent only.
 - The questions cover what an agent does through Rustex. An agent is a program with the user's rights, and one that uses its own tools decides itself when to ask. It may also read files directly and then misses unsaved text.
 - An agent may only offer a login that needs a terminal. Rustex cannot show that and says so.
 

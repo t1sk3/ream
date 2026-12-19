@@ -4,6 +4,7 @@ mod connection;
 mod conversation;
 mod known;
 mod scope;
+pub mod tools;
 
 /// The messages of the protocol.
 pub use agent_client_protocol_schema::v1 as protocol;

@@ -1,7 +1,10 @@
 use std::fs;
 
 use gpui_kit::{AnyWindowHandle, TestAppContext, base::Root};
-use rustex_agents::FakeAgent;
+use rustex_agents::{
+    FakeAgent,
+    tools::{Look, Sight},
+};
 use serde_json::{Value, json};
 
 use super::*;
@@ -308,4 +311,50 @@ fn gives_agents_the_lines_they_ask_for() {
     assert_eq!(lines_of(text, Some(2), Some(2)), "2\n3\n");
     assert_eq!(lines_of(text, Some(4), None), "4");
     assert_eq!(lines_of(text, Some(9), Some(1)), "");
+}
+
+#[gpui_kit::test]
+async fn agent_sees_the_document(cx: &mut TestAppContext) {
+    cx.update(|cx| crate::init(Settings::default(), cx));
+    let folder = tempfile::tempdir().unwrap();
+    let main = folder.path().canonicalize().unwrap().join("main.typ");
+    fs::write(&main, "Hello").unwrap();
+    let mut workspace = None;
+    let window = cx.add_window(|window, cx| {
+        let start = Start::File(main.clone());
+        let view = cx.new(|cx| Workspace::new(start, Vec::new(), window, cx));
+        workspace = Some(view.clone());
+        Root::new(view, window, cx)
+    });
+    let workspace = workspace.unwrap();
+    cx.run_until_parked();
+    let mut look = |look| {
+        cx.update_window(window.into(), |_, window, cx| {
+            workspace.update(cx, |it, cx| it.look_for_agent(look, window, cx))
+        })
+        .unwrap()
+    };
+
+    // Changed behind the back of the editor, as agents with their own tools do.
+    fs::write(&main, "One #pagebreak() Two").unwrap();
+    let Ok(Sight::Text(report)) = look(Look::Check).await else {
+        panic!("no report");
+    };
+    assert_eq!(report, "The document was built. Number of pages: 2.");
+    let Ok(Sight::Png(image)) = look(Look::Page(2)).await else {
+        panic!("no picture");
+    };
+    assert!(image.starts_with(b"\x89PNG"));
+    assert!(look(Look::Page(0)).await.is_err());
+    assert!(look(Look::Page(3)).await.is_err());
+
+    fs::write(&main, "Fine\n#missing").unwrap();
+    let Ok(Sight::Text(report)) = look(Look::Check).await else {
+        panic!("no report");
+    };
+    assert!(
+        report.contains("main.typ:2: unknown variable: missing"),
+        "{report}"
+    );
+    assert!(report.ends_with("is from before the errors."), "{report}");
 }

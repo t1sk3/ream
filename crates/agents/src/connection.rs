@@ -23,7 +23,7 @@ use crate::{
     protocol::{
         AuthMethodId, AuthenticateRequest, AuthenticateResponse, CancelNotification,
         ClientCapabilities, ContentBlock, FileSystemCapabilities, Implementation,
-        InitializeRequest, InitializeResponse, NewSessionRequest, NewSessionResponse,
+        InitializeRequest, InitializeResponse, McpServer, NewSessionRequest, NewSessionResponse,
         PromptRequest, PromptResponse, ReadTextFileRequest, ReadTextFileResponse,
         RequestPermissionRequest, RequestPermissionResponse, SessionId, SessionNotification,
         WriteTextFileRequest, WriteTextFileResponse,
@@ -262,8 +262,10 @@ impl Agent {
     pub fn new_session(
         &self,
         root: &Path,
+        tools: Vec<McpServer>,
     ) -> impl Future<Output = Result<NewSessionResponse>> + use<> {
-        self.ask("session/new", &NewSessionRequest::new(root))
+        let request = NewSessionRequest::new(root).mcp_servers(tools);
+        self.ask("session/new", &request)
     }
 
     /// Resolves when the agent has finished its turn.
@@ -578,7 +580,9 @@ mod tests {
             agent.answer(&prompt, &json!({ "stopReason": "end_turn" }));
         });
         block_on(agent.initialize()).unwrap();
-        let session = block_on(agent.new_session(&root)).unwrap().session_id;
+        let session = block_on(agent.new_session(&root, Vec::new()))
+            .unwrap()
+            .session_id;
         let turn = agent.prompt(session, vec!["Fix it".into()]);
 
         let mut events = block_on_stream(events);
@@ -609,9 +613,9 @@ mod tests {
                 "data": { "details": "no credit" } } }));
         });
         let refusal = |error: anyhow::Error| error.downcast::<Refusal>().unwrap();
-        let first = refusal(block_on(agent.new_session(Path::new("/"))).unwrap_err());
+        let first = refusal(block_on(agent.new_session(Path::new("/"), Vec::new())).unwrap_err());
         assert!(first.needs_login());
-        let second = refusal(block_on(agent.new_session(Path::new("/"))).unwrap_err());
+        let second = refusal(block_on(agent.new_session(Path::new("/"), Vec::new())).unwrap_err());
         assert!(!second.needs_login());
         assert_eq!(second.message, "Internal error: no credit");
     }
