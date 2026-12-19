@@ -1,10 +1,27 @@
 # Progress
 
+<!-- progress -->
+```text
+Everything   ██████████░░░░░░░░░░░░░░░░░░░░  35%  20 of 57 steps
+
+0 ██████████████░░░░░░  5/7  foundation and risk checks
+1 ████████████████░░░░ 15/18 MVP
+2 ░░░░░░░░░░░░░░░░░░░░  0/5  full download manager
+3 ░░░░░░░░░░░░░░░░░░░░  0/6  AI chat over ACP
+4 ░░░░░░░░░░░░░░░░░░░░  0/7  serverless collaboration
+5 ░░░░░░░░░░░░░░░░░░░░  0/5  always available
+6 ░░░░░░░░░░░░░░░░░░░░  0/5  complete writing environment
+7 ░░░░░░░░░░░░░░░░░░░░  0/4  packaging and 1.0
+```
+<!-- /progress -->
+
+Steps differ in size, so this is a count and not a forecast. `scripts/progress.sh` redraws the bars from the checklists below and from the plan.
+
 Follows the milestones in [PLAN.md](PLAN.md). Last updated 2026-12-19.
 
 ## Now
 
-Milestone 0 is done except for the items marked open. Milestone 1, the MVP, is in progress. Next: the downloader for Tectonic, tinymist and texlab, then trying completion with the real servers.
+Milestone 0 is done except for the items marked open. Milestone 1, the MVP, is in progress. Being worked on: highlighting for `.bib`. After that: the downloader for Tectonic, tinymist and texlab, and trying completion with the real servers.
 
 ## Milestone 0: foundation and risk checks
 
