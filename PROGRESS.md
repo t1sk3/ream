@@ -27,7 +27,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 
 - [x] Workspace, pinned toolchain, rustfmt, clippy, RustRover run configurations
 - [x] README, progress log, first commits
-- [ ] CI on Linux, macOS and Windows. Each push also builds programs for all three, to download from the run's page on GitHub. **None of these builds has been seen to pass yet.**
+- [ ] CI on Linux, macOS and Windows. Each push also builds programs for all three, to download from the run's page on GitHub. The Linux build passes in the same container here and fits RHEL 9; **macOS and Windows have not been seen to pass yet.**
 - [x] Spike 1, editor: remote edits, remote carets and undo work, including during input method composition
 - [x] Spike 2, PDF: hayro is good enough
 - [ ] Spike 3, network: sync works directly and through a public relay, but only between two endpoints on one computer. Two computers on different networks are still to be tried.
