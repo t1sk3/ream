@@ -1,7 +1,8 @@
 //! Need an installed LaTeX:
 //! `cargo test --workspace --test latex -- --ignored`
 //!
-//! They also run with Tectonic if `RUSTEX_TECTONIC` is the path of its program.
+//! They also run with Tectonic if `RUSTEX_TECTONIC` is the path of its program,
+//! and with another TeX Live if `RUSTEX_TEXLIVE` is the folder of its programs.
 
 use std::{
     env, fs, thread,
@@ -16,7 +17,12 @@ use rustex_typeset::{
 
 fn engines() -> Vec<Engine> {
     let tectonic = env::var_os("RUSTEX_TECTONIC").map(|path| Engine::Tectonic(path.into()));
-    [Engine::Latexmk].into_iter().chain(tectonic).collect()
+    let texlive = env::var_os("RUSTEX_TEXLIVE").map(|path| Engine::Latexmk(Some(path.into())));
+    [Engine::Latexmk(None)]
+        .into_iter()
+        .chain(tectonic)
+        .chain(texlive)
+        .collect()
 }
 
 fn build(engine: &Engine, text: &str) -> (rustex_typeset::Output, tempfile::TempDir) {
@@ -68,6 +74,25 @@ fn reports_errors_with_their_line() {
             (place.file.to_str().unwrap(), place.line),
             ("main file.tex", 2)
         );
+    }
+}
+
+#[test]
+#[ignore = "needs LaTeX"]
+fn tries_again_after_an_error() {
+    for engine in engines() {
+        let folder = tempfile::tempdir().unwrap();
+        let main = folder.path().join("main.tex");
+        let text =
+            "\\documentclass{article}\\usepackage{rustexnew}\\begin{document}Hi\\end{document}";
+        fs::write(&main, text).unwrap();
+        let builder = Builder::new(&main).unwrap();
+        let build = || builder.build(&engine, &Cancel::default()).unwrap().unwrap();
+        let message = build().problems[0].message.clone();
+        assert!(message.contains("rustexnew.sty"), "{message}");
+        // The document stays as it is.
+        fs::write(folder.path().join("rustexnew.sty"), "").unwrap();
+        assert!(build().pdf.is_some());
     }
 }
 

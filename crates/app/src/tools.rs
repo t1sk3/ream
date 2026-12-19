@@ -2,6 +2,7 @@
 
 use std::{
     collections::HashMap,
+    ffi::OsString,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -12,7 +13,7 @@ use gpui_kit::{
     IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _,
     Styled as _, Subscription, Window,
     component::{
-        ActiveTheme as _, Sizable as _, WindowExt as _,
+        ActiveTheme as _, Disableable as _, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
     },
     div,
@@ -20,7 +21,9 @@ use gpui_kit::{
     px,
 };
 use rustex_agents::Command;
-use rustex_toolchain::{InstalledAgent, Offer, Progress, Tool, Toolbox, offers, on_path};
+use rustex_toolchain::{
+    InstalledAgent, Offer, Progress, Scheme, TexLive, Tool, Toolbox, offers, on_path, with_path,
+};
 use rustex_typeset::latex::Engine;
 
 /// A program was installed or removed.
@@ -33,6 +36,8 @@ pub struct Tools {
     /// `None` if there is no place for downloads.
     toolbox: Option<Toolbox>,
     has_latexmk: bool,
+    /// The one that Rustex installed.
+    texlive: Option<TexLive>,
     found: HashMap<Tool, PathBuf>,
     downloads: HashMap<Item, Progress>,
     problems: HashMap<Item, SharedString>,
@@ -48,6 +53,9 @@ enum Item {
     Tool(Tool),
     /// By its identifier.
     Agent(String),
+    TexLive,
+    /// The package of TeX Live with this file.
+    Package(String),
 }
 
 /// Agents that come first in the list, because many people look for them.
@@ -73,6 +81,7 @@ impl Tools {
             let mut this = Self {
                 toolbox: folder.map(Toolbox::new),
                 has_latexmk: false,
+                texlive: None,
                 found: HashMap::new(),
                 downloads: HashMap::new(),
                 problems: HashMap::new(),
@@ -92,6 +101,7 @@ impl Tools {
 
     fn look(&mut self) {
         self.has_latexmk = on_path("latexmk").is_some();
+        self.texlive = self.toolbox.as_ref().and_then(Toolbox::texlive);
         self.agents = self
             .toolbox
             .as_ref()
@@ -116,8 +126,12 @@ impl Tools {
     /// An installed LaTeX comes first, because it has all its packages at hand.
     /// `None` if nothing can build LaTeX.
     pub fn latex_engine(&self) -> Option<Engine> {
+        if let Some(texlive) = &self.texlive {
+            // Someone chose to install it, even if the system has another.
+            return Some(Engine::Latexmk(Some(texlive.programs.clone())));
+        }
         if self.has_latexmk {
-            return Some(Engine::Latexmk);
+            return Some(Engine::Latexmk(None));
         }
         let tectonic = self.path(Tool::Tectonic)?;
         Some(Engine::Tectonic(tectonic.to_path_buf()))
@@ -133,6 +147,54 @@ impl Tools {
             move |toolbox, progress| toolbox.install(tool, progress).map(drop),
             cx,
         );
+    }
+
+    /// Installs TeX Live or extends it.
+    fn install_texlive(&mut self, scheme: Scheme, cx: &mut Context<Self>) {
+        if !self.is_changing_texlive() {
+            self.run(
+                Item::TexLive,
+                move |toolbox, progress| toolbox.install_texlive(scheme, progress),
+                cx,
+            );
+        }
+    }
+
+    /// Installs the package with a file that LaTeX did not find.
+    pub fn install_package(&mut self, file: &str, cx: &mut Context<Self>) {
+        let Some(texlive) = self.texlive.clone() else {
+            return;
+        };
+        if !self.is_changing_texlive() {
+            let file = file.to_string();
+            self.run(
+                Item::Package(file.clone()),
+                move |_, progress| texlive.install_file(&file, progress).map(drop),
+                cx,
+            );
+        }
+    }
+
+    /// Whether Rustex can install packages for the LaTeX it uses.
+    pub fn has_packages(&self) -> bool {
+        self.texlive.is_some()
+    }
+
+    /// The `PATH` for programs that work with LaTeX, if it has to change.
+    pub fn path_with_texlive(&self) -> Option<OsString> {
+        Some(with_path(&self.texlive.as_ref()?.programs))
+    }
+
+    /// Its package manager does one thing at a time.
+    pub fn is_changing_texlive(&self) -> bool {
+        let mut running = self.downloads.keys();
+        running.any(|it| matches!(it, Item::TexLive | Item::Package(_)))
+    }
+
+    /// Why the package with this file could not be installed.
+    pub fn package_problem(&self, file: &str) -> Option<SharedString> {
+        let item = Item::Package(file.to_string());
+        self.problems.get(&item).cloned()
     }
 
     fn install_agent(&mut self, offer: Offer, cx: &mut Context<Self>) {
@@ -262,6 +324,8 @@ impl Tools {
         let removed = match &item {
             Item::Tool(tool) => toolbox.remove(*tool),
             Item::Agent(id) => toolbox.remove_agent(id),
+            Item::TexLive => toolbox.remove_texlive(),
+            Item::Package(_) => return,
         };
         if let Err(error) = removed {
             self.problems
@@ -278,6 +342,9 @@ fn megabytes(bytes: u64) -> u64 {
 }
 
 fn describe(progress: &Progress) -> String {
+    if let Some((done, total)) = progress.packages() {
+        return format!("{done} of {total} packages");
+    }
     match (progress.bytes(), progress.total()) {
         (0, _) => "Installing…".into(),
         (bytes, 0) => format!("{} MB", megabytes(bytes)),
@@ -299,7 +366,7 @@ pub fn open_dialog(window: &mut Window, cx: &mut App) {
         tools,
     });
     window.open_dialog(cx, move |dialog, _, _| {
-        dialog.title("Programs").child(list.clone())
+        dialog.title("Programs").w(px(620.)).child(list.clone())
     });
 }
 
@@ -338,7 +405,7 @@ impl ToolList {
             ("Not available for this computer".into(), None)
         };
         let muted = cx.theme().muted_foreground;
-        let is_spare = tool == Tool::Tectonic && tools.has_latexmk;
+        let is_spare = tool == Tool::Tectonic && (tools.has_latexmk || tools.texlive.is_some());
         div()
             .flex()
             .items_center()
@@ -369,13 +436,116 @@ impl ToolList {
     }
 }
 
+impl ToolList {
+    fn render_texlive(&self, cx: &App) -> impl IntoElement + use<> {
+        let tools = self.tools.read(cx);
+        let muted = cx.theme().muted_foreground;
+        let is_busy = tools.is_changing_texlive();
+        let installed = tools.texlive.as_ref().map(|it| it.scheme);
+        let hint = match (installed, tools.has_latexmk) {
+            (Some(_), _) => "Builds your LaTeX documents. Missing packages can be added.",
+            (None, true) => "Not needed: your installed LaTeX is used",
+            (None, false) => "The complete LaTeX. Stays inside Rustex, without special rights",
+        };
+        let rows = Scheme::ALL.map(|scheme| {
+            let (download, disk) = scheme.megabytes();
+            let has_it = installed.is_some_and(|it| it >= scheme);
+            let button = if installed == Some(scheme) {
+                Some(remove_button(self.tools.clone(), Item::TexLive).disabled(is_busy))
+            } else if has_it {
+                None
+            } else {
+                let tools = self.tools.clone();
+                let size = if download < 1000 {
+                    format!("{download} MB")
+                } else {
+                    format!("{:.1} GB", f64::from(download) / 1000.)
+                };
+                // The size of an extension depends on what is there.
+                let label = match installed {
+                    Some(_) => "Extend".to_string(),
+                    None => format!("Download ({size})"),
+                };
+                let button = Button::new(scheme.name()).small().label(label);
+                Some(button.disabled(is_busy).on_click(move |_, _, cx| {
+                    tools.update(cx, |tools, cx| tools.install_texlive(scheme, cx));
+                }))
+            };
+            let disk = format!("{:.1} GB on the disk", f64::from(disk) / 1000.);
+            let purpose = format!("{} · {disk}", scheme.purpose());
+            div()
+                .flex()
+                .items_center()
+                .gap_3()
+                .pl_3()
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(match scheme {
+                            Scheme::Small => "Small",
+                            Scheme::Medium => "Medium",
+                            Scheme::Full => "Full",
+                        })
+                        .child(div().text_sm().text_color(muted).child(purpose)),
+                )
+                .children(button)
+        });
+        let progress = tools.downloads.get(&Item::TexLive).map(|progress| {
+            let tools = self.tools.clone();
+            div()
+                .flex()
+                .items_center()
+                .gap_3()
+                .child(div().text_sm().text_color(muted).child(describe(progress)))
+                .child(
+                    Button::new("cancel-texlive")
+                        .small()
+                        .label("Cancel")
+                        .on_click(move |_, _, cx| tools.read(cx).cancel(&Item::TexLive)),
+                )
+        });
+        div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child("TeX Live")
+                            .child(div().text_sm().text_color(muted).child(hint)),
+                    )
+                    .children(progress),
+            )
+            .children(tools.problems.get(&Item::TexLive).map(|problem| {
+                div()
+                    .text_sm()
+                    .text_color(cx.theme().danger)
+                    .child(problem.clone())
+            }))
+            .children(rows)
+    }
+}
+
 impl Render for ToolList {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let has_place = self.tools.read(cx).toolbox.is_some();
         div()
+            .id("programs")
+            .max_h(px(520.))
+            .overflow_y_scroll()
+            .pr_3()
             .flex()
             .flex_col()
             .gap_4()
             .children(Tool::ALL.map(|tool| self.render_tool(tool, cx)))
+            .when(has_place, |list| list.child(self.render_texlive(cx)))
             .child(
                 div()
                     .text_sm()
@@ -407,6 +577,8 @@ fn remove_button(tools: Entity<Tools>, item: Item) -> Button {
     let id = match &item {
         Item::Tool(tool) => tool.name(),
         Item::Agent(id) => id,
+        Item::TexLive => "texlive",
+        Item::Package(file) => file,
     };
     Button::new(SharedString::from(format!("remove-{id}")))
         .small()

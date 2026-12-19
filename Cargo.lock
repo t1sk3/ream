@@ -8957,8 +8957,11 @@ name = "rustex-toolchain"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "base64 0.22.1",
  "bzip2",
  "flate2",
+ "ring",
+ "rustix",
  "rustls",
  "serde",
  "serde_json",

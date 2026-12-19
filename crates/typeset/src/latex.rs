@@ -2,8 +2,9 @@
 //! the compiler and bibliography tools as often as needed.
 
 use std::{
-    fs,
+    env, fs,
     io::{self, ErrorKind, Read as _, Seek as _},
+    iter,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{
@@ -21,8 +22,9 @@ use crate::{Output, Place, Problem, Spot, Target, synctex::Links};
 /// What builds the documents.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Engine {
-    /// An installed LaTeX, such as TeX Live.
-    Latexmk,
+    /// An installed LaTeX, such as TeX Live. Its programs are in this folder,
+    /// or else on the `PATH`.
+    Latexmk(Option<PathBuf>),
     /// The program of this name. It downloads the packages it needs.
     Tectonic(PathBuf),
 }
@@ -50,6 +52,7 @@ pub struct Builder {
     /// The last good PDF with its SyncTeX data. Kept apart, so that jumping
     /// neither waits for a build nor sees half of one.
     shown: Mutex<tempfile::TempDir>,
+    has_failed: AtomicBool,
 }
 
 impl Builder {
@@ -58,6 +61,7 @@ impl Builder {
             main: main.to_path_buf(),
             build_dir: Mutex::new(tempfile::Builder::new().prefix("rustex-").tempdir()?),
             shown: Mutex::new(tempfile::Builder::new().prefix("rustex-").tempdir()?),
+            has_failed: AtomicBool::new(false),
         })
     }
 
@@ -73,8 +77,18 @@ impl Builder {
         let input = Path::new(".").join(name);
         let mut command;
         match engine {
-            Engine::Latexmk => {
-                command = Command::new("latexmk");
+            Engine::Latexmk(programs) => {
+                command = match programs {
+                    Some(programs) => {
+                        // latexmk looks for the others there.
+                        let path = env::var_os("PATH").unwrap_or_default();
+                        let path = iter::once(programs.clone()).chain(env::split_paths(&path));
+                        let mut command = Command::new(programs.join("latexmk"));
+                        command.env("PATH", env::join_paths(path)?);
+                        command
+                    }
+                    None => Command::new("latexmk"),
+                };
                 command
                     // A project's latexmkrc is a Perl program, and shell escape
                     // lets a document run commands. Opening a file must not do
@@ -83,6 +97,9 @@ impl Builder {
                     .args(["-interaction=nonstopmode", "-file-line-error", "-synctex=1"])
                     .arg(engine_option(&source))
                     .arg(format!("-outdir={}", build_dir.path().display()))
+                    // It would repeat an error as long as the text is the same,
+                    // even if the missing package has been installed.
+                    .args(self.has_failed.load(Ordering::Relaxed).then_some("-g"))
                     // Do not break log lines after 79 characters.
                     .env("max_print_line", "10000");
             }
@@ -103,12 +120,13 @@ impl Builder {
         let Some(success) = run(&mut command, cancel)? else {
             return Ok(None);
         };
+        self.has_failed.store(!success, Ordering::Relaxed);
 
         let stem = build_dir.path().join(name);
         let log = fs::read(stem.with_extension("log")).unwrap_or_default();
         let mut log = String::from_utf8_lossy(&log).into_owned();
         let mut problems = match engine {
-            Engine::Latexmk => parse_log(&log),
+            Engine::Latexmk(_) => parse_log(&log),
             Engine::Tectonic(_) => {
                 console.rewind()?;
                 let mut text = Vec::new();
@@ -368,8 +386,25 @@ fn parse_log(log: &str) -> Vec<Problem> {
             problems.push(problem);
         }
     }
+    // Says nothing if the reason was reported.
+    let is_stop = |problem: &Problem| problem.message == "Emergency stop.";
+    if problems.iter().any(|it| it.is_error && !is_stop(it)) {
+        problems.retain(|it| !is_stop(it));
+    }
     problems.sort_by_key(|problem| !problem.is_error);
     problems
+}
+
+/// The file of a package that is not installed, such as `multirow.sty`, if that
+/// is what the message is about.
+pub fn missing_file(message: &str) -> Option<&str> {
+    let (_, rest) = message.split_once("LaTeX Error: File `")?;
+    let (file, _) = rest.split_once("' not found")?;
+    let ending = Path::new(file).extension()?.to_str()?;
+    // Others are most likely files of the project.
+    ["sty", "cls", "def", "ldf", "clo", "fd", "bst"]
+        .contains(&ending)
+        .then_some(file)
 }
 
 /// `./chapters/one.tex:12: Undefined control sequence.`
@@ -419,6 +454,14 @@ mod tests {
     }
 
     #[test]
+    fn notices_missing_packages() {
+        let file = |name| format!("LaTeX Error: File `{name}' not found.");
+        assert_eq!(missing_file(&file("a-b.sty")), Some("a-b.sty"));
+        assert_eq!(missing_file(&file("plot.png")), None);
+        assert_eq!(missing_file("Undefined command \\a"), None);
+    }
+
+    #[test]
     fn reads_what_tectonic_says() {
         let console = "\
 note: Running TeX ...
@@ -450,6 +493,7 @@ l.12 Some text \\wrong
                       more text
 C:/work/b.tex:3: LaTeX Error: Missing \\begin{document}.
 ! Emergency stop.
+./a.tex:9: Emergency stop.
 ./a.tex:9:  ==> Fatal error occurred, no output PDF file produced!
 (/usr/share/x.sty Package: x 2020: something)
 ";

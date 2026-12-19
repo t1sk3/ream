@@ -12,7 +12,7 @@ use gpui_kit::{
     Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
     assets::IconName,
     component::{
-        ActiveTheme as _, Icon, Selectable as _, Sizable as _, TitleBar,
+        ActiveTheme as _, Disableable as _, Icon, Selectable as _, Sizable as _, TitleBar,
         button::{Button, ButtonVariants as _},
         list::ListItem,
         menu::{AppMenuBar, PopupMenuItem},
@@ -28,7 +28,10 @@ use gpui_kit::{
 use rustex_language::Server;
 use rustex_project::{Entry, TextFile, Unsaved, scan};
 use rustex_toolchain::Tool;
-use rustex_typeset::{Place, Problem, latex::root_comment};
+use rustex_typeset::{
+    Place, Problem,
+    latex::{missing_file, root_comment},
+};
 
 use crate::{
     chats::Chats,
@@ -274,9 +277,11 @@ impl Workspace {
         self.attach_language_servers(cx);
         // Builds LaTeX if that has become possible.
         if let Some(document) = self.active_document().cloned()
-            && self
-                .preview_of(&document, cx)
-                .is_some_and(|preview| preview.read(cx).pdf.is_none())
+            && self.preview_of(&document, cx).is_some_and(|preview| {
+                let preview = preview.read(cx);
+                // Perhaps the missing package is there now.
+                preview.pdf.is_none() || preview.problems.iter().any(|it| it.is_error)
+            })
         {
             self.refresh_preview_of(&document, true, cx);
         }
@@ -1399,6 +1404,7 @@ impl Workspace {
         if preview.problems.is_empty() {
             return None;
         }
+        let has_packages = Tools::shared(cx).read(cx).has_packages();
         let rows: Vec<_> =
             preview
                 .problems
@@ -1409,6 +1415,8 @@ impl Workspace {
                     let target = place.map(|place| (preview.path_of(place), place.clone()));
                     let place = place.map(|it| format!("{}:{}", it.file.display(), it.line));
                     let hints: String = problem.hints.iter().map(|it| format!(" ({it})")).collect();
+                    let missing = missing_file(&problem.message).filter(|_| has_packages);
+                    let install = missing.map(|file| render_install(file, cx));
                     let (icon, color) = if problem.is_error {
                         (IconName::CircleX, cx.theme().danger)
                     } else {
@@ -1427,6 +1435,7 @@ impl Workspace {
                         .children(place.map(|place| {
                             div().text_color(cx.theme().muted_foreground).child(place)
                         }))
+                        .children(install)
                         .when_some(target, |row, (path, place)| {
                             row.cursor_pointer()
                                 .hover(|row| row.bg(cx.theme().muted))
@@ -1447,6 +1456,36 @@ impl Workspace {
                 .children(rows),
         )
     }
+}
+
+/// Offers to install the package with a file that LaTeX did not find.
+fn render_install(file: &str, cx: &App) -> impl IntoElement + use<> {
+    let tools = Tools::shared(cx);
+    let is_busy = tools.read(cx).is_changing_texlive();
+    let problem = tools.read(cx).package_problem(file);
+    let label = if is_busy {
+        "Installing…"
+    } else {
+        "Install the package"
+    };
+    let file = file.to_string();
+    div()
+        .flex()
+        .items_center()
+        .gap_2()
+        .child(
+            Button::new(SharedString::from(format!("install-{file}")))
+                .primary()
+                .xsmall()
+                .label(label)
+                .disabled(is_busy)
+                .on_click(move |_, _, cx| {
+                    // The row would jump to the line.
+                    cx.stop_propagation();
+                    tools.update(cx, |tools, cx| tools.install_package(&file, cx));
+                }),
+        )
+        .children(problem)
 }
 
 /// Handles a command that moves the focus. A menu gives the focus back to where

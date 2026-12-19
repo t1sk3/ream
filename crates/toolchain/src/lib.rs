@@ -2,6 +2,7 @@
 
 mod agents;
 mod downloads;
+mod texlive;
 
 use std::{
     env::{self, consts},
@@ -10,7 +11,7 @@ use std::{
     io::{self, Read, Seek as _, Write},
     path::{Path, PathBuf},
     sync::{
-        Arc,
+        Arc, Mutex, PoisonError,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::Duration,
@@ -22,6 +23,7 @@ use ureq::tls::{RootCerts, TlsConfig};
 
 pub use agents::{InstalledAgent, Launch, Offer, offers};
 use downloads::{DOWNLOADS, Download};
+pub use texlive::{Scheme, TexLive, with_path};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Tool {
@@ -97,6 +99,8 @@ pub struct Progress(Arc<State>);
 struct State {
     bytes: AtomicU64,
     total: AtomicU64,
+    /// Packages installed so far and in all, if it goes by packages.
+    packages: Mutex<Option<(u64, u64)>>,
     cancelled: AtomicBool,
 }
 
@@ -116,8 +120,31 @@ impl Progress {
         self.0.total.store(total, Ordering::Relaxed);
     }
 
+    /// Packages installed so far and in all, while it goes by packages.
+    pub fn packages(&self) -> Option<(u64, u64)> {
+        *self
+            .0
+            .packages
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn set_packages(&self, done: u64, total: u64) {
+        let mut packages = self
+            .0
+            .packages
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        *packages = Some((done, total));
+    }
+
     fn reset(&self) {
         self.set_total(0);
+        *self
+            .0
+            .packages
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = None;
     }
 
     pub fn cancel(&self) {

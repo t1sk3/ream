@@ -2,7 +2,7 @@
 
 A desktop editor for LaTeX and Typst, written in Rust, for Linux, macOS and Windows.
 
-**Early development.** Today you can open a project folder, edit `.typ` and `.tex` files in tabs with syntax highlighting beside a preview, and see errors marked in the text. Typst previews update while you type. LaTeX is built when you save, with your installed TeX distribution or with Tectonic, which Rustex can download.
+**Early development.** Today you can open a project folder, edit `.typ` and `.tex` files in tabs with syntax highlighting beside a preview, and see errors marked in the text. Typst previews update while you type. LaTeX is built when you save, with your installed TeX distribution, or with TeX Live or Tectonic, which Rustex can download.
 
 Planned, in this order:
 
@@ -72,6 +72,8 @@ The buttons above the file tree create files and folders; right-click an entry t
 Settings are in `rustex/settings.json` in your configuration folder (`~/.config` on Linux).
 
 Completion and help on hover come from [tinymist](https://github.com/Myriad-Dreamin/tinymist) (Typst) and [texlab](https://github.com/latex-lsp/texlab) (LaTeX). Download them under "Programs…" in the Tools menu, along with [Tectonic](https://tectonic-typesetting.github.io), which builds LaTeX if you have no LaTeX installed. Rustex also finds them on your `PATH`.
+
+The same place offers the complete [TeX Live](https://tug.org/texlive/) in three sizes, from 250 MB to 1.8 GB to download. It stays in Rustex's own folder, needs no administrator rights, and can be extended or removed there. Once installed, Rustex uses it instead of other LaTeX installations, and an error about a missing package gets a button that installs the package. On Linux it needs Perl.
 
 Typst packages are downloaded when a document imports them, into the same folder that the `typst` command uses.
 

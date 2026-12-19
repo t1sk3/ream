@@ -4,6 +4,7 @@ mod text;
 
 use std::{
     collections::HashMap,
+    ffi::OsStr,
     io::{BufRead, BufReader, BufWriter, Read, Write},
     path::Path,
     process::{Child, Command, Stdio},
@@ -44,9 +45,18 @@ pub struct Server {
 }
 
 impl Server {
-    /// Starts a server for the files below `root`.
-    pub fn start(program: &Path, arguments: &[&str], root: &Path) -> Result<Self> {
+    /// Starts a server for the files below `root`. `path` replaces the `PATH`
+    /// of this program.
+    pub fn start(
+        program: &Path,
+        arguments: &[&str],
+        root: &Path,
+        path: Option<&OsStr>,
+    ) -> Result<Self> {
         let mut command = Command::new(program);
+        if let Some(path) = path {
+            command.env("PATH", path);
+        }
         command
             .args(arguments)
             .current_dir(root)

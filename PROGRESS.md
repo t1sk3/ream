@@ -2,11 +2,11 @@
 
 <!-- progress -->
 ```text
-Everything   ██████████████████░░░░░░░░░░░░  60%  37 of 61 steps
+Everything   ███████████████████░░░░░░░░░░░  63%  39 of 61 steps
 
 0 ██████████████░░░░░░  5/7  foundation and risk checks
 1 ████████████████████ 21/21 MVP
-2 ░░░░░░░░░░░░░░░░░░░░  0/5  full download manager
+2 ████████░░░░░░░░░░░░  2/5  full download manager
 3 ████████████████████  6/6  AI chat over ACP
 4 ████████████░░░░░░░░  5/8  serverless collaboration
 5 ░░░░░░░░░░░░░░░░░░░░  0/5  always available
@@ -21,7 +21,7 @@ Follows the milestones in [PLAN.md](PLAN.md). Last updated 2026-12-19.
 
 ## Now
 
-Milestone 0 is done except for the items marked open. All steps of milestone 1, the MVP, are done on Linux; it still has to be tried on macOS and Windows. Milestone 4, working together, has begun: live editing, shared files and rejoining work. Milestone 3, AI chat, is done, and will be looked at again before 1.0.
+Milestone 0 is done except for the items marked open. All steps of milestone 1, the MVP, are done on Linux; it still has to be tried on macOS and Windows. Milestone 4, working together, has begun: live editing, shared files and rejoining work. Milestone 2, the download manager, has begun with TeX Live. Milestone 3, AI chat, is done, and will be looked at again before 1.0.
 
 ## Milestone 0: foundation and risk checks
 
@@ -56,6 +56,14 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - [x] Download Tectonic, tinymist and texlab, with progress, cancelling and checksums. Tried in the app with an empty `PATH`: download, LaTeX build, completion and jumping all work. LaTeX builds use an installed LaTeX if there is one, else Tectonic.
 - [x] PDF export
 - [x] Icon, drawn as a vector from one of the user's designs. Inside the window its leg shows the state: purple when calm, pulsing blue while something is being built or an agent works, red when the document has errors. The icon in the taskbar stays the same, as no toolkit function changes it. **Not seen on Windows yet; macOS shows none until there is an app bundle.**
+
+## Milestone 2: full download manager
+
+- [ ] Update and pin versions of Typst, Tectonic and the language servers, per project. Installing and removing them is part of the MVP.
+- [x] TeX Live in the user's folder, without administrator rights, in three sizes; it can be extended and removed. The installer's signature is checked with a key that is part of Rustex. **Windows and macOS are not tried yet.**
+- [x] A missing LaTeX package can be installed from its error message, if Rustex installed the TeX Live
+- [ ] Browse Typst Universe packages, manage fonts, work offline
+- [ ] Biber that fits biblatex. TeX Live brings the right one; Tectonic is open.
 
 ## Milestone 3: AI chat over ACP
 
@@ -110,9 +118,12 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 
 - Checksums of the downloads are part of Rustex. A file that was changed on the server is refused, but a new version of a tool needs a new version of Rustex. Milestone 2 has to find a better balance.
 - "Accept edits" does not cover hidden files. A file in `.git/hooks`, for example, is a program that runs by itself.
+- TeX Live checks signatures of its packages only if `gpg` is on the system, which Windows and macOS usually lack. Without it, packages are protected by the encrypted connection to the mirror and checksums from that same mirror.
 
 ## What went wrong
 
+- **A broken mirror.** TeX Live comes from a random mirror each time. One of them failed at the last step, and Rustex threw away the finished installation. It now tries others and keeps what is there.
+- **The error that stayed.** After the missing package was installed, latexmk repeated the old error because the document had not changed. Rustex now forces a fresh build after a failure. Both were only found by clicking through the real thing.
 - **A test build used up the memory.** The release build ran 20 compilers at once, beside other builds and with its files in `/tmp`, which is memory here. Such builds now use 4 at a time and the disk.
 - **Whole-document edits.** After composing a character such as é, the editor reports that the entire text was replaced. Passed on, that would have scrambled simultaneous edits by others. Edits are now trimmed to what changed.
 - **Merging too early.** An update held back during composition was merged just before the composed character arrived, which put text in the wrong place. A test caught it; the merge now waits its turn.

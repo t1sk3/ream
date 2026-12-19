@@ -43,6 +43,7 @@ tempfile = "3"
 trash = "5"
 url = "2"
 smallvec = "1"
+ring = "0.17"
 rustix = { version = "1", features = ["process"] }
 # The grammars used by the codebook spell checker, as maintained crates.
 tree-sitter-latex = { package = "codebook-tree-sitter-latex", version = "0.6" }

@@ -25,8 +25,15 @@ pub fn start(language: &str, root: &Path, cx: &App) -> Option<Result<Server>> {
         _ => return None,
     };
     let tools = Tools::shared(cx);
-    let program = tools.read(cx).path(tool)?;
-    Some(Server::start(program, arguments, root))
+    let tools = tools.read(cx);
+    // texlab asks LaTeX which packages there are.
+    let path = tools.path_with_texlive();
+    Some(Server::start(
+        tools.path(tool)?,
+        arguments,
+        root,
+        path.as_deref(),
+    ))
 }
 
 /// What a server offers for one file.
