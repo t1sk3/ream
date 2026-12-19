@@ -113,6 +113,8 @@ pub struct Workspace {
     active: usize,
     /// By main file. Several documents may share one.
     previews: HashMap<PathBuf, OpenPreview>,
+    /// Of a document that is not open here, for an agent.
+    agent_preview: Option<Entity<Preview>>,
     /// By language and the folder they look after. `None` if not available.
     servers: HashMap<(&'static str, PathBuf), Option<Arc<Server>>>,
     /// Kept while hidden, so that an agent can go on working.
@@ -181,6 +183,7 @@ impl Workspace {
             documents: Vec::new(),
             active: 0,
             previews: HashMap::new(),
+            agent_preview: None,
             servers: HashMap::new(),
             chats: None,
             chat_is_shown: false,
@@ -301,9 +304,10 @@ impl Workspace {
         if !self.read_versions() {
             return;
         }
-        for open in self.previews.values() {
+        let previews = self.previews.values().map(|it| &it.preview);
+        for preview in previews.chain(&self.agent_preview) {
             let versions = &self.versions;
-            open.preview.update(cx, |it, _| it.use_versions(versions));
+            preview.update(cx, |it, _| it.use_versions(versions));
         }
         self.servers.clear();
         self.attach_language_servers(cx);
@@ -520,6 +524,7 @@ impl Workspace {
         self.read_versions();
         // Typst files may now refer to the whole folder.
         self.previews.clear();
+        self.agent_preview = None;
         // Language servers look after one folder each.
         self.servers.clear();
         // So do agents.
@@ -569,9 +574,13 @@ impl Workspace {
     /// The file to compile to see `document`: the project's main file, the
     /// one a LaTeX comment names, or the document itself.
     fn main_file_of(&self, document: &Document, cx: &App) -> Option<PathBuf> {
-        let Some(path) = document.path() else {
-            return Some(document.place());
-        };
+        match document.path() {
+            Some(path) => self.main_file_for(path, &document.text(cx), cx),
+            None => Some(document.place()),
+        }
+    }
+
+    fn main_file_for(&self, path: &Path, text: &str, cx: &App) -> Option<PathBuf> {
         let language = language_of(path);
         if let Some(main) = self.chosen_main_file(cx)
             && self.folder.as_ref().is_some_and(|it| path.starts_with(it))
@@ -581,7 +590,7 @@ impl Workspace {
             return Some(main.clone());
         }
         if language == "latex"
-            && let Some(root) = root_comment(&document.text(cx))
+            && let Some(root) = root_comment(text)
             && let Ok(root) = path.parent()?.join(root).canonicalize()
             && can_compile(&root)
         {
@@ -672,9 +681,12 @@ impl Workspace {
         let Some(preview) = self.preview_of(document, cx) else {
             return;
         };
-        if !saved && !preview.read(cx).is_live() {
-            return;
+        if saved || preview.read(cx).is_live() {
+            self.rebuild(&preview, cx);
         }
+    }
+
+    fn rebuild(&self, preview: &Entity<Preview>, cx: &mut Context<Self>) {
         let open = self
             .documents
             .iter()

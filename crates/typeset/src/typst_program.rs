@@ -82,6 +82,8 @@ impl Builder {
             pdf: success.then(|| fs::read(&pdf)).transpose()?,
             problems,
             log: None,
+            bibliography: None,
+            console: Some(text.into_owned()),
         }))
     }
 }

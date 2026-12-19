@@ -3,7 +3,7 @@ use std::fs;
 use gpui_kit::{AnyWindowHandle, TestAppContext, base::Root};
 use rustex_agents::{
     FakeAgent,
-    tools::{Look, Sight},
+    tools::{LogKind, Look, Part, Request, Sight},
 };
 use serde_json::{Value, json};
 
@@ -328,7 +328,9 @@ async fn agent_sees_the_document(cx: &mut TestAppContext) {
     });
     let workspace = workspace.unwrap();
     cx.run_until_parked();
-    let mut look = |look| {
+    let mut ask = |file: Option<&str>, look| {
+        let file = file.map(Into::into);
+        let look = Request { file, look };
         cx.update_window(window.into(), |_, window, cx| {
             workspace.update(cx, |it, cx| it.look_for_agent(look, window, cx))
         })
@@ -337,19 +339,19 @@ async fn agent_sees_the_document(cx: &mut TestAppContext) {
 
     // Changed behind the back of the editor, as agents with their own tools do.
     fs::write(&main, "One #pagebreak() Two").unwrap();
-    let Ok(Sight::Text(report)) = look(Look::Check).await else {
+    let Ok(Sight::Text(report)) = ask(None, Look::Check).await else {
         panic!("no report");
     };
-    assert_eq!(report, "The document was built. Number of pages: 2.");
-    let Ok(Sight::Png(image)) = look(Look::Page(2)).await else {
+    assert!(report.ends_with("main.typ.\nThe document was built. Number of pages: 2."));
+    let Ok(Sight::Png(image)) = ask(None, Look::Page(2)).await else {
         panic!("no picture");
     };
     assert!(image.starts_with(b"\x89PNG"));
-    assert!(look(Look::Page(0)).await.is_err());
-    assert!(look(Look::Page(3)).await.is_err());
+    assert!(ask(None, Look::Page(0)).await.is_err());
+    assert!(ask(None, Look::Page(3)).await.is_err());
 
     fs::write(&main, "Fine\n#missing").unwrap();
-    let Ok(Sight::Text(report)) = look(Look::Check).await else {
+    let Ok(Sight::Text(report)) = ask(None, Look::Check).await else {
         panic!("no report");
     };
     assert!(
@@ -357,6 +359,83 @@ async fn agent_sees_the_document(cx: &mut TestAppContext) {
         "{report}"
     );
     assert!(report.ends_with("is from before the errors."), "{report}");
+
+    // Documents that are not open can be checked as well.
+    let root = main.parent().unwrap();
+    fs::write(root.join("other.typ"), "#pagebreak()\n#pagebreak()").unwrap();
+    fs::write(root.join("notes.txt"), "Hello").unwrap();
+    workspace.update(cx, |it, cx| it.use_folder(root, cx));
+    let mut ask = |file: &str, look| {
+        let file = Some(file.into());
+        cx.update_window(window.into(), |_, window, cx| {
+            workspace.update(cx, |it, cx| {
+                it.look_for_agent(Request { file, look }, window, cx)
+            })
+        })
+        .unwrap()
+    };
+    let Ok(Sight::Text(report)) = ask("other.typ", Look::Check).await else {
+        panic!("no report");
+    };
+    assert!(report.ends_with("Number of pages: 3."), "{report}");
+    assert!(ask("other.typ", Look::Page(3)).await.is_ok());
+    let log = Look::Log(LogKind::Latex, Part::Lines(1, 1));
+    let problem = ask("other.typ", log).await.err().unwrap();
+    assert!(problem.contains("left no logs"), "{problem}");
+    for file in ["notes.txt", "missing.typ", "/etc/passwd", "../x.typ"] {
+        assert!(ask(file, Look::Check).await.is_err(), "{file}");
+    }
+}
+
+#[gpui_kit::test]
+#[ignore = "needs LaTeX"]
+async fn agents_read_the_logs_of_latex(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    cx.update(|cx| crate::init(Settings::default(), cx));
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path().canonicalize().unwrap();
+    let text = "\\documentclass{article}\\begin{document}\\cite{no}\\typeout{Here I am}\
+                \\bibliographystyle{plain}\\bibliography{refs}\\end{document}";
+    fs::write(root.join("main.tex"), text).unwrap();
+    fs::write(root.join("refs.bib"), "@book{yes, title={A}}").unwrap();
+    let mut workspace = None;
+    let window = cx.add_window(|window, cx| {
+        let view = cx.new(|cx| Workspace::new(Start::Folder(root), Vec::new(), window, cx));
+        workspace = Some(view.clone());
+        Root::new(view, window, cx)
+    });
+    let workspace = workspace.unwrap();
+    let mut texts = Vec::new();
+    for look in [
+        Look::Check,
+        Look::Log(LogKind::Latex, Part::Search("here i am".into())),
+        Look::Log(LogKind::Bibliography, Part::Lines(1, 100)),
+        Look::Log(LogKind::Console, Part::Search("latexmk".into())),
+    ] {
+        let file = Some("main.tex".into());
+        let answer = cx.update_window(window.into(), |_, window, cx| {
+            workspace.update(cx, |it, cx| {
+                it.look_for_agent(Request { file, look }, window, cx)
+            })
+        });
+        match answer.unwrap().await {
+            Ok(Sight::Text(text)) => texts.push(text),
+            Ok(Sight::Png(_)) => panic!("a picture"),
+            Err(problem) => panic!("{problem}"),
+        }
+    }
+    assert!(
+        texts[0].contains("Logs of the last build: latex ("),
+        "{}",
+        texts[0]
+    );
+    assert!(texts[1].contains(": Here I am"), "{}", texts[1]);
+    assert!(
+        texts[2].contains("database entry for \"no\""),
+        "{}",
+        texts[2]
+    );
+    assert!(texts[3].contains("Latexmk"), "{}", texts[3]);
 }
 
 #[gpui_kit::test]

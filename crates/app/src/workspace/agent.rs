@@ -7,7 +7,7 @@ use std::{
 
 use gpui_kit::{App, AppContext as _, Context, Entity, Focusable as _, Task, Window};
 use image::{ExtendedColorType, ImageEncoder as _, codecs::png::PngEncoder};
-use rustex_agents::tools::{Answer, Look, Sight};
+use rustex_agents::tools::{Answer, LogKind, Look, Request, Sight};
 use rustex_project::TextFile;
 
 use super::Workspace;
@@ -137,26 +137,33 @@ impl Workspace {
         Ok(())
     }
 
-    /// Answers an agent that wants to see the document in the window.
+    /// Answers an agent that wants to see a document.
     pub fn look_for_agent(
         &mut self,
-        look: Look,
+        request: Request,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Task<Answer> {
-        let document = self.active_document().cloned();
-        let preview = self.active_preview(cx);
-        let Some((document, preview)) = document.zip(preview) else {
-            let problem = "No Typst or LaTeX document is open in Rustex";
-            return Task::ready(Err(problem.to_string()));
+        let Request { file, look } = request;
+        let preview = match &file {
+            Some(file) => self.preview_for_agent(file, cx),
+            None => self.active_preview(cx).ok_or_else(|| {
+                "No Typst or LaTeX document is open in Rustex. Name a file.".to_string()
+            }),
+        };
+        let preview = match preview {
+            Ok(preview) => preview,
+            Err(problem) => return Task::ready(Err(problem)),
         };
         match look {
             Look::Check => {
                 let finished = preview.update(cx, |preview, _| preview.next_build());
                 self.look_for_outside_changes(window, cx);
                 // Text from the disk only arrives in the documents after this.
+                let built = preview.clone();
                 cx.defer_in(window, move |this, _, cx| {
-                    this.refresh_preview_of(&document, true, cx);
+                    this.use_versions(cx);
+                    this.rebuild(&built, cx);
                 });
                 cx.spawn(async move |_, cx| {
                     finished
@@ -186,7 +193,48 @@ impl Workspace {
                     Ok(Sight::Png(png))
                 })
             }
+            Look::Log(kind, part) => {
+                let answer = log_of(preview.read(cx), kind)
+                    .map(|lines| Sight::Text(part.of(lines.into_iter())))
+                    .ok_or_else(|| {
+                        format!("There is no such log. {}", describe_logs(preview.read(cx)))
+                    });
+                Task::ready(answer)
+            }
         }
+    }
+
+    /// The preview that shows a file of the project, also if it is not open.
+    fn preview_for_agent(
+        &mut self,
+        file: &Path,
+        cx: &mut Context<Self>,
+    ) -> Result<Entity<Preview>, String> {
+        let folder = self.folder.clone().ok_or("No folder is open in Rustex")?;
+        let path = folder.join(file).canonicalize();
+        let path = path.map_err(|error| format!("{}: {error}", file.display()))?;
+        if !path.starts_with(&folder) {
+            return Err("The file is not in the project".into());
+        }
+        let text = self.text_for_agent(&path, cx);
+        let text = text.map_err(|error| error.to_string())?;
+        let main = self.main_file_for(&path, &text, cx).ok_or(
+            "This file cannot be built on its own. Name the Typst or LaTeX file that uses it.",
+        )?;
+        if let Some(open) = self.previews.get(&main) {
+            return Ok(open.preview.clone());
+        }
+        if let Some(preview) = &self.agent_preview
+            && preview.read(cx).main() == main
+        {
+            return Ok(preview.clone());
+        }
+        let preview = Preview::new(Some(&folder), &main, &self.versions);
+        let preview = preview.map_err(|error| format!("{error:#}"))?;
+        let preview = cx.new(|_| preview);
+        // One is enough: an agent looks at what it works on.
+        self.agent_preview = Some(preview.clone());
+        Ok(preview)
     }
 
     pub fn agent_changed_files(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -197,9 +245,38 @@ impl Workspace {
     }
 }
 
+/// The lines of a log of the last build.
+fn log_of(preview: &Preview, kind: LogKind) -> Option<Vec<&str>> {
+    let text = match kind {
+        LogKind::Latex => {
+            let lines = preview.log.as_ref()?.iter();
+            return Some(lines.map(|it| it.as_ref()).collect());
+        }
+        LogKind::Bibliography => &preview.bibliography,
+        LogKind::Console => &preview.console,
+    };
+    let text = text.as_ref().filter(|it| !it.trim().is_empty())?;
+    Some(text.lines().collect())
+}
+
+fn describe_logs(preview: &Preview) -> String {
+    let logs: Vec<_> = LogKind::ALL
+        .into_iter()
+        .filter_map(|kind| {
+            let count = log_of(preview, kind)?.len();
+            Some(format!("{} ({count} lines)", kind.name()))
+        })
+        .collect();
+    if logs.is_empty() {
+        "The last build left no logs.".into()
+    } else {
+        format!("Logs of the last build: {}.", logs.join(", "))
+    }
+}
+
 /// The result of a build in words.
 fn describe(preview: &Preview) -> String {
-    let mut lines = Vec::new();
+    let mut lines = vec![format!("Built {}.", preview.main().display())];
     for problem in &preview.problems {
         let kind = if problem.is_error { "error" } else { "warning" };
         let place = problem.place.as_ref().map_or(String::new(), |place| {
@@ -207,6 +284,9 @@ fn describe(preview: &Preview) -> String {
         });
         let hints: String = problem.hints.iter().map(|it| format!(" ({it})")).collect();
         lines.push(format!("{kind}: {place}{}{hints}", problem.message));
+    }
+    if preview.log.is_some() || preview.console.is_some() {
+        lines.push(describe_logs(preview));
     }
     let has_errors = preview.problems.iter().any(|it| it.is_error);
     let pages = preview.page_count();

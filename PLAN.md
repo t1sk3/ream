@@ -54,6 +54,7 @@ As you work you should make logical commits at logical snapshots of the project.
 - (done) Agent edits appear as diffs to accept or reject; commands and outside-project access ask first.
 - (done) Give agents compile errors and rendered pages, so they can check their own layout work.
 - (done) Logins stay with each agent; Rustex stores no AI keys.
+- (done) Give agents everything the compilers say: all errors and warnings with their file, line and hints, the full LaTeX log, the output of Biber/BibTeX and Tectonic, and Typst's complete diagnostics. Long logs can be read in parts or searched, so that they do not fill the agent's context. Works for every document in the project, not only the one in the active tab.
 
 ## Milestone 4: serverless collaboration
 - Works like a game lobby: host a project, share an invite code, approve who joins, keep a friends list.

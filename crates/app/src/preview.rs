@@ -102,6 +102,9 @@ pub struct Preview {
     pub pdf: Option<Arc<Vec<u8>>>,
     /// Lines of the raw LaTeX log.
     pub log: Option<Rc<Vec<SharedString>>>,
+    /// What Biber or BibTeX wrote, and what the programs printed.
+    pub bibliography: Option<String>,
+    pub console: Option<String>,
     pub problems: Vec<Problem>,
     pub status: SharedString,
     /// A build has been running for longer than a moment.
@@ -151,6 +154,8 @@ impl Preview {
             drawing: None,
             pdf: None,
             log: None,
+            bibliography: None,
+            console: None,
             problems: Vec::new(),
             status: "".into(),
             is_busy: false,
@@ -191,6 +196,10 @@ impl Preview {
     /// Whether to recompile on every change instead of on saving.
     pub fn is_live(&self) -> bool {
         matches!(self.compiler, Compiler::Typst(_))
+    }
+
+    pub fn main(&self) -> &Path {
+        &self.main
     }
 
     pub fn path_of(&self, place: &Place) -> PathBuf {
@@ -478,6 +487,8 @@ impl Preview {
                         document,
                         problems,
                         log,
+                        bibliography,
+                        console,
                     })) => {
                         // Keep the last good pages while the text has errors.
                         if let Some((pdf, document)) = document {
@@ -488,6 +499,8 @@ impl Preview {
                             let lines = log.lines().map(|line| line.to_string().into());
                             Rc::new(lines.collect())
                         });
+                        this.bibliography = bibliography;
+                        this.console = console;
                         this.problems = problems;
                         this.status = if live {
                             "".into()
@@ -525,6 +538,8 @@ struct Built {
     document: Option<(Arc<Vec<u8>>, Document)>,
     problems: Vec<Problem>,
     log: Option<String>,
+    bibliography: Option<String>,
+    console: Option<String>,
 }
 
 /// `None` if cancelled.
@@ -534,7 +549,14 @@ fn build(job: Job, open: &[(PathBuf, String)], cancel: &Cancel) -> Result<Option
         Job::Latex(builder, engine) => builder.build(&engine, cancel)?,
         Job::OtherTypst(builder, program) => builder.build(&program, cancel)?,
     };
-    let Some(Output { pdf, problems, log }) = output else {
+    let Some(Output {
+        pdf,
+        problems,
+        log,
+        bibliography,
+        console,
+    }) = output
+    else {
         return Ok(None);
     };
     let document = pdf
@@ -547,6 +569,8 @@ fn build(job: Job, open: &[(PathBuf, String)], cancel: &Cancel) -> Result<Option
         document,
         problems,
         log,
+        bibliography,
+        console,
     }))
 }
 

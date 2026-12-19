@@ -45,4 +45,8 @@ pub struct Output {
     pub problems: Vec<Problem>,
     /// Everything LaTeX printed.
     pub log: Option<String>,
+    /// What Biber or BibTeX wrote about the bibliography.
+    pub bibliography: Option<String>,
+    /// What the programs printed while they ran.
+    pub console: Option<String>,
 }

@@ -8,7 +8,7 @@ use std::{
     env,
     io::{self, BufRead, BufReader, Read, Write},
     net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream},
-    path::Path,
+    path::{Path, PathBuf},
     sync::{Arc, atomic::AtomicBool, atomic::Ordering, mpsc as blocking},
     thread,
     time::Duration,
@@ -29,12 +29,106 @@ pub const ARGUMENT: &str = "--agent-tools";
 /// No request is this long.
 const MAX_REQUEST: u64 = 1024 * 1024;
 
+/// What an agent wants to know.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Request {
+    /// A file of the project. Otherwise it is the document that is open.
+    pub file: Option<PathBuf>,
+    pub look: Look,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LogKind {
+    /// The log file of LaTeX.
+    Latex,
+    /// What Biber or BibTeX wrote.
+    Bibliography,
+    /// What the programs printed.
+    Console,
+}
+
+impl LogKind {
+    pub const ALL: [Self; 3] = [Self::Latex, Self::Bibliography, Self::Console];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Latex => "latex",
+            Self::Bibliography => "bibliography",
+            Self::Console => "console",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Look {
     /// Build the document and tell what is wrong with it.
     Check,
     /// Show a page, counted from 1.
     Page(usize),
+    /// Read a part of a log of the last build.
+    Log(LogKind, Part),
+}
+
+/// Which lines of a log an agent wants. All of them could be too much for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Part {
+    /// So many lines, from one that is counted from 1.
+    Lines(usize, usize),
+    /// Lines with this text, and those around them.
+    Search(String),
+}
+
+const DEFAULT_LINES: usize = 200;
+const MAX_LINES: usize = 500;
+/// Lines before and after one that was searched for.
+const AROUND: usize = 2;
+const MAX_LINE: usize = 1000;
+
+impl Part {
+    /// Takes the part out of a log. Each line starts with its number.
+    pub fn of<'a>(&self, lines: impl Iterator<Item = &'a str>) -> String {
+        let lines: Vec<_> = lines.collect();
+        let (wanted, note) = match self {
+            Self::Lines(from, count) => {
+                let start = from.saturating_sub(1).min(lines.len());
+                let end = start
+                    .saturating_add((*count).min(MAX_LINES))
+                    .min(lines.len());
+                ((start..end).collect(), String::new())
+            }
+            Self::Search(text) => {
+                let text = text.to_lowercase();
+                let mut wanted: Vec<usize> = Vec::new();
+                let mut found = 0;
+                for (index, line) in lines.iter().enumerate() {
+                    if line.to_lowercase().contains(&text) {
+                        found += 1;
+                        let start = index.saturating_sub(AROUND);
+                        let start = start.max(wanted.last().map_or(0, |it| it + 1));
+                        wanted.extend(start..(index + AROUND + 1).min(lines.len()));
+                    }
+                }
+                (wanted, format!(" Lines that match: {found}."))
+            }
+        };
+        let left = wanted.len().saturating_sub(MAX_LINES);
+        let mut result = format!("The log has {} lines.{note}", lines.len());
+        if left > 0 {
+            result += &format!(" Only the first {MAX_LINES} lines are shown.");
+        }
+        let mut before = None;
+        for index in wanted.into_iter().take(MAX_LINES) {
+            if before.is_some_and(|it| it + 1 != index) {
+                result += "\n…";
+            }
+            before = Some(index);
+            let line = lines[index];
+            let end = line.char_indices().nth(MAX_LINE).map(|it| it.0);
+            let (line, rest) = end.map_or((line, ""), |end| (&line[..end], "…"));
+            result += &format!("\n{}: {line}{rest}", index + 1);
+        }
+        result
+    }
 }
 
 pub enum Sight {
@@ -45,7 +139,7 @@ pub enum Sight {
 pub type Answer = Result<Sight, String>;
 
 /// A request and where to send the answer.
-pub type Looks = mpsc::UnboundedReceiver<(Look, blocking::Sender<Answer>)>;
+pub type Looks = mpsc::UnboundedReceiver<(Request, blocking::Sender<Answer>)>;
 
 /// Listens on this computer until dropped. A random token keeps other programs
 /// out.
@@ -125,7 +219,7 @@ pub fn connect() -> io::Result<()> {
     }
 }
 
-type Requests = mpsc::UnboundedSender<(Look, blocking::Sender<Answer>)>;
+type Requests = mpsc::UnboundedSender<(Request, blocking::Sender<Answer>)>;
 
 fn serve(mut stream: &TcpStream, token: &str, looks: &Requests) -> io::Result<()> {
     let mut input = BufReader::new(stream);
@@ -162,6 +256,11 @@ fn serve(mut stream: &TcpStream, token: &str, looks: &Requests) -> io::Result<()
 
 fn respond(request: &Value, looks: &Requests) -> Option<Value> {
     let parameters = &request["params"];
+    let file = json!({
+        "type": "string",
+        "description": "A Typst or LaTeX file of the project. Without it, the document that is \
+            open in Rustex is meant. A part is built with its main file.",
+    });
     match request["method"].as_str()? {
         "initialize" => Some(json!({
             "protocolVersion": parameters["protocolVersion"].as_str().unwrap_or("2025-06-18"),
@@ -172,10 +271,10 @@ fn respond(request: &Value, looks: &Requests) -> Option<Value> {
         "tools/list" => Some(json!({ "tools": [
             {
                 "name": "check_document",
-                "description": "Builds the Typst or LaTeX document that is open in Rustex and \
-                    returns its errors, warnings and number of pages. Use it after changing the \
-                    document.",
-                "inputSchema": { "type": "object", "properties": {} },
+                "description": "Builds a Typst or LaTeX document and returns all errors and \
+                    warnings with their places and hints, the number of pages, and which logs \
+                    there are. Use it after changing the document.",
+                "inputSchema": { "type": "object", "properties": { "file": file } },
                 "annotations": { "readOnlyHint": true },
             },
             {
@@ -185,24 +284,80 @@ fn respond(request: &Value, looks: &Requests) -> Option<Value> {
                 "inputSchema": {
                     "type": "object",
                     "properties": {
+                        "file": file,
                         "page": { "type": "integer", "minimum": 1, "description": "Counted from 1" },
                     },
                     "required": ["page"],
                 },
                 "annotations": { "readOnlyHint": true },
             },
+            {
+                "name": "read_build_log",
+                "description": "Returns lines of a full log of the last build, with their \
+                    numbers. Search for a text first if the log is long. Use it if \
+                    check_document does not explain enough.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "file": file,
+                        "log": {
+                            "type": "string",
+                            "enum": LogKind::ALL.map(LogKind::name),
+                            "description": "latex: the log file of LaTeX. bibliography: what \
+                                Biber or BibTeX wrote. console: what the programs printed.",
+                        },
+                        "search": {
+                            "type": "string",
+                            "description": "Only lines with this text, and those around them",
+                        },
+                        "from_line": { "type": "integer", "minimum": 1, "default": 1 },
+                        "lines": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": MAX_LINES,
+                            "default": DEFAULT_LINES,
+                        },
+                    },
+                    "required": ["log"],
+                },
+                "annotations": { "readOnlyHint": true },
+            },
         ] })),
         "tools/call" => {
+            let arguments = &parameters["arguments"];
+            let number = |name: &str, usual| {
+                let number = arguments[name].as_u64().unwrap_or(usual);
+                usize::try_from(number).unwrap_or(usize::MAX)
+            };
             let look = match parameters["name"].as_str()? {
                 "check_document" => Look::Check,
-                "view_page" => {
-                    let page = parameters["arguments"]["page"].as_u64().unwrap_or(1);
-                    Look::Page(usize::try_from(page).unwrap_or(usize::MAX))
+                "view_page" => Look::Page(number("page", 1)),
+                "read_build_log" => {
+                    let name = arguments["log"].as_str().unwrap_or_default();
+                    let Some(kind) = LogKind::ALL.into_iter().find(|it| it.name() == name) else {
+                        return Some(failure("log must be latex, bibliography or console"));
+                    };
+                    let search = arguments["search"].as_str().filter(|it| !it.is_empty());
+                    let part = search.map_or_else(
+                        || {
+                            Part::Lines(
+                                number("from_line", 1),
+                                number("lines", DEFAULT_LINES as u64),
+                            )
+                        },
+                        |it| Part::Search(it.into()),
+                    );
+                    Look::Log(kind, part)
                 }
                 _ => return None,
             };
             let (sender, answer) = blocking::channel();
-            looks.unbounded_send((look, sender)).ok();
+            let file = arguments["file"].as_str().filter(|it| !it.is_empty());
+            let request = Request {
+                file: file.map(PathBuf::from),
+                look,
+            };
+            looks.unbounded_send((request, sender)).ok();
             let answer = answer
                 .recv()
                 .unwrap_or_else(|_| Err("Rustex did not answer".to_string()));
@@ -213,14 +368,15 @@ fn respond(request: &Value, looks: &Requests) -> Option<Value> {
                     "data": BASE64_STANDARD.encode(image),
                     "mimeType": "image/png",
                 }] }),
-                Err(error) => json!({
-                    "content": [{ "type": "text", "text": error }],
-                    "isError": true,
-                }),
+                Err(error) => failure(&error),
             })
         }
         _ => None,
     }
+}
+
+fn failure(reason: &str) -> Value {
+    json!({ "content": [{ "type": "text", "text": reason }], "isError": true })
 }
 
 #[cfg(test)]
@@ -242,7 +398,11 @@ mod tests {
         let (server, looks) = ToolServer::start().unwrap();
         thread::spawn(move || {
             for (look, answer) in block_on_stream(looks) {
-                let sight = match look {
+                let sight = match look.look {
+                    Look::Log(kind, part) => {
+                        assert_eq!(look.file, Some("a.tex".into()));
+                        Ok(Sight::Text(format!("{kind:?} {part:?}")))
+                    }
                     Look::Check => Ok(Sight::Text("fine".into())),
                     Look::Page(2) => Ok(Sight::Png(b"png".to_vec())),
                     Look::Page(_) => Err("no such page".into()),
@@ -260,7 +420,7 @@ mod tests {
         );
         writeln!(stream, r#"{{ "method": "notifications/initialized" }}"#).unwrap();
         let tools = ask(&stream, &json!({ "id": 1, "method": "tools/list" }));
-        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 2);
+        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 3);
 
         let call = |name: &str, page: u64| {
             let parameters = json!({ "name": name, "arguments": { "page": page } });
@@ -270,8 +430,47 @@ mod tests {
         assert_eq!(call("check_document", 0)["content"][0]["text"], "fine");
         assert_eq!(call("view_page", 2)["content"][0]["data"], "cG5n");
         assert_eq!(call("view_page", 3)["isError"], true);
+        let log = |arguments: Value| {
+            let parameters = json!({ "name": "read_build_log", "arguments": arguments });
+            let request = json!({ "id": 4, "method": "tools/call", "params": parameters });
+            ask(&stream, &request)["result"]["content"][0]["text"].clone()
+        };
+        assert_eq!(
+            log(json!({ "file": "a.tex", "log": "latex", "from_line": 7 })),
+            "Latex Lines(7, 200)"
+        );
+        assert_eq!(
+            log(json!({ "file": "a.tex", "log": "bibliography", "search": "x" })),
+            "Bibliography Search(\"x\")"
+        );
+        assert!(
+            log(json!({ "log": "x" }))
+                .as_str()
+                .unwrap()
+                .contains("must be")
+        );
         let unknown = ask(&stream, &json!({ "id": 3, "method": "resources/list" }));
         assert_eq!(unknown["error"]["code"], -32601);
+    }
+
+    #[test]
+    fn logs_are_read_in_parts() {
+        let log: Vec<_> = (1..=2000).map(|it| format!("line {it}")).collect();
+        let read = |part: Part| part.of(log.iter().map(String::as_str));
+        assert_eq!(
+            read(Part::Lines(1999, 50)),
+            "The log has 2000 lines.\n1999: line 1999\n2000: line 2000"
+        );
+        assert_eq!(read(Part::Lines(0, usize::MAX)).lines().count(), 501);
+        assert_eq!(read(Part::Lines(9999, 5)), "The log has 2000 lines.");
+        let found = read(Part::Search("LINE 150".into()));
+        assert!(found.starts_with("The log has 2000 lines. Lines that match: 11.\n148: "));
+        assert!(found.contains("\n152: line 152\n…\n1498: line 1498\n"));
+        assert!(found.ends_with("\n1511: line 1511"));
+        let all = read(Part::Search("line".into()));
+        assert!(all.contains("Only the first 500 lines are shown."));
+        let long = "é".repeat(5000);
+        assert!(Part::Lines(1, 1).of([long.as_str()].into_iter()).len() < 2100);
     }
 
     #[test]

@@ -2,12 +2,12 @@
 
 <!-- progress -->
 ```text
-Everything   ████████████████████░░░░░░░░░░  67%  46 of 68 steps
+Everything   ████████████████████░░░░░░░░░░  69%  47 of 68 steps
 
 0 █████████████████░░░  6/7  foundation and risk checks
 1 ████████████████████ 21/21 MVP
 2 ████████████████████  5/5  full download manager
-3 █████████████████░░░  6/7  AI chat over ACP
+3 ████████████████████  7/7  AI chat over ACP
 4 ██████████████░░░░░░  8/11 serverless collaboration
 5 ░░░░░░░░░░░░░░░░░░░░  0/5  always available
 6 ░░░░░░░░░░░░░░░░░░░░  0/8  complete writing environment
@@ -73,7 +73,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - [x] Changes appear as a diff to accept or reject, or are accepted without asking if the user wants that for a project; commands and files outside of the project ask first
 - [x] Give agents compile errors and rendered pages, through two tools that Rustex offers them
 - [x] Logins stay with the agent; Rustex stores no keys
-- [ ] Agents can read all compiler messages and the full logs of LaTeX, Biber and Typst
+- [x] Agents can read all compiler messages and the full logs of LaTeX, Biber and Typst, in parts or by searching, for every document of the project. Tested with latexmk and BibTeX; not with a real agent. Typst that is part of Rustex has no log, only messages.
 
 ## Milestone 4: serverless collaboration
 
@@ -149,7 +149,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 
 - Agents that need uv (two in the registry) are not offered. Seven agents, Devin and Cursor among them, publish no checksum; the list says so.
 - Rustex's own Node has a fixed version, which has to be raised by hand for security updates. An installed Node 22 or newer with npm is used if there is one.
-- The document tools for agents show the document of the active tab. They were tried with a stand-in agent only.
+- The document tools for agents were tried with a stand-in agent only.
 - The questions cover what an agent does through Rustex. An agent is a program with the user's rights, and one that uses its own tools decides itself when to ask. It may also read files directly and then misses unsaved text.
 - An agent may only offer a login that needs a terminal. Rustex cannot show that and says so.
 

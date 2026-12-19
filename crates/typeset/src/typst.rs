@@ -91,6 +91,8 @@ impl Compiler {
             pdf,
             problems: diagnostics.iter().map(|it| self.problem(it)).collect(),
             log: None,
+            bibliography: None,
+            console: None,
         }
     }
 

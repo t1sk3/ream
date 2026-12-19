@@ -187,14 +187,16 @@ impl Builder {
         let stem = build_dir.path().join(name);
         let log = fs::read(stem.with_extension("log")).unwrap_or_default();
         let mut log = String::from_utf8_lossy(&log).into_owned();
+        let bibliography = fs::read(stem.with_extension("blg")).ok();
+        let bibliography = bibliography.map(|it| String::from_utf8_lossy(&it).into_owned());
+        console.rewind()?;
+        let mut printed = Vec::new();
+        console.read_to_end(&mut printed)?;
+        let printed = String::from_utf8_lossy(&printed).into_owned();
         let mut problems = match engine {
             Engine::Latexmk(_) => parse_log(&log),
             Engine::Tectonic { biber, .. } => {
-                console.rewind()?;
-                let mut text = Vec::new();
-                console.read_to_end(&mut text)?;
-                let mut problems =
-                    parse_tectonic(&String::from_utf8_lossy(&text), &log, biber.is_some());
+                let mut problems = parse_tectonic(&printed, &log, biber.is_some());
                 if program == Program::Lua {
                     problems.push(Problem {
                         is_error: false,
@@ -207,12 +209,8 @@ impl Builder {
             }
         };
         if !success && !problems.iter().any(|problem| problem.is_error) {
-            console.rewind()?;
-            let mut text = Vec::new();
-            console.read_to_end(&mut text)?;
-            let text = String::from_utf8_lossy(&text);
-            log = format!("{log}\n{text}");
-            let last = text.lines().rfind(|line| !line.trim().is_empty());
+            log = format!("{log}\n{printed}");
+            let last = printed.lines().rfind(|line| !line.trim().is_empty());
             problems.insert(
                 0,
                 Problem {
@@ -237,6 +235,8 @@ impl Builder {
             pdf,
             problems,
             log: Some(log),
+            bibliography,
+            console: Some(printed),
         }))
     }
 }
