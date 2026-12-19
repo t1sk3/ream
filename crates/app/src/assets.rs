@@ -53,7 +53,6 @@ mod tests {
             IconName::Plus,
             IconName::Star,
             IconName::Sun,
-            IconName::Settings,
             IconName::TriangleAlert,
             IconName::X,
         ] {

@@ -20,6 +20,7 @@ rustex-language = { path = "crates/language" }
 agent-client-protocol-schema = { version = "1.26", default-features = false }
 anyhow = "1"
 base64 = "0.22"
+bzip2 = "0.6"
 dirs = "7"
 flate2 = "1"
 futures-channel = "0.3"

@@ -1,5 +1,6 @@
 //! Finds, downloads and removes the programs Rustex works with.
 
+mod agents;
 mod downloads;
 
 use std::{
@@ -19,6 +20,7 @@ use anyhow::{Context as _, Result, bail, ensure};
 use sha2::{Digest as _, Sha256};
 use ureq::tls::{RootCerts, TlsConfig};
 
+pub use agents::{InstalledAgent, Launch, Offer, offers};
 use downloads::{DOWNLOADS, Download};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -26,10 +28,11 @@ pub enum Tool {
     Tectonic,
     Tinymist,
     Texlab,
+    Node,
 }
 
 impl Tool {
-    pub const ALL: [Self; 3] = [Self::Tinymist, Self::Texlab, Self::Tectonic];
+    pub const ALL: [Self; 4] = [Self::Tinymist, Self::Texlab, Self::Tectonic, Self::Node];
 
     /// The name of its program.
     pub fn name(self) -> &'static str {
@@ -37,6 +40,7 @@ impl Tool {
             Self::Tectonic => "tectonic",
             Self::Tinymist => "tinymist",
             Self::Texlab => "texlab",
+            Self::Node => "node",
         }
     }
 
@@ -46,6 +50,7 @@ impl Tool {
             // Must understand the Typst version that is built in.
             Self::Tinymist => "0.15.14",
             Self::Texlab => "5.26.0",
+            Self::Node => "26.15.1",
         }
     }
 
@@ -54,6 +59,7 @@ impl Tool {
             Self::Tectonic => "Builds LaTeX without a TeX installation",
             Self::Tinymist => "Completion and help for Typst",
             Self::Texlab => "Completion and help for LaTeX",
+            Self::Node => "Runs some of the AI agents",
         }
     }
 
@@ -71,6 +77,16 @@ impl Tool {
     fn file_name(self) -> String {
         format!("{}{}", self.name(), consts::EXE_SUFFIX)
     }
+
+    /// Where the program is in the folder of the tool.
+    fn program(self) -> PathBuf {
+        let name = self.file_name();
+        if self == Self::Node && !cfg!(windows) {
+            Path::new("bin").join(name)
+        } else {
+            name.into()
+        }
+    }
 }
 
 /// Lets another thread watch and stop an installation.
@@ -80,6 +96,7 @@ pub struct Progress(Arc<State>);
 #[derive(Debug, Default)]
 struct State {
     bytes: AtomicU64,
+    total: AtomicU64,
     cancelled: AtomicBool,
 }
 
@@ -87,6 +104,20 @@ impl Progress {
     /// Bytes downloaded so far.
     pub fn bytes(&self) -> u64 {
         self.0.bytes.load(Ordering::Relaxed)
+    }
+
+    /// Bytes of the whole download, or 0 if unknown.
+    pub fn total(&self) -> u64 {
+        self.0.total.load(Ordering::Relaxed)
+    }
+
+    fn set_total(&self, total: u64) {
+        self.0.bytes.store(0, Ordering::Relaxed);
+        self.0.total.store(total, Ordering::Relaxed);
+    }
+
+    fn reset(&self) {
+        self.set_total(0);
     }
 
     pub fn cancel(&self) {
@@ -115,7 +146,7 @@ impl Toolbox {
     }
 
     pub fn downloaded(&self, tool: Tool) -> Option<PathBuf> {
-        let program = self.folder(tool).join(tool.file_name());
+        let program = self.folder(tool).join(tool.program());
         program.is_file().then_some(program)
     }
 
@@ -128,24 +159,8 @@ impl Toolbox {
         let download = tool
             .download()
             .with_context(|| format!("there is no {} build for this computer", tool.name()))?;
-        #[expect(deprecated, reason = "the replacement needs a C toolchain to build")]
-        let provider = rustls::crypto::ring::default_provider();
-        let tls = TlsConfig::builder()
-            // Also trusts what a company or school has added to the system.
-            .root_certs(RootCerts::PlatformVerifier)
-            .unversioned_rustls_crypto_provider(Arc::new(provider))
-            .build();
-        let agent = ureq::Agent::new_with_config(
-            ureq::Agent::config_builder()
-                .https_only(true)
-                .tls_config(tls)
-                .timeout_connect(Some(Duration::from_secs(20)))
-                .timeout_recv_response(Some(Duration::from_secs(30)))
-                // A dead connection must end at some point, a slow one may not.
-                .timeout_recv_body(Some(Duration::from_secs(60 * 60)))
-                .build(),
-        );
-        let mut response = agent.get(download.url).call().context("downloading")?;
+        progress.set_total(download.size);
+        let mut response = http().get(download.url).call().context("downloading")?;
         self.install_from(
             tool,
             &mut response.body_mut().as_reader(),
@@ -169,7 +184,21 @@ impl Toolbox {
             .prefix(".new-")
             .tempdir_in(&parent)?;
         let mut archive = tempfile::tempfile_in(staging.path())?;
-        fetch(source, &mut archive, download, progress)?;
+        fetch(
+            source,
+            &mut archive,
+            download.size,
+            Some(download.sha256),
+            progress,
+        )?;
+
+        if tool == Tool::Node {
+            let files = staging.path().join("files");
+            unpack_all(&mut archive, &files)?;
+            // Everything is in one folder with the name of the version.
+            let folder = fs::read_dir(&files)?.next().context("an empty archive")??;
+            return replace(&folder.path(), &target, &parent).map(|()| target.join(tool.program()));
+        }
 
         let name = tool.file_name();
         let program = staging.path().join(&name);
@@ -181,17 +210,7 @@ impl Toolbox {
             fs::set_permissions(&program, fs::Permissions::from_mode(0o755))?;
             fs::set_permissions(staging.path(), fs::Permissions::from_mode(0o755))?;
         }
-        if target.exists() {
-            fs::remove_dir_all(&target)?;
-        }
-        fs::rename(staging.path(), &target)?;
-        // Versions from before an update of Rustex.
-        for old in fs::read_dir(&parent)?.flatten() {
-            let hidden = old.file_name().to_string_lossy().starts_with('.');
-            if old.path() != target && !hidden {
-                fs::remove_dir_all(old.path()).ok();
-            }
-        }
+        replace(staging.path(), &target, &parent)?;
         Ok(target.join(name))
     }
 
@@ -204,10 +223,31 @@ impl Toolbox {
     }
 }
 
+fn http() -> ureq::Agent {
+    #[expect(deprecated, reason = "the replacement needs a C toolchain to build")]
+    let provider = rustls::crypto::ring::default_provider();
+    let tls = TlsConfig::builder()
+        // Also trusts what a company or school has added to the system.
+        .root_certs(RootCerts::PlatformVerifier)
+        .unversioned_rustls_crypto_provider(Arc::new(provider))
+        .build();
+    ureq::Agent::new_with_config(
+        ureq::Agent::config_builder()
+            .https_only(true)
+            .tls_config(tls)
+            .timeout_connect(Some(Duration::from_secs(20)))
+            .timeout_recv_response(Some(Duration::from_secs(30)))
+            // A dead connection must end at some point, a slow one may not.
+            .timeout_recv_body(Some(Duration::from_secs(60 * 60)))
+            .build(),
+    )
+}
+
 fn fetch(
     source: &mut dyn Read,
     archive: &mut File,
-    download: &Download,
+    max_size: u64,
+    sha256: Option<&str>,
     progress: &Progress,
 ) -> Result<()> {
     let mut hash = Sha256::new();
@@ -220,10 +260,7 @@ fn fetch(
             break;
         }
         total += count as u64;
-        ensure!(
-            total <= download.size,
-            "the download is larger than expected"
-        );
+        ensure!(total <= max_size, "the download is larger than expected");
         hash.update(&buffer[..count]);
         archive.write_all(&buffer[..count])?;
         progress.0.bytes.store(total, Ordering::Relaxed);
@@ -234,11 +271,46 @@ fn fetch(
         .map(|byte| format!("{byte:02x}"))
         .collect();
     ensure!(
-        found == download.sha256,
+        sha256.is_none_or(|expected| expected == found),
         "the download is damaged or was changed, so it was not installed"
     );
     archive.rewind()?;
     Ok(())
+}
+
+/// Moves `new` to `target` and removes other versions next to it.
+fn replace(new: &Path, target: &Path, parent: &Path) -> Result<()> {
+    if target.exists() {
+        fs::remove_dir_all(target)?;
+    }
+    fs::rename(new, target)?;
+    // Versions from before an update of Rustex.
+    for old in fs::read_dir(parent)?.flatten() {
+        let hidden = old.file_name().to_string_lossy().starts_with('.');
+        if old.path() != target && !hidden {
+            fs::remove_dir_all(old.path()).ok();
+        }
+    }
+    Ok(())
+}
+
+/// Unpacks a whole archive, whose kind shows in its first bytes. The libraries
+/// refuse paths that lead out of `folder`. Returns whether it is an archive.
+fn unpack_all(archive: &mut File, folder: &Path) -> Result<bool> {
+    let mut start = Vec::new();
+    archive.rewind()?;
+    (&mut *archive).take(4).read_to_end(&mut start)?;
+    archive.rewind()?;
+    if start.starts_with(b"PK") {
+        zip::ZipArchive::new(archive)?.extract(folder)?;
+    } else if start.starts_with(&[0x1f, 0x8b]) {
+        tar::Archive::new(flate2::read::GzDecoder::new(archive)).unpack(folder)?;
+    } else if start.starts_with(b"BZh") {
+        tar::Archive::new(bzip2::read::BzDecoder::new(archive)).unpack(folder)?;
+    } else {
+        return Ok(false);
+    }
+    Ok(true)
 }
 
 /// Takes the one file called `name` out of an archive. Paths inside the archive

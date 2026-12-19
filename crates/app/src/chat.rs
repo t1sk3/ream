@@ -41,11 +41,49 @@ use rustex_agents::{
     tools::ToolServer,
 };
 
-use crate::{settings::Settings, workspace::Workspace};
+use rustex_toolchain::InstalledAgent;
+
+use crate::{
+    settings::Settings,
+    tools::{Tools, ToolsChanged, open_agents},
+    workspace::Workspace,
+};
 
 mod changes;
 
 use changes::{Line, compare, render_changes};
+
+/// An agent that the user can start.
+#[derive(Clone)]
+enum Choice {
+    Command(Command),
+    /// Found out how to start only when needed.
+    Downloaded(InstalledAgent),
+}
+
+impl Choice {
+    fn name(&self) -> &str {
+        match self {
+            Self::Command(command) => &command.name,
+            Self::Downloaded(agent) => &agent.name,
+        }
+    }
+}
+
+/// From the settings, then downloaded, then found on the system.
+fn choices(cx: &App) -> Vec<Choice> {
+    let downloaded = Tools::shared(cx).read(cx).agents().to_vec();
+    let system: Vec<_> = installed()
+        .into_iter()
+        .filter(|(id, _)| downloaded.iter().all(|it| it.id != *id))
+        .map(|(_, command)| Choice::Command(command))
+        .collect();
+    let settings = cx.global::<Settings>().agents.iter().cloned();
+    let mut choices: Vec<_> = settings.map(Choice::Command).collect();
+    choices.extend(downloaded.into_iter().map(Choice::Downloaded));
+    choices.extend(system);
+    choices
+}
 
 enum State {
     /// No agent is chosen.
@@ -86,7 +124,7 @@ pub struct Chat {
     workspace: WeakEntity<Workspace>,
     /// The project folder, with symlinks resolved.
     root: PathBuf,
-    commands: Vec<Command>,
+    choices: Vec<Choice>,
     name: SharedString,
     agent: Option<Agent>,
     login_methods: Vec<AuthMethod>,
@@ -114,7 +152,7 @@ pub struct Chat {
     task: Task<()>,
     listening: Task<()>,
     answering: Task<()>,
-    _subscription: Subscription,
+    _subscriptions: [Subscription; 2],
 }
 
 impl Chat {
@@ -135,12 +173,15 @@ impl Chat {
                 this.send(window, cx);
             }
         });
-        let mut commands = cx.global::<Settings>().agents.clone();
-        commands.extend(installed());
+        let tools = Tools::shared(cx);
+        let tools_changed = cx.subscribe(&tools, |this, _, _: &ToolsChanged, cx| {
+            this.choices = choices(cx);
+            cx.notify();
+        });
         Self {
             workspace,
             root,
-            commands,
+            choices: choices(cx),
             name: "".into(),
             agent: None,
             login_methods: Vec::new(),
@@ -161,14 +202,19 @@ impl Chat {
             task: Task::ready(()),
             listening: Task::ready(()),
             answering: Task::ready(()),
-            _subscription: subscription,
+            _subscriptions: [subscription, tools_changed],
         }
     }
 
-    fn start(&mut self, command: &Command, window: &mut Window, cx: &mut Context<Self>) {
+    fn start(&mut self, choice: &Choice, window: &mut Window, cx: &mut Context<Self>) {
         self.leave(cx);
-        match Agent::start(command, &self.root) {
-            Ok((agent, events)) => {
+        let command = match choice {
+            Choice::Command(command) => Ok(command.clone()),
+            Choice::Downloaded(agent) => Tools::shared(cx).read(cx).command_of(agent),
+        };
+        let started = command.and_then(|it| Ok((Agent::start(&it, &self.root)?, it)));
+        match started {
+            Ok(((agent, events), command)) => {
                 self.offer_tools(window, cx);
                 self.begin(command.name.clone().into(), agent, events, window, cx);
             }
@@ -895,19 +941,18 @@ impl Chat {
     }
 
     fn render_choice(&self, cx: &mut Context<Self>) -> AnyElement {
-        let hint = if self.commands.is_empty() {
-            "No agent found. Install one that speaks the Agent Client Protocol, such as \
-             claude-agent-acp for Claude or devin for Devin, and open this panel again."
+        let hint = if self.choices.is_empty() {
+            "Get an agent to start, such as Claude or Devin. Most need an account with their maker."
         } else {
             "Choose an agent. It can read this project, and asks before it changes files \
              through Rustex. It runs with your own rights and login."
         };
-        let buttons = self.commands.iter().enumerate().map(|(index, command)| {
+        let buttons = self.choices.iter().enumerate().map(|(index, choice)| {
             Button::new(("agent", index))
-                .label(command.name.clone())
+                .label(choice.name().to_string())
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    if let Some(command) = this.commands.get(index).cloned() {
-                        this.start(&command, window, cx);
+                    if let Some(choice) = this.choices.get(index).cloned() {
+                        this.start(&choice, window, cx);
                     }
                 }))
         });
@@ -919,6 +964,13 @@ impl Chat {
             .text_sm()
             .child(div().text_color(cx.theme().muted_foreground).child(hint))
             .children(buttons)
+            .child(
+                Button::new("get-agents")
+                    .when(self.choices.is_empty(), Button::primary)
+                    .when(!self.choices.is_empty(), Button::ghost)
+                    .label("Get agents…")
+                    .on_click(|_, window, cx| open_agents(window, cx)),
+            )
             .into_any_element()
     }
 

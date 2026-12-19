@@ -7,16 +7,15 @@ use std::{
 };
 
 use gpui_kit::{
-    Anchor, AnyElement, App, AppContext as _, Context, Decorations, Entity, FocusHandle,
-    Focusable as _, InteractiveElement as _, IntoElement, ParentElement as _, PathPromptOptions,
-    PromptLevel, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription,
-    Task, WeakEntity, Window,
+    AnyElement, App, AppContext as _, Context, Decorations, Entity, FocusHandle, Focusable as _,
+    InteractiveElement as _, IntoElement, ParentElement as _, PathPromptOptions, PromptLevel,
+    Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
     assets::IconName,
     component::{
         ActiveTheme as _, Icon, Selectable as _, Sizable as _, TitleBar,
         button::{Button, ButtonVariants as _},
         list::ListItem,
-        menu::{AppMenuBar, DropdownMenu as _, PopupMenu, PopupMenuItem},
+        menu::{AppMenuBar, PopupMenuItem},
         resizable::{h_resizable, resizable_panel},
         tab::{Tab, TabBar},
         tree::{TreeEntry, TreeItem, TreeState, tree},
@@ -71,7 +70,8 @@ gpui_kit::actions!(
         DarkMode,
         ToggleDimPages,
         BuildNow,
-        ShowPrograms
+        ShowPrograms,
+        ShowAgents
     ]
 );
 
@@ -1249,7 +1249,6 @@ impl Workspace {
 
     fn render_tools(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let dark = cx.theme().is_dark();
-        let this = cx.weak_entity();
         let icon = if dark { IconName::Sun } else { IconName::Moon };
         let hint = if dark { "Light mode" } else { "Dark mode" };
         div()
@@ -1295,17 +1294,6 @@ impl Workspace {
                     .tooltip(hint)
                     .accessibility_label(hint)
                     .on_click(|_, window, cx| toggle_appearance(window, cx)),
-            )
-            .child(
-                Button::new("settings")
-                    .ghost()
-                    .small()
-                    .icon(Icon::new(IconName::Settings))
-                    .tooltip("Settings")
-                    .accessibility_label("Settings")
-                    .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, cx| {
-                        settings_menu(menu, &this, cx)
-                    }),
             )
     }
 
@@ -1380,44 +1368,6 @@ impl Workspace {
                 .children(rows),
         )
     }
-}
-
-fn settings_menu(menu: PopupMenu, workspace: &WeakEntity<Workspace>, cx: &App) -> PopupMenu {
-    let settings = cx.global::<Settings>();
-    let menu = [
-        ("Same as system", Appearance::System),
-        ("Light", Appearance::Light),
-        ("Dark", Appearance::Dark),
-    ]
-    .into_iter()
-    .fold(menu, |menu, (label, choice)| {
-        menu.item(
-            PopupMenuItem::new(label)
-                .checked(choice == settings.appearance)
-                .on_click(move |_, window, cx| set_appearance(choice, window, cx)),
-        )
-    });
-    let workspace = workspace.clone();
-    menu.separator()
-        .item(
-            PopupMenuItem::new("Programs…")
-                .on_click(|_, window, cx| tools::open_dialog(window, cx)),
-        )
-        .separator()
-        .item(
-            PopupMenuItem::new("Dim pages in dark mode")
-                .checked(settings.dim_pages)
-                .on_click(|_, window, cx| toggle_dim_pages(window, cx)),
-        )
-        .item(
-            PopupMenuItem::new("Save automatically")
-                .checked(settings.autosave)
-                .on_click(move |_, _, cx| {
-                    workspace
-                        .update(cx, |this, cx| this.toggle_autosave(cx))
-                        .ok();
-                }),
-        )
 }
 
 /// Handles a command that moves the focus. A menu gives the focus back to where
@@ -1603,6 +1553,9 @@ impl Render for Workspace {
                 cx.notify();
             }))
             .on_action(cx.listener(|this, _: &BuildNow, window, cx| this.build_now(window, cx)))
+            .on_action(after_menu(cx, |_, _: &ShowAgents, window, cx| {
+                tools::open_agents(window, cx);
+            }))
             .on_action(after_menu(cx, |_, _: &ShowPrograms, window, cx| {
                 tools::open_dialog(window, cx);
             }))

@@ -34,7 +34,8 @@ cargo run -- crates/typeset/tests/fixtures/sample.typ           # opens a file
 cargo run -- path/to/project                                    # opens a folder
 cargo test --workspace
 cargo test --workspace --test latex -- --ignored                 # needs latexmk
-cargo test --workspace --test download -- --ignored              # downloads 55 MB
+cargo test --workspace --test download -- --ignored              # downloads 120 MB
+cargo test -p rustex downloaded_agents -- --ignored              # downloads real agents and says hello
 ```
 
 The first build compiles several hundred crates and takes a while. In RustRover, open the folder and use the shared run configurations: Rustex, Rustex (Typst sample), Tests and Clippy.
@@ -63,7 +64,7 @@ Opening a `.tex` file builds it. Rustex ignores `latexmkrc` files and turns shel
 | Ctrl+0 | Fit the preview to its pane |
 | Ctrl+Shift+D | Switch between light and dark mode |
 
-The menu bar holds all commands. Settings are in its View and File menus and behind the gear, such as following the system theme and saving automatically. To preview a whole document from any of its parts, right-click its main file in the file tree and choose "Main file", or start a LaTeX part with `% !TEX root = ../thesis.tex`.
+The menu bar holds all commands. Settings are in its View and File menus, such as following the system theme and saving automatically. To preview a whole document from any of its parts, right-click its main file in the file tree and choose "Main file", or start a LaTeX part with `% !TEX root = ../thesis.tex`.
 
 The buttons above the file tree create files and folders; right-click an entry to rename it or move it to the trash.
 
@@ -73,7 +74,7 @@ Completion and help on hover come from [tinymist](https://github.com/Myriad-Drea
 
 ### AI chat
 
-Open a folder, then the robot button at the top right. Rustex lists the agents it finds on your `PATH`, such as `claude-agent-acp` for Claude and `devin` for Devin. Each agent uses its own login. Add others in the settings file:
+Open a folder, then the robot button at the top right. "Get agents…" there, or "AI Agents…" in the Tools menu, installs agents such as Claude, Devin and Codex from the [public registry](https://agentclientprotocol.com) of the protocol. Some need Node; Rustex downloads its own copy if you have none. Agents on your `PATH` are listed as well. Each agent uses its own login. Add others in the settings file:
 
 ```json
 "agents": [{ "name": "My agent", "program": "/path/to/agent", "arguments": ["--acp"] }]

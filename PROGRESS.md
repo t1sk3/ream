@@ -2,12 +2,12 @@
 
 <!-- progress -->
 ```text
-Everything   ██████████████░░░░░░░░░░░░░░░░  47%  28 of 59 steps
+Everything   ███████████████░░░░░░░░░░░░░░░  50%  30 of 59 steps
 
 0 ██████████████░░░░░░  5/7  foundation and risk checks
 1 ████████████████████ 20/20 MVP
 2 ░░░░░░░░░░░░░░░░░░░░  0/5  full download manager
-3 ██████████░░░░░░░░░░  3/6  AI chat over ACP
+3 ████████████████░░░░  5/6  AI chat over ACP
 4 ░░░░░░░░░░░░░░░░░░░░  0/7  serverless collaboration
 5 ░░░░░░░░░░░░░░░░░░░░  0/5  always available
 6 ░░░░░░░░░░░░░░░░░░░░  0/5  complete writing environment
@@ -21,7 +21,7 @@ Follows the milestones in [PLAN.md](PLAN.md). Last updated 2026-12-19.
 
 ## Now
 
-Milestone 0 is done except for the items marked open. All steps of milestone 1, the MVP, are done on Linux; it still has to be tried on macOS and Windows. Milestone 3, AI chat, is in progress. Next there: installing agents.
+Milestone 0 is done except for the items marked open. All steps of milestone 1, the MVP, are done on Linux; it still has to be tried on macOS and Windows. Milestone 3, AI chat, is in progress. Next there: several conversations at once.
 
 ## Milestone 0: foundation and risk checks
 
@@ -58,9 +58,9 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 
 ## Milestone 3: AI chat over ACP
 
-- [ ] Chat panel. Done: streaming, the agent's plan, tool calls, questions, stopping, starting over, and continuing earlier conversations if the agent keeps them. Missing: several conversations at once. **No real agent has been tried**, only a stand-in, in tests and in the app.
-- [ ] Install agents. Installed ones are found, and others can be added under `agents` in the settings file; nothing is downloaded yet.
-- [ ] Find or download Node for agents that need it
+- [ ] Chat panel. Done: streaming, the agent's plan, tool calls, questions, stopping, starting over, and continuing earlier conversations if the agent keeps them. Missing: several conversations at once. Whole conversations have **only been tried with a stand-in**. Of the real agents, Devin opens a session in the app; Claude and Codex have only said hello in a test. None of them was logged in.
+- [x] Install, update and remove agents from the ACP registry, in "AI Agents…" in the Tools menu or from the chat. Installing and removing were tried in the app, updating was not. Agents on the `PATH` are found too, and others can be added under `agents` in the settings file.
+- [x] Find or download Node for agents that need it. Tried with Codex on a `PATH` without Node.
 - [x] Changes appear as a diff to accept or reject, or are accepted without asking if the user wants that for a project; commands and files outside of the project ask first
 - [x] Give agents compile errors and rendered pages, through two tools that Rustex offers them
 - [x] Logins stay with the agent; Rustex stores no keys
@@ -117,6 +117,8 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 
 ## Known gaps
 
+- Agents that need uv (two in the registry) are not offered. Seven agents, Devin and Cursor among them, publish no checksum; the list says so.
+- Rustex's own Node has a fixed version, which has to be raised by hand for security updates. An installed Node 22 or newer with npm is used if there is one.
 - The document tools for agents show the document of the active tab. They were tried with a stand-in agent only.
 - The questions cover what an agent does through Rustex. An agent is a program with the user's rights, and one that uses its own tools decides itself when to ask. It may also read files directly and then misses unsaved text.
 - An agent may only offer a login that needs a terminal. Rustex cannot show that and says so.

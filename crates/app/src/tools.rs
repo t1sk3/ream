@@ -6,17 +6,21 @@ use std::{
     time::Duration,
 };
 
+use anyhow::{Context as _, Result};
 use gpui_kit::{
-    App, AppContext as _, Context, Entity, EventEmitter, Global, IntoElement, ParentElement as _,
-    Render, SharedString, Styled as _, Subscription, Window,
+    App, AppContext as _, Context, Entity, EventEmitter, Global, InteractiveElement as _,
+    IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _,
+    Styled as _, Subscription, Window,
     component::{
         ActiveTheme as _, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
     },
     div,
     prelude::FluentBuilder as _,
+    px,
 };
-use rustex_toolchain::{Progress, Tool, Toolbox, on_path};
+use rustex_agents::Command;
+use rustex_toolchain::{InstalledAgent, Offer, Progress, Tool, Toolbox, offers, on_path};
 use rustex_typeset::latex::Engine;
 
 /// A program was installed or removed.
@@ -30,9 +34,34 @@ pub struct Tools {
     toolbox: Option<Toolbox>,
     has_latexmk: bool,
     found: HashMap<Tool, PathBuf>,
-    downloads: HashMap<Tool, Progress>,
-    problems: HashMap<Tool, SharedString>,
+    downloads: HashMap<Item, Progress>,
+    problems: HashMap<Item, SharedString>,
+    agents: Vec<InstalledAgent>,
+    /// What the registry has, once asked.
+    offers: Vec<Offer>,
+    /// Why there are no offers yet.
+    offers_state: SharedString,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum Item {
+    Tool(Tool),
+    /// By its identifier.
+    Agent(String),
+}
+
+/// Agents that come first in the list, because many people look for them.
+const POPULAR: &[&str] = &[
+    "claude-acp",
+    "devin",
+    "codex-acp",
+    "gemini",
+    "github-copilot-cli",
+    "cursor",
+    "mistral-vibe",
+    "opencode",
+    "goose",
+];
 
 struct SharedTools(Entity<Tools>);
 
@@ -47,6 +76,9 @@ impl Tools {
                 found: HashMap::new(),
                 downloads: HashMap::new(),
                 problems: HashMap::new(),
+                agents: Vec::new(),
+                offers: Vec::new(),
+                offers_state: "".into(),
             };
             this.look();
             this
@@ -60,6 +92,11 @@ impl Tools {
 
     fn look(&mut self) {
         self.has_latexmk = on_path("latexmk").is_some();
+        self.agents = self
+            .toolbox
+            .as_ref()
+            .map(Toolbox::agents)
+            .unwrap_or_default();
         self.found = Tool::ALL
             .into_iter()
             .filter_map(|tool| {
@@ -87,37 +124,107 @@ impl Tools {
     }
 
     pub fn is_downloading(&self, tool: Tool) -> bool {
-        self.downloads.contains_key(&tool)
+        self.downloads.contains_key(&Item::Tool(tool))
     }
 
     pub fn install(&mut self, tool: Tool, cx: &mut Context<Self>) {
+        self.run(
+            Item::Tool(tool),
+            move |toolbox, progress| toolbox.install(tool, progress).map(drop),
+            cx,
+        );
+    }
+
+    fn install_agent(&mut self, offer: Offer, cx: &mut Context<Self>) {
+        self.run(
+            Item::Agent(offer.id.clone()),
+            move |toolbox, progress| toolbox.install_agent(&offer, progress),
+            cx,
+        );
+    }
+
+    /// The downloaded agents.
+    pub fn agents(&self) -> &[InstalledAgent] {
+        &self.agents
+    }
+
+    pub fn command_of(&self, agent: &InstalledAgent) -> Result<Command> {
+        let toolbox = self.toolbox.as_ref().context("there are no downloads")?;
+        let launch = toolbox.launch(agent)?;
+        Ok(Command {
+            name: agent.name.clone(),
+            program: launch.program,
+            arguments: launch.arguments,
+            environment: launch.environment,
+        })
+    }
+
+    /// Asks the registry for agents, unless that has been done.
+    fn look_for_offers(&mut self, cx: &mut Context<Self>) {
+        if !self.offers.is_empty() {
+            return;
+        }
+        self.offers_state = "Asking the registry…".into();
+        cx.notify();
+        let offers = cx.background_spawn(async { offers() });
+        cx.spawn(async move |this, cx| {
+            let offers = offers.await;
+            this.update(cx, |this, cx| {
+                match offers {
+                    Ok(mut offers) => {
+                        offers.sort_by_key(|offer| {
+                            let popular = POPULAR.iter().position(|it| *it == offer.id);
+                            let name = offer.name.to_lowercase();
+                            (popular.unwrap_or(POPULAR.len()), name)
+                        });
+                        this.offers = offers;
+                        this.offers_state = "".into();
+                    }
+                    Err(error) => {
+                        this.offers_state = format!("No list of agents: {error:#}").into();
+                    }
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn run(
+        &mut self,
+        item: Item,
+        work: impl FnOnce(&Toolbox, &Progress) -> Result<()> + Send + 'static,
+        cx: &mut Context<Self>,
+    ) {
         let Some(toolbox) = self.toolbox.clone() else {
             return;
         };
-        if self.is_downloading(tool) {
+        if self.downloads.contains_key(&item) {
             return;
         }
-        self.problems.remove(&tool);
+        self.problems.remove(&item);
         let progress = Progress::default();
-        self.downloads.insert(tool, progress.clone());
+        self.downloads.insert(item.clone(), progress.clone());
         cx.notify();
         let work = cx.background_spawn({
             let progress = progress.clone();
-            async move { toolbox.install(tool, &progress) }
+            async move { work(&toolbox, &progress) }
         });
+        let running = item.clone();
         cx.spawn(async move |this, cx| {
             let result = work.await;
             this.update(cx, |this, cx| {
-                this.downloads.remove(&tool);
+                this.downloads.remove(&item);
                 match result {
-                    Ok(_) => {
+                    Ok(()) => {
                         this.look();
                         cx.emit(ToolsChanged);
                     }
                     Err(_) if progress.is_cancelled() => {}
                     Err(error) => {
                         this.problems
-                            .insert(tool, format!("Not installed: {error:#}").into());
+                            .insert(item, format!("Not installed: {error:#}").into());
                     }
                 }
                 cx.notify();
@@ -135,7 +242,7 @@ impl Tools {
                 goes_on = this
                     .update(cx, |this, cx| {
                         cx.notify();
-                        this.is_downloading(tool)
+                        this.downloads.contains_key(&running)
                     })
                     .unwrap_or(false);
             }
@@ -143,22 +250,39 @@ impl Tools {
         .detach();
     }
 
-    fn cancel(&self, tool: Tool) {
-        if let Some(progress) = self.downloads.get(&tool) {
+    fn cancel(&self, item: &Item) {
+        if let Some(progress) = self.downloads.get(item) {
             progress.cancel();
         }
     }
 
-    fn remove(&mut self, tool: Tool, cx: &mut Context<Self>) {
+    fn remove(&mut self, item: Item, cx: &mut Context<Self>) {
         let Some(toolbox) = &self.toolbox else { return };
-        self.problems.remove(&tool);
-        if let Err(error) = toolbox.remove(tool) {
+        self.problems.remove(&item);
+        let removed = match &item {
+            Item::Tool(tool) => toolbox.remove(*tool),
+            Item::Agent(id) => toolbox.remove_agent(id),
+        };
+        if let Err(error) = removed {
             self.problems
-                .insert(tool, format!("Not removed: {error}").into());
+                .insert(item, format!("Not removed: {error}").into());
         }
         self.look();
         cx.emit(ToolsChanged);
         cx.notify();
+    }
+}
+
+fn megabytes(bytes: u64) -> u64 {
+    bytes.div_ceil(1_000_000)
+}
+
+fn describe(progress: &Progress) -> String {
+    match (progress.bytes(), progress.total()) {
+        (0, _) => "Installing…".into(),
+        (bytes, 0) => format!("{} MB", megabytes(bytes)),
+        (bytes, total) if bytes >= total => "Installing…".into(),
+        (bytes, total) => format!("{} of {} MB", megabytes(bytes), megabytes(total)),
     }
 }
 
@@ -187,7 +311,7 @@ impl ToolList {
             .as_ref()
             .is_some_and(|it| it.downloaded(tool).is_some());
         let size = tool.download_size().filter(|_| tools.toolbox.is_some());
-        let megabytes = |bytes: u64| bytes.div_ceil(1_000_000);
+        let item = Item::Tool(tool);
         let act = |action: fn(&mut Tools, Tool, &mut Context<Tools>)| {
             let tools = self.tools.clone();
             move |_: &gpui_kit::ClickEvent, _: &mut Window, cx: &mut App| {
@@ -195,16 +319,13 @@ impl ToolList {
             }
         };
         let button = |label: String| Button::new(tool.name()).small().label(label);
-        let (state, button) = if let Some(progress) = tools.downloads.get(&tool) {
-            let state = format!(
-                "{} of {} MB",
-                megabytes(progress.bytes()),
-                megabytes(size.unwrap_or_default())
-            );
-            let cancel = button("Cancel".into()).on_click(act(|tools, tool, _| tools.cancel(tool)));
-            (state, Some(cancel))
+        let (state, button) = if let Some(progress) = tools.downloads.get(&item) {
+            let cancel = button("Cancel".into())
+                .on_click(act(|tools, tool, _| tools.cancel(&Item::Tool(tool))));
+            (describe(progress), Some(cancel))
         } else if is_ours {
-            let remove = button("Remove".into()).on_click(act(Tools::remove));
+            let remove = button("Remove".into())
+                .on_click(act(|tools, tool, cx| tools.remove(Item::Tool(tool), cx)));
             (format!("Version {}", tool.version()), Some(remove))
         } else if tools.path(tool).is_some() {
             ("Installed on this system".into(), None)
@@ -236,7 +357,7 @@ impl ToolList {
                                 .child("Not needed: your installed LaTeX is used"),
                         )
                     })
-                    .children(tools.problems.get(&tool).map(|problem| {
+                    .children(tools.problems.get(&item).map(|problem| {
                         div()
                             .text_sm()
                             .text_color(cx.theme().danger)
@@ -259,7 +380,227 @@ impl Render for ToolList {
                 div()
                     .text_sm()
                     .text_color(cx.theme().muted_foreground)
-                    .child("Downloads come from each project's page on GitHub and are checked."),
+                    .child("Downloads come from each project's own page and are checked."),
             )
+    }
+}
+
+/// The list of agents in the dialog.
+struct AgentList {
+    tools: Entity<Tools>,
+    _subscription: Subscription,
+}
+
+pub fn open_agents(window: &mut Window, cx: &mut App) {
+    let tools = Tools::shared(cx);
+    tools.update(cx, Tools::look_for_offers);
+    let list = cx.new(|cx| AgentList {
+        _subscription: cx.observe(&tools, |_, _, cx| cx.notify()),
+        tools,
+    });
+    window.open_dialog(cx, move |dialog, _, _| {
+        dialog.title("AI agents").w(px(620.)).child(list.clone())
+    });
+}
+
+fn remove_button(tools: Entity<Tools>, item: Item) -> Button {
+    let id = match &item {
+        Item::Tool(tool) => tool.name(),
+        Item::Agent(id) => id,
+    };
+    Button::new(SharedString::from(format!("remove-{id}")))
+        .small()
+        .label("Remove")
+        .on_click(move |_, _, cx| {
+            tools.update(cx, |tools, cx| tools.remove(item.clone(), cx));
+        })
+}
+
+impl AgentList {
+    /// An installed agent that the registry does not have, or that cannot be
+    /// looked up now.
+    fn render_unlisted(&self, agent: &InstalledAgent, cx: &App) -> impl IntoElement + use<> {
+        let item = Item::Agent(agent.id.clone());
+        let problem = self.tools.read(cx).problems.get(&item).cloned();
+        let version = format!("Version {}", agent.version);
+        let muted = cx.theme().muted_foreground;
+        div()
+            .flex()
+            .items_center()
+            .gap_3()
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(agent.name.clone())
+                    .child(div().text_xs().text_color(muted).child(version))
+                    .children(problem.map(|problem| {
+                        div().text_sm().text_color(cx.theme().danger).child(problem)
+                    })),
+            )
+            .child(remove_button(self.tools.clone(), item))
+    }
+
+    fn render_agent(&self, offer: &Offer, cx: &App) -> impl IntoElement + use<> {
+        let tools = self.tools.read(cx);
+        let item = Item::Agent(offer.id.clone());
+        let installed = tools.agents.iter().find(|it| it.id == offer.id);
+        let id = |action: &str| SharedString::from(format!("{action}-{}", offer.id));
+        let install = || {
+            let (tools, offer) = (self.tools.clone(), offer.clone());
+            move |_: &gpui_kit::ClickEvent, _: &mut Window, cx: &mut App| {
+                tools.update(cx, |tools, cx| tools.install_agent(offer.clone(), cx));
+            }
+        };
+        let mut buttons = Vec::new();
+        let mut state = String::new();
+        if let Some(progress) = tools.downloads.get(&item) {
+            state = describe(progress);
+            let (tools, item) = (self.tools.clone(), item.clone());
+            buttons.push(
+                Button::new(id("cancel"))
+                    .small()
+                    .label("Cancel")
+                    .on_click(move |_, _, cx| tools.read(cx).cancel(&item)),
+            );
+        } else if let Some(installed) = installed {
+            if installed.version != offer.version {
+                let update = Button::new(id("update")).small().primary();
+                buttons.push(update.label("Update").on_click(install()));
+            }
+            let (tools, item) = (self.tools.clone(), item.clone());
+            buttons.push(remove_button(tools, item));
+        } else {
+            let button = Button::new(id("install")).small();
+            buttons.push(button.label("Install").on_click(install()));
+        }
+        let version = installed.map_or(&offer.version, |it| &it.version);
+        let mut details = vec![format!("Version {version}")];
+        if !offer.license.is_empty() {
+            details.push(format!("licence: {}", offer.license));
+        }
+        if offer.needs_node() {
+            details.push("uses Node".into());
+        }
+        if !offer.is_checked() {
+            details.push("its maker publishes no checksum".into());
+        }
+        let muted = cx.theme().muted_foreground;
+        div()
+            .flex()
+            .items_center()
+            .gap_3()
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(offer.name.clone())
+                    .child(div().text_sm().child(offer.description.clone()))
+                    .child(div().text_xs().text_color(muted).child(details.join(" · ")))
+                    .children(tools.problems.get(&item).map(|problem| {
+                        div()
+                            .text_sm()
+                            .text_color(cx.theme().danger)
+                            .child(problem.clone())
+                    })),
+            )
+            .child(div().text_sm().text_color(muted).child(state))
+            .children(buttons)
+    }
+}
+
+impl Render for AgentList {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let tools = self.tools.read(cx);
+        let muted = cx.theme().muted_foreground;
+        let state = tools.offers_state.clone();
+        let hint = "From the public registry of the Agent Client Protocol. Agents are made by \
+            others, run with your rights, and mostly need an account with their maker.";
+        let rows: Vec<_> = tools
+            .offers
+            .iter()
+            .map(|offer| self.render_agent(offer, cx))
+            .collect();
+        let unlisted: Vec<_> = tools
+            .agents
+            .iter()
+            .filter(|agent| tools.offers.iter().all(|it| it.id != agent.id))
+            .map(|agent| self.render_unlisted(agent, cx))
+            .collect();
+        div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(div().text_sm().text_color(muted).child(hint))
+            .when(!state.is_empty(), |list| {
+                list.child(div().text_sm().child(state))
+            })
+            .child(
+                div()
+                    .id("agents")
+                    .max_h(px(440.))
+                    .overflow_y_scroll()
+                    .flex()
+                    .flex_col()
+                    .gap_4()
+                    .pr_3()
+                    .children(unlisted)
+                    .children(rows),
+            )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{env, time::Instant};
+
+    use futures_util::{FutureExt as _, pin_mut};
+    use rustex_agents::Agent;
+
+    use super::*;
+
+    /// Says hello to real agents. Their home folder is empty, so no account is
+    /// used. `RUSTEX_TEST_AGENTS` may name others.
+    #[test]
+    #[ignore = "downloads hundreds of megabytes"]
+    fn downloaded_agents_answer() {
+        let root = tempfile::tempdir().unwrap();
+        let toolbox = Toolbox::new(root.path().join("tools"));
+        let home = root.path().join("home");
+        std::fs::create_dir(&home).unwrap();
+        let offers = offers().unwrap();
+        let names = env::var("RUSTEX_TEST_AGENTS").unwrap_or("claude-acp,devin,codex-acp".into());
+        for name in names.split(',') {
+            let start = Instant::now();
+            let offer = offers.iter().find(|it| it.id == name).unwrap();
+            toolbox.install_agent(offer, &Progress::default()).unwrap();
+            let agents = toolbox.agents();
+            let installed = agents.iter().find(|it| it.id == name).unwrap();
+            let launch = toolbox.launch(installed).unwrap();
+            let mut command = Command {
+                name: name.into(),
+                program: launch.program,
+                arguments: launch.arguments,
+                environment: launch.environment,
+            };
+            let home = home.to_string_lossy().into_owned();
+            command.environment.insert("HOME".into(), home);
+            let (agent, _events) = Agent::start(&command, root.path()).unwrap();
+            let hello = agent.initialize();
+            pin_mut!(hello);
+            let hello = loop {
+                if let Some(hello) = hello.as_mut().now_or_never() {
+                    break hello.unwrap();
+                }
+                assert!(start.elapsed() < Duration::from_secs(600), "no answer");
+                std::thread::sleep(Duration::from_millis(50));
+            };
+            println!(
+                "{name} {} after {:?}: {:?}",
+                offer.version,
+                start.elapsed(),
+                hello.agent_capabilities
+            );
+        }
     }
 }

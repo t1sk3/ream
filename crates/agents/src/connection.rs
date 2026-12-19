@@ -160,6 +160,7 @@ impl Agent {
         let mut process = process::Command::new(&command.program);
         process
             .args(&command.arguments)
+            .envs(&command.environment)
             .current_dir(root)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

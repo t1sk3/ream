@@ -5,7 +5,7 @@ use std::process::Command;
 use rustex_toolchain::{Progress, Tool, Toolbox};
 
 #[test]
-#[ignore = "downloads about 55 MB"]
+#[ignore = "downloads about 120 MB"]
 fn downloaded_tools_run() {
     let root = tempfile::tempdir().unwrap();
     let toolbox = Toolbox::new(root.path().into());
