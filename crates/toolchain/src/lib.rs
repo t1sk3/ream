@@ -223,6 +223,18 @@ impl Toolbox {
     }
 }
 
+/// Starts a download and returns its size, if known, and its content. Fails
+/// with [`io::ErrorKind::NotFound`] if the server does not have it.
+pub fn open_url(url: &str) -> io::Result<(Option<u64>, Box<dyn Read>)> {
+    let response = http().get(url).call().map_err(|error| match error {
+        ureq::Error::StatusCode(404) => io::ErrorKind::NotFound.into(),
+        ureq::Error::Io(error) => error,
+        error => io::Error::other(error),
+    })?;
+    let body = response.into_body();
+    Ok((body.content_length(), Box::new(body.into_reader())))
+}
+
 fn http() -> ureq::Agent {
     #[expect(deprecated, reason = "the replacement needs a C toolchain to build")]
     let provider = rustls::crypto::ring::default_provider();

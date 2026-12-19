@@ -9,7 +9,7 @@ use std::{
 use anyhow::{Context as _, Result};
 use typst::{
     Library, LibraryExt as _, World, WorldExt as _,
-    diag::{FileError, FileResult, PackageError, Severity, SourceDiagnostic},
+    diag::{FileError, FileResult, Severity, SourceDiagnostic},
     foundations::{Bytes, Datetime, Duration},
     introspection::PagedPosition,
     layout::{Abs, Point},
@@ -26,7 +26,7 @@ use typst_kit::{
 use typst_layout::PagedDocument;
 use typst_pdf::PdfOptions;
 
-use crate::{Output, Place, Problem, Spot, Target};
+use crate::{Output, Place, Problem, Spot, Target, packages::Packages};
 
 /// Compiles Typst documents below one project folder.
 ///
@@ -94,7 +94,11 @@ impl Compiler {
         }
     }
 
+    /// `None` inside packages, which are not part of the project.
     fn place(&self, id: FileId, range: Range<usize>) -> Option<Place> {
+        if !matches!(id.root(), VirtualRoot::Project) {
+            return None;
+        }
         let source = self.world.source(id).ok()?;
         let before = source.text().get(..range.start)?.matches('\n').count();
         Some(Place {
@@ -142,7 +146,18 @@ impl Compiler {
         let place = diagnostic
             .span
             .id()
-            .and_then(|id| self.place(id, self.world.range(diagnostic.span)?));
+            .and_then(|id| self.place(id, self.world.range(diagnostic.span)?))
+            // For an error inside a package, where the project uses it.
+            .or_else(|| {
+                diagnostic
+                    .trace
+                    .iter()
+                    .find_map(|point| self.place(point.span.id()?, self.world.range(point.span)?))
+            });
+        let package = diagnostic.span.id().and_then(|id| match id.root() {
+            VirtualRoot::Package(package) => Some(format!("This comes from {package}")),
+            VirtualRoot::Project => None,
+        });
         Problem {
             is_error: diagnostic.severity == Severity::Error,
             message: diagnostic.message.to_string(),
@@ -150,6 +165,7 @@ impl Compiler {
                 .hints
                 .iter()
                 .map(|hint| hint.v.to_string())
+                .chain(package)
                 .collect(),
             place,
         }
@@ -197,9 +213,10 @@ impl FileLoader for ProjectFiles {
         }
         match id.root() {
             VirtualRoot::Project => self.root.load(id.vpath()),
-            VirtualRoot::Package(_) => Err(FileError::Package(PackageError::Other(Some(
-                "Typst packages are not supported yet".into(),
-            )))),
+            VirtualRoot::Package(package) => Packages::shared()
+                .obtain(package)
+                .map_err(FileError::Package)?
+                .load(id.vpath()),
         }
     }
 }

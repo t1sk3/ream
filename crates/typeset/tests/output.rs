@@ -108,3 +108,23 @@ fn typst_jumps_between_source_and_pages() {
     // Code that shows nothing leads to the nearest text.
     assert_eq!(compiler.spot_of(&main, 3).unwrap().page, 0);
 }
+
+#[test]
+#[ignore = "downloads a package into the cache folder of Typst"]
+fn typst_packages_are_downloaded() {
+    let output = compile("#import \"@preview/cetz:0.3.4\"\n#cetz.canvas(cetz.draw.circle((0, 0)))");
+    assert_eq!(output.problems, []);
+    // The error is inside the package, but the project caused it.
+    let output = compile("#import \"@preview/cetz:0.3.4\"\n#cetz.vector.len(true)");
+    assert_eq!(
+        output.problems[0].hints,
+        ["This comes from @preview/cetz:0.3.4"]
+    );
+    let place = output.problems[0].place.clone().unwrap();
+    assert_eq!(
+        (place.file.as_path(), place.line),
+        (Path::new("sample.typ"), 2)
+    );
+    let output = compile("#import \"@preview/cetz:99.0.0\"");
+    assert_eq!(output.problems[0].place.clone().unwrap().line, 1);
+}

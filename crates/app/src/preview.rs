@@ -7,6 +7,7 @@ use std::{
 
 use anyhow::{Context as _, Result};
 use futures_channel::oneshot;
+use futures_util::future::{Either, select};
 use gpui_kit::{
     AppContext as _, Context, EventEmitter, InteractiveElement as _, IntoElement, MouseButton,
     MouseDownEvent, ParentElement as _, PinchEvent, Pixels, Point, Render, RenderImage,
@@ -388,9 +389,19 @@ impl Preview {
                     .await;
             }
             let start = Instant::now();
-            let result = cx
-                .background_spawn(async move { build(&compiler, engine.as_ref(), &open, &cancel) })
-                .await;
+            let mut building = cx
+                .background_spawn(async move { build(&compiler, engine.as_ref(), &open, &cancel) });
+            let result = loop {
+                let pause = cx.background_executor().timer(Duration::from_millis(300));
+                match select(building, pause).await {
+                    Either::Left((result, _)) => break result,
+                    Either::Right(((), rest)) => building = rest,
+                }
+                if let Some(package) = rustex_typeset::downloading() {
+                    let status = format!("Downloading {package}…");
+                    this.update(cx, |this, cx| this.report(status, cx)).ok();
+                }
+            };
             this.update(cx, |this, cx| {
                 match result {
                     Ok(None) => return,
