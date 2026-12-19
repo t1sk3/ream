@@ -1,5 +1,6 @@
 use crate::protocol::{
-    ContentBlock, ContentChunk, PlanEntry, SessionUpdate, ToolCall, ToolCallStatus, ToolCallUpdate,
+    ContentBlock, ContentChunk, PlanEntry, SessionUpdate, ToolCall, ToolCallId, ToolCallStatus,
+    ToolCallUpdate,
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -42,7 +43,7 @@ impl Conversation {
             }
             SessionUpdate::ToolCall(call) => {
                 // Some agents announce a call twice instead of updating it.
-                match self.tool(&call.tool_call_id) {
+                match self.tool_mut(&call.tool_call_id) {
                     Some(known) => *known = call,
                     None => self.entries.push(Entry::Tool(Box::new(call))),
                 }
@@ -56,7 +57,7 @@ impl Conversation {
     }
 
     pub fn update_tool(&mut self, update: ToolCallUpdate) {
-        if let Some(known) = self.tool(&update.tool_call_id) {
+        if let Some(known) = self.tool_mut(&update.tool_call_id) {
             known.update(update.fields);
         } else if let Ok(call) = ToolCall::try_from(update) {
             self.entries.push(Entry::Tool(Box::new(call)));
@@ -77,7 +78,14 @@ impl Conversation {
         }
     }
 
-    fn tool(&mut self, id: &crate::protocol::ToolCallId) -> Option<&mut ToolCall> {
+    pub fn tool(&self, id: &ToolCallId) -> Option<&ToolCall> {
+        self.entries.iter().rev().find_map(|entry| match entry {
+            Entry::Tool(call) if &call.tool_call_id == id => Some(&**call),
+            _ => None,
+        })
+    }
+
+    fn tool_mut(&mut self, id: &ToolCallId) -> Option<&mut ToolCall> {
         self.entries.iter_mut().rev().find_map(|entry| match entry {
             Entry::Tool(call) if &call.tool_call_id == id => Some(&mut **call),
             _ => None,

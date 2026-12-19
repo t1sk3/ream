@@ -134,12 +134,16 @@ fn writing_waits_for_the_user(cx: &mut TestAppContext) {
     let path = fixture.folder.join("a.txt");
     fixture.ask_to_write(&path, "one\nthree\n", cx);
     assert_eq!(fixture.disk("a.txt"), "one\ntwo\n");
-    fixture.update(cx, |chat, window, cx| chat.decide(0, false, window, cx));
+    fixture.update(cx, |chat, window, cx| {
+        chat.decide(0, false, window, cx);
+    });
     assert!(fixture.receive()["error"].is_object());
     assert_eq!(fixture.disk("a.txt"), "one\ntwo\n");
 
     fixture.ask_to_write(&path, "one\nthree\n", cx);
-    fixture.update(cx, |chat, window, cx| chat.decide(0, true, window, cx));
+    fixture.update(cx, |chat, window, cx| {
+        chat.decide(0, true, window, cx);
+    });
     assert!(fixture.receive()["error"].is_null());
     assert_eq!(fixture.disk("a.txt"), "one\nthree\n");
     let text = fixture
@@ -151,7 +155,9 @@ fn writing_waits_for_the_user(cx: &mut TestAppContext) {
 
     let new = fixture.folder.join("parts").join("b.txt");
     fixture.ask_to_write(&new, "b", cx);
-    fixture.update(cx, |chat, window, cx| chat.decide(0, true, window, cx));
+    fixture.update(cx, |chat, window, cx| {
+        chat.decide(0, true, window, cx);
+    });
     fixture.receive();
     assert_eq!(fixture.disk("parts/b.txt"), "b");
 }
@@ -162,7 +168,9 @@ fn an_approved_change_never_replaces_newer_text(cx: &mut TestAppContext) {
     let path = fixture.folder.join("a.txt");
     fixture.ask_to_write(&path, "agent", cx);
     fixture.type_text("typed meanwhile", cx);
-    fixture.update(cx, |chat, window, cx| chat.decide(0, true, window, cx));
+    fixture.update(cx, |chat, window, cx| {
+        chat.decide(0, true, window, cx);
+    });
     assert!(fixture.receive()["error"].is_object());
     assert_eq!(fixture.disk("a.txt"), "one\ntwo\n");
 
@@ -171,7 +179,9 @@ fn an_approved_change_never_replaces_newer_text(cx: &mut TestAppContext) {
     fs::write(&other, "b").unwrap();
     fixture.ask_to_write(&other, "agent", cx);
     fs::write(&other, "newer").unwrap();
-    fixture.update(cx, |chat, window, cx| chat.decide(0, true, window, cx));
+    fixture.update(cx, |chat, window, cx| {
+        chat.decide(0, true, window, cx);
+    });
     assert!(fixture.receive()["error"].is_object());
     assert_eq!(fixture.disk("b.txt"), "newer");
 }
@@ -185,14 +195,62 @@ fn files_outside_of_the_project_need_permission(cx: &mut TestAppContext) {
         "params": { "sessionId": "s", "path": secret } });
     fixture.send(request.clone(), cx);
     assert_eq!(fixture.questions(cx), 1);
-    fixture.update(cx, |chat, window, cx| chat.decide(0, false, window, cx));
+    fixture.update(cx, |chat, window, cx| {
+        chat.decide(0, false, window, cx);
+    });
     let answer = fixture.receive();
     assert!(answer["error"].is_object() && answer["result"].is_null());
 
     fixture.send(request.clone(), cx);
     assert_eq!(fixture.questions(cx), 1);
-    fixture.update(cx, |chat, window, cx| chat.decide(0, true, window, cx));
+    fixture.update(cx, |chat, window, cx| {
+        chat.decide(0, true, window, cx);
+    });
     assert_eq!(fixture.receive()["result"]["content"], "secret");
+}
+
+#[gpui_kit::test]
+fn accepted_edits_do_not_ask(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(cx);
+    let write = |path: PathBuf| {
+        json!({ "id": 7, "method": "fs/write_text_file",
+            "params": { "sessionId": "s", "path": path, "content": "new" } })
+    };
+    // Turning it on also settles the edit that waits.
+    fixture.ask_to_write(&fixture.folder.join("a.txt"), "first", cx);
+    fixture.update(cx, |chat, window, cx| chat.accept_edits(true, window, cx));
+    assert!(fixture.receive()["error"].is_null());
+    assert_eq!(fixture.disk("a.txt"), "first");
+    fixture.send(write(fixture.folder.join("b.txt")), cx);
+    assert!(fixture.receive()["error"].is_null());
+    assert_eq!(fixture.disk("b.txt"), "new");
+
+    let permission = |kind: &str, path: &str| {
+        json!({ "id": 8, "method": "session/request_permission", "params": {
+            "sessionId": "s",
+            "toolCall": { "toolCallId": path, "title": "T", "kind": kind,
+                "locations": [{ "path": fixture.folder.join(path) }] },
+            "options": [
+                { "optionId": "always", "name": "Always", "kind": "allow_always" },
+                { "optionId": "once", "name": "Once", "kind": "allow_once" }] } })
+    };
+    fixture.send(permission("edit", "c.txt"), cx);
+    assert_eq!(fixture.receive()["result"]["outcome"]["optionId"], "once");
+
+    for (index, request) in [
+        write(fixture.folder.join("../outside.txt")),
+        write(fixture.folder.join(".git/hooks/post-commit")),
+        permission("execute", "d.txt"),
+        permission("edit", "../outside.txt"),
+        permission("edit", ".git/config"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        fixture.send(request, cx);
+        assert_eq!(fixture.questions(cx), index + 1);
+    }
+    assert!(fixture.agent.receive().is_none());
 }
 
 #[gpui_kit::test]

@@ -18,6 +18,7 @@ use gpui_kit::{
     component::{
         ActiveTheme as _, Icon, Sizable as _,
         button::{Button, ButtonVariants as _},
+        checkbox::Checkbox,
         input::{InputEvent, Textarea, TextareaState},
         message_scroller::{MessageScroller, MessageScrollerState},
         text::TextView,
@@ -28,12 +29,13 @@ use gpui_kit::{
 };
 use rustex_agents::{
     Access, Agent, Command, Conversation, Entry, Event, Events, Refusal, Reply, access, installed,
+    is_hidden,
     protocol::{
         AuthMethod, AuthMethodId, ContentBlock, PermissionOptionKind, PlanEntryStatus,
         ReadTextFileRequest, ReadTextFileResponse, RequestPermissionOutcome,
         RequestPermissionRequest, RequestPermissionResponse, ResourceLink,
         SelectedPermissionOutcome, SessionId, StopReason, ToolCall, ToolCallContent, ToolCallId,
-        ToolCallStatus, WriteTextFileRequest, WriteTextFileResponse,
+        ToolCallStatus, ToolKind, WriteTextFileRequest, WriteTextFileResponse,
     },
 };
 
@@ -371,6 +373,7 @@ impl Chat {
                         changes,
                         reply,
                     },
+                    window,
                     cx,
                 );
             }
@@ -384,14 +387,14 @@ impl Chat {
                             request,
                             reply,
                         };
-                        self.ask(question, cx);
+                        self.ask(question, window, cx);
                     }
                     None => reply.refuse("this path cannot be resolved"),
                 }
             }
             Event::Write(request, reply) if &request.session_id == current => {
                 if !self.cancelling {
-                    self.offer_write(request, reply, cx);
+                    self.offer_write(request, reply, window, cx);
                 }
             }
             Event::Stopped(reason) => self.stopped(&reason, cx),
@@ -421,7 +424,95 @@ impl Chat {
         cx.notify();
     }
 
-    fn ask(&mut self, question: Question, cx: &mut Context<Self>) {
+    fn accepts_edits(&self, cx: &App) -> bool {
+        cx.global::<Settings>().accept_edits.contains(&self.root)
+    }
+
+    fn accept_edits(&mut self, accept: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let root = self.root.clone();
+        Settings::update(cx, |settings| {
+            if accept {
+                settings.accept_edits.insert(root);
+            } else {
+                settings.accept_edits.remove(&root);
+            }
+        });
+        if accept {
+            for question in std::mem::take(&mut self.questions) {
+                self.ask(question, window, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    /// Whether a question is only about editing ordinary project files.
+    fn is_project_edit(&self, question: &Question) -> bool {
+        let is_ordinary = |path: &Path| {
+            matches!(access(&self.root, path), Some(Access::Project(path))
+                if !is_hidden(&self.root, &path))
+        };
+        match question {
+            Question::Read { .. } => false,
+            Question::Write { path, .. } => is_ordinary(path),
+            Question::Permission {
+                request, changes, ..
+            } => {
+                let id = &request.tool_call.tool_call_id;
+                let Some(call) = self.conversation.tool(id) else {
+                    return false;
+                };
+                let locations = call.locations.iter().map(|it| &it.path);
+                let paths: Vec<_> = locations
+                    .chain(changes.iter().map(|(path, _)| path))
+                    .collect();
+                call.kind == ToolKind::Edit
+                    && !paths.is_empty()
+                    && paths.iter().all(|path| is_ordinary(path))
+            }
+        }
+    }
+
+    /// Agrees without asking. Gives the question back if that is not possible.
+    fn accept_silently(
+        &mut self,
+        question: Question,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Question> {
+        if !self.accepts_edits(cx) || !self.is_project_edit(&question) {
+            return Some(question);
+        }
+        let index = self.questions.len();
+        match &question {
+            Question::Permission { request, .. } => {
+                let once = request
+                    .options
+                    .iter()
+                    .position(|it| it.kind == PermissionOptionKind::AllowOnce);
+                let Some(once) = once else {
+                    return Some(question);
+                };
+                self.questions.push(question);
+                self.answer(index, once, cx);
+            }
+            Question::Write { path, .. } => {
+                let name = path.strip_prefix(&self.root).unwrap_or(path);
+                let note = format!("Edited {}", name.display());
+                self.questions.push(question);
+                if self.decide(index, true, window, cx) {
+                    self.conversation.entries.push(Entry::Note(note));
+                    self.entries_changed(cx);
+                }
+            }
+            Question::Read { .. } => return Some(question),
+        }
+        None
+    }
+
+    fn ask(&mut self, question: Question, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(question) = self.accept_silently(question, window, cx) else {
+            return;
+        };
         self.questions.push(question);
         // The agent waits, so the question must not stay hidden.
         self.workspace
@@ -454,6 +545,7 @@ impl Chat {
         &mut self,
         request: WriteTextFileRequest,
         reply: Reply<WriteTextFileResponse>,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let (path, outside) = match access(&self.root, &request.path) {
@@ -487,14 +579,20 @@ impl Chat {
             changes,
             reply,
         };
-        self.ask(question, cx);
+        self.ask(question, window, cx);
     }
 
     /// Carries out what the user decided about a question that is not a
-    /// permission request.
-    fn decide(&mut self, index: usize, agreed: bool, window: &mut Window, cx: &mut Context<Self>) {
+    /// permission request. Returns whether a file was written.
+    fn decide(
+        &mut self,
+        index: usize,
+        agreed: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         if index >= self.questions.len() {
-            return;
+            return false;
         }
         cx.notify();
         match self.questions.remove(index) {
@@ -508,6 +606,7 @@ impl Chat {
                 } else {
                     reply.refuse("the user does not allow this");
                 }
+                false
             }
             Question::Write {
                 path,
@@ -517,7 +616,8 @@ impl Chat {
                 ..
             } => {
                 if !agreed {
-                    return reply.refuse("the user rejected this change");
+                    reply.refuse("the user rejected this change");
+                    return false;
                 }
                 // A link may have been put there since.
                 let result = if matches!(access(&self.root, &path),
@@ -530,15 +630,22 @@ impl Chat {
                     Ok(Err(std::io::Error::other("the path leads elsewhere now")))
                 };
                 match result {
-                    Ok(Ok(())) => reply.send(&WriteTextFileResponse::new()),
+                    Ok(Ok(())) => {
+                        reply.send(&WriteTextFileResponse::new());
+                        true
+                    }
                     Ok(Err(error)) => {
                         self.problem = format!("Not changed: {error}").into();
                         reply.refuse(&error.to_string());
+                        false
                     }
-                    Err(_) => {}
+                    Err(_) => false,
                 }
             }
-            question @ Question::Permission { .. } => self.questions.insert(index, question),
+            question @ Question::Permission { .. } => {
+                self.questions.insert(index, question);
+                false
+            }
         }
     }
 
@@ -940,10 +1047,20 @@ impl Chat {
                     .text_sm()
                     .text_color(cx.theme().muted_foreground)
                     .child(
-                        div()
-                            .flex_1()
-                            .child(if self.working { "Working…" } else { "" }),
+                        div().flex_1().child(
+                            Checkbox::new("accept-edits")
+                                .label("Accept edits")
+                                .tooltip(
+                                    "Project files change without asking. Commands, hidden \
+                                     files and files elsewhere still ask.",
+                                )
+                                .checked(self.accepts_edits(cx))
+                                .on_change(cx.listener(|this, accept: &bool, window, cx| {
+                                    this.accept_edits(*accept, window, cx);
+                                })),
+                        ),
                     )
+                    .when(self.working, |row| row.child("Working…"))
                     .child(button.small()),
             )
     }

@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs, io,
     path::{Path, PathBuf},
 };
@@ -30,6 +30,8 @@ pub struct Settings {
     pub autosave: bool,
     /// The chosen main file of each project folder.
     pub main_files: BTreeMap<PathBuf, PathBuf>,
+    /// Project folders in which agents may edit without asking.
+    pub accept_edits: BTreeSet<PathBuf>,
     /// More AI agents than the ones we know.
     pub agents: Vec<rustex_agents::Command>,
     /// `None` keeps the settings in memory.

@@ -33,6 +33,15 @@ pub fn access(root: &Path, path: &Path) -> Option<Access> {
     })
 }
 
+/// Whether a project file is hidden or in a hidden folder. Such files often
+/// hold programs or settings that run by themselves, as in `.git/hooks`.
+pub fn is_hidden(root: &Path, path: &Path) -> bool {
+    path.strip_prefix(root).is_ok_and(|path| {
+        path.components()
+            .any(|it| it.as_os_str().to_string_lossy().starts_with('.'))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs;

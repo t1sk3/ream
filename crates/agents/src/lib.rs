@@ -12,4 +12,4 @@ pub use connection::FakeAgent;
 pub use connection::{Agent, Event, Events, Refusal, Reply};
 pub use conversation::{Conversation, Entry};
 pub use known::{Command, installed};
-pub use scope::{Access, access};
+pub use scope::{Access, access, is_hidden};

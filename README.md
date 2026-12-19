@@ -75,6 +75,8 @@ Open a folder, then the robot button at the top right. Rustex lists the agents i
 
 An agent is a program that runs with your rights. Changes it makes through Rustex are shown as a diff first; an agent that uses its own tools decides itself when to ask.
 
+Tick "Accept edits" below the input to let agents change ordinary project files without asking. Rustex remembers this per project. Commands, hidden files such as those in `.git`, and files outside of the project still ask.
+
 ## Code layout
 
 | Crate | Contents |
