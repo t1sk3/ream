@@ -386,6 +386,11 @@ fn continues_an_earlier_conversation(cx: &mut TestAppContext) {
         let earlier = chat.earlier.as_ref().unwrap();
         let ids: Vec<_> = earlier.iter().map(|it| it.session_id.clone()).collect();
         assert_eq!(ids, ["new".into(), "old".into()]);
+        // It opens beside a conversation that has begun.
+        chat.load_session("old".into(), window, cx);
+        assert_eq!(chat.conversation.entries.len(), 1);
+        assert!(chat.is_working());
+        chat.clear(cx);
         chat.load_session("old".into(), window, cx);
     });
     assert_eq!(this.receive()["method"], "session/cancel");
@@ -423,4 +428,85 @@ fn shortcuts_always_work(cx: &mut TestAppContext) {
         cx.simulate_keystrokes(window.into(), "secondary-shift-a");
         workspace.read_with(cx, |it, _| assert_eq!(it.shows_chat(), shown));
     }
+}
+
+#[gpui_kit::test]
+fn conversations_go_on_next_to_each_other(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(cx);
+    let in_window = |cx: &mut TestAppContext, f: &mut dyn FnMut(&mut Window, &mut App)| {
+        cx.update_window(fixture.window, |_, window, cx| f(window, cx))
+            .unwrap();
+        cx.run_until_parked();
+    };
+    let toggle = |cx: &mut TestAppContext| {
+        in_window(cx, &mut |window, cx| {
+            fixture
+                .workspace
+                .update(cx, |it, cx| it.toggle_chat(window, cx));
+        });
+    };
+    fixture
+        .workspace
+        .update(cx, |it, cx| it.use_folder(&fixture.folder, cx));
+    toggle(cx);
+    let chats = fixture.workspace.read_with(cx, |it, _| it.chats().unwrap());
+    let first = chats.read_with(cx, |it, _| it.active().clone());
+    first.update(cx, |_, cx| cx.emit(ChatEvent::Open(Opening::Empty)));
+    cx.run_until_parked();
+    let all = chats.read_with(cx, |it, _| it.all());
+    assert_eq!(all.len(), 2);
+    let second = all[1].clone();
+    assert!(chats.read_with(cx, |it, _| it.active() == &second));
+
+    // Both work at the same time.
+    let mut agents = Vec::new();
+    for chat in &all {
+        let (agent, events, fake) = Agent::fake();
+        let mut start = Some((agent, events));
+        in_window(cx, &mut |window, cx| {
+            let (agent, events) = start.take().unwrap();
+            chat.update(cx, |it, cx| {
+                it.begin("Fake".into(), agent, events, window, cx)
+            });
+        });
+        for result in [json!({ "protocolVersion": 1 }), json!({ "sessionId": "s" })] {
+            let request = fake.receive().unwrap();
+            fake.send(json!({ "id": request["id"], "result": result }));
+            cx.run_until_parked();
+        }
+        in_window(cx, &mut |window, cx| {
+            chat.update(cx, |it, cx| {
+                it.input
+                    .update(cx, |input, cx| input.set_value("Go\non", window, cx));
+                it.send(window, cx);
+            });
+        });
+        agents.push(fake);
+    }
+    for chat in &all {
+        chat.read_with(cx, |it, _| {
+            assert!(it.is_working());
+            assert_eq!(it.title(), "Go");
+        });
+    }
+
+    // A question in the other conversation does not take the user away, unless
+    // none was visible.
+    let ask = |number: u32, cx: &mut TestAppContext| {
+        let path = fixture.folder.join(format!("{number}.txt"));
+        agents[0].send(json!({ "id": number, "method": "fs/write_text_file",
+            "params": { "sessionId": "s", "path": path, "content": "new" } }));
+        cx.run_until_parked();
+    };
+    ask(7, cx);
+    assert!(first.read_with(cx, |it, _| it.needs_answer()));
+    assert!(chats.read_with(cx, |it, _| it.active() == &second));
+    toggle(cx);
+    ask(8, cx);
+    assert!(fixture.workspace.read_with(cx, |it, _| it.shows_chat()));
+    assert!(chats.read_with(cx, |it, _| it.active() == &first));
+
+    first.update(cx, |_, cx| cx.emit(ChatEvent::Close));
+    cx.run_until_parked();
+    assert_eq!(chats.read_with(cx, |it, _| it.all()), [second]);
 }

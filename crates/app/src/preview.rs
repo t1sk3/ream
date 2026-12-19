@@ -70,6 +70,8 @@ pub struct Preview {
     pub log: Option<Rc<Vec<SharedString>>>,
     pub problems: Vec<Problem>,
     pub status: SharedString,
+    /// A build has been running for longer than a moment.
+    pub is_busy: bool,
     scroll: ScrollHandle,
     /// Points out where a jump went.
     marker: Option<Spot>,
@@ -116,6 +118,7 @@ impl Preview {
             log: None,
             problems: Vec::new(),
             status: "".into(),
+            is_busy: false,
             scroll: ScrollHandle::new(),
             marker: None,
             jump: Task::ready(()),
@@ -397,6 +400,12 @@ impl Preview {
                     Either::Left((result, _)) => break result,
                     Either::Right(((), rest)) => building = rest,
                 }
+                let mark = |this: &mut Self, cx: &mut Context<Self>| {
+                    if !std::mem::replace(&mut this.is_busy, true) {
+                        cx.notify();
+                    }
+                };
+                this.update(cx, mark).ok();
                 if let Some(package) = rustex_typeset::downloading() {
                     let status = format!("Downloading {package}…");
                     this.update(cx, |this, cx| this.report(status, cx)).ok();
@@ -428,6 +437,7 @@ impl Preview {
                     }
                     Err(error) => this.status = format!("Preview failed: {error:#}").into(),
                 }
+                this.is_busy = false;
                 for waiting in this.waiting.drain(..) {
                     waiting.send(()).ok();
                 }

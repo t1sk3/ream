@@ -10,8 +10,8 @@ use std::{
 use anyhow::Result;
 use futures_util::StreamExt as _;
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, Entity, FocusHandle, Focusable, Image, ImageSource,
-    InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString,
+    AnyElement, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, Image,
+    ImageSource, InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString,
     StatefulInteractiveElement as _, StyleRefinement, Styled as _, Subscription, Task, WeakEntity,
     Window,
     assets::IconName,
@@ -55,7 +55,7 @@ use changes::{Line, compare, render_changes};
 
 /// An agent that the user can start.
 #[derive(Clone)]
-enum Choice {
+pub enum Choice {
     Command(Command),
     /// Found out how to start only when needed.
     Downloaded(InstalledAgent),
@@ -84,6 +84,24 @@ fn choices(cx: &App) -> Vec<Choice> {
     choices.extend(system);
     choices
 }
+
+/// What a conversation begins with.
+#[derive(Clone)]
+pub enum Opening {
+    Empty,
+    Earlier(SessionId),
+}
+
+/// What the user wants to do with conversations.
+pub enum ChatEvent {
+    /// Another one with the same agent.
+    Open(Opening),
+    /// Another one, with an agent that is still to be chosen.
+    Choose,
+    Close,
+}
+
+impl EventEmitter<ChatEvent> for Chat {}
 
 enum State {
     /// No agent is chosen.
@@ -125,6 +143,10 @@ pub struct Chat {
     /// The project folder, with symlinks resolved.
     root: PathBuf,
     choices: Vec<Choice>,
+    /// The agent that the user chose.
+    choice: Option<Choice>,
+    /// What to open once the agent has started.
+    opening: Opening,
     name: SharedString,
     agent: Option<Agent>,
     login_methods: Vec<AuthMethod>,
@@ -182,6 +204,8 @@ impl Chat {
             workspace,
             root,
             choices: choices(cx),
+            choice: None,
+            opening: Opening::Empty,
             name: "".into(),
             agent: None,
             login_methods: Vec::new(),
@@ -206,8 +230,42 @@ impl Chat {
         }
     }
 
-    fn start(&mut self, choice: &Choice, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn choice(&self) -> Option<Choice> {
+        self.choice.clone()
+    }
+
+    pub fn is_working(&self) -> bool {
+        self.working
+    }
+
+    pub fn needs_answer(&self) -> bool {
+        !self.questions.is_empty()
+    }
+
+    /// What the user asked first, or else who answers.
+    pub fn title(&self) -> SharedString {
+        let mut entries = self.conversation.entries.iter();
+        let asked = entries.find_map(|it| match it {
+            Entry::User(text) => text.trim().lines().next(),
+            _ => None,
+        });
+        match asked {
+            Some(asked) => asked.to_string().into(),
+            None if matches!(self.state, State::Choosing) => "New".into(),
+            None => self.name.clone(),
+        }
+    }
+
+    pub fn start(
+        &mut self,
+        choice: &Choice,
+        opening: Opening,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.leave(cx);
+        self.choice = Some(choice.clone());
+        self.opening = opening;
         let command = match choice {
             Choice::Command(command) => Ok(command.clone()),
             Choice::Downloaded(agent) => Tools::shared(cx).read(cx).command_of(agent),
@@ -270,7 +328,10 @@ impl Chat {
                     this.login_methods = hello.auth_methods;
                     let can = hello.agent_capabilities;
                     this.can_load = can.load_session && can.session_capabilities.list.is_some();
-                    this.open_session(window, cx);
+                    match std::mem::replace(&mut this.opening, Opening::Empty) {
+                        Opening::Empty => this.open_session(window, cx),
+                        Opening::Earlier(session) => this.load_session(session, window, cx),
+                    }
                 }
                 Err(error) => this.fail(&error, cx),
             })
@@ -357,7 +418,17 @@ impl Chat {
         cx.notify();
     }
 
+    fn is_current(&self, session: &SessionId) -> bool {
+        matches!(&self.state, State::Ready(current) if current == session)
+    }
+
     fn load_session(&mut self, session: SessionId, window: &mut Window, cx: &mut Context<Self>) {
+        // What is being said now goes on beside it.
+        if !self.conversation.entries.is_empty() && !self.is_current(&session) {
+            self.earlier = None;
+            cx.emit(ChatEvent::Open(Opening::Earlier(session)));
+            return cx.notify();
+        }
         let Some(agent) = &self.agent else { return };
         if let State::Ready(current) = &self.state {
             if *current == session {
@@ -707,8 +778,9 @@ impl Chat {
         };
         self.questions.push(question);
         // The agent waits, so the question must not stay hidden.
+        let this = cx.entity();
         self.workspace
-            .update(cx, |workspace, cx| workspace.show_chat(cx))
+            .update(cx, |workspace, cx| workspace.show_chat(&this, cx))
             .ok();
         cx.notify();
     }
@@ -926,18 +998,25 @@ impl Chat {
                     )
                 },
             )
-            .when(has_agent && self.agent.is_some(), |row| {
+            .when(has_agent, |row| {
                 row.child(
-                    button("new-chat", IconName::Plus, "New conversation")
-                        .on_click(cx.listener(|this, _, window, cx| this.open_session(window, cx))),
+                    button("new-chat", IconName::Plus, "New conversation").on_click(cx.listener(
+                        |_, _, _, cx| {
+                            cx.emit(ChatEvent::Open(Opening::Empty));
+                        },
+                    )),
                 )
             })
             .when(has_agent, |row| {
                 row.child(
-                    button("leave-agent", IconName::X, "Stop this agent")
-                        .on_click(cx.listener(|this, _, _, cx| this.leave(cx))),
+                    button("other-agent", IconName::Bot, "Ask another agent")
+                        .on_click(cx.listener(|_, _, _, cx| cx.emit(ChatEvent::Choose))),
                 )
             })
+            .child(
+                button("close-chat", IconName::X, "Close this conversation")
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(ChatEvent::Close))),
+            )
     }
 
     fn render_choice(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -952,7 +1031,7 @@ impl Chat {
                 .label(choice.name().to_string())
                 .on_click(cx.listener(move |this, _, window, cx| {
                     if let Some(choice) = this.choices.get(index).cloned() {
-                        this.start(&choice, window, cx);
+                        this.start(&choice, Opening::Empty, window, cx);
                     }
                 }))
         });

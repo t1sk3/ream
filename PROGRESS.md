@@ -2,12 +2,12 @@
 
 <!-- progress -->
 ```text
-Everything   █████████████████░░░░░░░░░░░░░  58%  35 of 60 steps
+Everything   ██████████████████░░░░░░░░░░░░  60%  37 of 61 steps
 
 0 ██████████████░░░░░░  5/7  foundation and risk checks
-1 ████████████████████ 20/20 MVP
+1 ████████████████████ 21/21 MVP
 2 ░░░░░░░░░░░░░░░░░░░░  0/5  full download manager
-3 ████████████████░░░░  5/6  AI chat over ACP
+3 ████████████████████  6/6  AI chat over ACP
 4 ████████████░░░░░░░░  5/8  serverless collaboration
 5 ░░░░░░░░░░░░░░░░░░░░  0/5  always available
 6 ░░░░░░░░░░░░░░░░░░░░  0/5  complete writing environment
@@ -21,7 +21,7 @@ Follows the milestones in [PLAN.md](PLAN.md). Last updated 2026-12-19.
 
 ## Now
 
-Milestone 0 is done except for the items marked open. All steps of milestone 1, the MVP, are done on Linux; it still has to be tried on macOS and Windows. Milestone 4, working together, has begun: live editing, shared files and rejoining work. Milestone 3, AI chat, still lacks several conversations at once.
+Milestone 0 is done except for the items marked open. All steps of milestone 1, the MVP, are done on Linux; it still has to be tried on macOS and Windows. Milestone 4, working together, has begun: live editing, shared files and rejoining work. Milestone 3, AI chat, is done, and will be looked at again before 1.0.
 
 ## Milestone 0: foundation and risk checks
 
@@ -55,10 +55,11 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - [x] Jump between source and preview, with typst-ide for Typst and our own SyncTeX reader for LaTeX
 - [x] Download Tectonic, tinymist and texlab, with progress, cancelling and checksums. Tried in the app with an empty `PATH`: download, LaTeX build, completion and jumping all work. LaTeX builds use an installed LaTeX if there is one, else Tectonic.
 - [x] PDF export
+- [x] Icon, drawn as a vector from one of the user's designs. Inside the window its leg shows the state: purple when calm, pulsing blue while something is being built or an agent works, red when the document has errors. The icon in the taskbar stays the same, as no toolkit function changes it. **Not seen on Windows yet; macOS shows none until there is an app bundle.**
 
 ## Milestone 3: AI chat over ACP
 
-- [ ] Chat panel. Done: streaming, the agent's plan, tool calls, questions, stopping, starting over, and continuing earlier conversations if the agent keeps them. Missing: several conversations at once. Whole conversations have **been tested with a stand-in, and briefly by hand with a real agent**. Of the real agents, Devin opens a session in the app; Claude and Codex have only said hello in a test. None of them was logged in.
+- [x] Chat panel: several conversations at once, each with an agent process of its own; streaming, the agent's plan, tool calls, questions, stopping, starting over, and continuing earlier conversations if the agent keeps them. Whole conversations have **been tested with a stand-in, and briefly by hand with a real agent**. Of the real agents, Devin opens a session in the app; Claude and Codex have only said hello in a test. None of them was logged in.
 - [x] Install, update and remove agents from the ACP registry, in "AI Agents…" in the Tools menu or from the chat. Installing and removing were tried in the app, updating was not. Agents on the `PATH` are found too, and others can be added under `agents` in the settings file.
 - [x] Find or download Node for agents that need it. Tried with Codex on a `PATH` without Node.
 - [x] Changes appear as a diff to accept or reject, or are accepted without asking if the user wants that for a project; commands and files outside of the project ask first

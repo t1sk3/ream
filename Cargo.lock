@@ -8875,6 +8875,7 @@ dependencies = [
  "codebook-tree-sitter-latex",
  "codebook-tree-sitter-typst",
  "dirs 7.0.0",
+ "embed-resource",
  "futures-channel",
  "futures-util",
  "gpui-kit",

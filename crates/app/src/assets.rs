@@ -5,6 +5,8 @@ use gpui_kit::{
     assets::{Assets, icon_assets},
 };
 
+use crate::logo;
+
 // Icons we use that the toolkit does not embed by default.
 icon_assets!(
     ExtraIcons,
@@ -15,6 +17,11 @@ pub struct AppAssets;
 
 impl AssetSource for AppAssets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
+        match path {
+            logo::BODY => return Ok(Some(include_bytes!("../icon/logo-body.svg").into())),
+            logo::LEG => return Ok(Some(include_bytes!("../icon/logo-leg.svg").into())),
+            _ => {}
+        }
         match ExtraIcons.load(path)? {
             Some(icon) => Ok(Some(icon)),
             None => Assets.load(path),

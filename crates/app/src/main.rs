@@ -2,9 +2,11 @@
 
 mod assets;
 mod chat;
+mod chats;
 mod document;
 mod language_server;
 mod languages;
+mod logo;
 mod menus;
 mod preview;
 mod prompt;
@@ -14,7 +16,7 @@ mod shared_editor;
 mod tools;
 mod workspace;
 
-use std::{env, io, path::PathBuf, process::ExitCode};
+use std::{env, io, path::PathBuf, process::ExitCode, sync::Arc};
 
 use gpui_kit::{
     App, AppContext as _, KeyBinding, TaskExt as _, TitlebarOptions, WindowOptions,
@@ -83,6 +85,7 @@ fn main() -> ExitCode {
                     ..Default::default()
                 }),
                 app_id: Some("rustex".into()),
+                icon: window_icon(),
                 ..Default::default()
             };
             gpui_kit::open_window(options, cx, |window, cx| {
@@ -91,6 +94,12 @@ fn main() -> ExitCode {
             .detach_and_log_err(cx);
         });
     ExitCode::SUCCESS
+}
+
+/// For Linux without Wayland. Elsewhere the system knows the icon of a program.
+fn window_icon() -> Option<Arc<image::RgbaImage>> {
+    let icon = include_bytes!("../icon/rustex-256.png");
+    Some(Arc::new(image::load_from_memory(icon).ok()?.into_rgba8()))
 }
 
 fn start_recovery() -> io::Result<(Recovery, Vec<(u64, Unsaved)>)> {

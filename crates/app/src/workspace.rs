@@ -18,6 +18,7 @@ use gpui_kit::{
         menu::{AppMenuBar, PopupMenuItem},
         resizable::{h_resizable, resizable_panel},
         tab::{Tab, TabBar},
+        tooltip::Tooltip,
         tree::{TreeEntry, TreeItem, TreeState, tree},
     },
     div,
@@ -30,10 +31,11 @@ use rustex_toolchain::Tool;
 use rustex_typeset::{Place, Problem, latex::root_comment};
 
 use crate::{
-    chat::Chat,
+    chats::Chats,
     document::Document,
     language_server::{self, LanguageFeatures},
     languages::language_of,
+    logo::{Mood, logo},
     menus::{MenuState, set_menus},
     preview::{OpenSource, Preview, can_compile},
     settings::{Appearance, Settings, apply_appearance, set_appearance, toggle_appearance},
@@ -103,7 +105,7 @@ pub struct Workspace {
     /// By language and the folder they look after. `None` if not available.
     servers: HashMap<(&'static str, PathBuf), Option<Arc<Server>>>,
     /// Kept while hidden, so that an agent can go on working.
-    chat: Option<Entity<Chat>>,
+    chats: Option<Entity<Chats>>,
     chat_is_shown: bool,
     session: Option<OpenSession>,
     /// Why the last session ended.
@@ -168,7 +170,7 @@ impl Workspace {
             active: 0,
             previews: HashMap::new(),
             servers: HashMap::new(),
-            chat: None,
+            chats: None,
             chat_is_shown: false,
             session: None,
             session_problem: None,
@@ -435,7 +437,7 @@ impl Workspace {
         // Language servers look after one folder each.
         self.servers.clear();
         // So do agents.
-        self.chat = None;
+        self.chats = None;
         self.chat_is_shown = false;
         self.attach_language_servers(cx);
         self.scan_folder(cx);
@@ -1188,6 +1190,21 @@ impl Workspace {
             .child(new_folder)
     }
 
+    fn mood(&self, cx: &App) -> Mood {
+        let preview = self.active_preview(cx);
+        let preview = preview.as_ref().map(|it| it.read(cx));
+        let chats = self.chats.as_ref();
+        if preview.is_some_and(|it| it.is_busy)
+            || chats.is_some_and(|it| it.read(cx).is_working(cx))
+        {
+            Mood::Busy
+        } else if preview.is_some_and(|it| it.problems.iter().any(|it| it.is_error)) {
+            Mood::Trouble
+        } else {
+            Mood::Calm
+        }
+    }
+
     /// Such as `paper.tex – thesis – Rustex`.
     fn title(&self, cx: &App) -> SharedString {
         let document = self.active_document().map(|it| it.read(cx).title());
@@ -1516,6 +1533,7 @@ impl Render for Workspace {
         } else {
             self.status.clone()
         };
+        let mood = self.mood(cx);
         let zoom = preview.as_ref().map(|it| render_zoom(it, cx));
         let files = self.folder.clone().map(|folder| {
             div()
@@ -1530,7 +1548,10 @@ impl Render for Workspace {
             .flex()
             .items_center()
             .justify_center()
+            .flex_col()
+            .gap_4()
             .text_color(cx.theme().muted_foreground)
+            .child(logo(Mood::Calm, px(72.), cx))
             .child("Open a file to start writing.");
         // Nested, so that the files keep their width when a preview comes or
         // goes.
@@ -1560,7 +1581,7 @@ impl Render for Workspace {
                 }),
             ),
         );
-        let chat = self.chat.clone().filter(|_| self.chat_is_shown);
+        let chat = self.chats.clone().filter(|_| self.chat_is_shown);
         let theme = cx.theme();
         let border = theme.border;
         div()
@@ -1664,7 +1685,13 @@ impl Render for Workspace {
                     .items_center()
                     .border_t_1()
                     .border_color(border)
+                    .gap_2()
                     .text_sm()
+                    .child(
+                        div().id("mood").child(logo(mood, px(14.), cx)).tooltip(
+                            move |window, cx| Tooltip::new(mood.describe()).build(window, cx),
+                        ),
+                    )
                     .child(div().flex_1().min_w_0().truncate().child(status))
                     .children(self.render_latex_offer(cx))
                     .children(self.render_people(cx))

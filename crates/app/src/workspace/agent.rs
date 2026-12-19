@@ -11,10 +11,10 @@ use rustex_agents::tools::{Answer, Look, Sight};
 use rustex_project::TextFile;
 
 use super::Workspace;
-use crate::{chat::Chat, document::Document, preview::Preview};
+use crate::{chat::Chat, chats::Chats, document::Document, preview::Preview};
 
 impl Workspace {
-    pub(super) fn toggle_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn toggle_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.chat_is_shown {
             self.chat_is_shown = false;
             self.activate(self.active, window, cx);
@@ -26,22 +26,39 @@ impl Workspace {
         };
         let this = cx.weak_entity();
         let chat = self
-            .chat
-            .get_or_insert_with(|| cx.new(|cx| Chat::new(folder, this, window, cx)))
+            .chats
+            .get_or_insert_with(|| cx.new(|cx| Chats::new(folder, this, window, cx)))
             .clone();
         self.chat_is_shown = true;
         chat.read(cx).focus_handle(cx).focus(window, cx);
         cx.notify();
     }
 
-    /// Brings a hidden chat back because it needs an answer.
-    pub fn show_chat(&mut self, cx: &mut Context<Self>) {
-        self.chat_is_shown = true;
+    /// Brings a hidden conversation back because it needs an answer. If the
+    /// user is busy with another one, its tab has a mark.
+    pub fn show_chat(&mut self, chat: &Entity<Chat>, cx: &mut Context<Self>) {
+        if !self.chat_is_shown {
+            self.chat_is_shown = true;
+            if let Some(chats) = &self.chats {
+                chats.update(cx, |chats, cx| chats.select(chat, cx));
+            }
+        }
         cx.notify();
     }
 
     pub fn active_path(&self, cx: &App) -> Option<PathBuf> {
         Some(self.active_document()?.read(cx).path()?.to_path_buf())
+    }
+
+    #[cfg(test)]
+    pub fn use_folder(&mut self, folder: &Path, cx: &mut Context<Self>) {
+        self.folder = Some(folder.to_path_buf());
+        cx.notify();
+    }
+
+    #[cfg(test)]
+    pub fn chats(&self) -> Option<Entity<Chats>> {
+        self.chats.clone()
     }
 
     #[cfg(test)]

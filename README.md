@@ -93,7 +93,7 @@ An agent is a program that runs with your rights. Changes it makes through Ruste
 
 Tick "Accept edits" below the input to let agents change ordinary project files without asking. Rustex remembers this per project. Commands, hidden files such as those in `.git`, and files outside of the project still ask.
 
-The clock button above the chat lists earlier conversations about the project, if the agent keeps them.
+The plus button above the chat starts another conversation beside the current one, and the robot button one with a different agent. They can work at the same time. The clock button lists earlier conversations about the project, if the agent keeps them.
 
 Rustex also offers agents two tools of its own: one builds the open document and returns its errors, the other shows a finished page as a picture.
 
@@ -112,6 +112,16 @@ Every push to GitHub that changes more than documents runs the tests and builds 
 | `crates/agents` | Client for AI agents that speak the Agent Client Protocol. |
 | `crates/toolchain` | Finds, downloads and removes the programs Rustex uses. |
 | `crates/collab` | Mergeable documents (Loro) and peer-to-peer sync (iroh). |
+
+## Icon on Linux
+
+Until there are packages, this shows Rustex with its icon among your applications:
+
+```sh
+install -Dm755 target/release/rustex ~/.local/bin/rustex
+install -Dm644 packaging/linux/rustex.desktop ~/.local/share/applications/rustex.desktop
+install -Dm644 crates/app/icon/rustex.svg ~/.local/share/icons/hicolor/scalable/apps/rustex.svg
+```
 
 ## Licence
 

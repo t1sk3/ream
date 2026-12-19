@@ -28,6 +28,9 @@ tree-sitter-latex.workspace = true
 tree-sitter-typst.workspace = true
 url.workspace = true
 
+[build-dependencies]
+embed-resource.workspace = true
+
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }
 rustex-agents = { workspace = true, features = ["test-support"] }
