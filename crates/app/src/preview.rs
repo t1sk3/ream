@@ -9,24 +9,25 @@ use anyhow::{Context as _, Result};
 use futures_channel::oneshot;
 use gpui_kit::{
     AppContext as _, Context, EventEmitter, InteractiveElement as _, IntoElement, MouseButton,
-    MouseDownEvent, ParentElement as _, Pixels, Point, Render, RenderImage, ScrollHandle,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Task, Window, black,
-    component::ActiveTheme as _, div, img, px, rgba,
+    MouseDownEvent, ParentElement as _, PinchEvent, Pixels, Point, Render, RenderImage,
+    ScrollEvent, ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _, Task,
+    Window, black, canvas, component::ActiveTheme as _, div, img, px, rgba, white,
 };
 use rustex_typeset::{
     Output, Place, Problem, Spot, Target,
     latex::{self, Cancel, Engine},
-    pdf::{PageImage, render_pages},
+    pdf::{Document, PageImage},
     typst,
 };
 
 use crate::{languages::language_of, settings::Settings, tools::Tools};
 
-/// Page size on screen relative to the document's own points.
-const ZOOM: f32 = 1.25;
+mod layout;
 
-/// Space around and between pages.
-const GAP: f32 = 16.;
+use layout::{FULL_SIZE, LIMITS, Layout};
+
+/// A page at a high zoom is drawn less sharply than this, to bound memory.
+const MAX_PIXELS: f32 = 24e6;
 
 /// The user wants to see the source of something in the preview.
 pub struct OpenSource(pub Place);
@@ -41,10 +42,12 @@ enum Compiler {
     Latex(Arc<latex::Builder>),
 }
 
+/// Only pages near the visible part have an image.
+#[derive(Default)]
 struct Page {
-    image: Arc<RenderImage>,
-    width: f32,
-    height: f32,
+    image: Option<Arc<RenderImage>>,
+    /// The build and scale that the image is from.
+    drawn: Option<(u64, f32)>,
 }
 
 /// The rendered pages of one main file and what its compiler said.
@@ -53,6 +56,13 @@ pub struct Preview {
     folder: PathBuf,
     compiler: Compiler,
     pages: Vec<Page>,
+    layout: Layout,
+    /// Keeps the widest page as wide as the pane.
+    fits: bool,
+    document: Option<Arc<Document>>,
+    /// Tells images of different builds apart.
+    build: u64,
+    drawing: Option<Task<()>>,
     /// The document the pages show.
     pub pdf: Option<Arc<Vec<u8>>>,
     /// Lines of the raw LaTeX log.
@@ -93,6 +103,14 @@ impl Preview {
             folder: folder.to_path_buf(),
             compiler,
             pages: Vec::new(),
+            layout: Layout {
+                zoom: FULL_SIZE,
+                ..Layout::default()
+            },
+            fits: true,
+            document: None,
+            build: 0,
+            drawing: None,
             pdf: None,
             log: None,
             problems: Vec::new(),
@@ -144,13 +162,11 @@ impl Preview {
     }
 
     /// Goes where a point on a page leads: to its source or along its link.
-    fn follow(&mut self, page: usize, position: Point<Pixels>, cx: &mut Context<Self>) {
+    fn follow(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
         let origin = self.scroll.bounds().origin + self.scroll.offset();
-        let spot = Spot {
-            page,
-            x: (f32::from(position.x - origin.x) - GAP) / ZOOM,
-            y: (f32::from(position.y - origin.y) - self.top_of(page)) / ZOOM,
-        };
+        let position = position - origin;
+        let (page, (x, y)) = self.layout.locate((position.x.into(), position.y.into()));
+        let spot = Spot { page, x, y };
         let compiler = self.compiler.clone();
         self.jump = cx.spawn(async move |this, cx| {
             let target = cx.background_spawn(async move {
@@ -180,15 +196,142 @@ impl Preview {
         cx.notify();
     }
 
-    /// Distance of a page from the top of all pages.
-    fn top_of(&self, page: usize) -> f32 {
-        let above = self.pages.iter().take(page);
-        GAP + above.map(|page| page.height + GAP).sum::<f32>()
+    pub fn document(&self) -> Option<Arc<Document>> {
+        self.document.clone()
     }
 
-    fn show(&mut self, spot: Spot, cx: &mut Context<Self>) {
+    /// Percent of the size on paper.
+    pub fn zoom(&self) -> f32 {
+        self.layout.zoom / FULL_SIZE * 100.
+    }
+
+    pub fn fits(&self) -> bool {
+        self.fits
+    }
+
+    /// Keeps what is at `around`, a place in the window, or else in the middle
+    /// of the pane where it is.
+    pub fn zoom_by(&mut self, factor: f32, around: Option<Point<Pixels>>, cx: &mut Context<Self>) {
+        let bounds = self.scroll.bounds();
+        let around = around.unwrap_or(bounds.center()) - bounds.origin;
+        let zoom = (self.layout.zoom * factor).clamp(*LIMITS.start(), *LIMITS.end());
+        self.fits = false;
+        self.change_layout(around, cx, |layout| layout.zoom = zoom);
+    }
+
+    pub fn fit(&mut self, cx: &mut Context<Self>) {
+        self.fits = true;
+        self.change_layout(Point::default(), cx, |_| {});
+    }
+
+    /// Follows the width of the pane.
+    fn fit_into(&mut self, width: f32, cx: &mut Context<Self>) {
+        if (self.layout.pane_width - width).abs() > 0.5 {
+            self.change_layout(Point::default(), cx, |layout| layout.pane_width = width);
+        }
+    }
+
+    /// What is at `fixed`, a place in the pane, stays there.
+    fn change_layout(
+        &mut self,
+        fixed: Point<Pixels>,
+        cx: &mut Context<Self>,
+        change: impl FnOnce(&mut Layout),
+    ) {
+        let offset = self.scroll.offset();
+        let position = fixed - offset;
+        let (page, point) = self.layout.locate((position.x.into(), position.y.into()));
+        change(&mut self.layout);
+        if self.fits {
+            self.layout.zoom = self.layout.fitting_zoom();
+        }
+        let (x, y) = self.layout.position_of(page, point);
+        // The very top stays the very top, with the space above the page.
+        let y = if offset.y == px(0.) && fixed.y == px(0.) {
+            0.
+        } else {
+            y
+        };
+        let moved = fixed - Point::new(px(x), px(y));
+        let zero = px(0.);
+        self.scroll
+            .set_offset(Point::new(moved.x.min(zero), moved.y.min(zero)));
+        cx.notify();
+    }
+
+    /// Shows a new build. Old images stay until the new ones are drawn.
+    fn replace_document(&mut self, document: Document, cx: &mut Context<Self>) {
+        self.layout.pages = document.page_sizes();
+        self.document = Some(Arc::new(document));
+        self.build += 1;
+        let count = self.layout.pages.len();
+        for old in self.pages.drain(count.min(self.pages.len())..) {
+            if let Some(image) = old.image {
+                cx.drop_image(image, None);
+            }
+        }
+        self.pages.resize_with(count, Page::default);
+        if self.fits {
+            self.layout.zoom = self.layout.fitting_zoom();
+        }
+    }
+
+    /// Draws the next page that is needed, if any, in the background. Then the
+    /// preview renders again, which starts the next one.
+    fn render_pages(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let pane = f32::from(self.scroll.bounds().size.height);
+        let Some(document) = self.document.clone().filter(|_| pane > 0.) else {
+            return;
+        };
+        let top = -f32::from(self.scroll.offset().y);
+        let near = self.layout.between(top - pane, top + 2. * pane);
+        for (index, page) in self.pages.iter_mut().enumerate() {
+            if !near.contains(&index)
+                && let Some(image) = page.image.take()
+            {
+                page.drawn = None;
+                // This frame may still be on screen.
+                cx.defer(move |cx| cx.drop_image(image, None));
+            }
+        }
+        if self.drawing.is_some() {
+            return;
+        }
+        let build = self.build;
+        let scale = window.scale_factor() * self.layout.zoom;
+        let scale_of = |page: usize| {
+            let (width, height) = self.layout.pages[page];
+            scale.min((MAX_PIXELS / (width * height).max(1.)).sqrt())
+        };
+        let mut wanted = self.layout.between(top, top + pane);
+        wanted.extend(near);
+        let next = wanted
+            .into_iter()
+            .map(|page| (page, scale_of(page)))
+            .find(|&(page, scale)| self.pages[page].drawn != Some((build, scale)));
+        let Some((page, scale)) = next else { return };
+        self.drawing = Some(cx.spawn(async move |this, cx| {
+            let image = cx
+                .background_spawn(async move { document.render(page, scale).map(to_image) })
+                .await;
+            this.update(cx, |this, cx| {
+                this.drawing = None;
+                // A newer build may have fewer pages.
+                if let Some(slot) = this.pages.get_mut(page) {
+                    slot.drawn = Some((build, scale));
+                    if let Some(old) = std::mem::replace(&mut slot.image, image) {
+                        cx.drop_image(old, None);
+                    }
+                }
+                cx.notify();
+            })
+            .ok();
+        }));
+    }
+
+    pub fn show(&mut self, spot: Spot, cx: &mut Context<Self>) {
         let third = f32::from(self.scroll.bounds().size.height) / 3.;
-        let y = self.top_of(spot.page) + spot.y * ZOOM - third;
+        let y = self.layout.position_of(spot.page, (0., spot.y)).1 - third;
         let y = y.clamp(0., f32::from(self.scroll.max_offset().y).max(0.));
         self.scroll
             .set_offset(Point::new(self.scroll.offset().x, px(-y)));
@@ -220,17 +363,11 @@ impl Preview {
 
     /// Compiles in the background with the unsaved text of `open` files. A
     /// newer build replaces an older one, whose result is dropped.
-    pub fn refresh(
-        &mut self,
-        open: Vec<(PathBuf, String)>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub fn refresh(&mut self, open: Vec<(PathBuf, String)>, cx: &mut Context<Self>) {
         self.cancel.cancel();
         self.cancel = Cancel::default();
         let cancel = self.cancel.clone();
         let compiler = self.compiler.clone();
-        let scale = window.scale_factor() * ZOOM;
         let live = self.is_live();
         let engine = Tools::shared(cx).read(cx).latex_engine();
         if !live {
@@ -252,9 +389,7 @@ impl Preview {
             }
             let start = Instant::now();
             let result = cx
-                .background_spawn(async move {
-                    build(&compiler, engine.as_ref(), &open, &cancel, scale)
-                })
+                .background_spawn(async move { build(&compiler, engine.as_ref(), &open, &cancel) })
                 .await;
             this.update(cx, |this, cx| {
                 match result {
@@ -265,12 +400,9 @@ impl Preview {
                         log,
                     })) => {
                         // Keep the last good pages while the text has errors.
-                        if let Some((pdf, pages)) = document {
+                        if let Some((pdf, document)) = document {
                             this.pdf = Some(pdf);
-                            let pages = pages.into_iter().map(|page| to_page(page, scale));
-                            for old in std::mem::replace(&mut this.pages, pages.collect()) {
-                                cx.drop_image(old.image, None);
-                            }
+                            this.replace_document(document, cx);
                         }
                         this.log = log.map(|log| {
                             let lines = log.lines().map(|line| line.to_string().into());
@@ -309,7 +441,7 @@ impl Drop for Preview {
 
 struct Built {
     /// Missing if the text has errors.
-    document: Option<(Arc<Vec<u8>>, Vec<PageImage>)>,
+    document: Option<(Arc<Vec<u8>>, Document)>,
     problems: Vec<Problem>,
     log: Option<String>,
 }
@@ -320,7 +452,6 @@ fn build(
     engine: Option<&Engine>,
     open: &[(PathBuf, String)],
     cancel: &Cancel,
-    scale: f32,
 ) -> Result<Option<Built>> {
     let output = match compiler {
         Compiler::Typst(compiler) => Some(compiler.lock().expect("compiler lock").compile(open)),
@@ -333,7 +464,10 @@ fn build(
         return Ok(None);
     };
     let document = pdf
-        .map(|pdf| anyhow::Ok((Arc::new(pdf.clone()), render_pages(pdf, scale)?)))
+        .map(|pdf| {
+            let pdf = Arc::new(pdf);
+            anyhow::Ok((pdf.clone(), Document::open(pdf)?))
+        })
         .transpose()?;
     Ok(Some(Built {
         document,
@@ -342,67 +476,125 @@ fn build(
     }))
 }
 
-fn to_page(page: PageImage, scale: f32) -> Page {
-    let zoom = ZOOM / scale;
+/// A page as GPUI wants it, in BGRA.
+fn to_image(page: PageImage) -> Arc<RenderImage> {
     let (width, height) = (page.width, page.height);
     let mut pixels = page.rgba;
-    // GPUI wants BGRA.
     for pixel in pixels.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }
     let buffer =
         image::RgbaImage::from_raw(width, height, pixels).expect("a page has four bytes per pixel");
-    let frame = image::Frame::new(buffer);
-    Page {
-        image: Arc::new(RenderImage::new(smallvec::smallvec![frame])),
-        width: width as f32 * zoom,
-        height: height as f32 * zoom,
+    Arc::new(RenderImage::new(smallvec::smallvec![image::Frame::new(
+        buffer
+    )]))
+}
+
+#[cfg(test)]
+impl Preview {
+    /// The zoom, how far down the pane shows, and which pages have images.
+    pub fn view(&self) -> (f32, f32, Vec<usize>) {
+        let pages = self.pages.iter().enumerate();
+        let drawn = pages.filter(|(_, page)| page.image.is_some());
+        let top = -f32::from(self.scroll.offset().y);
+        (self.layout.zoom, top, drawn.map(|it| it.0).collect())
+    }
+
+    /// The page and point at the top of the pane.
+    pub fn top_point(&self) -> (usize, f32) {
+        let top = -f32::from(self.scroll.offset().y);
+        let (page, (_, y)) = self.layout.locate((0., top));
+        (page, y)
     }
 }
 
 impl Render for Preview {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.render_pages(window, cx);
         let dim = cx.theme().is_dark() && cx.global::<Settings>().dim_pages;
-        div()
-            .id("preview")
-            .size_full()
-            .overflow_scroll()
-            .track_scroll(&self.scroll)
-            .bg(cx.theme().muted)
-            .p(px(GAP))
-            .flex()
-            .flex_col()
-            .gap(px(GAP))
-            .children(self.pages.iter().enumerate().map(|(index, page)| {
-                let marker = self.marker.filter(|spot| spot.page == index);
-                div()
-                    .relative()
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                            if event.click_count == 2 || event.modifiers.secondary(cx) {
-                                this.follow(index, event.position, cx);
-                            }
-                        }),
-                    )
-                    .flex_none()
-                    .bg(black())
-                    .child(
-                        img(page.image.clone())
-                            .w(px(page.width))
-                            .h(px(page.height))
-                            .opacity(if dim { 0.7 } else { 1.0 }),
-                    )
-                    .w(px(page.width))
-                    .children(marker.map(|spot| {
-                        div()
-                            .absolute()
-                            .left_0()
-                            .right_0()
-                            .top(px((spot.y - 12.) * ZOOM))
-                            .h(px(16. * ZOOM))
-                            .bg(rgba(0xffc80055))
-                    }))
+        let layout = &self.layout;
+        let zoom = layout.zoom;
+        let pages = self.pages.iter().enumerate().map(|(index, page)| {
+            let marker = self.marker.filter(|spot| spot.page == index);
+            let (width, height) = layout.pages[index];
+            let (width, height) = (px(width * zoom), px(height * zoom));
+            let image = page.image.clone();
+            div()
+                .absolute()
+                .left(px(layout.left_of(index)))
+                .top(px(layout.top_of(index)))
+                .w(width)
+                .h(height)
+                .overflow_hidden()
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                        if event.click_count == 2 || event.modifiers.secondary(cx) {
+                            this.follow(event.position, cx);
+                        }
+                    }),
+                )
+                .bg(if dim { black() } else { white() })
+                .children(image.map(|image| {
+                    img(image)
+                        .w(width)
+                        .h(height)
+                        .opacity(if dim { 0.7 } else { 1.0 })
+                }))
+                .children(marker.map(|spot| {
+                    div()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .top(px((spot.y - 12.) * zoom))
+                        .h(px(16. * zoom))
+                        .bg(rgba(0xffc80055))
+                }))
+        });
+        // Covers everything, to get zoom gestures before they scroll.
+        let content = div()
+            .relative()
+            .flex_none()
+            .w(px(layout.width()))
+            .h(px(layout.height()))
+            .min_h_full()
+            .on_scroll(cx.listener(|this, event: &ScrollEvent, window, cx| {
+                if !event.modifiers.secondary(cx) {
+                    return;
+                }
+                cx.stop_propagation();
+                let delta = event.delta.pixel_delta(window.line_height()).y;
+                let factor = (f32::from(delta) / 500.).clamp(-0.5, 0.5).exp();
+                this.zoom_by(factor, Some(event.position), cx);
             }))
+            .on_pinch(cx.listener(|this, event: &PinchEvent, _, cx| {
+                cx.stop_propagation();
+                this.zoom_by(1. + event.delta.max(-0.5), Some(event.position), cx);
+            }))
+            .children(pages);
+        let this = cx.weak_entity();
+        let measure = canvas(
+            move |bounds, _, cx| {
+                // Not while drawing.
+                cx.defer(move |cx| {
+                    this.update(cx, |this, cx| this.fit_into(bounds.size.width.into(), cx))
+                        .ok();
+                });
+            },
+            |_, (), _, _| {},
+        );
+        div()
+            .relative()
+            .size_full()
+            .bg(cx.theme().muted)
+            .child(measure.absolute().size_full())
+            .child(
+                div()
+                    .id("preview")
+                    .size_full()
+                    .overflow_scroll()
+                    .track_scroll(&self.scroll)
+                    .child(content),
+            )
     }
 }

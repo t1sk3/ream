@@ -1,8 +1,10 @@
+use std::sync::Arc;
+
 use anyhow::{Result, anyhow};
 use hayro::{
     PixmapSettings, RenderCache, RenderSettings,
     hayro_interpret::InterpreterSettings,
-    hayro_syntax::{Pdf, page::Page},
+    hayro_syntax::{Pdf, PdfData, page::Page},
     render,
     vello_cpu::color::palette::css::WHITE,
 };
@@ -17,6 +19,27 @@ pub struct PageImage {
     pub rgba: Vec<u8>,
 }
 
+/// A PDF whose pages are rendered one at a time.
+pub struct Document(Pdf);
+
+impl Document {
+    pub fn open(pdf: Arc<Vec<u8>>) -> Result<Self> {
+        Ok(Self(open(pdf)?))
+    }
+
+    /// Width and height of every page in points.
+    pub fn page_sizes(&self) -> Vec<(f32, f32)> {
+        let pages = self.0.pages().iter();
+        pages.map(Page::render_dimensions).collect()
+    }
+
+    /// `page` counts from 0. `None` if it does not exist.
+    pub fn render(&self, page: usize, scale: f32) -> Option<PageImage> {
+        let page = self.0.pages().get(page)?;
+        Some(render_one(page, &RenderCache::new(), scale))
+    }
+}
+
 /// Renders every page. A `scale` of 1 is 72 dots per inch.
 pub fn render_pages(pdf: Vec<u8>, scale: f32) -> Result<Vec<PageImage>> {
     let pdf = open(pdf)?;
@@ -25,14 +48,7 @@ pub fn render_pages(pdf: Vec<u8>, scale: f32) -> Result<Vec<PageImage>> {
     Ok(pages.map(|page| render_one(page, &cache, scale)).collect())
 }
 
-/// Renders one page, counted from 0, or returns `None` if it does not exist.
-pub fn render_page(pdf: Vec<u8>, page: usize, scale: f32) -> Result<Option<PageImage>> {
-    let pdf = open(pdf)?;
-    let page = pdf.pages().get(page);
-    Ok(page.map(|page| render_one(page, &RenderCache::new(), scale)))
-}
-
-fn open(pdf: Vec<u8>) -> Result<Pdf> {
+fn open(pdf: impl Into<PdfData>) -> Result<Pdf> {
     Pdf::new(pdf).map_err(|error| anyhow!("unreadable PDF: {error:?}"))
 }
 

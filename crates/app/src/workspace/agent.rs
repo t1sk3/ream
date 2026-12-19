@@ -9,7 +9,6 @@ use gpui_kit::{App, AppContext as _, Context, Entity, Focusable as _, Task, Wind
 use image::{ExtendedColorType, ImageEncoder as _, codecs::png::PngEncoder};
 use rustex_agents::tools::{Answer, Look, Sight};
 use rustex_project::TextFile;
-use rustex_typeset::pdf::render_page;
 
 use super::Workspace;
 use crate::{chat::Chat, document::Document, preview::Preview};
@@ -136,8 +135,8 @@ impl Workspace {
                 let finished = preview.update(cx, |preview, _| preview.next_build());
                 self.look_for_outside_changes(window, cx);
                 // Text from the disk only arrives in the documents after this.
-                cx.defer_in(window, move |this, window, cx| {
-                    this.refresh_preview_of(&document, true, window, cx);
+                cx.defer_in(window, move |this, _, cx| {
+                    this.refresh_preview_of(&document, true, cx);
                 });
                 cx.spawn(async move |_, cx| {
                     finished
@@ -148,12 +147,12 @@ impl Workspace {
                 })
             }
             Look::Page(page) => {
-                let Some(pdf) = preview.read(cx).pdf.clone() else {
+                let Some(document) = preview.read(cx).document() else {
                     return Task::ready(Err("The document has not been built yet".to_string()));
                 };
                 cx.background_spawn(async move {
-                    let image = render_page(pdf.to_vec(), page.wrapping_sub(1), 1.5)
-                        .map_err(|error| format!("{error:#}"))?
+                    let image = document
+                        .render(page.wrapping_sub(1), 1.5)
                         .ok_or("There is no such page")?;
                     let mut png = Vec::new();
                     PngEncoder::new(&mut png)
@@ -173,7 +172,7 @@ impl Workspace {
     pub fn agent_changed_files(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.look_for_outside_changes(window, cx);
         if let Some(document) = self.active_document().cloned() {
-            self.refresh_preview_of(&document, true, window, cx);
+            self.refresh_preview_of(&document, true, cx);
         }
     }
 }

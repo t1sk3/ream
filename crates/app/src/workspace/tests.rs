@@ -1,7 +1,7 @@
 use std::fs;
 
 use gpui_kit::{
-    AnyWindowHandle, TestAppContext, VisualTestContext, base::Root, test::TestWindowExt as _,
+    AnyWindowHandle, TestAppContext, VisualTestContext, base::Root, size, test::TestWindowExt as _,
 };
 
 use super::*;
@@ -401,4 +401,59 @@ fn deleting_keeps_documents_with_changes(cx: &mut TestAppContext) {
     assert_eq!(fixture.tabs(cx), ["b.txt"]);
     fixture.press(key!("s"), cx);
     assert_eq!(fixture.disk("b.txt"), "xb");
+}
+
+#[gpui_kit::test]
+fn preview_follows_its_pane(cx: &mut TestAppContext) {
+    let text = "#for i in range(30) [Page #i #pagebreak(weak: true)]";
+    let this = Fixture::new(&[("main.typ", text)], cx);
+    this.open("main.typ", cx);
+    this.finish_build(cx);
+    let resize = |width: f32, cx: &mut TestAppContext| {
+        cx.simulate_window_resize(this.window, size(px(width), px(800.)));
+        cx.run_until_parked();
+        // The new size is only known after it has been drawn once.
+        this.update(cx, |_, _, cx| cx.notify());
+    };
+    let preview = |cx: &mut TestAppContext| this.update(cx, |it, _, cx| it.active_preview(cx));
+
+    resize(1000., cx);
+    let preview = preview(cx).unwrap();
+    let (small, _, drawn) = preview.read_with(cx, |it, _| it.view());
+    // Only the pages close to the visible part are kept in memory.
+    assert!(drawn.contains(&0) && drawn.len() < 8, "{drawn:?}");
+    resize(2000., cx);
+    let (large, _, _) = preview.read_with(cx, |it, _| it.view());
+    assert!(large > small * 1.7, "{small} {large}");
+
+    // Jump far down; the same text stays at the top when the size changes.
+    preview.update(cx, |it, cx| {
+        it.show(
+            rustex_typeset::Spot {
+                page: 20,
+                x: 0.,
+                y: 400.,
+            },
+            cx,
+        );
+    });
+    cx.run_until_parked();
+    let (_, _, drawn) = preview.read_with(cx, |it, _| it.view());
+    assert!(drawn.contains(&20) && !drawn.contains(&0), "{drawn:?}");
+    let before = preview.read_with(cx, |it, _| it.top_point());
+    resize(1200., cx);
+    let after = preview.read_with(cx, |it, _| it.top_point());
+    assert_eq!(after.0, before.0);
+    assert!((after.1 - before.1).abs() < 2., "{before:?} {after:?}");
+
+    let (fitting, _, _) = preview.read_with(cx, |it, _| it.view());
+    cx.simulate_keystrokes(this.window, "secondary-=");
+    let (zoomed, _, _) = preview.read_with(cx, |it, _| it.view());
+    assert!(zoomed > fitting * 1.1);
+    // A zoom that was chosen does not change with the window.
+    resize(1800., cx);
+    preview.read_with(cx, |it, _| assert_eq!(it.view().0, zoomed));
+    cx.simulate_keystrokes(this.window, "secondary-0");
+    resize(1200., cx);
+    preview.read_with(cx, |it, _| assert_eq!(it.view().0, fitting));
 }

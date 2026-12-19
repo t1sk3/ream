@@ -26,8 +26,8 @@ use crate::{
     settings::Settings,
     tools::Tools,
     workspace::{
-        CloseTab, ExportPdf, OpenFile, OpenFolder, Quit, Save, ShowInPreview, Start,
-        ToggleAppearance, ToggleChat, Workspace,
+        CloseTab, ExportPdf, FitPreview, OpenFile, OpenFolder, Quit, Save, ShowInPreview, Start,
+        ToggleAppearance, ToggleChat, Workspace, ZoomIn, ZoomOut,
     },
 };
 
@@ -131,5 +131,11 @@ fn init(settings: Settings, cx: &mut App) {
         ),
         KeyBinding::new(key!("shift-d"), ToggleAppearance, None),
         KeyBinding::new(key!("shift-a"), ToggleChat, None),
+        KeyBinding::new(key!("="), ZoomIn, None),
+        // Where the plus sign is on depends on the keyboard.
+        KeyBinding::new(key!("+"), ZoomIn, None),
+        KeyBinding::new(key!("shift-="), ZoomIn, None),
+        KeyBinding::new(key!("-"), ZoomOut, None),
+        KeyBinding::new(key!("0"), FitPreview, None),
     ]);
 }

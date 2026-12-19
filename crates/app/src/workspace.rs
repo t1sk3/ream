@@ -57,7 +57,10 @@ gpui_kit::actions!(
         CloseTab,
         Quit,
         ToggleAppearance,
-        ToggleChat
+        ToggleChat,
+        ZoomIn,
+        ZoomOut,
+        FitPreview
     ]
 );
 
@@ -134,8 +137,8 @@ impl Workspace {
                 }
             }),
             cx.observe(&tools, |_, _, cx| cx.notify()),
-            cx.subscribe_in(&tools, window, |this, _, _: &ToolsChanged, window, cx| {
-                this.use_changed_tools(window, cx);
+            cx.subscribe(&tools, |this, _, _: &ToolsChanged, cx| {
+                this.use_changed_tools(cx);
             }),
             cx.on_focus_lost(window, |this, window, cx| window.focus(&this.focus, cx)),
         ];
@@ -190,15 +193,11 @@ impl Workspace {
     fn add(&mut self, document: Entity<Document>, window: &mut Window, cx: &mut Context<Self>) {
         let subscriptions = [
             cx.observe(&document, |_, _, cx| cx.notify()),
-            cx.subscribe_in(
-                &document,
-                window,
-                |this, document, _: &Changed, window, cx| {
-                    this.status = "".into();
-                    this.refresh_preview_of(document, false, window, cx);
-                    this.schedule_autosave(document, window, cx);
-                },
-            ),
+            cx.subscribe_in(&document, window, |this, document, _: &Changed, _, cx| {
+                this.status = "".into();
+                this.refresh_preview_of(document, false, cx);
+                this.schedule_autosave(document, cx);
+            }),
         ];
         self.attach_language_server(&document, cx);
         self.documents.push(OpenDocument {
@@ -236,7 +235,7 @@ impl Workspace {
         }
     }
 
-    fn use_changed_tools(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn use_changed_tools(&mut self, cx: &mut Context<Self>) {
         self.servers.clear();
         self.attach_language_servers(cx);
         // Builds LaTeX if that has become possible.
@@ -245,7 +244,7 @@ impl Workspace {
                 .preview_of(&document, cx)
                 .is_some_and(|preview| preview.read(cx).pdf.is_none())
         {
-            self.refresh_preview_of(&document, true, window, cx);
+            self.refresh_preview_of(&document, true, cx);
         }
     }
 
@@ -518,7 +517,7 @@ impl Workspace {
                 _subscriptions: subscriptions,
             },
         );
-        self.refresh_preview_of(document, true, window, cx);
+        self.refresh_preview_of(document, true, cx);
     }
 
     /// Rebuilds after a change, or after saving if `saved`.
@@ -526,7 +525,6 @@ impl Workspace {
         &mut self,
         document: &Entity<Document>,
         saved: bool,
-        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let Some(preview) = self.preview_of(document, cx) else {
@@ -544,7 +542,7 @@ impl Workspace {
                 (path.to_path_buf(), document.text(cx))
             })
             .collect();
-        preview.update(cx, |preview, cx| preview.refresh(open, window, cx));
+        preview.update(cx, |preview, cx| preview.refresh(open, cx));
     }
 
     fn preview_of(&self, document: &Entity<Document>, cx: &App) -> Option<Entity<Preview>> {
@@ -554,6 +552,12 @@ impl Workspace {
 
     fn active_preview(&self, cx: &App) -> Option<Entity<Preview>> {
         self.preview_of(self.active_document()?, cx)
+    }
+
+    fn zoom_preview(&self, factor: f32, cx: &mut Context<Self>) {
+        if let Some(preview) = self.active_preview(cx) {
+            preview.update(cx, |preview, cx| preview.zoom_by(factor, None, cx));
+        }
     }
 
     fn drop_unused_previews(&mut self, cx: &App) {
@@ -648,7 +652,7 @@ impl Workspace {
                         this.attach_language_server(&document, cx);
                     }
                     this.ensure_preview_of(&document, window, cx);
-                    this.refresh_preview_of(&document, true, window, cx);
+                    this.refresh_preview_of(&document, true, cx);
                     this.drop_unused_previews(cx);
                     this.scan_folder(cx);
                 }
@@ -660,12 +664,7 @@ impl Workspace {
 
     /// Saves once typing pauses, if the user wants that. Never asks anything:
     /// documents that need a decision stay unsaved.
-    fn schedule_autosave(
-        &mut self,
-        document: &Entity<Document>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn schedule_autosave(&mut self, document: &Entity<Document>, cx: &mut Context<Self>) {
         if !cx.global::<Settings>().autosave {
             return;
         }
@@ -677,9 +676,9 @@ impl Workspace {
             return;
         };
         let document = document.clone();
-        open.autosave = cx.spawn_in(window, async move |this, cx| {
+        open.autosave = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(Duration::from_secs(1)).await;
-            this.update_in(cx, |this, window, cx| {
+            this.update(cx, |this, cx| {
                 // The setting may have changed, or a question about this very
                 // document may be open.
                 let wanted = cx.global::<Settings>().autosave && !this.asking;
@@ -699,14 +698,14 @@ impl Workspace {
                     .preview_of(&document, cx)
                     .is_some_and(|preview| !preview.read(cx).is_live())
                 {
-                    this.refresh_preview_of(&document, true, window, cx);
+                    this.refresh_preview_of(&document, true, cx);
                 }
             })
             .ok();
         });
     }
 
-    fn toggle_autosave(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn toggle_autosave(&mut self, cx: &mut Context<Self>) {
         Settings::update(cx, |settings| settings.autosave = !settings.autosave);
         let documents: Vec<_> = self
             .documents
@@ -714,7 +713,7 @@ impl Workspace {
             .map(|it| it.document.clone())
             .collect();
         for document in documents {
-            self.schedule_autosave(&document, window, cx);
+            self.schedule_autosave(&document, cx);
         }
     }
 
@@ -1288,9 +1287,9 @@ fn settings_menu(menu: PopupMenu, workspace: &WeakEntity<Workspace>, cx: &App) -
         .item(
             PopupMenuItem::new("Save automatically")
                 .checked(settings.autosave)
-                .on_click(move |_, window, cx| {
+                .on_click(move |_, _, cx| {
                     workspace
-                        .update(cx, |this, cx| this.toggle_autosave(window, cx))
+                        .update(cx, |this, cx| this.toggle_autosave(cx))
                         .ok();
                 }),
         )
@@ -1358,6 +1357,7 @@ impl Render for Workspace {
         } else {
             self.status.clone()
         };
+        let zoom = preview.as_ref().map(|it| render_zoom(it, cx));
         let files = self.folder.clone().map(|folder| {
             div()
                 .size_full()
@@ -1433,6 +1433,15 @@ impl Render for Workspace {
                     window.remove_window();
                 }
             }))
+            .on_action(cx.listener(|this, _: &ZoomIn, _, cx| this.zoom_preview(ZOOM_STEP, cx)))
+            .on_action(cx.listener(|this, _: &ZoomOut, _, cx| {
+                this.zoom_preview(1. / ZOOM_STEP, cx);
+            }))
+            .on_action(cx.listener(|this, _: &FitPreview, _, cx| {
+                if let Some(preview) = this.active_preview(cx) {
+                    preview.update(cx, |preview, cx| preview.fit(cx));
+                }
+            }))
             .on_action(|_: &ToggleAppearance, window, cx| toggle_appearance(window, cx))
             .on_action(cx.listener(|this, _: &ToggleChat, window, cx| {
                 this.toggle_chat(window, cx);
@@ -1466,9 +1475,46 @@ impl Render for Workspace {
                     .text_sm()
                     .child(div().flex_1().min_w_0().truncate().child(status))
                     .children(self.render_latex_offer(cx))
-                    .children(log_button),
+                    .children(log_button)
+                    .children(zoom),
             )
     }
+}
+
+/// How much a press of a button enlarges the preview.
+const ZOOM_STEP: f32 = 1.15;
+
+fn render_zoom(preview: &Entity<Preview>, cx: &App) -> impl IntoElement + use<> {
+    let button = |id, label: SharedString, tooltip: &'static str| {
+        Button::new(id)
+            .ghost()
+            .xsmall()
+            .label(label)
+            .tooltip(tooltip)
+            .accessibility_label(tooltip)
+    };
+    let percent = format!("{:.0}%", preview.read(cx).zoom());
+    let act = |change: fn(&mut Preview, &mut Context<Preview>)| {
+        let preview = preview.clone();
+        move |_: &gpui_kit::ClickEvent, _: &mut Window, cx: &mut App| preview.update(cx, change)
+    };
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .child(
+            button("zoom-out", "−".into(), "Make the preview smaller")
+                .on_click(act(|it, cx| it.zoom_by(1. / ZOOM_STEP, None, cx))),
+        )
+        .child(
+            button("zoom-fit", percent.into(), "Fit the preview to its pane")
+                .selected(preview.read(cx).fits())
+                .on_click(act(Preview::fit)),
+        )
+        .child(
+            button("zoom-in", "+".into(), "Make the preview larger")
+                .on_click(act(|it, cx| it.zoom_by(ZOOM_STEP, None, cx))),
+        )
 }
 
 #[cfg(test)]

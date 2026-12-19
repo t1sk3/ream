@@ -56,6 +56,8 @@ Opening a `.tex` file builds it. Rustex ignores `latexmkrc` files and turns shel
 | Ctrl+F, Ctrl+H | Find, replace |
 | Ctrl+W, Ctrl+Q | Close the tab, quit |
 | Ctrl+Shift+A | Show or hide the AI chat |
+| Ctrl+plus, Ctrl+minus | Zoom the preview; Ctrl+wheel and pinching work too |
+| Ctrl+0 | Fit the preview to its pane |
 | Ctrl+Shift+D | Switch between light and dark mode |
 
 The gear menu holds the other settings, such as following the system theme and saving automatically. To preview a whole document from any of its parts, right-click its main file in the file tree and choose "Main file", or start a LaTeX part with `% !TEX root = ../thesis.tex`.
