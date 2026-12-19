@@ -29,8 +29,16 @@ fn engines() -> Vec<Engine> {
 }
 
 fn build(engine: &Engine, text: &str) -> (rustex_typeset::Output, tempfile::TempDir) {
+    build_named("main file.tex", engine, text)
+}
+
+fn build_named(
+    name: &str,
+    engine: &Engine,
+    text: &str,
+) -> (rustex_typeset::Output, tempfile::TempDir) {
     let folder = tempfile::tempdir().unwrap();
-    let main = folder.path().join("main file.tex");
+    let main = folder.path().join(name);
     fs::write(&main, text).unwrap();
     fs::write(
         folder.path().join("refs.bib"),
@@ -64,13 +72,17 @@ fn builds_with_a_bibliography_and_leaves_the_project_clean() {
 #[test]
 #[ignore = "needs LaTeX and Biber"]
 fn builds_with_biblatex() {
+    let text = "\\documentclass{article}\\usepackage{biblatex}\\addbibresource{refs.bib}\\begin{document}Hi \\cite{knuth}.\\printbibliography\\end{document}";
     for engine in engines() {
-        let (output, _folder) = build(
-            &engine,
-            "\\documentclass{article}\\usepackage{biblatex}\\addbibresource{refs.bib}\\begin{document}Hi \\cite{knuth}.\\printbibliography\\end{document}",
-        );
+        let (output, _folder) = build_named("main.tex", &engine, text);
         assert!(output.pdf.is_some(), "{:?}", output.problems);
         assert_eq!(output.problems, []);
+        let (output, _folder) = build(&engine, text);
+        if matches!(engine, Engine::Tectonic { .. }) {
+            assert!(output.problems[0].message.contains("spaces"));
+        } else {
+            assert_eq!(output.problems, []);
+        }
     }
 }
 

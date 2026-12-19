@@ -438,6 +438,9 @@ fn parse_tectonic(console: &str, log: &str, has_biber: bool) -> Vec<Problem> {
             continue;
         }
         let mut message = message.to_string();
+        if message.starts_with("can't open path") && message.contains("\".bcf") {
+            message = "Tectonic cannot use Biber if the file name has spaces".into();
+        }
         if message == "Undefined control sequence"
             && let Some((_, rest)) = log.split_once("! Undefined control sequence.\n")
             && let Some(command) = undefined_command(rest.lines().next())
@@ -708,6 +711,13 @@ mod tests {
         let mistake = format!("{start}ERROR - Cannot find 'refs.bib'!\n{end}");
         assert_eq!(messages(&mistake, false), ["Cannot find 'refs.bib'!"]);
         assert!(messages("note: Running external tool biber ...\n", false).is_empty());
+    }
+
+    #[test]
+    fn explains_spaces_that_tectonic_cannot_handle() {
+        let console = "error: can't open path `\"main file\".bcf`\n";
+        let problems = parse_tectonic(console, "", true);
+        assert!(problems[0].message.contains("spaces"));
     }
 
     #[test]

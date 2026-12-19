@@ -2,11 +2,11 @@
 
 <!-- progress -->
 ```text
-Everything   ███████████████████░░░░░░░░░░░  65%  42 of 64 steps
+Everything   ████████████████████░░░░░░░░░░  67%  43 of 64 steps
 
 0 █████████████████░░░  6/7  foundation and risk checks
 1 ████████████████████ 21/21 MVP
-2 ████████████████░░░░  4/5  full download manager
+2 ████████████████████  5/5  full download manager
 3 ████████████████████  6/6  AI chat over ACP
 4 ████████████░░░░░░░░  5/8  serverless collaboration
 5 ░░░░░░░░░░░░░░░░░░░░  0/5  always available
@@ -63,7 +63,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - [x] TeX Live in the user's folder, without administrator rights, in three sizes; it can be extended and removed. The installer's signature is checked with a key that is part of Rustex. The user tried it on their machines.
 - [x] A missing LaTeX package can be installed from its error message, if Rustex installed the TeX Live
 - [x] Search Typst Universe and import packages; a list of fonts, and a `fonts` folder that travels with the project. The saved list and used packages also work without a network, which was tried. XeLaTeX and LuaLaTeX use the folder too, tried on Linux; completion does not know it yet.
-- [ ] Biber that fits biblatex. TeX Live brings the right one. For Tectonic, Rustex offers Biber 2.17 in the Programs dialog and beside the error. **Still to do: run that Biber with Tectonic.** On Fedora it needs the package libxcrypt-compat, which Rustex says. The musl build was tried and does not start without musl.
+- [x] Biber that fits biblatex. TeX Live brings the right one. For Tectonic, Rustex offers Biber 2.17 in the Programs dialog and beside the error. Tried on Fedora with the real programs; on macOS and Windows only the downloads were checked. On Fedora it needs the package libxcrypt-compat, which Rustex says. The musl build was tried and does not start without musl.
 
 ## Milestone 3: AI chat over ACP
 
@@ -149,7 +149,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - The questions cover what an agent does through Rustex. An agent is a program with the user's rights, and one that uses its own tools decides itself when to ask. It may also read files directly and then misses unsaved text.
 - An agent may only offer a login that needs a terminal. Rustex cannot show that and says so.
 
-- Tectonic cannot run LuaLaTeX; Rustex warns and it uses XeLaTeX. Its biblatex 3.17 refuses the Biber of current systems (tried with 2.22). There is no Biber 2.17 for Linux and Windows on ARM.
+- Tectonic cannot run LuaLaTeX; Rustex warns and it uses XeLaTeX. Its biblatex 3.17 refuses the Biber of current systems (tried with 2.22). There is no Biber 2.17 for Linux and Windows on ARM. Tectonic cannot use Biber if the name of the main file has spaces, which Rustex says.
 - Tectonic's own package downloads show no progress, only a note that the first build takes long.
 - An edit that was accepted without asking can be undone only in an open document.
 - A chosen completion inserts plain text; there are no placeholders to jump through, and extra edits such as added imports are dropped.
