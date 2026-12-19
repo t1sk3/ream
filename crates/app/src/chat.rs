@@ -16,7 +16,7 @@ use gpui_kit::{
     Window,
     assets::IconName,
     component::{
-        ActiveTheme as _, Icon, Sizable as _,
+        ActiveTheme as _, Icon, Selectable as _, Sizable as _,
         button::{Button, ButtonVariants as _},
         checkbox::Checkbox,
         input::{InputEvent, Textarea, TextareaState},
@@ -31,11 +31,12 @@ use rustex_agents::{
     Access, Agent, Command, Conversation, Entry, Event, Events, Refusal, Reply, access, installed,
     is_hidden,
     protocol::{
-        AuthMethod, AuthMethodId, ContentBlock, PermissionOptionKind, PlanEntryStatus,
+        AuthMethod, AuthMethodId, ContentBlock, McpServer, PermissionOptionKind, PlanEntryStatus,
         ReadTextFileRequest, ReadTextFileResponse, RequestPermissionOutcome,
         RequestPermissionRequest, RequestPermissionResponse, ResourceLink,
-        SelectedPermissionOutcome, SessionId, StopReason, ToolCall, ToolCallContent, ToolCallId,
-        ToolCallStatus, ToolKind, WriteTextFileRequest, WriteTextFileResponse,
+        SelectedPermissionOutcome, SessionId, SessionInfo, SessionUpdate, StopReason, ToolCall,
+        ToolCallContent, ToolCallId, ToolCallStatus, ToolKind, WriteTextFileRequest,
+        WriteTextFileResponse,
     },
     tools::ToolServer,
 };
@@ -50,6 +51,8 @@ enum State {
     /// No agent is chosen.
     Choosing,
     Starting,
+    /// The agent repeats an earlier conversation.
+    Loading(SessionId),
     /// The user has to log in to the agent first.
     Login(Vec<AuthMethod>),
     Ready(SessionId),
@@ -87,6 +90,10 @@ pub struct Chat {
     name: SharedString,
     agent: Option<Agent>,
     login_methods: Vec<AuthMethod>,
+    can_load: bool,
+    /// Earlier conversations, while the user chooses one.
+    earlier: Option<Vec<SessionInfo>>,
+    listing: Task<()>,
     /// Lets the agent see the finished document.
     tools: Option<ToolServer>,
     state: State,
@@ -101,6 +108,8 @@ pub struct Chat {
     expanded: HashMap<ToolCallId, Rc<[Line]>>,
     scroller: Entity<MessageScrollerState>,
     input: Entity<TextareaState>,
+    /// Has the focus while there is no input.
+    focus: FocusHandle,
     /// Starting, logging in or waiting for the end of a turn.
     task: Task<()>,
     listening: Task<()>,
@@ -135,6 +144,9 @@ impl Chat {
             name: "".into(),
             agent: None,
             login_methods: Vec::new(),
+            can_load: false,
+            earlier: None,
+            listing: Task::ready(()),
             tools: None,
             state: State::Choosing,
             conversation: Conversation::default(),
@@ -145,6 +157,7 @@ impl Chat {
             expanded: HashMap::new(),
             scroller: cx.new(|cx| MessageScrollerState::new(0, cx)),
             input,
+            focus: cx.focus_handle(),
             task: Task::ready(()),
             listening: Task::ready(()),
             answering: Task::ready(()),
@@ -209,13 +222,33 @@ impl Chat {
             this.update_in(cx, |this, window, cx| match hello {
                 Ok(hello) => {
                     this.login_methods = hello.auth_methods;
+                    let can = hello.agent_capabilities;
+                    this.can_load = can.load_session && can.session_capabilities.list.is_some();
                     this.open_session(window, cx);
                 }
                 Err(error) => this.fail(&error, cx),
             })
             .ok();
         });
-        window.focus(&self.input.focus_handle(cx), cx);
+        window.focus(&self.focus, cx);
+    }
+
+    /// Keeps the focus in this panel when the input is about to disappear.
+    fn leave_input(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.input.focus_handle(cx).is_focused(window) {
+            window.focus(&self.focus, cx);
+        }
+    }
+
+    /// Lets the user type if they are still in this panel.
+    fn focus_input(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.focus.contains_focused(window, cx) {
+            window.focus(&self.input.focus_handle(cx), cx);
+        }
+    }
+
+    fn has_input(&self) -> bool {
+        matches!(self.state, State::Ready(_)) && self.agent.is_some() && self.earlier.is_none()
     }
 
     /// Starts an empty conversation with the running agent.
@@ -224,23 +257,91 @@ impl Chat {
         if let State::Ready(session) = &self.state {
             agent.cancel(session.clone());
         }
-        let program = std::env::current_exe().ok();
-        let tools = self.tools.as_ref().zip(program);
-        let tools = tools.map(|(tools, program)| tools.describe(&program));
-        let session = agent.new_session(&self.root, tools.into_iter().collect());
+        let session = agent.new_session(&self.root, self.describe_tools());
+        self.leave_input(window, cx);
         self.clear(cx);
         self.state = State::Starting;
         self.task = cx.spawn_in(window, async move |this, cx| {
             let session = session.await;
-            this.update(cx, |this, cx| {
+            this.update_in(cx, |this, window, cx| {
                 match session {
-                    Ok(session) => this.state = State::Ready(session.session_id),
+                    Ok(session) => {
+                        this.state = State::Ready(session.session_id);
+                        this.focus_input(window, cx);
+                    }
                     Err(error) if needs_login(&error) => {
                         this.state = State::Login(this.login_methods.clone());
                     }
                     Err(error) => this.fail(&error, cx),
                 }
                 cx.notify();
+            })
+            .ok();
+        });
+        cx.notify();
+    }
+
+    fn describe_tools(&self) -> Vec<McpServer> {
+        let program = std::env::current_exe().ok();
+        let tools = self.tools.as_ref().zip(program);
+        let tools = tools.map(|(tools, program)| tools.describe(&program));
+        tools.into_iter().collect()
+    }
+
+    /// Shows or hides the list of earlier conversations.
+    fn toggle_earlier(&mut self, cx: &mut Context<Self>) {
+        let Some(agent) = &self.agent else { return };
+        self.problem = "".into();
+        if self.earlier.take().is_none() {
+            let sessions = agent.sessions(&self.root);
+            self.listing = cx.spawn(async move |this, cx| {
+                let sessions = sessions.await;
+                this.update(cx, |this, cx| {
+                    match sessions {
+                        Ok(sessions) => this.earlier = Some(sessions),
+                        Err(error) => {
+                            this.problem = format!("No earlier conversations: {error:#}").into();
+                        }
+                    }
+                    cx.notify();
+                })
+                .ok();
+            });
+        }
+        cx.notify();
+    }
+
+    fn load_session(&mut self, session: SessionId, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(agent) = &self.agent else { return };
+        if let State::Ready(current) = &self.state {
+            if *current == session {
+                self.earlier = None;
+                return cx.notify();
+            }
+            agent.cancel(current.clone());
+        }
+        let loaded = agent.load_session(session.clone(), &self.root, self.describe_tools());
+        self.leave_input(window, cx);
+        self.clear(cx);
+        self.state = State::Loading(session.clone());
+        self.task = cx.spawn_in(window, async move |this, cx| {
+            let loaded = loaded.await;
+            this.update_in(cx, |this, window, cx| match loaded {
+                Ok(_) => {
+                    this.state = State::Ready(session);
+                    this.conversation.finish();
+                    this.entries_changed(cx);
+                    this.scroller.update(cx, |it, cx| it.scroll_to_end(cx));
+                    this.focus_input(window, cx);
+                }
+                Err(error) if needs_login(&error) => {
+                    this.state = State::Login(this.login_methods.clone());
+                    cx.notify();
+                }
+                Err(error) => {
+                    this.open_session(window, cx);
+                    this.problem = format!("Could not open the conversation: {error:#}").into();
+                }
             })
             .ok();
         });
@@ -268,6 +369,8 @@ impl Chat {
 
     fn clear(&mut self, cx: &mut Context<Self>) {
         self.conversation = Conversation::default();
+        self.earlier = None;
+        self.listing = Task::ready(());
         self.questions.clear();
         self.expanded.clear();
         self.working = false;
@@ -371,17 +474,28 @@ impl Chat {
     }
 
     fn handle(&mut self, event: Event, window: &mut Window, cx: &mut Context<Self>) {
-        let State::Ready(current) = &self.state else {
-            if let Event::Stopped(reason) = event {
-                self.stopped(&reason, cx);
+        let (current, event) = match (&self.state, event) {
+            (State::Ready(current), event) => (current, event),
+            (State::Loading(current), Event::Update(update)) => {
+                if &update.session_id == current {
+                    self.conversation.apply(update.update);
+                    self.entries_changed(cx);
+                }
+                return;
             }
-            return;
+            (_, Event::Stopped(reason)) => return self.stopped(&reason, cx),
+            _ => return,
         };
         match event {
             Event::Update(update) if &update.session_id == current => {
+                // We have put what the user just wrote in the list already.
+                let is_echo = matches!(&update.update, SessionUpdate::UserMessageChunk(_));
+                if is_echo && self.working {
+                    return;
+                }
                 let is_done = matches!(
                     &update.update,
-                    rustex_agents::protocol::SessionUpdate::ToolCallUpdate(it)
+                    SessionUpdate::ToolCallUpdate(it)
                         if it.fields.status == Some(ToolCallStatus::Completed)
                 );
                 self.conversation.apply(update.update);
@@ -756,6 +870,16 @@ impl Chat {
             .text_sm()
             .text_color(cx.theme().muted_foreground)
             .child(div().flex_1().min_w_0().truncate().child(title))
+            .when(
+                self.can_load && matches!(self.state, State::Ready(_)) && self.agent.is_some(),
+                |row| {
+                    row.child(
+                        button("earlier", IconName::ClockArrowLeft, "Earlier conversations")
+                            .selected(self.earlier.is_some())
+                            .on_click(cx.listener(|this, _, _, cx| this.toggle_earlier(cx))),
+                    )
+                },
+            )
             .when(has_agent && self.agent.is_some(), |row| {
                 row.child(
                     button("new-chat", IconName::Plus, "New conversation")
@@ -795,6 +919,48 @@ impl Chat {
             .text_sm()
             .child(div().text_color(cx.theme().muted_foreground).child(hint))
             .children(buttons)
+            .into_any_element()
+    }
+
+    fn render_earlier(&self, sessions: &[SessionInfo], cx: &mut Context<Self>) -> AnyElement {
+        let hint = if sessions.is_empty() {
+            "There are no earlier conversations about this project."
+        } else {
+            "Choose a conversation to continue."
+        };
+        let theme = cx.theme();
+        let (muted, hover, radius) = (theme.muted_foreground, theme.accent, theme.radius);
+        let rows = sessions.iter().enumerate().map(|(index, session)| {
+            let title = session.title.as_deref().unwrap_or_default().trim();
+            let title = title.lines().next().unwrap_or("Untitled").to_string();
+            // Such as 2026-12-19T10:00:00Z.
+            let day = session.updated_at.as_deref().and_then(|it| it.get(..10));
+            let id = session.session_id.clone();
+            div()
+                .id(("earlier", index))
+                .flex()
+                .gap_2()
+                .px_2()
+                .py_1()
+                .rounded(radius)
+                .cursor_pointer()
+                .hover(|row| row.bg(hover))
+                .child(div().flex_1().min_w_0().truncate().child(title))
+                .children(day.map(|day| div().text_color(muted).child(day.to_string())))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.load_session(id.clone(), window, cx);
+                }))
+        });
+        div()
+            .id("earlier-list")
+            .size_full()
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .p_2()
+            .text_sm()
+            .child(div().px_2().pb_2().text_color(muted).child(hint))
+            .children(rows)
             .into_any_element()
     }
 
@@ -1100,7 +1266,11 @@ impl Chat {
 
 impl Focusable for Chat {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
-        self.input.focus_handle(cx)
+        if self.has_input() {
+            self.input.focus_handle(cx)
+        } else {
+            self.focus.clone()
+        }
     }
 }
 
@@ -1109,7 +1279,10 @@ impl Render for Chat {
         let body = match &self.state {
             State::Choosing => self.render_choice(cx),
             State::Login(methods) => self.render_login(methods, cx),
-            State::Starting => div()
+            State::Ready(_) if let Some(sessions) = &self.earlier => {
+                self.render_earlier(sessions, cx)
+            }
+            State::Starting | State::Loading(_) => div()
                 .p_3()
                 .text_sm()
                 .text_color(cx.theme().muted_foreground)
@@ -1131,8 +1304,9 @@ impl Render for Chat {
         let questions: Vec<_> = (0..self.questions.len())
             .map(|index| self.render_question(index, cx))
             .collect();
-        let can_write = matches!(self.state, State::Ready(_)) && self.agent.is_some();
+        let can_write = self.has_input();
         div()
+            .track_focus(&self.focus)
             .size_full()
             .flex()
             .flex_col()

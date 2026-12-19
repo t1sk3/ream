@@ -33,6 +33,17 @@ impl Conversation {
                     self.entries.push(Entry::Agent(text));
                 }
             }
+            // Links to files that came along are not worth showing.
+            SessionUpdate::UserMessageChunk(chunk) => {
+                let ContentBlock::Text(text) = chunk.content else {
+                    return;
+                };
+                if let Some(Entry::User(last)) = self.entries.last_mut() {
+                    last.push_str(&text.text);
+                } else if !text.text.is_empty() {
+                    self.entries.push(Entry::User(text.text));
+                }
+            }
             SessionUpdate::AgentThoughtChunk(chunk) => {
                 let text = text_of(chunk);
                 if let Some(Entry::Thought(last)) = self.entries.last_mut() {
@@ -50,8 +61,7 @@ impl Conversation {
             }
             SessionUpdate::ToolCallUpdate(update) => self.update_tool(update),
             SessionUpdate::Plan(plan) => self.plan = plan.entries,
-            // Modes, commands, usage and other things without a place yet. Our
-            // own messages are in the list already.
+            // Modes, commands, usage and other things without a place yet.
             _ => {}
         }
     }

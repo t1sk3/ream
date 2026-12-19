@@ -7,7 +7,7 @@ use std::{
 };
 
 use gpui_kit::{
-    Anchor, App, AppContext as _, Context, Decorations, Entity, Focusable as _,
+    Anchor, App, AppContext as _, Context, Decorations, Entity, FocusHandle, Focusable as _,
     InteractiveElement as _, IntoElement, ParentElement as _, PathPromptOptions, PromptLevel,
     Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task,
     WeakEntity, Window,
@@ -99,7 +99,9 @@ pub struct Workspace {
     scanning: Task<()>,
     /// A question about unsaved changes is on screen.
     asking: bool,
-    _subscriptions: [Subscription; 4],
+    /// Has the focus when nothing else does, because shortcuts need one.
+    focus: FocusHandle,
+    _subscriptions: [Subscription; 5],
 }
 
 /// What to open first.
@@ -135,7 +137,10 @@ impl Workspace {
             cx.subscribe_in(&tools, window, |this, _, _: &ToolsChanged, window, cx| {
                 this.use_changed_tools(window, cx);
             }),
+            cx.on_focus_lost(window, |this, window, cx| window.focus(&this.focus, cx)),
         ];
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
         let mut this = Self {
             folder: None,
             files: cx.new(|cx| TreeState::new(cx)),
@@ -151,6 +156,7 @@ impl Workspace {
             restored: None,
             scanning: Task::ready(()),
             asking: false,
+            focus,
             _subscriptions: subscriptions,
         };
         if let Start::Folder(folder) = &start {
@@ -302,6 +308,8 @@ impl Workspace {
                 self.mark_problems(&preview, cx);
             }
             window.focus(&document.read(cx).editor.focus_handle(cx), cx);
+        } else {
+            window.focus(&self.focus, cx);
         }
         self.drop_unused_previews(cx);
         cx.notify();
@@ -1394,6 +1402,9 @@ impl Render for Workspace {
         let border = theme.border;
         div()
             .key_context("Workspace")
+            .track_focus(&self.focus)
+            // A click beside the text does not stop the user from typing.
+            .on_any_mouse_down(|_, window, _| window.prevent_default())
             .size_full()
             .flex()
             .flex_col()

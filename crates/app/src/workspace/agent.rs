@@ -46,6 +46,11 @@ impl Workspace {
     }
 
     #[cfg(test)]
+    pub fn shows_chat(&self) -> bool {
+        self.chat_is_shown
+    }
+
+    #[cfg(test)]
     pub fn active_editor(&self, cx: &App) -> Option<Entity<crate::shared_editor::SharedEditor>> {
         Some(self.active_document()?.read(cx).editor.clone())
     }

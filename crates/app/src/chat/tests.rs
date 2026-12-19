@@ -358,3 +358,69 @@ async fn agent_sees_the_document(cx: &mut TestAppContext) {
     );
     assert!(report.ends_with("is from before the errors."), "{report}");
 }
+
+#[gpui_kit::test]
+fn continues_an_earlier_conversation(cx: &mut TestAppContext) {
+    let this = Fixture::new(cx);
+    let chunk = |session: &str, kind: &str, text: &str| {
+        json!({ "method": "session/update", "params": { "sessionId": session,
+            "update": { "sessionUpdate": kind, "content": { "type": "text", "text": text } } } })
+    };
+    // An echo of what is in the list already.
+    this.send(chunk("s", "user_message_chunk", "Fix it"), cx);
+    this.chat
+        .read_with(cx, |chat, _| assert_eq!(chat.conversation.entries.len(), 1));
+
+    this.update(cx, |chat, _, cx| chat.toggle_earlier(cx));
+    let request = this.receive();
+    assert_eq!(request["method"], "session/list");
+    let session = |id: &str, folder: &Path, day: &str| json!({ "sessionId": id, "cwd": folder, "title": id, "updatedAt": day });
+    let sessions = json!([
+        session("old", &this.folder, "2026-01-01T00:00:00Z"),
+        session("new", &this.folder, "2026-02-01T00:00:00Z"),
+        session("elsewhere", Path::new("/elsewhere"), "2026-03-01T00:00:00Z"),
+    ]);
+    let result = json!({ "sessions": sessions });
+    this.send(json!({ "id": request["id"], "result": result }), cx);
+    this.update(cx, |chat, window, cx| {
+        let earlier = chat.earlier.as_ref().unwrap();
+        let ids: Vec<_> = earlier.iter().map(|it| it.session_id.clone()).collect();
+        assert_eq!(ids, ["new".into(), "old".into()]);
+        chat.load_session("old".into(), window, cx);
+    });
+    assert_eq!(this.receive()["method"], "session/cancel");
+    let request = this.receive();
+    assert_eq!(request["method"], "session/load");
+    this.send(chunk("old", "user_message_chunk", "Hello"), cx);
+    this.send(chunk("s", "agent_message_chunk", "Too late"), cx);
+    this.send(chunk("old", "agent_message_chunk", "Hi"), cx);
+    this.send(json!({ "id": request["id"], "result": null }), cx);
+    this.chat.read_with(cx, |chat, _| {
+        assert_eq!(
+            chat.conversation.entries,
+            [Entry::User("Hello".into()), Entry::Agent("Hi".into())]
+        );
+        assert!(matches!(&chat.state, State::Ready(id) if *id == "old".into()));
+        assert!(chat.earlier.is_none());
+    });
+}
+
+#[gpui_kit::test]
+fn shortcuts_always_work(cx: &mut TestAppContext) {
+    cx.update(|cx| crate::init(Settings::default(), cx));
+    let folder = tempfile::tempdir().unwrap();
+    let mut workspace = None;
+    // No document is open, and later the chat shows no input.
+    let window = cx.add_window(|window, cx| {
+        let start = Start::Folder(folder.path().to_path_buf());
+        let view = cx.new(|cx| Workspace::new(start, Vec::new(), window, cx));
+        workspace = Some(view.clone());
+        Root::new(view, window, cx)
+    });
+    let workspace = workspace.unwrap();
+    cx.run_until_parked();
+    for shown in [true, false, true, false] {
+        cx.simulate_keystrokes(window.into(), "secondary-shift-a");
+        workspace.read_with(cx, |it, _| assert_eq!(it.shows_chat(), shown));
+    }
+}

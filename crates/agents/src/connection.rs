@@ -23,10 +23,11 @@ use crate::{
     protocol::{
         AuthMethodId, AuthenticateRequest, AuthenticateResponse, CancelNotification,
         ClientCapabilities, ContentBlock, FileSystemCapabilities, Implementation,
-        InitializeRequest, InitializeResponse, McpServer, NewSessionRequest, NewSessionResponse,
+        InitializeRequest, InitializeResponse, ListSessionsRequest, ListSessionsResponse,
+        LoadSessionRequest, LoadSessionResponse, McpServer, NewSessionRequest, NewSessionResponse,
         PromptRequest, PromptResponse, ReadTextFileRequest, ReadTextFileResponse,
-        RequestPermissionRequest, RequestPermissionResponse, SessionId, SessionNotification,
-        WriteTextFileRequest, WriteTextFileResponse,
+        RequestPermissionRequest, RequestPermissionResponse, SessionId, SessionInfo,
+        SessionNotification, WriteTextFileRequest, WriteTextFileResponse,
     },
 };
 
@@ -266,6 +267,30 @@ impl Agent {
     ) -> impl Future<Output = Result<NewSessionResponse>> + use<> {
         let request = NewSessionRequest::new(root).mcp_servers(tools);
         self.ask("session/new", &request)
+    }
+
+    /// The agent's latest conversations about the project, newest first.
+    pub fn sessions(&self, root: &Path) -> impl Future<Output = Result<Vec<SessionInfo>>> + use<> {
+        let root = root.to_path_buf();
+        let request = ListSessionsRequest::new().cwd(root.clone());
+        let answer = self.ask::<ListSessionsResponse, _>("session/list", &request);
+        async move {
+            let mut sessions = answer.await?.sessions;
+            sessions.retain(|it| it.cwd == root);
+            sessions.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+            Ok(sessions)
+        }
+    }
+
+    /// Continues an earlier conversation. The agent first repeats it as events.
+    pub fn load_session(
+        &self,
+        session: SessionId,
+        root: &Path,
+        tools: Vec<McpServer>,
+    ) -> impl Future<Output = Result<LoadSessionResponse>> + use<> {
+        let request = LoadSessionRequest::new(session, root).mcp_servers(tools);
+        self.ask("session/load", &request)
     }
 
     /// Resolves when the agent has finished its turn.

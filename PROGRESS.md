@@ -21,7 +21,7 @@ Follows the milestones in [PLAN.md](PLAN.md). Last updated 2026-12-19.
 
 ## Now
 
-Milestone 0 is done except for the items marked open. All steps of milestone 1, the MVP, are done on Linux; it still has to be tried on macOS and Windows. Milestone 3, AI chat, is in progress. Next there: several conversations and history.
+Milestone 0 is done except for the items marked open. All steps of milestone 1, the MVP, are done on Linux; it still has to be tried on macOS and Windows. Milestone 3, AI chat, is in progress. Next there: installing agents.
 
 ## Milestone 0: foundation and risk checks
 
@@ -56,7 +56,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 
 ## Milestone 3: AI chat over ACP
 
-- [ ] Chat panel. Done: streaming, the agent's plan, tool calls, questions, stopping, starting over. Missing: several conversations at once and history. **No real agent has been tried**, only a stand-in, in tests and in the app.
+- [ ] Chat panel. Done: streaming, the agent's plan, tool calls, questions, stopping, starting over, and continuing earlier conversations if the agent keeps them. Missing: several conversations at once. **No real agent has been tried**, only a stand-in, in tests and in the app.
 - [ ] Install agents. Installed ones are found, and others can be added under `agents` in the settings file; nothing is downloaded yet.
 - [ ] Find or download Node for agents that need it
 - [x] Changes appear as a diff to accept or reject, or are accepted without asking if the user wants that for a project; commands and files outside of the project ask first
@@ -111,6 +111,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - **An approved change was not saved.** The editor passes new text on a moment later, so saving right after changing it wrote the old text. A test caught it; the file is now written first.
 
 - **No close button on GNOME.** GNOME leaves the title bar to each application, and the window was only ever tried under X11, where the desktop draws one. Rustex now draws its own where needed. Windows are also tried in a headless GNOME session from now on.
+- **Shortcuts died.** With no document open, or with the chat open before an agent ran, nothing had the focus and no shortcut worked, not even saving. Now the window itself takes the focus when nothing else has it.
 
 ## Known gaps
 
