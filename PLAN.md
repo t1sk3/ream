@@ -1,0 +1,98 @@
+# Rustex: plan from empty crate to finished LaTeX and Typst IDE
+
+I read "typist" as Typst. Today the repo is a hello-world crate with no commits. Each milestone ends in a usable app and a point where you can change direction.
+
+As you work you should make logical commits at logical snapshots of the project.
+
+## Main choices
+- **Interface: GPUI with gpui-component.** It is native Rust and includes a code editor with Tree-sitter and LSP support. The risks are a young API and the need for working GPU drivers.
+- **Fallback: Tauri with CodeMirror.** Its editor is more mature, but much of the app would then be TypeScript. Milestone 0 decides.
+- **Typst:** embed the compiler for instant preview. Projects pinned to another version use that version's downloaded binary.
+- **LaTeX:** Tectonic is the small default download. An installed TeX Live or MiKTeX is detected and used through latexmk.
+- **Language help:** run tinymist (Typst) and texlab (LaTeX) as managed background programs.
+- **PDF view:** hayro (pure Rust), with PDFium as the fallback if real papers render badly.
+- **Collaboration:** Loro merges edits; iroh makes encrypted peer-to-peer connections.
+- **AI:** Rustex is an ACP client, so one integration covers every ACP agent.
+
+## Code layout
+- Cargo workspace: `app` (UI), `project` (files, buffers), `typeset` (compile, errors, sync), `toolchain` (downloads), `agents` (ACP), `collab`, `node` (headless peer).
+- Only `app` depends on GPUI, so changing the interface leaves the rest intact.
+- Every edit, whether typed, from an agent or from a peer, goes through one buffer transaction API. This avoids rewriting the editor for collaboration.
+
+## Milestone 0: foundation and risk checks
+- Set up the workspace, shared RustRover run configurations, rustfmt, clippy, a pinned toolchain and a first commit.
+- Run CI builds and tests on Linux, macOS and Windows from the first day.
+- Spike 1: the editor accepts remote edits and draws remote cursors without breaking undo or input methods.
+- Spike 2: hayro renders a set of real LaTeX and Typst PDFs correctly and quickly.
+- Spike 3: two machines on different networks sync one Loro document over iroh.
+- **Decide:** keep GPUI or move to Tauri.
+
+## Milestone 1: MVP
+- Open a folder; file tree, tabs, save, autosave, crash recovery, find and replace.
+- Highlighting, completion, hover and inline errors for `.tex`, `.bib` and `.typ`.
+- Side-by-side preview: live for Typst, on save for LaTeX, keeping the last good page when a build fails.
+- Jump from source to preview and back (SyncTeX for LaTeX, compiler spans for Typst).
+- Readable error list parsed from LaTeX logs, with the raw log one click away.
+- Minimal downloader: Tectonic, tinymist and texlab, with progress and checksum checks.
+- **Done when:** on a clean machine of each OS, you can install, open a sample of each format, edit it, see it and export a PDF.
+
+## Milestone 2: full download manager
+- Install, update, remove and pin versions of Typst, Tectonic and the language servers, per project.
+- Install TeX Live into the user's folder without admin rights, with small, medium and full choices and disk sizes shown.
+- Offer to install a missing LaTeX package straight from its error message (tlmgr).
+- Browse and add Typst Universe packages; manage fonts; work offline from the cache.
+- Handle biber explicitly: its version must match the biblatex in use, including with Tectonic.
+
+## Milestone 3: AI chat over ACP
+- Chat panel with streaming, plans, tool calls, cancel, history and several sessions.
+- Install agents from the ACP registry; allow custom commands. Test Claude Agent and Devin (`devin acp`) first.
+- The Claude adapter is an npm package, so the manager must find or download Node.
+- Agent edits appear as diffs to accept or reject; commands and outside-project access ask first.
+- Give agents compile errors and rendered pages, so they can check their own layout work.
+- Logins stay with each agent; Rustex stores no AI keys.
+
+## Milestone 4: serverless collaboration
+- Works like a game lobby: host a project, share an invite code, approve who joins, keep a friends list.
+- Live text, cursors, names, follow mode, file tree changes, images, session chat and comments.
+- Roles: owner, editor, viewer. Invites expire, and people can be removed.
+- Everyone has a full copy, so work continues offline or after the host leaves and merges later.
+- Same-network sessions need no internet. Otherwise iroh uses a relay to connect peers and as a fallback path.
+- Public iroh relays are shared and rate-limited, so a custom relay address is a setting from the start.
+- Treat shared projects as untrusted: shell-escape off, project `latexmkrc` ignored, paths confined to the project.
+
+## Milestone 5: always available
+- **Recommended: `rustex-node`**, the same sync code as a headless peer for a Raspberry Pi, NAS or VPS, shipped as one binary and a container.
+- **Blind mode:** the node stores only encrypted updates, so a friend or rented server can host without reading the work.
+- **No-server alternative:** an encrypted mailbox in storage people already have (WebDAV, S3 or a synced folder). It is not live, but nobody needs to be online together.
+- Removing a person rotates the project key; they keep whatever they already downloaded.
+- History with named versions, compare and restore; backup export.
+
+## Milestone 6: complete writing environment
+- Outline, citation and label pickers, Zotero/BibTeX import, rename across files, formatting.
+- Spelling and grammar in several languages, word count, symbol picker, table and equation helpers, image paste.
+- Templates for papers, theses, slides and letters; multi-file projects with a main-file setting.
+- Git status, diff, commit and push; export to PDF and, for Typst, PNG and SVG.
+- Settings, themes, rebindable keys, command palette, optional Vim mode, keyboard and screen-reader review.
+
+## Milestone 7: packaging and 1.0
+- Linux: `.rpm` (Fedora, RHEL), `.deb` (Ubuntu, Debian), AUR (Arch) and AppImage for the rest; x86-64 and ARM.
+- Build against RHEL 9's older system libraries so one build also runs on newer distributions. Test Wayland, X11 and software rendering.
+- macOS: signed and notarized `.dmg` for Apple silicon and Intel. Windows: signed installer and winget.
+- Signed auto-updates where no package manager handles them; opt-in crash reports; user guide.
+- **Done when:** all install paths pass on clean machines, a thesis-size project stays responsive, and an external security review of `collab` has no open serious findings.
+
+## Testing throughout
+- Unit tests per crate, a fixed corpus of documents, and visual comparison of rendered pages.
+- Randomized merge tests with dropped connections; a fake ACP agent for repeatable chat tests.
+
+## Please decide
+1. Is GPUI first, with Tauri as fallback, fine? I recommend it.
+2. Should AI come before collaboration? I recommend it, since it is the smaller and less risky of the two.
+3. Is RHEL 9 the oldest supported version? Supporting RHEL 8 adds build and graphics work.
+4. Open source or closed, and under which licence? This limits which dependencies we can ship.
+5. Will you pay for Apple and Windows signing? Without it, users see security warnings.
+
+## Sources
+- [gpui-component](https://github.com/longbridge/gpui-component), [tinymist preview](https://myriad-dreamin.github.io/tinymist/feature/preview.html)
+- [ACP registry](https://agentclientprotocol.com/get-started/registry), [Devin over ACP](https://zed.dev/acp/agent/devin)
+- [iroh FAQ](https://docs.iroh.computer/about/faq), [iroh relays](https://docs.iroh.computer/concepts/relays)
