@@ -457,3 +457,46 @@ fn preview_follows_its_pane(cx: &mut TestAppContext) {
     resize(1200., cx);
     preview.read_with(cx, |it, _| assert_eq!(it.view().0, fitting));
 }
+
+#[gpui_kit::test]
+fn untitled_files_are_separate(cx: &mut TestAppContext) {
+    let this = Fixture::new(&[("a.typ", "a")], cx);
+    for text in ["#one", "#two"] {
+        cx.simulate_keystrokes(this.window, "secondary-n");
+        this.type_text(text, cx);
+    }
+    this.finish_build(cx);
+    this.update(cx, |it, _, cx| {
+        let titles: Vec<_> = it
+            .documents
+            .iter()
+            .map(|it| it.document.read(cx).title())
+            .collect();
+        assert_eq!(titles, ["Untitled", "Untitled 2"]);
+        assert_eq!(it.previews.len(), 2);
+        let preview = it.active_preview(cx).unwrap();
+        let problem = preview.read(cx).problems[0].message.clone();
+        assert!(problem.contains("two"), "{problem}");
+    });
+
+    // Not onto a file that is open in another tab.
+    this.open("a.typ", cx);
+    this.update(cx, |it, window, cx| it.activate(1, window, cx));
+    let folder = this.folder.path().canonicalize().unwrap();
+    let save_as = |name: &str, cx: &mut TestAppContext| {
+        cx.simulate_keystrokes(this.window, "secondary-shift-s");
+        let target = folder.join(name);
+        cx.simulate_new_path_selection(|_| Some(target));
+        cx.run_until_parked();
+    };
+    save_as("a.typ", cx);
+    assert_eq!(this.disk("a.typ"), "a");
+    save_as("b.typ", cx);
+    assert_eq!(this.disk("b.typ"), "#two");
+    save_as("c.typ", cx);
+    this.type_text("3", cx);
+    cx.simulate_keystrokes(this.window, "secondary-s");
+    cx.run_until_parked();
+    assert_eq!(this.disk("b.typ"), "#two");
+    assert!(this.disk("c.typ").contains('3'));
+}

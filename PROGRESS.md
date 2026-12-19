@@ -2,10 +2,10 @@
 
 <!-- progress -->
 ```text
-Everything   █████████████░░░░░░░░░░░░░░░░░  46%  27 of 58 steps
+Everything   ██████████████░░░░░░░░░░░░░░░░  47%  28 of 59 steps
 
 0 ██████████████░░░░░░  5/7  foundation and risk checks
-1 ████████████████████ 19/19 MVP
+1 ████████████████████ 20/20 MVP
 2 ░░░░░░░░░░░░░░░░░░░░  0/5  full download manager
 3 ██████████░░░░░░░░░░  3/6  AI chat over ACP
 4 ░░░░░░░░░░░░░░░░░░░░  0/7  serverless collaboration
@@ -36,6 +36,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 ## Milestone 1: MVP
 
 - [x] Live Typst preview; the last good page stays when there are errors
+- [x] A menu bar with all commands, including new files, saving under another name and building on request. Not yet seen on macOS, where the system draws it.
 - [x] The preview fits its pane at any window size and can be zoomed. Only pages near the visible part are drawn and kept in memory.
 - [x] LaTeX build on open and save with an installed latexmk: bibliography, engine comment (`% !TEX program = xelatex`), cancelling. Intermediate files stay out of the project.
 - [x] Highlighting for `.tex` and `.typ`

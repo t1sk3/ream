@@ -25,6 +25,8 @@ impl Global for Backups {}
 /// An open text and the file it belongs to.
 pub struct Document {
     file: Option<TextFile>,
+    /// Tells documents without a file apart, from 1.
+    pub number: usize,
     /// What the file held when we last read or wrote it.
     saved: String,
     dirty: bool,
@@ -65,6 +67,7 @@ impl Document {
         });
         Self {
             file,
+            number: 1,
             saved: text,
             dirty: false,
             backup_id: None,
@@ -140,12 +143,21 @@ impl Document {
         self.file.as_ref().map(TextFile::path)
     }
 
+    /// Where the file is. Documents without one pretend to be somewhere, for
+    /// the compiler.
+    pub fn place(&self) -> PathBuf {
+        match self.path() {
+            Some(path) => path.to_path_buf(),
+            None => format!("/untitled-{}.typ", self.number).into(),
+        }
+    }
+
     pub fn title(&self) -> SharedString {
-        self.path()
-            .and_then(Path::file_name)
-            .map_or("Untitled".into(), |name| {
-                name.to_string_lossy().into_owned().into()
-            })
+        match self.path().and_then(Path::file_name) {
+            Some(name) => name.to_string_lossy().into_owned().into(),
+            None if self.number > 1 => format!("Untitled {}", self.number).into(),
+            None => "Untitled".into(),
+        }
     }
 
     pub fn is_dirty(&self) -> bool {

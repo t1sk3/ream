@@ -53,6 +53,9 @@ Opening a `.tex` file builds it. Rustex ignores `latexmkrc` files and turns shel
 | Double-click in the preview | Go to the source, or follow a link |
 | Ctrl+Space | Show completions |
 | Ctrl+E | Export the preview as PDF |
+| Ctrl+N | New file |
+| Ctrl+Shift+S | Save as |
+| Ctrl+Shift+B | Build now |
 | Ctrl+F, Ctrl+H | Find, replace |
 | Ctrl+W, Ctrl+Q | Close the tab, quit |
 | Ctrl+Shift+A | Show or hide the AI chat |
@@ -60,13 +63,13 @@ Opening a `.tex` file builds it. Rustex ignores `latexmkrc` files and turns shel
 | Ctrl+0 | Fit the preview to its pane |
 | Ctrl+Shift+D | Switch between light and dark mode |
 
-The gear menu holds the other settings, such as following the system theme and saving automatically. To preview a whole document from any of its parts, right-click its main file in the file tree and choose "Main file", or start a LaTeX part with `% !TEX root = ../thesis.tex`.
+The menu bar holds all commands. Settings are in its View and File menus and behind the gear, such as following the system theme and saving automatically. To preview a whole document from any of its parts, right-click its main file in the file tree and choose "Main file", or start a LaTeX part with `% !TEX root = ../thesis.tex`.
 
 The buttons above the file tree create files and folders; right-click an entry to rename it or move it to the trash.
 
 Settings are in `rustex/settings.json` in your configuration folder (`~/.config` on Linux).
 
-Completion and help on hover come from [tinymist](https://github.com/Myriad-Dreamin/tinymist) (Typst) and [texlab](https://github.com/latex-lsp/texlab) (LaTeX). Download them under "Programs…" in the gear menu, along with [Tectonic](https://tectonic-typesetting.github.io), which builds LaTeX if you have no LaTeX installed. Rustex also finds them on your `PATH`.
+Completion and help on hover come from [tinymist](https://github.com/Myriad-Dreamin/tinymist) (Typst) and [texlab](https://github.com/latex-lsp/texlab) (LaTeX). Download them under "Programs…" in the Tools menu, along with [Tectonic](https://tectonic-typesetting.github.io), which builds LaTeX if you have no LaTeX installed. Rustex also finds them on your `PATH`.
 
 ### AI chat
 

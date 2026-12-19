@@ -5,6 +5,7 @@ mod chat;
 mod document;
 mod language_server;
 mod languages;
+mod menus;
 mod preview;
 mod prompt;
 mod settings;
@@ -26,8 +27,8 @@ use crate::{
     settings::Settings,
     tools::Tools,
     workspace::{
-        CloseTab, ExportPdf, FitPreview, OpenFile, OpenFolder, Quit, Save, ShowInPreview, Start,
-        ToggleAppearance, ToggleChat, Workspace, ZoomIn, ZoomOut,
+        BuildNow, CloseTab, ExportPdf, FitPreview, NewDocument, OpenFile, OpenFolder, Quit, Save,
+        SaveAs, ShowInPreview, Start, ToggleAppearance, ToggleChat, Workspace, ZoomIn, ZoomOut,
     },
 };
 
@@ -116,6 +117,9 @@ fn init(settings: Settings, cx: &mut App) {
     cx.set_global(Backups::default());
     Tools::init(None, cx);
     cx.bind_keys([
+        KeyBinding::new(key!("n"), NewDocument, None),
+        KeyBinding::new(key!("shift-s"), SaveAs, None),
+        KeyBinding::new(key!("shift-b"), BuildNow, None),
         KeyBinding::new(key!("s"), Save, None),
         KeyBinding::new(key!("o"), OpenFile, None),
         KeyBinding::new(key!("shift-o"), OpenFolder, None),
@@ -132,9 +136,9 @@ fn init(settings: Settings, cx: &mut App) {
         KeyBinding::new(key!("shift-d"), ToggleAppearance, None),
         KeyBinding::new(key!("shift-a"), ToggleChat, None),
         KeyBinding::new(key!("="), ZoomIn, None),
-        // Where the plus sign is on depends on the keyboard.
-        KeyBinding::new(key!("+"), ZoomIn, None),
+        // Where the plus sign is depends on the keyboard. Menus show the last.
         KeyBinding::new(key!("shift-="), ZoomIn, None),
+        KeyBinding::new(key!("+"), ZoomIn, None),
         KeyBinding::new(key!("-"), ZoomOut, None),
         KeyBinding::new(key!("0"), FitPreview, None),
     ]);

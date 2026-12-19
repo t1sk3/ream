@@ -1,0 +1,103 @@
+//! The menu bar. macOS shows it at the top of the screen, we do elsewhere.
+
+use gpui_kit::{
+    App, BorrowAppContext as _, Menu, MenuItem, OsAction,
+    base::input::{Copy, Cut, Paste, Redo, Replace, Search, SelectAll, Undo},
+    component::GlobalState,
+};
+
+use crate::{settings::Appearance, workspace as ws};
+
+/// What decides which items are available and checked.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MenuState {
+    pub has_document: bool,
+    pub has_preview: bool,
+    pub has_log: bool,
+    pub has_folder: bool,
+    pub shows_chat: bool,
+    pub shows_log: bool,
+    pub fits: bool,
+    pub autosave: bool,
+    pub dim_pages: bool,
+    pub appearance: Appearance,
+}
+
+pub fn set_menus(state: &MenuState, cx: &mut App) {
+    cx.set_menus(menus(state));
+    let menus = menus(state).into_iter().map(Menu::owned).collect();
+    cx.update_global(|global: &mut GlobalState, _| global.set_app_menus(menus));
+}
+
+fn menus(state: &MenuState) -> Vec<Menu> {
+    let line = MenuItem::separator;
+    let document = |item: MenuItem| item.disabled(!state.has_document);
+    let preview = |item: MenuItem| item.disabled(!state.has_preview);
+    let theme = |item: MenuItem, choice| item.checked(state.appearance == choice);
+    let mut menus = Vec::new();
+    if cfg!(target_os = "macos") {
+        // The first menu always has the name of the program.
+        menus.push(Menu::new("Rustex").items([MenuItem::action("Quit Rustex", ws::Quit)]));
+    }
+    let mut file = vec![
+        MenuItem::action("New", ws::NewDocument),
+        MenuItem::action("Open File…", ws::OpenFile),
+        MenuItem::action("Open Folder…", ws::OpenFolder),
+        line(),
+        document(MenuItem::action("Save", ws::Save)),
+        document(MenuItem::action("Save As…", ws::SaveAs)),
+        MenuItem::action("Save Automatically", ws::ToggleAutosave).checked(state.autosave),
+        line(),
+        preview(MenuItem::action("Export PDF…", ws::ExportPdf)),
+        line(),
+        document(MenuItem::action("Close Tab", ws::CloseTab)),
+    ];
+    if !cfg!(target_os = "macos") {
+        file.push(MenuItem::action("Quit", ws::Quit));
+    }
+    menus.extend([
+        Menu::new("File").items(file),
+        Menu::new("Edit").items([
+            document(MenuItem::os_action("Undo", Undo, OsAction::Undo)),
+            document(MenuItem::os_action("Redo", Redo, OsAction::Redo)),
+            line(),
+            document(MenuItem::os_action("Cut", Cut, OsAction::Cut)),
+            document(MenuItem::os_action("Copy", Copy, OsAction::Copy)),
+            document(MenuItem::os_action("Paste", Paste, OsAction::Paste)),
+            document(MenuItem::os_action(
+                "Select All",
+                SelectAll,
+                OsAction::SelectAll,
+            )),
+            line(),
+            document(MenuItem::action("Find…", Search)),
+            document(MenuItem::action("Replace…", Replace)),
+        ]),
+        Menu::new("View").items([
+            MenuItem::action("AI Chat", ws::ToggleChat)
+                .checked(state.shows_chat)
+                .disabled(!state.has_folder),
+            MenuItem::action("LaTeX Log", ws::ToggleLog)
+                .checked(state.shows_log)
+                .disabled(!state.has_log),
+            line(),
+            preview(MenuItem::action("Zoom In", ws::ZoomIn)),
+            preview(MenuItem::action("Zoom Out", ws::ZoomOut)),
+            preview(MenuItem::action("Fit Width", ws::FitPreview)).checked(state.fits),
+            line(),
+            theme(
+                MenuItem::action("Same as System", ws::FollowSystem),
+                Appearance::System,
+            ),
+            theme(MenuItem::action("Light", ws::LightMode), Appearance::Light),
+            theme(MenuItem::action("Dark", ws::DarkMode), Appearance::Dark),
+            MenuItem::action("Dim Pages in Dark Mode", ws::ToggleDimPages).checked(state.dim_pages),
+        ]),
+        Menu::new("Document").items([
+            preview(MenuItem::action("Build Now", ws::BuildNow)),
+            preview(MenuItem::action("Show in Preview", ws::ShowInPreview)),
+        ]),
+        Menu::new("Tools").items([MenuItem::action("Programs…", ws::ShowPrograms)]),
+    ]);
+    menus
+}

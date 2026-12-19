@@ -7,16 +7,16 @@ use std::{
 };
 
 use gpui_kit::{
-    Anchor, App, AppContext as _, Context, Decorations, Entity, FocusHandle, Focusable as _,
-    InteractiveElement as _, IntoElement, ParentElement as _, PathPromptOptions, PromptLevel,
-    Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task,
-    WeakEntity, Window,
+    Anchor, AnyElement, App, AppContext as _, Context, Decorations, Entity, FocusHandle,
+    Focusable as _, InteractiveElement as _, IntoElement, ParentElement as _, PathPromptOptions,
+    PromptLevel, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription,
+    Task, WeakEntity, Window,
     assets::IconName,
     component::{
         ActiveTheme as _, Icon, Selectable as _, Sizable as _, TitleBar,
         button::{Button, ButtonVariants as _},
         list::ListItem,
-        menu::{DropdownMenu as _, PopupMenu, PopupMenuItem},
+        menu::{AppMenuBar, DropdownMenu as _, PopupMenu, PopupMenuItem},
         resizable::{h_resizable, resizable_panel},
         tab::{Tab, TabBar},
         tree::{TreeEntry, TreeItem, TreeState, tree},
@@ -35,6 +35,7 @@ use crate::{
     document::Document,
     language_server::{self, LanguageFeatures},
     languages::language_of,
+    menus::{MenuState, set_menus},
     preview::{OpenSource, Preview, can_compile},
     settings::{Appearance, Settings, apply_appearance, set_appearance, toggle_appearance},
     shared_editor::Changed,
@@ -60,15 +61,22 @@ gpui_kit::actions!(
         ToggleChat,
         ZoomIn,
         ZoomOut,
-        FitPreview
+        FitPreview,
+        NewDocument,
+        SaveAs,
+        ToggleAutosave,
+        ToggleLog,
+        FollowSystem,
+        LightMode,
+        DarkMode,
+        ToggleDimPages,
+        BuildNow,
+        ShowPrograms
     ]
 );
 
 const WELCOME: &str =
     "= Welcome to Rustex\n\nEdit this text and watch the page change: $e^(i pi) + 1 = 0$\n";
-
-/// Where a document without a file pretends to be.
-const UNTITLED: &str = "/untitled.typ";
 
 struct OpenDocument {
     document: Entity<Document>,
@@ -97,6 +105,9 @@ pub struct Workspace {
     title: SharedString,
     status: SharedString,
     show_log: bool,
+    menu_bar: Entity<AppMenuBar>,
+    /// What the menus show.
+    menu_state: Option<MenuState>,
     /// How many documents a crash left unsaved, until the next save.
     restored: Option<usize>,
     scanning: Task<()>,
@@ -156,6 +167,8 @@ impl Workspace {
             title: "".into(),
             status: "".into(),
             show_log: false,
+            menu_bar: AppMenuBar::new(cx),
+            menu_state: None,
             restored: None,
             scanning: Task::ready(()),
             asking: false,
@@ -199,6 +212,17 @@ impl Workspace {
                 this.schedule_autosave(document, cx);
             }),
         ];
+        if document.read(cx).path().is_none() {
+            let taken: Vec<_> = self
+                .documents
+                .iter()
+                .map(|it| it.document.read(cx))
+                .filter(|it| it.path().is_none())
+                .map(|it| it.number)
+                .collect();
+            let free = (1..).find(|it| !taken.contains(it)).unwrap_or(1);
+            document.update(cx, |document, _| document.number = free);
+        }
         self.attach_language_server(&document, cx);
         self.documents.push(OpenDocument {
             document,
@@ -347,7 +371,13 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         // Documents that are not saved yet have no file to open.
-        if path != Path::new(UNTITLED) && !self.open_path(path, window, cx) {
+        let untitled = self.documents.iter().position(|it| {
+            let document = it.document.read(cx);
+            document.path().is_none() && document.place() == path
+        });
+        if let Some(index) = untitled {
+            self.activate(index, window, cx);
+        } else if !self.open_path(path, window, cx) {
             return;
         }
         let Some(document) = self.active_document() else {
@@ -366,7 +396,7 @@ impl Workspace {
             return;
         };
         let document = document.read(cx);
-        let path = document.path().unwrap_or(Path::new(UNTITLED)).to_path_buf();
+        let path = document.place();
         let caret = document.editor.read(cx).caret(cx);
         self.status = "".into();
         preview.update(cx, |preview, cx| preview.show_text_at(path, caret, cx));
@@ -432,7 +462,7 @@ impl Workspace {
     /// one a LaTeX comment names, or the document itself.
     fn main_file_of(&self, document: &Document, cx: &App) -> Option<PathBuf> {
         let Some(path) = document.path() else {
-            return Some(PathBuf::from(UNTITLED));
+            return Some(document.place());
         };
         let language = language_of(path);
         if let Some(main) = self.chosen_main_file(cx)
@@ -538,8 +568,7 @@ impl Workspace {
             .iter()
             .map(|it| {
                 let document = it.document.read(cx);
-                let path = document.path().unwrap_or(Path::new(UNTITLED));
-                (path.to_path_buf(), document.text(cx))
+                (document.place(), document.text(cx))
             })
             .collect();
         preview.update(cx, |preview, cx| preview.refresh(open, cx));
@@ -575,7 +604,7 @@ impl Workspace {
                 continue;
             }
             let document = open.document.read(cx);
-            let path = document.path().unwrap_or(Path::new(UNTITLED)).to_path_buf();
+            let path = document.place();
             let editor = document.editor.clone();
             let problems: Vec<Problem> = {
                 let preview = preview.read(cx);
@@ -604,19 +633,60 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Task<bool> {
-        let folder = self.folder.clone().or_else(dirs::home_dir);
+        let needs_place = document.read(cx).path().is_none();
+        self.save_at(document, needs_place, window, cx)
+    }
+
+    /// Asks for a new place if `needs_place`.
+    fn save_at(
+        &mut self,
+        document: Entity<Document>,
+        needs_place: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Task<bool> {
+        let path = document.read(cx).path();
+        let name = path.and_then(Path::file_name);
+        let name = name.map_or("untitled.typ".into(), |it| {
+            it.to_string_lossy().into_owned()
+        });
+        let folder = path.and_then(Path::parent).map(Path::to_path_buf);
+        let folder = folder
+            .or_else(|| self.folder.clone())
+            .or_else(dirs::home_dir);
         cx.spawn_in(window, async move |this, cx| {
-            let was_untitled = document.read_with(cx, |document, _| document.path().is_none());
-            if was_untitled {
+            if needs_place {
                 let folder = folder.unwrap_or_default();
-                let Ok(answer) =
-                    cx.update(|_, cx| cx.prompt_for_new_path(&folder, Some("untitled.typ")))
+                let Ok(answer) = cx.update(|_, cx| cx.prompt_for_new_path(&folder, Some(&name)))
                 else {
                     return false;
                 };
-                let Ok(Ok(Some(path))) = answer.await else {
-                    return false;
+                let path = match answer.await {
+                    Ok(Ok(Some(path))) => path,
+                    Ok(Err(error)) => {
+                        this.update(cx, |this, cx| {
+                            this.status = format!("Cannot show the file dialog: {error:#}").into();
+                            cx.notify();
+                        })
+                        .ok();
+                        return false;
+                    }
+                    _ => return false,
                 };
+                // Two tabs with one file would overwrite each other.
+                let is_open = this.update(cx, |this, cx| {
+                    let is_open = this.documents.iter().any(|it| {
+                        it.document != document && it.document.read(cx).path() == Some(&path)
+                    });
+                    if is_open {
+                        this.status = "Not saved: that file is open in another tab".into();
+                        cx.notify();
+                    }
+                    is_open
+                });
+                if is_open.unwrap_or(true) {
+                    return false;
+                }
                 match TextFile::create(&path) {
                     Ok(file) => document.update(cx, |document, cx| document.set_file(file, cx)),
                     Err(error) => {
@@ -648,7 +718,7 @@ impl Workspace {
                 let saved = result.is_ok();
                 this.report_save(result, cx);
                 if saved {
-                    if was_untitled {
+                    if needs_place {
                         this.attach_language_server(&document, cx);
                     }
                     this.ensure_preview_of(&document, window, cx);
@@ -660,6 +730,27 @@ impl Workspace {
             })
             .unwrap_or(false)
         })
+    }
+
+    fn new_document(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_untouched_welcome(cx);
+        let document = cx.new(|cx| Document::untitled("", window, cx));
+        self.add(document, window, cx);
+    }
+
+    /// LaTeX only sees saved files, so this saves first.
+    fn build_now(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(document) = self.active_document().cloned() else {
+            return;
+        };
+        let is_live = self
+            .active_preview(cx)
+            .is_some_and(|it| it.read(cx).is_live());
+        if document.read(cx).is_dirty() && !is_live {
+            self.save(document, window, cx).detach();
+        } else {
+            self.refresh_preview_of(&document, true, cx);
+        }
     }
 
     /// Saves once typing pauses, if the user wants that. Never asks anything:
@@ -732,9 +823,8 @@ impl Workspace {
             return cx.notify();
         };
         let outdated = preview.read(cx).problems.iter().any(|it| it.is_error);
-        let untitled = main == Path::new(UNTITLED);
         let folder = match main.parent() {
-            Some(folder) if !untitled => folder.to_path_buf(),
+            Some(folder) if main.exists() => folder.to_path_buf(),
             _ => dirs::home_dir().unwrap_or_default(),
         };
         let name = main.with_extension("pdf");
@@ -1060,31 +1150,69 @@ impl Workspace {
 
     /// Some Linux desktops, such as GNOME, leave the title bar with its buttons
     /// to the application. Everyone else draws one around the window.
-    fn render_title_bar(
-        &self,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> Option<impl IntoElement + use<>> {
-        if !matches!(window.window_decorations(), Decorations::Client { .. }) {
+    fn render_title_bar(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        // As wide as its menus.
+        let menus = div().flex().flex_none().child(self.menu_bar.clone());
+        if cfg!(target_os = "macos") {
             return None;
+        }
+        if !matches!(window.window_decorations(), Decorations::Client { .. }) {
+            let row = menus.px_2().py_0p5();
+            return Some(
+                row.border_b_1()
+                    .border_color(cx.theme().border)
+                    .into_any_element(),
+            );
         }
         let this = cx.weak_entity();
         let title = div()
             .flex_1()
             .min_w_0()
             .truncate()
+            .px_3()
             .text_sm()
+            .text_color(cx.theme().muted_foreground)
             .child(self.title.clone());
         Some(
             TitleBar::new()
+                .child(menus)
                 .child(title)
                 .on_close_window(move |_, window, cx| {
                     let may_close = this.update(cx, |this, cx| this.may_close(window, cx));
                     if may_close.unwrap_or(true) {
                         window.remove_window();
                     }
-                }),
+                })
+                .into_any_element(),
         )
+    }
+
+    /// Brings the menus up to date with what can be done now.
+    fn update_menus(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let preview = self.active_preview(cx);
+        let preview = preview.as_ref().map(|it| it.read(cx));
+        let settings = cx.global::<Settings>();
+        let state = MenuState {
+            has_document: self.active_document().is_some(),
+            has_preview: preview.is_some(),
+            has_log: preview.is_some_and(|it| it.log.is_some()),
+            has_folder: self.folder.is_some(),
+            shows_chat: self.chat_is_shown,
+            shows_log: self.show_log,
+            fits: preview.is_some_and(Preview::fits),
+            autosave: settings.autosave,
+            dim_pages: settings.dim_pages,
+            appearance: settings.appearance,
+        };
+        if self.menu_state.as_ref() == Some(&state) {
+            return;
+        }
+        self.menu_state = Some(state.clone());
+        // Not while drawing.
+        cx.defer_in(window, move |this, _, cx| {
+            set_menus(&state, cx);
+            this.menu_bar.update(cx, AppMenuBar::reload);
+        });
     }
 
     fn render_tabs(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -1279,10 +1407,7 @@ fn settings_menu(menu: PopupMenu, workspace: &WeakEntity<Workspace>, cx: &App) -
         .item(
             PopupMenuItem::new("Dim pages in dark mode")
                 .checked(settings.dim_pages)
-                .on_click(|_, window, cx| {
-                    Settings::update(cx, |it| it.dim_pages = !it.dim_pages);
-                    window.refresh();
-                }),
+                .on_click(|_, window, cx| toggle_dim_pages(window, cx)),
         )
         .item(
             PopupMenuItem::new("Save automatically")
@@ -1293,6 +1418,27 @@ fn settings_menu(menu: PopupMenu, workspace: &WeakEntity<Workspace>, cx: &App) -
                         .ok();
                 }),
         )
+}
+
+/// Handles a command that moves the focus. A menu gives the focus back to where
+/// it was right after the command, so this waits for that.
+fn after_menu<A: Clone + 'static>(
+    cx: &Context<Workspace>,
+    act: fn(&mut Workspace, &A, &mut Window, &mut Context<Workspace>),
+) -> impl Fn(&A, &mut Window, &mut App) + use<A> {
+    let this = cx.weak_entity();
+    move |action, window, cx| {
+        let (this, action) = (this.clone(), action.clone());
+        window.defer(cx, move |window, cx| {
+            this.update(cx, |this, cx| act(this, &action, window, cx))
+                .ok();
+        });
+    }
+}
+
+fn toggle_dim_pages(window: &mut Window, cx: &mut App) {
+    Settings::update(cx, |it| it.dim_pages = !it.dim_pages);
+    window.refresh();
 }
 
 fn path_of(entry: &TreeEntry) -> PathBuf {
@@ -1325,6 +1471,7 @@ impl Render for Workspace {
             window.set_window_title(&title);
             self.title = title;
         }
+        self.update_menus(window, cx);
         let preview = self.active_preview(cx);
         let problems = preview.as_ref().and_then(|preview| {
             self.render_problems(preview, cx)
@@ -1425,10 +1572,10 @@ impl Render for Workspace {
                 this.export_pdf(window, cx);
             }))
             .on_action(cx.listener(|this, _: &ShowInPreview, _, cx| this.show_in_preview(cx)))
-            .on_action(cx.listener(|this, _: &CloseTab, window, cx| {
+            .on_action(after_menu(cx, |this, _: &CloseTab, window, cx| {
                 this.close_tab(this.active, window, cx);
             }))
-            .on_action(cx.listener(|this, _: &Quit, window, cx| {
+            .on_action(after_menu(cx, |this, _: &Quit, window, cx| {
                 if this.may_close(window, cx) {
                     window.remove_window();
                 }
@@ -1442,8 +1589,31 @@ impl Render for Workspace {
                     preview.update(cx, |preview, cx| preview.fit(cx));
                 }
             }))
+            .on_action(after_menu(cx, |this, _: &NewDocument, window, cx| {
+                this.new_document(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &SaveAs, window, cx| {
+                if let Some(document) = this.active_document().cloned() {
+                    this.save_at(document, true, window, cx).detach();
+                }
+            }))
+            .on_action(cx.listener(|this, _: &ToggleAutosave, _, cx| this.toggle_autosave(cx)))
+            .on_action(cx.listener(|this, _: &ToggleLog, _, cx| {
+                this.show_log = !this.show_log;
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &BuildNow, window, cx| this.build_now(window, cx)))
+            .on_action(after_menu(cx, |_, _: &ShowPrograms, window, cx| {
+                tools::open_dialog(window, cx);
+            }))
+            .on_action(|_: &FollowSystem, window, cx| {
+                set_appearance(Appearance::System, window, cx);
+            })
+            .on_action(|_: &LightMode, window, cx| set_appearance(Appearance::Light, window, cx))
+            .on_action(|_: &DarkMode, window, cx| set_appearance(Appearance::Dark, window, cx))
+            .on_action(|_: &ToggleDimPages, window, cx| toggle_dim_pages(window, cx))
             .on_action(|_: &ToggleAppearance, window, cx| toggle_appearance(window, cx))
-            .on_action(cx.listener(|this, _: &ToggleChat, window, cx| {
+            .on_action(after_menu(cx, |this, _: &ToggleChat, window, cx| {
                 this.toggle_chat(window, cx);
             }))
             .children(self.render_title_bar(window, cx))
