@@ -62,7 +62,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - [x] Update Tectonic and the language servers, and bind a project to versions of them and of Typst, in `rustex.toml`. Another Typst than the built-in one builds on saving and has no jumps between text and page.
 - [x] TeX Live in the user's folder, without administrator rights, in three sizes; it can be extended and removed. The installer's signature is checked with a key that is part of Rustex. The user tried it on their machines.
 - [x] A missing LaTeX package can be installed from its error message, if Rustex installed the TeX Live
-- [x] Search Typst Universe and import packages; a list of fonts, and a `fonts` folder that travels with the project. Both should work offline from what was saved; that has not been tried without a connection. LaTeX and completion do not know the `fonts` folder yet.
+- [x] Search Typst Universe and import packages; a list of fonts, and a `fonts` folder that travels with the project. The saved list and used packages also work without a network, which was tried. XeLaTeX and LuaLaTeX use the folder too, tried on Linux; completion does not know it yet.
 - [ ] Biber that fits biblatex. TeX Live brings the right one; Tectonic is open.
 
 ## Milestone 3: AI chat over ACP
@@ -122,6 +122,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 
 ## What went wrong
 
+- **Documents with fontspec failed.** Rustex used pdfLaTeX unless a comment named another program, so an existing project of the user did not build. Rustex now follows the project's latexmk settings, without running them, and changes to XeLaTeX or LuaLaTeX when an error asks for it.
 - **Versions changed in another tab.** Only the visible document was built again after a change to `rustex.toml`. A test caught it.
 - **A broken mirror.** TeX Live comes from a random mirror each time. One of them failed at the last step, and Rustex threw away the finished installation. It now tries others and keeps what is there.
 - **The error that stayed.** After the missing package was installed, latexmk repeated the old error because the document had not changed. Rustex now forces a fresh build after a failure. Both were only found by clicking through the real thing.

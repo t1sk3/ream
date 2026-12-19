@@ -2,6 +2,8 @@
 //! the compiler and bibliography tools as often as needed.
 
 use std::{
+    env,
+    ffi::OsString,
     fs,
     io::{self, Read as _, Seek as _},
     path::{Path, PathBuf},
@@ -37,24 +39,91 @@ pub struct Builder {
     /// neither waits for a build nor sees half of one.
     shown: Mutex<tempfile::TempDir>,
     has_failed: AtomicBool,
+    /// What the last error asked for, if the document does not say it itself.
+    needed: Mutex<Option<Program>>,
+    /// Folders with fonts of the project.
+    fonts: Vec<PathBuf>,
+}
+
+/// The program that turns LaTeX into PDF.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Program {
+    Pdf,
+    Xe,
+    Lua,
+}
+
+impl Program {
+    fn named(name: &str) -> Option<Self> {
+        match name.to_ascii_lowercase().as_str() {
+            "pdflatex" => Some(Self::Pdf),
+            "xelatex" => Some(Self::Xe),
+            "lualatex" => Some(Self::Lua),
+            _ => None,
+        }
+    }
+
+    fn option(self) -> &'static str {
+        match self {
+            Self::Pdf => "-pdf",
+            Self::Xe => "-pdfxe",
+            Self::Lua => "-pdflua",
+        }
+    }
 }
 
 impl Builder {
-    pub fn new(main: &Path) -> Result<Self> {
+    /// `root` is the project folder, whose fonts can be used.
+    pub fn new(root: &Path, main: &Path) -> Result<Self> {
+        let mut fonts: Vec<_> = [Some(root), main.parent()]
+            .into_iter()
+            .flatten()
+            .map(|it| it.join(crate::fonts::FOLDER))
+            .collect();
+        fonts.dedup();
         Ok(Self {
             main: main.to_path_buf(),
             build_dir: Mutex::new(tempfile::Builder::new().prefix("rustex-").tempdir()?),
             shown: Mutex::new(tempfile::Builder::new().prefix("rustex-").tempdir()?),
             has_failed: AtomicBool::new(false),
+            needed: Mutex::default(),
+            fonts,
         })
     }
 
     /// Builds the saved files. Returns `None` if cancelled.
     pub fn build(&self, engine: &Engine, cancel: &Cancel) -> Result<Option<Output>> {
+        let source = fs::read_to_string(&self.main)?;
+        let chosen = chosen_program(&source);
+        let mut program = chosen
+            .or(*self.needed.lock().expect("program lock"))
+            .or_else(|| configured_program(self.main.parent()?))
+            .unwrap_or(Program::Pdf);
+        loop {
+            let output = self.build_with(engine, program, cancel)?;
+            let failed = output.as_ref().filter(|it| it.pdf.is_none());
+            let log = failed.and_then(|it| it.log.as_deref());
+            // Many documents need a certain program without saying which one.
+            let needed = log.and_then(|log| needed_program(log, program));
+            match needed {
+                Some(needed) if chosen.is_none() && matches!(engine, Engine::Latexmk(_)) => {
+                    *self.needed.lock().expect("program lock") = Some(needed);
+                    program = needed;
+                }
+                _ => return Ok(output),
+            }
+        }
+    }
+
+    fn build_with(
+        &self,
+        engine: &Engine,
+        program: Program,
+        cancel: &Cancel,
+    ) -> Result<Option<Output>> {
         let build_dir = self.build_dir.lock().expect("build folder lock");
         let folder = self.main.parent().context("the file has no folder")?;
         let name = self.main.file_name().context("the file has no name")?;
-        let source = fs::read_to_string(&self.main)?;
         let mut console = tempfile::tempfile()?;
 
         // A name starting with a dash must not be read as an option.
@@ -77,7 +146,7 @@ impl Builder {
                     // either.
                     .args(["-norc", "-latexoption=-no-shell-escape"])
                     .args(["-interaction=nonstopmode", "-file-line-error", "-synctex=1"])
-                    .arg(engine_option(&source))
+                    .arg(program.option())
                     .arg(format!("-outdir={}", build_dir.path().display()))
                     // It would repeat an error as long as the text is the same,
                     // even if the missing package has been installed.
@@ -85,8 +154,8 @@ impl Builder {
                     // Do not break log lines after 79 characters.
                     .env("max_print_line", "10000");
             }
-            Engine::Tectonic(program) => {
-                command = Command::new(program);
+            Engine::Tectonic(tectonic) => {
+                command = Command::new(tectonic);
                 command
                     .args(["-X", "compile", "--untrusted", "--synctex", "--keep-logs"])
                     .arg("--outdir")
@@ -94,6 +163,7 @@ impl Builder {
             }
         }
         command
+            .envs(self.font_settings(build_dir.path())?)
             .arg(input)
             .current_dir(folder)
             .stdin(Stdio::null())
@@ -114,7 +184,7 @@ impl Builder {
                 let mut text = Vec::new();
                 console.read_to_end(&mut text)?;
                 let mut problems = parse_tectonic(&String::from_utf8_lossy(&text), &log);
-                if engine_option(&source) == "-pdflua" {
+                if program == Program::Lua {
                     problems.push(Problem {
                         is_error: false,
                         message: "Tectonic cannot run LuaLaTeX and used XeLaTeX".into(),
@@ -160,6 +230,65 @@ impl Builder {
     }
 }
 
+impl Builder {
+    /// Lets LaTeX find the fonts of the project.
+    fn font_settings(&self, build_dir: &Path) -> Result<Vec<(&'static str, OsString)>> {
+        // These would mean something else in a list of folders.
+        let is_plain = |it: &&PathBuf| {
+            let path = it.to_string_lossy();
+            it.is_dir() && !path.contains([',', ';', '{', '}', '$', '"'])
+        };
+        let folders: Vec<_> = self.fonts.iter().filter(is_plain).collect();
+        if folders.is_empty() {
+            return Ok(Vec::new());
+        }
+        let separator = if cfg!(windows) { ";" } else { ":" };
+        let mut by_file = OsString::new();
+        let mut by_name = OsString::new();
+        for folder in &folders {
+            // Two slashes include the folders below. The separator at the end
+            // adds the usual places.
+            by_file.push(folder);
+            by_file.push("//");
+            by_file.push(separator);
+            by_name.push(folder);
+            by_name.push("//");
+            by_name.push(separator);
+        }
+        if let Some(others) = env::var_os("OSFONTDIR") {
+            by_name.push(others);
+        }
+        let mut settings = vec![
+            ("OPENTYPEFONTS", by_file.clone()),
+            ("TTFONTS", by_file),
+            ("OSFONTDIR", by_name),
+        ];
+        // XeLaTeX asks the system for fonts by name. Windows and macOS offer no
+        // way to add some for one program only.
+        if cfg!(target_os = "linux") {
+            let escape = |path: &Path| {
+                let path = path.to_string_lossy();
+                path.replace('&', "&amp;").replace('<', "&lt;")
+            };
+            let usual = env::var_os("FONTCONFIG_FILE").map(PathBuf::from);
+            let usual = usual.unwrap_or("/etc/fonts/fonts.conf".into());
+            let mut text = format!(
+                "<?xml version=\"1.0\"?>\n<fontconfig>\n\
+                 <include ignore_missing=\"yes\">{}</include>\n",
+                escape(&usual)
+            );
+            for folder in folders {
+                text += &format!("<dir>{}</dir>\n", escape(folder));
+            }
+            text += "</fontconfig>\n";
+            let file = build_dir.join("rustex-fonts.conf");
+            fs::write(&file, text)?;
+            settings.push(("FONTCONFIG_FILE", file.into()));
+        }
+        Ok(settings)
+    }
+}
+
 const SHOWN: &str = "shown.pdf";
 
 impl Builder {
@@ -195,13 +324,66 @@ impl Builder {
 }
 
 /// Honours `% !TEX program = xelatex`, as most LaTeX editors do.
-fn engine_option(source: &str) -> &'static str {
-    let program = magic_comment(source, &["program", "ts-program"]);
-    match program.map(str::to_ascii_lowercase).as_deref() {
-        Some("xelatex") => "-pdfxe",
-        Some("lualatex") => "-pdflua",
-        _ => "-pdf",
-    }
+fn chosen_program(source: &str) -> Option<Program> {
+    Program::named(magic_comment(source, &["program", "ts-program"])?)
+}
+
+/// The program that latexmk's settings in the project ask for. They are a
+/// program themselves, so they are only looked at and never run.
+fn configured_program(folder: &Path) -> Option<Program> {
+    let settings = [".latexmkrc", "latexmkrc"];
+    let text = settings
+        .iter()
+        .find_map(|name| fs::read_to_string(folder.join(name)).ok())?;
+    text.lines().rev().find_map(|line| {
+        let (name, value) = line.trim().strip_prefix('$')?.split_once('=')?;
+        let value = value.trim_matches(|it: char| it.is_whitespace() || "'\";".contains(it));
+        match (name.trim(), value.split_whitespace().next()?) {
+            ("pdf_mode", "1") => Some(Program::Pdf),
+            ("pdf_mode", "4") => Some(Program::Lua),
+            ("pdf_mode", "5") => Some(Program::Xe),
+            // Some replace the usual program by another one.
+            ("pdflatex", program) => Program::named(program),
+            _ => None,
+        }
+    })
+}
+
+/// Another program than the `used` one, if an error in the log asks for it.
+fn needed_program(log: &str, used: Program) -> Option<Program> {
+    let lines: Vec<_> = log.lines().collect();
+    lines.iter().enumerate().find_map(|(index, line)| {
+        let line = line.to_lowercase();
+        let has_xe = line.contains("xetex") || line.contains("xelatex");
+        let has_lua = ["luatex", "lualatex", "lua(hb)(la)tex"]
+            .iter()
+            .any(|it| line.contains(it));
+        let is_error = line.contains("error:") || line.contains(" is required");
+        let needed = if is_error && (has_xe || line.contains("cannot be run with pdftex")) {
+            // Where both would do, it is the faster one.
+            Program::Xe
+        } else if is_error && has_lua {
+            Program::Lua
+        } else if line.ends_with("undefined control sequence.") {
+            let next = lines.get(index + 1)?.to_lowercase();
+            if next.contains("\\luatexversion") || next.contains("\\directlua") {
+                Program::Lua
+            } else if next.contains("\\xetex") {
+                Program::Xe
+            } else {
+                return None;
+            }
+        } else {
+            return None;
+        };
+        // LuaLaTeX is the last resort, so this ends.
+        let is_new = match used {
+            Program::Pdf => true,
+            Program::Xe => needed == Program::Lua,
+            Program::Lua => false,
+        };
+        is_new.then_some(needed)
+    })
 }
 
 /// The main file named by `% !TEX root = ../thesis.tex`, relative to the file.
@@ -373,13 +555,45 @@ mod tests {
 
     #[test]
     fn reads_the_engine_comment() {
-        assert_eq!(engine_option("\\documentclass{article}"), "-pdf");
-        assert_eq!(engine_option("% !TEX program = xelatex\n"), "-pdfxe");
-        assert_eq!(engine_option("%!TeX TS-program = LuaLaTeX\n"), "-pdflua");
+        assert_eq!(chosen_program("\\documentclass{article}"), None);
+        let xe = "% !TEX program = xelatex\n";
+        assert_eq!(chosen_program(xe), Some(Program::Xe));
+        let lua = "%!TeX TS-program = LuaLaTeX\n";
+        assert_eq!(chosen_program(lua), Some(Program::Lua));
         assert_eq!(
             root_comment("% !TEX root = ../a b.tex\n"),
             Some("../a b.tex")
         );
+    }
+
+    #[test]
+    fn reads_the_settings_of_latexmk() {
+        let folder = tempfile::tempdir().unwrap();
+        let read = |text| {
+            fs::write(folder.path().join("latexmkrc"), text).unwrap();
+            configured_program(folder.path())
+        };
+        assert_eq!(read("$pdf_mode = 5; "), Some(Program::Xe));
+        assert_eq!(read("# $pdf_mode = 5;\n$pdf_mode=4;"), Some(Program::Lua));
+        let replaced = "$pdflatex = 'xelatex -synctex=1 %O %S';";
+        assert_eq!(read(replaced), Some(Program::Xe));
+        assert_eq!(read("$x = 1;"), None);
+    }
+
+    #[test]
+    fn notices_which_program_is_needed() {
+        use Program::{Lua, Pdf, Xe};
+        let fontspec = "/x/fontspec.sty:101: Fatal Package fontspec Error: The fontspec package requires either XeTeX or\n(fontspec) LuaTeX.";
+        assert_eq!(needed_program(fontspec, Pdf), Some(Xe));
+        assert_eq!(needed_program(fontspec, Xe), None);
+        let math = "a.sty:40: Package unicode-math Error: Cannot be run with pdftex!";
+        assert_eq!(needed_program(math, Pdf), Some(Xe));
+        let code = "a.sty:51: Package luacode Error: LuaTeX is required for this package.";
+        assert_eq!(needed_program(code, Pdf), Some(Lua));
+        assert_eq!(needed_program(code, Xe), Some(Lua));
+        assert_eq!(needed_program(code, Lua), None);
+        let usual = "Package: ifxetex 2019 ifxetex\na.tex:3: Undefined control sequence.\nl.3 \\x";
+        assert_eq!(needed_program(usual, Pdf), None);
     }
 
     #[test]

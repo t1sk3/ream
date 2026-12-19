@@ -47,17 +47,17 @@ enum Compiler {
 }
 
 impl Compiler {
-    fn new(root: &Path, main: &Path, versions: &Versions) -> Result<Self> {
+    fn new(project: &Path, main: &Path, versions: &Versions) -> Result<Self> {
         if language_of(main) != "typst" {
-            return Ok(Self::Latex(Arc::new(latex::Builder::new(main)?)));
+            return Ok(Self::Latex(Arc::new(latex::Builder::new(project, main)?)));
         }
         match versions.get(Tool::Typst) {
             Some(version) if version.to_string() != Tool::Typst.version() => {
-                let builder = typst_program::Builder::new(root, main)?;
+                let builder = typst_program::Builder::new(project, main)?;
                 Ok(Self::OtherTypst(Arc::new(builder), version.clone()))
             }
             _ => {
-                let compiler = typst::Compiler::new(root, main)?;
+                let compiler = typst::Compiler::new(project, main)?;
                 Ok(Self::Typst(Arc::new(Mutex::new(compiler))))
             }
         }
@@ -83,6 +83,7 @@ struct Page {
 
 /// The rendered pages of one main file and what its compiler said.
 pub struct Preview {
+    project: PathBuf,
     /// Folder that the files in [`Self::problems`] are relative to.
     folder: PathBuf,
     main: PathBuf,
@@ -125,10 +126,16 @@ impl Preview {
     /// `root` is the project folder; Typst files may use anything inside it.
     pub fn new(root: Option<&Path>, main: &Path, versions: &Versions) -> Result<Self> {
         let parent = main.parent().unwrap_or(Path::new("/"));
-        let root = root.filter(|root| main.starts_with(root) && language_of(main) == "typst");
-        let folder = root.unwrap_or(parent);
-        let compiler = Compiler::new(folder, main, versions)?;
+        let project = root.filter(|root| main.starts_with(root)).unwrap_or(parent);
+        let compiler = Compiler::new(project, main, versions)?;
+        // LaTeX runs in the folder of the main file.
+        let folder = if language_of(main) == "typst" {
+            project
+        } else {
+            parent
+        };
         Ok(Self {
+            project: project.to_path_buf(),
             folder: folder.to_path_buf(),
             main: main.to_path_buf(),
             versions: versions.clone(),
@@ -161,7 +168,7 @@ impl Preview {
         if self.versions == *versions {
             return;
         }
-        match Compiler::new(&self.folder, &self.main, versions) {
+        match Compiler::new(&self.project, &self.main, versions) {
             Ok(compiler) => self.compiler = compiler,
             Err(error) => self.status = format!("Preview failed: {error:#}").into(),
         }

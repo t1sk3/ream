@@ -36,7 +36,7 @@ fn build(engine: &Engine, text: &str) -> (rustex_typeset::Output, tempfile::Temp
     .unwrap();
     // Must be ignored: this would be a program from the project.
     fs::write(folder.path().join(".latexmkrc"), "die 'ran project code';").unwrap();
-    let output = Builder::new(&main)
+    let output = Builder::new(folder.path(), &main)
         .unwrap()
         .build(engine, &Cancel::default())
         .unwrap()
@@ -86,13 +86,65 @@ fn tries_again_after_an_error() {
         let text =
             "\\documentclass{article}\\usepackage{rustexnew}\\begin{document}Hi\\end{document}";
         fs::write(&main, text).unwrap();
-        let builder = Builder::new(&main).unwrap();
+        let builder = Builder::new(folder.path(), &main).unwrap();
         let build = || builder.build(&engine, &Cancel::default()).unwrap().unwrap();
         let message = build().problems[0].message.clone();
         assert!(message.contains("rustexnew.sty"), "{message}");
         // The document stays as it is.
         fs::write(folder.path().join("rustexnew.sty"), "").unwrap();
         assert!(build().pdf.is_some());
+    }
+}
+
+#[test]
+#[ignore = "needs LaTeX"]
+fn finds_the_program_that_packages_need() {
+    for package in [
+        "fontspec",
+        "unicode-math",
+        "mathspec",
+        "luacode",
+        "luamplib",
+    ] {
+        let text = format!(
+            "\\documentclass{{article}}\\usepackage{{{package}}}\\begin{{document}}Hi\\end{{document}}"
+        );
+        let (output, _folder) = build(&Engine::Latexmk(None), &text);
+        assert!(output.pdf.is_some(), "{package}: {:?}", output.problems);
+    }
+}
+
+#[test]
+#[ignore = "needs LaTeX and fonts"]
+fn uses_fonts_of_the_project() {
+    // Any font that LaTeX does not find by itself: renamed, and elsewhere.
+    let font = env::var_os("RUSTEX_TEST_FONT").expect("the path of an .otf file");
+    let family = env::var("RUSTEX_TEST_FAMILY").unwrap_or_default();
+    for program in ["xelatex", "lualatex"] {
+        for by_name in [false, true] {
+            if by_name && family.is_empty() {
+                continue;
+            }
+            let root = tempfile::tempdir().unwrap();
+            let folder = root.path().join("a part");
+            fs::create_dir(&folder).unwrap();
+            fs::create_dir(root.path().join("fonts")).unwrap();
+            fs::copy(&font, root.path().join("fonts/ownfont.otf")).unwrap();
+            let main = folder.join("main.tex");
+            let name = if by_name { &family } else { "ownfont.otf" };
+            let text = format!(
+                "% !TEX program = {program}\n\\documentclass{{article}}\\usepackage{{fontspec}}\\setmainfont{{{name}}}\\begin{{document}}Hi\\end{{document}}"
+            );
+            fs::write(&main, text).unwrap();
+            let builder = Builder::new(root.path(), &main).unwrap();
+            let engine = Engine::Latexmk(None);
+            let output = builder.build(&engine, &Cancel::default()).unwrap().unwrap();
+            assert!(
+                output.pdf.is_some(),
+                "{program} {name}: {:?}",
+                output.problems
+            );
+        }
     }
 }
 
@@ -115,7 +167,7 @@ fn endless_documents_can_be_cancelled() {
         let folder = tempfile::tempdir().unwrap();
         let main = folder.path().join("main.tex");
         fs::write(&main, "\\def\\x{\\x}\\x").unwrap();
-        let builder = Builder::new(&main).unwrap();
+        let builder = Builder::new(main.parent().unwrap(), &main).unwrap();
         let cancel = Cancel::default();
         let stop = cancel.clone();
         let start = Instant::now();
@@ -142,7 +194,7 @@ fn jumps_between_source_and_pages() {
     )
     .unwrap();
         fs::write(&part, "\n\nSecond page\n").unwrap();
-        let builder = Builder::new(&main).unwrap();
+        let builder = Builder::new(main.parent().unwrap(), &main).unwrap();
         builder.build(&engine, &Cancel::default()).unwrap().unwrap();
         let spot = builder.spot_of(&part, 3).unwrap().unwrap();
         assert_eq!(spot.page, 1);
