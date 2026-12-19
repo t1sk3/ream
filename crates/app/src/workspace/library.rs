@@ -62,6 +62,9 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<bool> {
+        if self.is_viewer(cx) {
+            bail!("you can only view this project");
+        }
         let document = self.active_document().context("open a document first")?;
         let document = document.read(cx);
         if language_of(&document.place()) != "typst" {
@@ -95,6 +98,9 @@ impl Workspace {
 
     /// Copies fonts into the project. Says how many.
     fn add_fonts(&mut self, files: &[PathBuf], cx: &mut Context<Self>) -> Result<usize> {
+        if self.is_viewer(cx) {
+            bail!("you can only view this project");
+        }
         let folder = self.folder.as_ref().context("open a folder first")?;
         let folder = folder.join(fonts::FOLDER);
         fs::create_dir_all(&folder)?;

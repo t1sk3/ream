@@ -11,4 +11,4 @@ pub use memory::ProjectId;
 pub use network::{Event, Events, Host, Link, Peer, Reach, host, join};
 pub use project::{Change, SharedProject, Taken, is_safe_path};
 pub use shared_text::{SharedText, merge_texts};
-pub use wire::{Caret, FileId, Message, Person, Place};
+pub use wire::{Caret, FileId, Message, Person, Place, Remark, Role};

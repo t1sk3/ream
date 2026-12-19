@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use gpui_kit::{
-    App, AppContext as _, ClipboardItem, Context, Entity, IntoElement, ParentElement as _, Render,
-    SharedString, Styled as _, Subscription, Window,
+    App, AppContext as _, ClipboardItem, Context, Entity, Focusable as _, IntoElement,
+    ParentElement as _, Render, SharedString, Styled as _, Subscription, Window,
     component::{
         ActiveTheme as _, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
@@ -15,9 +15,9 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     px,
 };
-use rustex_collab::Person;
+use rustex_collab::{Person, Role};
 
-use super::Workspace;
+use super::{Workspace, session_chat::SessionChat};
 use crate::{
     session::{Session, SessionEvent, Stage, color_of, default_folder},
     settings::Settings,
@@ -26,6 +26,10 @@ use crate::{
 
 pub(super) struct OpenSession {
     pub session: Entity<Session>,
+    pub chat: Entity<SessionChat>,
+    pub chat_is_shown: bool,
+    /// Whose caret we go along with.
+    pub following: Option<u64>,
     _subscriptions: [Subscription; 2],
 }
 
@@ -97,11 +101,18 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let subscriptions = [
-            cx.observe(&session, |_, _, cx| cx.notify()),
+            cx.observe_in(&session, window, |this, _, window, cx| {
+                this.keep_following(window, cx);
+                cx.notify();
+            }),
             cx.subscribe_in(&session, window, Self::on_session_event),
         ];
+        let chat = cx.new(|cx| SessionChat::new(session.clone(), window, cx));
         self.session = Some(OpenSession {
             session,
+            chat,
+            chat_is_shown: false,
+            following: None,
             _subscriptions: subscriptions,
         });
         self.session_problem = None;
@@ -266,6 +277,83 @@ impl Workspace {
         }
     }
 
+    /// Whether the user takes part in a session and may change nothing.
+    pub(super) fn is_viewer(&self, cx: &App) -> bool {
+        let session = self.session.as_ref();
+        session.is_some_and(|it| it.session.read(cx).is_viewer())
+    }
+
+    /// Goes wherever this person goes, until the user does something else.
+    pub(super) fn follow(
+        &mut self,
+        person: Option<u64>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(open) = &mut self.session else {
+            return;
+        };
+        if open.following == person {
+            return;
+        }
+        open.following = person;
+        open.session
+            .update(cx, |it, cx| it.set_following(person.is_some(), cx));
+        self.keep_following(window, cx);
+        cx.notify();
+    }
+
+    fn keep_following(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(open) = &self.session else { return };
+        let Some(person) = open.following else { return };
+        let session = open.session.read(cx);
+        if !session.people().iter().any(|it| it.id == person) {
+            return self.follow(None, window, cx);
+        }
+        let Some((path, place)) = session.file_of(person) else {
+            return;
+        };
+        let head = place.head.clone();
+        if self.active_path(cx).as_ref() != Some(&path) {
+            // The user may be writing in the chat.
+            let focus = window.focused(cx);
+            let editor = self
+                .active_document()
+                .map(|it| it.read(cx).editor.focus_handle(cx));
+            if !self.open_path(&path, window, cx) {
+                return;
+            }
+            if let Some(focus) = focus.filter(|it| Some(it) != editor.as_ref()) {
+                window.focus(&focus, cx);
+            }
+        }
+        if let Some(document) = self.active_document() {
+            let editor = document.read(cx).editor.clone();
+            editor.update(cx, |editor, cx| {
+                if let Some(offset) = editor.document().offset_of(&head)
+                    && editor.caret(cx).0 != offset
+                {
+                    editor.show_offset(offset, window, cx);
+                }
+            });
+        }
+    }
+
+    /// Tells in the status bar who is being followed.
+    pub(super) fn render_following(&self, cx: &mut Context<Self>) -> Option<Button> {
+        let open = self.session.as_ref()?;
+        let person = open.following?;
+        let people = open.session.read(cx).people();
+        let name = &people.iter().find(|it| it.id == person)?.name;
+        Some(
+            Button::new("following")
+                .xsmall()
+                .label(format!("Following {name}"))
+                .tooltip("Stop following. Typing or clicking in the text does so too.")
+                .on_click(cx.listener(|this, _, window, cx| this.follow(None, window, cx))),
+        )
+    }
+
     /// Shows the file that someone else looks at.
     fn go_to_person(&mut self, person: u64, window: &mut Window, cx: &mut Context<Self>) {
         let Some(open) = &self.session else { return };
@@ -315,7 +403,12 @@ impl Workspace {
                 (Stage::Live, people) => {
                     let others = people.iter().filter(|it| it.id != session.me());
                     let names: Vec<_> = others.map(|it| it.name.as_str()).collect();
-                    format!("With {}", names.join(", "))
+                    let names = names.join(", ");
+                    if session.is_viewer() {
+                        format!("Only viewing, with {names}")
+                    } else {
+                        format!("With {names}")
+                    }
                 }
             };
             button.ghost().label(label)
@@ -389,8 +482,8 @@ impl SharingPanel {
             .gap_3()
             .child(Input::new(&self.name))
             .child(note(
-                "Share the open folder. People need your invite and your approval, get a copy \
-                 of all files, and can edit them. Hidden files stay out."
+                "Share the open folder. People need your invite and your approval, and get a \
+                 copy of all files. You decide who can edit them. Hidden files stay out."
                     .into(),
             ))
             .child(match label {
@@ -441,6 +534,9 @@ impl SharingPanel {
                  contains the network address of this computer."
                     .into()
             }
+            (Stage::Live, false) if state.is_viewer() => {
+                "You can look at everything. To change something, ask the host.".into()
+            }
             (Stage::Live, false) => "You have a copy of the project and edit it together.".into(),
         };
         let invite = state.invite().cloned().map(|invite| {
@@ -471,7 +567,8 @@ impl SharingPanel {
             .asking()
             .iter()
             .map(|person| {
-                let act = |act: fn(&mut Session, u64, &mut Context<Session>)| {
+                type Act = fn(&mut Session, u64, &mut Context<Session>);
+                let act = |act: Act| {
                     let (session, id) = (session.clone(), person.id);
                     move |_: &gpui_kit::ClickEvent, _: &mut Window, cx: &mut App| {
                         session.update(cx, |session, cx| act(session, id, cx));
@@ -494,11 +591,18 @@ impl SharingPanel {
                             .on_click(act(Session::refuse)),
                     )
                     .child(
+                        Button::new(("admit-viewer", person.id))
+                            .small()
+                            .label("Only to view")
+                            .tooltip("They see everything and can chat, but change nothing")
+                            .on_click(act(|it, id, cx| it.admit(id, Role::Viewer, cx))),
+                    )
+                    .child(
                         Button::new(("admit", person.id))
                             .small()
                             .primary()
                             .label("Let in")
-                            .on_click(act(Session::admit)),
+                            .on_click(act(|it, id, cx| it.admit(id, Role::Editor, cx))),
                     )
             })
             .collect();
@@ -557,6 +661,36 @@ impl SharingPanel {
                 });
             })
         });
+        let follow = (!is_me).then(|| {
+            let workspace = self.workspace.clone();
+            Button::new(("follow", id))
+                .small()
+                .label("Follow")
+                .tooltip("Go wherever they go")
+                .on_click(move |_, window, cx| {
+                    window.close_dialog(cx);
+                    let workspace = workspace.clone();
+                    window.defer(cx, move |window, cx| {
+                        workspace.update(cx, |it, cx| it.follow(Some(id), window, cx));
+                    });
+                })
+        });
+        let is_viewer = person.role == Role::Viewer;
+        let role = (state.is_host() && !is_me).then(|| {
+            let session = session.clone();
+            let (label, role) = if is_viewer {
+                ("Let edit", Role::Editor)
+            } else {
+                ("Only view", Role::Viewer)
+            };
+            Button::new(("role", id))
+                .small()
+                .label(label)
+                .on_click(move |_, _, cx| {
+                    session.update(cx, |session, cx| session.set_role(id, role, cx));
+                })
+        });
+        let muted = cx.theme().muted_foreground;
         let session = session.clone();
         div()
             .flex()
@@ -564,7 +698,12 @@ impl SharingPanel {
             .gap_2()
             .child(div().size_2p5().rounded_full().bg(color_of(id)))
             .child(div().flex_1().min_w_0().truncate().child(name))
+            .when(is_viewer, |row| {
+                row.child(div().text_sm().text_color(muted).child("views"))
+            })
             .children(file)
+            .children(follow)
+            .children(role)
             .when(state.is_host() && !is_me, |row| {
                 row.child(
                     Button::new(("remove", id))

@@ -49,6 +49,7 @@ use crate::{
 mod agent;
 mod files;
 mod library;
+mod session_chat;
 mod sharing;
 
 use files::Naming;
@@ -83,7 +84,8 @@ gpui_kit::actions!(
         ShowPackages,
         ShowFonts,
         ShowAgents,
-        ShowSharing
+        ShowSharing,
+        ToggleSessionChat
     ]
 );
 
@@ -1201,6 +1203,7 @@ impl Workspace {
             let this = this.clone();
             item.on_click(move |_, window, cx| {
                 this.update(cx, |this, cx| {
+                    this.follow(None, window, cx);
                     this.open_path(&path, window, cx);
                 })
                 .ok();
@@ -1368,6 +1371,8 @@ impl Workspace {
             has_log: preview.is_some_and(|it| it.log.is_some()),
             has_folder: self.folder.is_some(),
             shows_chat: self.chat_is_shown,
+            has_session: self.session.is_some(),
+            shows_session_chat: self.session.as_ref().is_some_and(|it| it.chat_is_shown),
             shows_log: self.show_log,
             fits: preview.is_some_and(Preview::fits),
             autosave: settings.autosave,
@@ -1411,8 +1416,11 @@ impl Workspace {
             .selected_index(self.active)
             .children(tabs)
             .on_click(move |index, window, cx| {
-                this.update(cx, |this, cx| this.activate(*index, window, cx))
-                    .ok();
+                this.update(cx, |this, cx| {
+                    this.follow(None, window, cx);
+                    this.activate(*index, window, cx);
+                })
+                .ok();
             })
             .suffix(self.render_tools(cx))
     }
@@ -1733,16 +1741,33 @@ impl Render for Workspace {
                 } else {
                     "text"
                 })
-                .child(resizable_panel().child(match editor {
-                    Some(editor) => editor.into_any_element(),
-                    None => empty.into_any_element(),
-                }))
+                .child(
+                    resizable_panel().child(match editor {
+                        Some(editor) => div()
+                            .size_full()
+                            // Whoever does something here wants to stay here.
+                            .capture_key_down(cx.listener(|this, _, window, cx| {
+                                this.follow(None, window, cx);
+                            }))
+                            .capture_any_mouse_down(cx.listener(|this, _, window, cx| {
+                                this.follow(None, window, cx);
+                            }))
+                            .on_scroll(cx.listener(|this, _, window, cx| {
+                                this.follow(None, window, cx);
+                            }))
+                            .child(editor)
+                            .into_any_element(),
+                        None => empty.into_any_element(),
+                    }),
+                )
                 .when_some(preview, |panes, preview| {
                     panes.child(resizable_panel().child(preview))
                 }),
             ),
         );
         let chat = self.chats.clone().filter(|_| self.chat_is_shown);
+        let session = self.session.as_ref().filter(|it| it.chat_is_shown);
+        let session_chat = session.map(|it| it.chat.clone());
         let theme = cx.theme();
         let border = theme.border;
         div()
@@ -1807,6 +1832,9 @@ impl Render for Workspace {
             .on_action(after_menu(cx, |this, _: &ShowSharing, window, cx| {
                 this.open_sharing(window, cx);
             }))
+            .on_action(after_menu(cx, |this, _: &ToggleSessionChat, window, cx| {
+                this.toggle_session_chat(window, cx);
+            }))
             .on_action(after_menu(cx, |this, _: &ShowPackages, window, cx| {
                 this.open_packages(window, cx);
             }))
@@ -1835,14 +1863,18 @@ impl Render for Workspace {
             .child(self.render_tabs(cx))
             .child(
                 div().flex_1().min_h_0().child(
-                    h_resizable(if chat.is_some() {
-                        "window-and-chat"
-                    } else {
-                        "window"
+                    h_resizable(match (&chat, &session_chat) {
+                        (Some(_), Some(_)) => "window-and-chats",
+                        (Some(_), None) => "window-and-chat",
+                        (None, Some(_)) => "window-and-session-chat",
+                        (None, None) => "window",
                     })
                     .child(resizable_panel().child(panes))
                     .when_some(chat, |window, chat| {
                         window.child(resizable_panel().size(px(380.)).child(chat))
+                    })
+                    .when_some(session_chat, |window, chat| {
+                        window.child(resizable_panel().size(px(280.)).child(chat))
                     }),
                 ),
             )
@@ -1867,7 +1899,9 @@ impl Render for Workspace {
                     .child(div().flex_1().min_w_0().truncate().child(status))
                     .children(self.render_version_offer(cx))
                     .children(self.render_latex_offer(cx))
+                    .children(self.render_following(cx))
                     .children(self.render_people(cx))
+                    .children(self.render_session_chat_button(cx))
                     .children(log_button)
                     .children(zoom),
             )

@@ -90,6 +90,8 @@ Typst packages are downloaded when a document imports them, into the same folder
 
 Open a folder and choose "Work Together…" in the Tools menu, or the button with two people. Sharing creates an invite to send to people you trust. They paste it in the same place, and you decide who comes in. Everyone then types in the same files and sees where the others are.
 
+When someone asks to join, you can also let them in only to view. They see everything and can chat, but change nothing; you can change this during the session. "Follow" takes you wherever someone goes, until you type, click or scroll in the text yourself. "Chat" in the status bar is for writing to everyone in the session; it is not saved. Everyone in a session needs the same version of Rustex.
+
 There is no server: guests connect to your computer, directly or through a public relay that cannot read along. The session lasts until you stop sharing, and guests keep their copy of the project. Everyone can go on alone; share the folder again, and those who join with the new invite have their changes merged into their old copy and yours. The invite contains your network address, so do not post it in public. While a session runs, files are saved automatically.
 
 ### Typst packages and fonts

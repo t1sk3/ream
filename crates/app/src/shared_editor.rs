@@ -50,6 +50,8 @@ pub struct SharedEditor {
     waiting: Vec<Vec<u8>>,
     peers: Vec<PeerCaret>,
     peer_selections: RangeDecorationCollection,
+    /// The user may only look.
+    read_only: bool,
     language: &'static str,
     colors: TextDecorationCollection,
     _subscriptions: [Subscription; 3],
@@ -96,12 +98,23 @@ impl SharedEditor {
             waiting: Vec::new(),
             peers: Vec::new(),
             peer_selections,
+            read_only: false,
             language,
             colors,
             _subscriptions: subscriptions,
         };
         this.color_bibliography(cx);
         this
+    }
+
+    /// Changes by others still arrive.
+    pub fn set_read_only(&mut self, read_only: bool, cx: &mut Context<Self>) {
+        if self.read_only != read_only {
+            self.read_only = read_only;
+            self.state
+                .update(cx, |state, cx| state.set_readonly(read_only, cx));
+            cx.notify();
+        }
     }
 
     pub fn text(&self) -> String {
@@ -159,6 +172,9 @@ impl SharedEditor {
 
     /// Changes the text as if typed, touching only what differs.
     pub fn replace_text(&mut self, new: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.read_only {
+            return;
+        }
         let old = self.doc.text();
         let edit = TextEdit::new(0..old.len(), new).trimmed(&old);
         if !edit.is_empty() {
@@ -187,12 +203,17 @@ impl SharedEditor {
     }
 
     pub fn go_to_offset(&mut self, offset: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_offset(offset, window, cx);
+        self.state.update(cx, |state, cx| state.focus(window, cx));
+    }
+
+    /// Moves the caret and scrolls to it, and leaves the focus where it is.
+    pub fn show_offset(&mut self, offset: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.state.update(cx, |state, cx| {
             let position = state
                 .text()
                 .offset_to_position(offset.min(state.text().len()));
             state.set_cursor_position(position, window, cx);
-            state.focus(window, cx);
         });
     }
 
@@ -353,7 +374,7 @@ impl SharedEditor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.state.read(cx).is_composing() {
+        if self.read_only || self.state.read(cx).is_composing() {
             return;
         }
         match step(&mut self.doc) {
@@ -471,7 +492,11 @@ fn apply_edit(
         text.offset_to_position(edit.range.end),
     );
     let edit = lsp_types::TextEdit::new(range, edit.new_text.clone());
+    // Otherwise it would refuse changes by others as well.
+    let is_readonly = !state.is_editable();
+    state.set_readonly(false, cx);
     state.apply_lsp_edits(&vec![edit], window, cx);
+    state.set_readonly(is_readonly, cx);
 }
 
 impl Focusable for SharedEditor {
@@ -496,7 +521,12 @@ impl Render for SharedEditor {
                 cx.stop_propagation();
                 this.redo(window, cx);
             }))
-            .child(Editor::new(&self.state).bordered(false).size_full())
+            .child(
+                Editor::new(&self.state)
+                    .readonly(self.read_only)
+                    .bordered(false)
+                    .size_full(),
+            )
             .child(
                 canvas(
                     |_, _, _| (),

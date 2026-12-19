@@ -3,7 +3,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use anyhow::Result;
@@ -13,14 +13,19 @@ use gpui_kit::{
     hsla,
 };
 use rustex_collab::{
-    Caret, Change, Event, Events, FileId, Host, Link, Message, Peer, Person, Place, Reach,
-    SharedProject, SharedText, host, join,
+    Caret, Change, Event, Events, FileId, Host, Link, Message, Peer, Person, Place, Reach, Remark,
+    Role, SharedProject, SharedText, host, join,
 };
 
 use crate::shared_editor::{Changed, PeerCaret, SharedEditor};
 
 /// The host in every session.
 const HOST: Peer = 0;
+/// How long changes still count that a person made before learning that they
+/// may only view.
+const GRACE: Duration = Duration::from_secs(10);
+const MAX_REMARK: usize = 4000;
+const MAX_REMARKS: usize = 500;
 
 pub enum SessionEvent {
     /// A joined project is complete.
@@ -74,6 +79,15 @@ pub struct Session {
     destination: PathBuf,
     invite: Option<SharedString>,
     me: Peer,
+    /// What we may do.
+    role: Role,
+    /// For the host: whose last changes may still be on their way, until when.
+    demoted: BTreeMap<Peer, Instant>,
+    remarks: Vec<Remark>,
+    /// How many there have been, also those that are forgotten.
+    remark_count: usize,
+    /// Others do not see our caret while it only follows someone.
+    is_following: bool,
     people: Vec<Person>,
     /// Who wants to join.
     asking: Vec<Person>,
@@ -109,6 +123,7 @@ impl Session {
         this.people = vec![Person {
             id: HOST,
             name: name.to_string(),
+            role: Role::Editor,
         }];
         Ok(this)
     }
@@ -136,6 +151,11 @@ impl Session {
             destination,
             invite: None,
             me: HOST,
+            role: Role::Editor,
+            demoted: BTreeMap::new(),
+            remarks: Vec::new(),
+            remark_count: 0,
+            is_following: false,
             people: Vec::new(),
             asking: Vec::new(),
             carets: BTreeMap::new(),
@@ -195,6 +215,82 @@ impl Session {
         self.me
     }
 
+    /// Whether we may change nothing.
+    pub fn is_viewer(&self) -> bool {
+        self.role == Role::Viewer
+    }
+
+    pub fn remarks(&self) -> &[Remark] {
+        &self.remarks
+    }
+
+    pub fn remark_count(&self) -> usize {
+        self.remark_count
+    }
+
+    /// Tells the others something.
+    pub fn say(&mut self, text: &str, cx: &mut Context<Self>) {
+        let mine = self.people.iter().find(|it| it.id == self.me);
+        let remark = Remark {
+            person: self.me,
+            name: mine.map_or_else(String::new, |it| it.name.clone()),
+            text: text.to_string(),
+        };
+        if self.is_host() {
+            self.pass_on(remark);
+        } else {
+            self.send(Message::Remark(remark), None);
+        }
+        cx.notify();
+    }
+
+    /// For the host, who decides about the order.
+    fn pass_on(&mut self, remark: Remark) {
+        if let Some(remark) = tidy(remark) {
+            self.send(Message::Remark(remark.clone()), None);
+            self.hear(remark);
+        }
+    }
+
+    fn hear(&mut self, remark: Remark) {
+        if let Some(remark) = tidy(remark) {
+            self.remarks.push(remark);
+            self.remark_count += 1;
+            let extra = self.remarks.len().saturating_sub(MAX_REMARKS);
+            self.remarks.drain(..extra);
+        }
+    }
+
+    /// For the host: changes what someone may do.
+    pub fn set_role(&mut self, peer: Peer, role: Role, cx: &mut Context<Self>) {
+        let Some(person) = self.people.iter_mut().find(|it| it.id == peer) else {
+            return;
+        };
+        person.role = role;
+        match role {
+            Role::Viewer => self.demoted.insert(peer, Instant::now() + GRACE),
+            Role::Editor => self.demoted.remove(&peer),
+        };
+        self.send_to(peer, Message::Role(role));
+        self.send(Message::People(self.people.clone()), None);
+        cx.notify();
+    }
+
+    fn may_change(&self, peer: Peer) -> bool {
+        let person = self.people.iter().find(|it| it.id == peer);
+        person.is_some_and(|it| it.role == Role::Editor)
+            || self
+                .demoted
+                .get(&peer)
+                .is_some_and(|it| *it > Instant::now())
+    }
+
+    /// Whether the user's caret goes along with someone else's.
+    pub fn set_following(&mut self, is_following: bool, cx: &mut Context<Self>) {
+        self.is_following = is_following;
+        self.send_caret(cx);
+    }
+
     pub fn problem(&self) -> Option<&SharedString> {
         self.problem.as_ref()
     }
@@ -216,7 +312,10 @@ impl Session {
         }
     }
 
-    pub fn admit(&mut self, peer: Peer, cx: &mut Context<Self>) {
+    pub fn admit(&mut self, peer: Peer, role: Role, cx: &mut Context<Self>) {
+        if let Some(person) = self.asking.iter_mut().find(|it| it.id == peer) {
+            person.role = role;
+        }
         self.decide(peer, Host::admit, cx);
     }
 
@@ -242,7 +341,11 @@ impl Session {
                 self.invite = Some(invite.into());
                 self.stage = Stage::Live;
             }
-            Event::Asks { peer, name } => self.asking.push(Person { id: peer, name }),
+            Event::Asks { peer, name } => self.asking.push(Person {
+                id: peer,
+                name,
+                role: Role::Editor,
+            }),
             Event::Joined(peer) => {
                 if let Some(index) = self.asking.iter().position(|it| it.id == peer) {
                     let person = self.asking.remove(index);
@@ -255,6 +358,7 @@ impl Session {
             Event::Left(peer) => {
                 self.asking.retain(|it| it.id != peer);
                 self.people.retain(|it| it.id != peer);
+                self.demoted.remove(&peer);
                 self.send(Message::People(self.people.clone()), None);
                 self.forget_lost_carets(cx);
             }
@@ -277,6 +381,9 @@ impl Session {
         self.project = None;
         self.carets.clear();
         self.show_carets(cx);
+        // From now on it is everyone's own copy.
+        self.role = Role::Editor;
+        self.use_role(cx);
         self.open.clear();
         cx.emit(SessionEvent::Ended(reason));
     }
@@ -294,8 +401,14 @@ impl Session {
                 id: project.id(),
                 you: peer,
                 main: self.main.clone(),
+                role: self
+                    .people
+                    .iter()
+                    .find(|it| it.id == peer)
+                    .map_or(Role::Viewer, |it| it.role),
             },
         );
+        host.send(peer, Message::Remarks(self.remarks.clone()));
         for message in project.text_messages()? {
             host.send(peer, message);
         }
@@ -358,8 +471,22 @@ impl Session {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<()> {
-        // Guests may only change files and move their own caret.
+        // Guests may only change files, move their own caret and talk.
         let message = match message {
+            Message::Remark(remark) if self.is_host() => {
+                if let Some(person) = self.people.iter().find(|it| it.id == from) {
+                    self.pass_on(Remark {
+                        person: from,
+                        name: person.name.clone(),
+                        ..remark
+                    });
+                }
+                return Ok(());
+            }
+            Message::Role(Role::Viewer) if self.is_host() => {
+                self.demoted.remove(&from);
+                return Ok(());
+            }
             Message::Caret(caret) if self.is_host() => Message::Caret(Caret {
                 person: from,
                 ..caret
@@ -368,7 +495,11 @@ impl Session {
             | Message::Binary { .. }
             | Message::Update { .. }
             | Message::Moved { .. }
-            | Message::Removed { .. } => message,
+            | Message::Removed { .. }
+                if !self.is_host() || self.may_change(from) =>
+            {
+                message
+            }
             _ if self.is_host() => return Ok(()),
             message => message,
         };
@@ -378,11 +509,15 @@ impl Session {
                 id,
                 you,
                 main,
+                role,
             } if self.project.is_none() => {
+                self.role = role;
                 self.me = you;
                 self.main = main;
                 let new_folder = || new_folder(&self.destination, &project);
-                let store = (!cfg!(test)).then(store);
+                // A copy from before may have changes that a viewer cannot
+                // share, so viewers get a new one.
+                let store = (!cfg!(test) && !self.is_viewer()).then(store);
                 let project = SharedProject::join(id, store.as_deref(), new_folder)?;
                 self.project = Some(for_tests(project));
                 self.stage = Stage::Receiving(0);
@@ -428,6 +563,20 @@ impl Session {
                 self.people = people;
                 self.forget_lost_carets(cx);
             }
+            Message::Role(role) => {
+                if role == Role::Viewer {
+                    self.read_files(cx);
+                }
+                self.role = role;
+                self.use_role(cx);
+                self.send(Message::Role(role), None);
+            }
+            Message::Remark(remark) => self.hear(remark),
+            Message::Remarks(remarks) => {
+                for remark in remarks {
+                    self.hear(remark);
+                }
+            }
             Message::Caret(caret) => {
                 if self.is_host() {
                     self.send(Message::Caret(caret.clone()), Some(from));
@@ -466,6 +615,15 @@ impl Session {
             _ => {}
         }
         Ok(())
+    }
+
+    /// Lets the user type, or not.
+    fn use_role(&self, cx: &mut Context<Self>) {
+        let is_viewer = self.is_viewer();
+        for open in &self.open {
+            open.editor
+                .update(cx, |editor, cx| editor.set_read_only(is_viewer, cx));
+        }
     }
 
     /// Tells the others what the user renamed, or a folder above it.
@@ -507,6 +665,7 @@ impl Session {
             }
             // Saved under another name, or deleted by someone.
             let old = self.open.remove(index).id;
+            editor.update(cx, |editor, cx| editor.set_read_only(false, cx));
             if let Some(project) = &mut self.project {
                 project.closed(old);
             }
@@ -535,6 +694,8 @@ impl Session {
             editor: editor.clone(),
             _subscriptions: subscriptions,
         });
+        let is_viewer = self.is_viewer();
+        editor.update(cx, |editor, cx| editor.set_read_only(is_viewer, cx));
         self.send_typed(editor, cx);
         self.show_carets(cx);
         Ok(())
@@ -568,6 +729,9 @@ impl Session {
     }
 
     fn send_typed(&mut self, editor: &Entity<SharedEditor>, cx: &mut Context<Self>) {
+        if self.is_viewer() {
+            return;
+        }
         let Some(open) = self.open.iter().find(|it| &it.editor == editor) else {
             return;
         };
@@ -589,7 +753,7 @@ impl Session {
     }
 
     fn send_caret(&mut self, cx: &mut Context<Self>) {
-        let active = self.active;
+        let active = self.active.filter(|_| !self.is_following);
         let place = active.and_then(|id| {
             let open = self.open.iter().find(|it| it.id == id)?;
             let editor = open.editor.read(cx);
@@ -699,6 +863,16 @@ impl Session {
 
     /// Shares what other programs changed on disk.
     pub fn read_files(&mut self, cx: &mut Context<Self>) {
+        if self.is_viewer() {
+            let open = self.open_files();
+            let project = self.project.as_mut();
+            if let Some(project) = project.filter(|_| self.stage == Stage::Live)
+                && let Err(error) = project.set_changes_aside(&open)
+            {
+                self.problem = Some(format!("{error:#}").into());
+            }
+            return self.write_files(cx);
+        }
         self.write_files(cx);
         let open = self.open_files();
         // A guest's copy is complete only then.
@@ -715,6 +889,22 @@ impl Session {
             }
         }
     }
+}
+
+/// Remarks come from others, and appear as plain text.
+fn tidy(remark: Remark) -> Option<Remark> {
+    let text: String = remark
+        .text
+        .chars()
+        .filter(|it| *it == '\n' || !it.is_control())
+        .take(MAX_REMARK)
+        .collect();
+    let text = text.trim();
+    (!text.is_empty()).then(|| Remark {
+        person: remark.person,
+        name: remark.name.chars().take(60).collect(),
+        text: text.into(),
+    })
 }
 
 /// Tests leave the system's trash alone.
@@ -779,6 +969,13 @@ impl Session {
         let mut this = Self::new(Line::Closed(Vec::new()), root.to_path_buf());
         this.project = Some(for_tests(SharedProject::share(root, open, None).unwrap()));
         this.invite = Some("invite".into());
+        this.people = [(HOST, "Host"), (1, "Guest")]
+            .map(|(id, name)| Person {
+                id,
+                name: name.into(),
+                role: Role::Editor,
+            })
+            .to_vec();
         this.stage = Stage::Live;
         this
     }

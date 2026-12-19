@@ -2,13 +2,13 @@
 
 <!-- progress -->
 ```text
-Everything   ████████████████████░░░░░░░░░░  67%  43 of 64 steps
+Everything   ████████████████████░░░░░░░░░░  67%  46 of 68 steps
 
 0 █████████████████░░░  6/7  foundation and risk checks
 1 ████████████████████ 21/21 MVP
 2 ████████████████████  5/5  full download manager
-3 ████████████████████  6/6  AI chat over ACP
-4 ████████████░░░░░░░░  5/8  serverless collaboration
+3 █████████████████░░░  6/7  AI chat over ACP
+4 ██████████████░░░░░░  8/11 serverless collaboration
 5 ░░░░░░░░░░░░░░░░░░░░  0/5  always available
 6 ░░░░░░░░░░░░░░░░░░░░  0/8  complete writing environment
 7 ░░░░░░░░░░░░░░░░░░░░  0/4  packaging and 1.0
@@ -21,7 +21,7 @@ Follows the milestones in [PLAN.md](PLAN.md). Last updated 2026-12-19.
 
 ## Now
 
-Milestone 0 is done except for the items marked open. All steps of milestone 1, the MVP, are done; the user has tried it on their own machines and reports that everything works. Milestone 4, working together, has begun: live editing, shared files and rejoining work. Milestone 2, the download manager, has begun with TeX Live. Milestone 3, AI chat, is done, and will be looked at again before 1.0.
+Milestone 0 is done except for the items marked open. All steps of milestone 1, the MVP, are done; the user has tried it on their own machines and reports that everything works. Milestone 4, working together, has begun: live editing, shared files and rejoining work. Milestone 2, the download manager, is done. Milestone 3, AI chat, is done, and will be looked at again before 1.0.
 
 ## Milestone 0: foundation and risk checks
 
@@ -73,6 +73,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - [x] Changes appear as a diff to accept or reject, or are accepted without asking if the user wants that for a project; commands and files outside of the project ask first
 - [x] Give agents compile errors and rendered pages, through two tools that Rustex offers them
 - [x] Logins stay with the agent; Rustex stores no keys
+- [ ] Agents can read all compiler messages and the full logs of LaTeX, Biber and Typst
 
 ## Milestone 4: serverless collaboration
 
@@ -81,8 +82,11 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - [x] Guests get a copy of all files, which stays when the session ends. Paths from others cannot leave the project, and hidden files are never sent or accepted.
 - [x] Shared file changes: everyone can add, rename and delete files and replace images. Deleted files go to each person's trash. When two people do this at once, the host's order counts and no work is lost. Checked with random histories, and tried in the app.
 - [x] Continue a session later: joining again uses the copy from last time and merges what was changed apart. After a crash, files that differ are kept in both versions. Tried in the app.
-- [ ] Roles (viewer), follow mode, friends list
-- [ ] Session chat and comments
+- [x] People who only view: the host decides when letting them in and can change it later. The host's program ignores their changes, whatever theirs does. Tried in the app.
+- [x] Follow someone through the files, until the user types, clicks or scrolls in the text. Tried in the app.
+- [x] Session chat, with a mark for new messages. It is not saved. Tried in the app.
+- [ ] Friends list
+- [ ] Comments in the text
 - [ ] A setting for an own relay
 
 ## Findings

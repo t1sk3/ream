@@ -7,7 +7,9 @@ use gpui_kit::{
 use super::*;
 use crate::session::{Session, Stage};
 use crate::{document::Backups, key};
-use rustex_collab::{Caret, Event, FileId, Message, Person, SharedProject, SharedText};
+use rustex_collab::{
+    Caret, Event, FileId, Message, Person, Remark, Role, SharedProject, SharedText,
+};
 use rustex_project::{Recovery, TextEdit};
 
 struct Fixture {
@@ -670,6 +672,7 @@ fn a_joined_project_is_opened(cx: &mut TestAppContext) {
         id: host.id(),
         you: 3,
         main: Some("main.txt".into()),
+        role: Role::Editor,
     };
     deliver(&fixture, &session, welcome, cx);
     for message in host.text_messages().unwrap() {
@@ -678,6 +681,7 @@ fn a_joined_project_is_opened(cx: &mut TestAppContext) {
     let people = [(0, "Ada"), (3, "Me")].map(|(id, name)| Person {
         id,
         name: name.into(),
+        role: Role::Editor,
     });
     deliver(&fixture, &session, Message::Ready, cx);
     deliver(&fixture, &session, Message::People(people.to_vec()), cx);
@@ -710,6 +714,219 @@ fn a_joined_project_is_opened(cx: &mut TestAppContext) {
         .workspace
         .read_with(cx, |this, _| assert!(this.session.is_none()));
     assert!(root.join("main.txt").exists());
+}
+
+/// Shares the folder of the fixture, with one guest and no network.
+fn share(fixture: &Fixture, cx: &mut TestAppContext) -> Entity<Session> {
+    fixture.update(cx, |this, window, cx| {
+        let root = this.folder.clone().unwrap();
+        let session = cx.new(|_| Session::offline(&root, &[]));
+        this.use_session(session.clone(), window, cx);
+        session
+    })
+}
+
+#[gpui_kit::test]
+fn the_host_ignores_what_viewers_change(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.txt", "one")], cx);
+    let session = share(&fixture, cx);
+    let (id, mut text) = session.read_with(cx, |it, _| {
+        let project = it.project();
+        let id = project.id_of(&project.root().join("a.txt")).unwrap();
+        let snapshot = project.text(id).unwrap().snapshot().unwrap();
+        (id, SharedText::from_snapshot(&snapshot).unwrap())
+    });
+    let shared = |cx: &mut TestAppContext| {
+        session.read_with(cx, |it, _| it.project().text(id).unwrap().text())
+    };
+    session.update(cx, |it, cx| it.set_role(1, Role::Viewer, cx));
+    let sent = session.update(cx, |it, _| it.sent());
+    assert!(sent.contains(&Message::Role(Role::Viewer)));
+
+    // Typed before the guest knew.
+    let edit = typed(&mut text, id, TextEdit::new(3..3, " two"));
+    deliver(&fixture, &session, edit, cx);
+    assert_eq!(shared(cx), "one two");
+    deliver(&fixture, &session, Message::Role(Role::Viewer), cx);
+    session.update(cx, |it, _| it.sent());
+    let edit = typed(&mut text, id, TextEdit::new(0..0, "no "));
+    deliver(&fixture, &session, edit, cx);
+    deliver(&fixture, &session, Message::Removed { id }, cx);
+    let path = "b.txt".to_string();
+    deliver(&fixture, &session, Message::Moved { id, path }, cx);
+    assert_eq!(shared(cx), "one two");
+    assert_eq!(session.update(cx, |it, _| it.sent()), []);
+
+    // A guest cannot make themselves an editor, but the host can.
+    deliver(&fixture, &session, Message::Role(Role::Editor), cx);
+    deliver(&fixture, &session, Message::Removed { id }, cx);
+    assert_eq!(shared(cx), "one two");
+    session.update(cx, |it, cx| it.set_role(1, Role::Editor, cx));
+    deliver(&fixture, &session, Message::Removed { id }, cx);
+    session.read_with(cx, |it, _| assert!(it.project().text(id).is_none()));
+}
+
+#[gpui_kit::test]
+fn viewers_see_changes_and_make_none(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[], cx);
+    let theirs = tempfile::tempdir().unwrap();
+    for name in ["main.txt", "other.txt"] {
+        fs::write(theirs.path().join(name), "hello").unwrap();
+    }
+    let host = SharedProject::share(theirs.path(), &[], None).unwrap();
+    let id = host.id_of(&theirs.path().join("main.txt")).unwrap();
+    let place = tempfile::tempdir().unwrap();
+    let session = fixture.update(cx, |this, window, cx| {
+        let session = cx.new(|_| Session::offline_guest(place.path()));
+        this.use_session(session.clone(), window, cx);
+        session
+    });
+    let welcome = Message::Welcome {
+        project: "Thesis".into(),
+        id: host.id(),
+        you: 3,
+        main: Some("main.txt".into()),
+        role: Role::Viewer,
+    };
+    deliver(&fixture, &session, welcome, cx);
+    for message in host.text_messages().unwrap() {
+        deliver(&fixture, &session, message, cx);
+    }
+    deliver(&fixture, &session, Message::Ready, cx);
+    session.update(cx, |it, _| it.sent());
+
+    let text = |cx: &mut TestAppContext| {
+        fixture.workspace.read_with(cx, |this, cx| {
+            this.active_document().unwrap().read(cx).text(cx)
+        })
+    };
+    let changes = |cx: &mut TestAppContext| {
+        let mut sent = session.update(cx, |it, _| it.sent());
+        sent.retain(|it| !matches!(it, Message::Caret(_)));
+        sent
+    };
+    fixture.type_text("x", cx);
+    fixture.press(key!("z"), cx);
+    assert_eq!((text(cx).as_str(), changes(cx)), ("hello", vec![]));
+    let snapshot = host.text(id).unwrap().snapshot().unwrap();
+    let mut copy = SharedText::from_snapshot(&snapshot).unwrap();
+    let edit = typed(&mut copy, id, TextEdit::new(5..5, " you"));
+    deliver(&fixture, &session, edit, cx);
+    assert_eq!(text(cx), "hello you");
+    let root = place.path().canonicalize().unwrap().join("Thesis");
+    fixture.update(cx, |this, window, cx| {
+        let naming = Naming::Rename(root.join("main.txt"));
+        assert!(this.apply_name(&naming, "new.txt", window, cx).is_err());
+    });
+
+    // What another program changed is set aside.
+    fs::write(root.join("other.txt"), "mine").unwrap();
+    fixture.update(cx, |this, window, cx| {
+        this.open_path(&root.join("other.txt"), window, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!((text(cx).as_str(), changes(cx)), ("hello", vec![]));
+    assert_eq!(
+        fs::read_to_string(root.join("other 2.txt")).unwrap(),
+        "mine"
+    );
+
+    // The host lets us edit.
+    deliver(&fixture, &session, Message::Role(Role::Editor), cx);
+    fixture.type_text("x", cx);
+    assert_eq!(text(cx), "xhello");
+    assert!(
+        changes(cx)
+            .iter()
+            .any(|it| matches!(it, Message::Update { .. }))
+    );
+}
+
+#[gpui_kit::test]
+fn following_leads_to_the_caret_of_someone_else(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.txt", "one"), ("b.txt", "one two")], cx);
+    fixture.open("a.txt", cx);
+    let session = share(&fixture, cx);
+    let caret_at = |offset: usize, cx: &mut TestAppContext| {
+        let caret = session.read_with(cx, |it, _| {
+            let project = it.project();
+            let file = project.id_of(&project.root().join("b.txt")).unwrap();
+            let anchor = project.text(file).unwrap().anchor(offset).unwrap();
+            Caret {
+                person: 1,
+                place: Some(rustex_collab::Place {
+                    file,
+                    head: anchor.clone(),
+                    anchor,
+                }),
+            }
+        });
+        deliver(&fixture, &session, Message::Caret(caret), cx);
+        cx.run_until_parked();
+    };
+    let here = |cx: &mut TestAppContext| {
+        fixture.workspace.read_with(cx, |this, cx| {
+            let document = this.active_document().unwrap().read(cx);
+            (document.title(), document.editor.read(cx).caret(cx).0)
+        })
+    };
+    caret_at(3, cx);
+    assert_eq!(here(cx), ("a.txt".into(), 0));
+    fixture.update(cx, |this, window, cx| this.follow(Some(1), window, cx));
+    cx.run_until_parked();
+    assert_eq!(here(cx), ("b.txt".into(), 3));
+    session.update(cx, |it, _| it.sent());
+    caret_at(7, cx);
+    assert_eq!(here(cx), ("b.txt".into(), 7));
+    // Nobody sees a second caret there.
+    let sent = session.update(cx, |it, _| it.sent());
+    let ours =
+        |it: &Message| matches!(it, Message::Caret(it) if it.person == 0 && it.place.is_some());
+    assert!(!sent.iter().any(ours));
+
+    // Typing ends it.
+    fixture.type_text("!", cx);
+    caret_at(0, cx);
+    assert_eq!(here(cx), ("b.txt".into(), 8));
+    assert!(session.update(cx, |it, _| it.sent()).iter().any(ours));
+}
+
+#[gpui_kit::test]
+fn people_in_a_session_can_talk(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.txt", "one")], cx);
+    let session = share(&fixture, cx);
+    let remark = |person, name: &str, text: &str| Remark {
+        person,
+        name: name.into(),
+        text: text.into(),
+    };
+    session.update(cx, |it, _| it.sent());
+    // Nobody can speak for others.
+    let forged = remark(0, "Host", " hi\u{7}\nthere ");
+    deliver(&fixture, &session, Message::Remark(forged), cx);
+    let expected = remark(1, "Guest", "hi\nthere");
+    let sent = session.update(cx, |it, _| it.sent());
+    assert_eq!(sent, [Message::Remark(expected.clone())]);
+    let chat = fixture
+        .workspace
+        .read_with(cx, |this, _| this.session.as_ref().unwrap().chat.clone());
+    chat.read_with(cx, |it, cx| assert_eq!(it.unseen(cx), 1));
+
+    fixture.update(cx, |this, window, cx| this.toggle_session_chat(window, cx));
+    fixture.type_text("hello", cx);
+    fixture.press("enter", cx);
+    chat.read_with(cx, |it, cx| assert_eq!(it.unseen(cx), 0));
+    session.read_with(cx, |it, _| {
+        assert_eq!(it.remarks(), [expected, remark(0, "Host", "hello")]);
+    });
+    deliver(
+        &fixture,
+        &session,
+        Message::Remark(remark(1, "", " \n")),
+        cx,
+    );
+    session.read_with(cx, |it, _| assert_eq!(it.remark_count(), 2));
+    assert_eq!(fixture.disk("a.txt"), "one");
 }
 
 #[gpui_kit::test]

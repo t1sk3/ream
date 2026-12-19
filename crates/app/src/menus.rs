@@ -16,6 +16,8 @@ pub struct MenuState {
     pub has_log: bool,
     pub has_folder: bool,
     pub shows_chat: bool,
+    pub has_session: bool,
+    pub shows_session_chat: bool,
     pub shows_log: bool,
     pub fits: bool,
     pub autosave: bool,
@@ -77,6 +79,9 @@ fn menus(state: &MenuState) -> Vec<Menu> {
             MenuItem::action("AI Chat", ws::ToggleChat)
                 .checked(state.shows_chat)
                 .disabled(!state.has_folder),
+            MenuItem::action("Session Chat", ws::ToggleSessionChat)
+                .checked(state.shows_session_chat)
+                .disabled(!state.has_session),
             MenuItem::action("LaTeX Log", ws::ToggleLog)
                 .checked(state.shows_log)
                 .disabled(!state.has_log),

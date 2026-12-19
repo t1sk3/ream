@@ -16,6 +16,25 @@ pub(crate) const MAX_MESSAGE: usize = 64 * 1024 * 1024;
 pub struct Person {
     pub id: u64,
     pub name: String,
+    pub role: Role,
+}
+
+/// What a guest may do. The host enforces it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Role {
+    #[default]
+    Editor,
+    /// Sees everything, but changes nothing.
+    Viewer,
+}
+
+/// Something that a person wrote to the others.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Remark {
+    pub person: u64,
+    /// Stays readable after the person has left.
+    pub name: String,
+    pub text: String,
 }
 
 /// Positions that stay with the text around them, from
@@ -45,6 +64,7 @@ pub enum Message {
         you: u64,
         /// The file to build, if the host chose one.
         main: Option<String>,
+        role: Role,
     },
     /// A new text file.
     Text {
@@ -75,6 +95,14 @@ pub enum Message {
     /// Everyone in the session, whenever that changes.
     People(Vec<Person>),
     Caret(Caret),
+    /// The host changes what a guest may do. The guest sends it back behind its
+    /// last changes, so that none of them is lost.
+    Role(Role),
+    /// What someone says. The host passes it on to all, also to the sender, so
+    /// that everyone sees the same order.
+    Remark(Remark),
+    /// What was said before a guest came.
+    Remarks(Vec<Remark>),
 }
 
 pub(crate) async fn write<T: Serialize>(

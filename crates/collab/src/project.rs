@@ -964,6 +964,28 @@ impl SharedProject {
         Ok(true)
     }
 
+    /// For those who only view: brings back the shared text of files that other
+    /// programs changed, except `open` ones. The changed file stays under a
+    /// new name.
+    pub fn set_changes_aside(&mut self, open: &BTreeSet<FileId>) -> Result<()> {
+        for (id, file) in &mut self.files {
+            let Content::Text { unwritten, text } = &mut file.content else {
+                continue;
+            };
+            let place = self.root.join(&file.path);
+            if *unwritten || open.contains(id) {
+                continue;
+            }
+            if let Ok((_, disk)) = TextFile::open(&place)
+                && disk != text.text()
+            {
+                fs::rename(&place, free_place(&place, |_| true))?;
+                *unwritten = true;
+            }
+        }
+        Ok(())
+    }
+
     /// Takes over new files, and what other programs did to files that are not
     /// `open`. Returns it for the others.
     ///

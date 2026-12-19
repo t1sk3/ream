@@ -107,6 +107,9 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> io::Result<()> {
+        if self.is_viewer(cx) {
+            return Err(io::Error::other("you can only view this project"));
+        }
         let outdated = || io::Error::other("the file has changed in the meantime");
         if let Some(document) = self.document_at(path, cx) {
             document.update(cx, |document, cx| {

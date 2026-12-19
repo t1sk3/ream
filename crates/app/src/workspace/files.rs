@@ -105,6 +105,9 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> io::Result<()> {
+        if self.is_viewer(cx) {
+            return Err(io::Error::other("you can only view this project"));
+        }
         match naming {
             Naming::NewFile(folder) => {
                 let path = manage::create_file(folder, name)?;
@@ -171,6 +174,10 @@ impl Workspace {
     }
 
     pub(super) fn delete(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_viewer(cx) {
+            self.status = "You can only view this project".into();
+            return cx.notify();
+        }
         let answer = window.prompt(
             PromptLevel::Warning,
             &format!("Move {} to the trash?", name_of(&path)),
