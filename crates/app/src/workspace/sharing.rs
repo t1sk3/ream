@@ -15,7 +15,7 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     px,
 };
-use rustex_collab::{Person, Role};
+use rustex_collab::{Person, Reach, Role, relay_address};
 
 use super::{Workspace, session_chat::SessionChat};
 use crate::{
@@ -53,9 +53,15 @@ impl Workspace {
             .map(|(path, snapshot)| Ok((path, snapshot?)))
             .collect::<Result<Vec<_>>>()?;
         let main = self.chosen_main_file(cx).cloned();
+        let relay = cx.global::<Settings>().relay.clone();
+        let reach = if relay.is_empty() {
+            Reach::Internet
+        } else {
+            Reach::Relay(relay_address(&relay)?)
+        };
         let mut problem = None;
         let session = cx.new(|cx| {
-            let session = Session::share(&folder, main.as_deref(), name, &open, window, cx);
+            let session = Session::share(&folder, main.as_deref(), name, reach, &open, window, cx);
             session.unwrap_or_else(|error| {
                 problem = Some(error);
                 Session::nowhere()
@@ -422,14 +428,22 @@ struct SharingPanel {
     workspace: Entity<Workspace>,
     name: Entity<InputState>,
     invite: Entity<InputState>,
+    relay: Entity<InputState>,
+    shows_relay: bool,
     problem: SharedString,
     _subscription: Subscription,
 }
 
 impl SharingPanel {
     fn new(workspace: Entity<Workspace>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let name = cx.global::<Settings>().name.clone();
+        let Settings { name, relay, .. } = cx.global::<Settings>().clone();
         Self {
+            shows_relay: !relay.is_empty(),
+            relay: cx.new(|cx| {
+                InputState::new(window, cx)
+                    .placeholder("https://relay.example.org")
+                    .default_value(relay)
+            }),
             name: cx.new(|cx| {
                 InputState::new(window, cx)
                     .placeholder("Your name, as others see it")
@@ -450,6 +464,10 @@ impl SharingPanel {
         }
         if cx.global::<Settings>().name != name {
             Settings::update(cx, |settings| settings.name.clone_from(&name));
+        }
+        let relay = self.relay.read(cx).value().trim().to_string();
+        if !joins && cx.global::<Settings>().relay != relay {
+            Settings::update(cx, |settings| settings.relay = relay);
         }
         let invite = self.invite.read(cx).value();
         let result = self.workspace.update(cx, |workspace, cx| {
@@ -493,6 +511,29 @@ impl SharingPanel {
                     .on_click(cx.listener(|this, _, window, cx| this.start(false, window, cx)))
                     .into_any_element(),
                 None => note("Open a folder to share it.".into()).into_any_element(),
+            })
+            .child(if self.shows_relay {
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(note(
+                        "Your own iroh relay, for connections that cannot be direct. Leave it \
+                         empty to use public ones."
+                            .into(),
+                    ))
+                    .child(Input::new(&self.relay))
+                    .into_any_element()
+            } else {
+                Button::new("relay")
+                    .small()
+                    .ghost()
+                    .label("Use your own relay…")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.shows_relay = true;
+                        cx.notify();
+                    }))
+                    .into_any_element()
             })
             .child(div().border_t_1().border_color(cx.theme().border))
             .child(note(format!(

@@ -2,13 +2,13 @@
 
 <!-- progress -->
 ```text
-Everything   ████████████████████░░░░░░░░░░  69%  47 of 68 steps
+Everything   █████████████████████░░░░░░░░░  70%  48 of 68 steps
 
 0 █████████████████░░░  6/7  foundation and risk checks
 1 ████████████████████ 21/21 MVP
 2 ████████████████████  5/5  full download manager
 3 ████████████████████  7/7  AI chat over ACP
-4 ██████████████░░░░░░  8/11 serverless collaboration
+4 ████████████████░░░░  9/11 serverless collaboration
 5 ░░░░░░░░░░░░░░░░░░░░  0/5  always available
 6 ░░░░░░░░░░░░░░░░░░░░  0/8  complete writing environment
 7 ░░░░░░░░░░░░░░░░░░░░  0/4  packaging and 1.0
@@ -87,7 +87,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - [x] Session chat, with a mark for new messages. It is not saved. Tried in the app.
 - [ ] Friends list
 - [ ] Comments in the text
-- [ ] A setting for an own relay
+- [x] A setting for an own relay, in the dialog for working together. Guests take it over from the invite, and no public service is asked. Tested with a real iroh relay on this computer, not with one on a server.
 
 ## Findings
 

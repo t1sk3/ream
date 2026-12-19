@@ -34,6 +34,8 @@ pub struct Settings {
     pub accept_edits: BTreeSet<PathBuf>,
     /// What others in a shared project see.
     pub name: String,
+    /// The relay for projects that the user shares, instead of public ones.
+    pub relay: String,
     /// More AI agents than the ones we know.
     pub agents: Vec<rustex_agents::Command>,
     /// `None` keeps the settings in memory.

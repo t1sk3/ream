@@ -24,12 +24,12 @@ fn message(events: &mut Events) -> Message {
 }
 
 fn meet(reach: Reach) {
-    let (host, mut at_host) = host(reach);
+    let (host, mut at_host) = host(reach.clone());
     let Event::Invite(invite) = next(&mut at_host) else {
         panic!("no invite");
     };
     let enter = |name: &str, at_host: &mut Events| {
-        let (link, events) = join(&invite, name, reach).unwrap();
+        let (link, events) = join(&invite, name, reach.clone()).unwrap();
         let Event::Asks { peer, name: asking } = next(at_host) else {
             panic!("nobody asks");
         };

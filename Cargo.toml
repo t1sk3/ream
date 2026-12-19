@@ -57,6 +57,7 @@ getrandom = "0.4"
 gpui-kit = { version = "=1.0.0", features = ["tree-sitter"] }
 hayro = "0.10"
 iroh = "1.7"
+iroh-relay = "1.7"
 loro = "1.21"
 lsp-types = "0.97"
 image = { version = "0.25", default-features = false, features = ["png"] }

@@ -15,7 +15,7 @@ use anyhow::{Context as _, Result, bail, ensure};
 use base64::{Engine as _, prelude::BASE64_URL_SAFE_NO_PAD};
 use futures_channel::mpsc as events;
 use iroh::{
-    Endpoint, EndpointAddr, RelayMode,
+    Endpoint, EndpointAddr, RelayMode, RelayUrl,
     endpoint::{Connection, Incoming, RecvStream, SendStream, presets},
 };
 use serde::{Deserialize, Serialize};
@@ -36,13 +36,35 @@ const MAX_WAITING: usize = 16;
 /// is disconnected, so that memory stays bounded.
 const MAX_QUEUE: usize = 20_000;
 
+/// Reads the address of a relay as people write it.
+pub fn relay_address(text: &str) -> Result<RelayUrl> {
+    let text = text.trim();
+    let has_scheme = text.contains("://");
+    let address = if has_scheme {
+        text.to_string()
+    } else {
+        format!("https://{text}")
+    };
+    ensure!(
+        address.starts_with("https://") || address.starts_with("http://"),
+        "the address of a relay starts with https://"
+    );
+    address
+        .parse()
+        .ok()
+        .filter(|it: &RelayUrl| it.host_str().is_some())
+        .context("this is not the address of a relay")
+}
+
 /// A member, as the host numbers them. The host itself is 0.
 pub type Peer = u64;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Reach {
-    /// Relays help where no direct connection is possible.
+    /// Public relays help where no direct connection is possible.
     Internet,
+    /// Only this relay helps, and no other service is asked.
+    Relay(RelayUrl),
     /// Uses no outside service.
     LocalNetwork,
 }
@@ -195,6 +217,13 @@ pub fn host(reach: Reach) -> (Host, Events) {
 /// Asks to join. Messages follow once the host agrees.
 pub fn join(invite: &str, name: &str, reach: Reach) -> Result<(Link, Events)> {
     let invite = Invite::parse(invite)?;
+    // Hosts with a relay of their own do not want the public ones involved.
+    let public = RelayMode::Default.relay_map();
+    let own = invite.host.relay_urls().find(|it| !public.contains(it));
+    let reach = match own {
+        Some(relay) if reach == Reach::Internet => Reach::Relay(relay.clone()),
+        _ => reach,
+    };
     let hello = Hello {
         secret: invite.secret,
         name: tidy_name(name),
@@ -231,6 +260,9 @@ fn run(events: EventSender, session: impl Future<Output = Result<()>> + Send + '
 async fn bind(reach: Reach, accepts: bool) -> Result<Endpoint> {
     let builder = match reach {
         Reach::Internet => Endpoint::builder(presets::N0),
+        Reach::Relay(relay) => {
+            Endpoint::builder(presets::Minimal).relay_mode(RelayMode::custom([relay]))
+        }
         Reach::LocalNetwork => Endpoint::builder(presets::Minimal).relay_mode(RelayMode::Disabled),
     };
     let protocols = if accepts { vec![ALPN.to_vec()] } else { vec![] };
@@ -244,12 +276,15 @@ async fn serve(
     events: EventSender,
     mut closed: oneshot::Receiver<()>,
 ) -> Result<()> {
-    let endpoint = bind(reach, true).await?;
-    if reach == Reach::Internet {
-        // Without a relay, the same network may still work.
-        timeout(Duration::from_secs(10), endpoint.online())
-            .await
-            .ok();
+    let endpoint = bind(reach.clone(), true).await?;
+    if reach != Reach::LocalNetwork {
+        let online = timeout(Duration::from_secs(10), endpoint.online()).await;
+        // Without a public relay, the same network may still work. But someone
+        // who chose a relay should know that it does not.
+        if let (Reach::Relay(relay), Err(_)) = (&reach, &online) {
+            endpoint.close().await;
+            bail!("The relay {relay} cannot be reached");
+        }
     }
     let mut secret = [0; 16];
     getrandom::fill(&mut secret).context("no random numbers")?;
@@ -448,6 +483,80 @@ mod tests {
         assert_eq!((parsed.host, parsed.secret), (invite.host, invite.secret));
         assert!(Invite::parse(&text[..text.len() - 8]).is_err());
         assert!(Invite::parse("hello").is_err());
+    }
+
+    #[test]
+    fn relay_addresses_are_read() {
+        let read = |text| relay_address(text).map(|it| it.to_string());
+        assert_eq!(
+            read(" relay.example.org ").unwrap(),
+            "https://relay.example.org/"
+        );
+        assert!(read("http://10.0.0.2:3340").is_ok());
+        for text in ["", "ftp://example.org", "two words", "https://"] {
+            assert!(read(text).is_err(), "{text}");
+        }
+    }
+
+    fn next(events: &mut Events) -> Event {
+        for _ in 0..6000 {
+            match events.try_recv() {
+                Ok(event) => return event,
+                Err(_) => thread::sleep(Duration::from_millis(5)),
+            }
+        }
+        panic!("no event");
+    }
+
+    #[test]
+    fn people_meet_through_their_own_relay() {
+        use iroh_relay::server::{RelayConfig, Server, ServerConfig};
+
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let server = runtime.block_on(async {
+            let mut config = ServerConfig::default();
+            config.relay = Some(RelayConfig::new((std::net::Ipv4Addr::LOCALHOST, 0)));
+            Server::spawn(config).await.unwrap()
+        });
+        let relay = relay_address(&format!("http://{}", server.http_addr().unwrap())).unwrap();
+
+        let (host, mut at_host) = host(Reach::Relay(relay.clone()));
+        let invite = match next(&mut at_host) {
+            Event::Invite(invite) => invite,
+            other => panic!("{other:?}"),
+        };
+        // Without other addresses, only the relay leads to the host.
+        let mut invite = Invite::parse(&invite).unwrap();
+        assert_eq!(invite.host.relay_urls().collect::<Vec<_>>(), [&relay]);
+        invite.host = EndpointAddr::new(invite.host.id).with_relay_url(relay);
+        let (link, mut at_guest) =
+            join(&invite.to_text().unwrap(), "Ada", Reach::Internet).unwrap();
+        let Event::Asks { peer, .. } = next(&mut at_host) else {
+            panic!("nobody asks");
+        };
+        host.admit(peer);
+        assert!(matches!(next(&mut at_host), Event::Joined(_)));
+        host.send(peer, Message::Ready);
+        let arrived = next(&mut at_guest);
+        assert!(matches!(
+            arrived,
+            Event::Message {
+                message: Message::Ready,
+                ..
+            }
+        ));
+        drop(link);
+        assert!(matches!(next(&mut at_host), Event::Left(_)));
+        drop(host);
+        runtime.block_on(server.shutdown()).ok();
+    }
+
+    #[test]
+    fn an_unreachable_relay_is_reported() {
+        let relay = relay_address("http://127.0.0.1:9").unwrap();
+        let (_host, mut events) = host(Reach::Relay(relay));
+        let event = next(&mut events);
+        assert!(matches!(event, Event::Ended(reason) if reason.contains("cannot be reached")));
     }
 
     #[test]

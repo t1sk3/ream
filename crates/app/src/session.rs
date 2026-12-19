@@ -110,12 +110,13 @@ impl Session {
         root: &Path,
         main: Option<&Path>,
         name: &str,
+        reach: Reach,
         open: &[(PathBuf, Vec<u8>)],
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Self> {
         let project = SharedProject::share(root, open, Some(&store()))?;
-        let (host, events) = host(Reach::Internet);
+        let (host, events) = host(reach);
         let mut this = Self::new(Line::Host(host), root.to_path_buf());
         this._events = Self::listen(events, window, cx);
         this.main = main.and_then(|it| project.name_of(it));
