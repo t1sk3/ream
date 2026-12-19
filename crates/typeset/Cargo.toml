@@ -1,0 +1,20 @@
+[package]
+name = "rustex-typeset"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+hayro.workspace = true
+typst.workspace = true
+typst-kit.workspace = true
+typst-layout.workspace = true
+typst-pdf.workspace = true
+
+[dev-dependencies]
+image = { workspace = true, features = ["png"] }
+
+[lints]
+workspace = true

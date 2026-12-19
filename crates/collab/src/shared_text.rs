@@ -1,0 +1,168 @@
+use std::sync::{Arc, Mutex};
+
+use anyhow::{Context as _, Result, anyhow};
+use loro::{
+    ExportMode, LoroDoc, LoroText, Subscription, TextDelta, UndoManager, VersionVector, event::Diff,
+};
+use rustex_project::TextEdit;
+
+const CONTENT: &str = "content";
+
+/// A text document that merges concurrent edits from several peers.
+///
+/// It also owns undo. The editor's own history would undo whatever came last,
+/// including a collaborator's typing; this one only reverts local edits.
+pub struct SharedText {
+    doc: LoroDoc,
+    text: LoroText,
+    undo: UndoManager,
+    deltas: Arc<Mutex<Vec<Vec<TextDelta>>>>,
+    _subscription: Subscription,
+}
+
+impl SharedText {
+    /// Starts a new document. Only one peer may do this for a given document;
+    /// the others must use [`Self::from_snapshot`], or the text is duplicated.
+    pub fn new(text: &str) -> Result<Self> {
+        let doc = LoroDoc::new();
+        doc.get_text(CONTENT).insert_utf8(0, text)?;
+        doc.commit();
+        Self::attach(doc)
+    }
+
+    /// Joins an existing document from another peer's [`Self::snapshot`].
+    pub fn from_snapshot(snapshot: &[u8]) -> Result<Self> {
+        let doc = LoroDoc::new();
+        doc.import(snapshot).context("reading the document")?;
+        Self::attach(doc)
+    }
+
+    fn attach(doc: LoroDoc) -> Result<Self> {
+        let text = doc.get_text(CONTENT);
+        let mut undo = UndoManager::new(&doc);
+        undo.set_merge_interval(600);
+        undo.set_max_undo_steps(1000);
+        let deltas = Arc::new(Mutex::new(Vec::new()));
+        let sink = deltas.clone();
+        let subscription = doc.subscribe_root(Arc::new(move |event| {
+            for change in event.events {
+                if let Diff::Text(delta) = change.diff {
+                    sink.lock().expect("delta lock").push(delta);
+                }
+            }
+        }));
+        Ok(Self {
+            doc,
+            text,
+            undo,
+            deltas,
+            _subscription: subscription,
+        })
+    }
+
+    pub fn text(&self) -> String {
+        self.text.to_string()
+    }
+
+    /// Records edits the local user already made in the editor.
+    pub fn apply_local(&mut self, edits: &[TextEdit]) -> Result<()> {
+        for TextEdit { range, new_text } in edits {
+            if range.start > range.end {
+                return Err(anyhow!("reversed edit range {range:?}"));
+            }
+            if !range.is_empty() {
+                self.text.delete_utf8(range.start, range.len())?;
+            }
+            if !new_text.is_empty() {
+                self.text.insert_utf8(range.start, new_text)?;
+            }
+        }
+        self.doc.commit();
+        self.deltas.lock().expect("delta lock").clear();
+        Ok(())
+    }
+
+    /// Merges a peer's update and returns the edits the editor must mirror.
+    pub fn import(&mut self, update: &[u8]) -> Result<Vec<TextEdit>> {
+        self.capture(|this| {
+            this.doc.import(update).context("merging an update")?;
+            Ok(())
+        })
+    }
+
+    /// Reverts the last local change and returns the edits to mirror.
+    pub fn undo(&mut self) -> Result<Vec<TextEdit>> {
+        self.capture(|this| {
+            this.undo.undo()?;
+            Ok(())
+        })
+    }
+
+    pub fn redo(&mut self) -> Result<Vec<TextEdit>> {
+        self.capture(|this| {
+            this.undo.redo()?;
+            Ok(())
+        })
+    }
+
+    fn capture(&mut self, change: impl FnOnce(&mut Self) -> Result<()>) -> Result<Vec<TextEdit>> {
+        let mut before = self.text();
+        self.deltas.lock().expect("delta lock").clear();
+        change(self)?;
+        self.doc.commit();
+        let deltas = std::mem::take(&mut *self.deltas.lock().expect("delta lock"));
+        let mut edits = Vec::new();
+        for delta in deltas {
+            let batch = delta_to_edits(&before, &delta)?;
+            rustex_project::apply_edits(&mut before, &batch)?;
+            edits.extend(batch);
+        }
+        Ok(edits)
+    }
+
+    pub fn snapshot(&self) -> Result<Vec<u8>> {
+        Ok(self.doc.export(ExportMode::Snapshot)?)
+    }
+
+    pub fn version(&self) -> VersionVector {
+        self.doc.oplog_vv()
+    }
+
+    /// Everything the holder of `version` has not seen yet.
+    pub fn updates_since(&self, version: &VersionVector) -> Result<Vec<u8>> {
+        Ok(self.doc.export(ExportMode::updates(version))?)
+    }
+}
+
+/// Loro counts characters; the editor and [`TextEdit`] count bytes.
+fn delta_to_edits(before: &str, delta: &[TextDelta]) -> Result<Vec<TextEdit>> {
+    let take = |rest: &str, chars: usize| -> Result<usize> {
+        match rest.char_indices().nth(chars) {
+            Some((bytes, _)) => Ok(bytes),
+            None if rest.chars().count() == chars => Ok(rest.len()),
+            None => Err(anyhow!("a change reaches past the end of the text")),
+        }
+    };
+    let mut rest = before;
+    let mut at = 0;
+    let mut edits: Vec<TextEdit> = Vec::new();
+    for step in delta {
+        match step {
+            TextDelta::Retain { retain, .. } => {
+                let bytes = take(rest, *retain)?;
+                rest = &rest[bytes..];
+                at += bytes;
+            }
+            TextDelta::Delete { delete } => {
+                let bytes = take(rest, *delete)?;
+                rest = &rest[bytes..];
+                edits.push(TextEdit::new(at..at + bytes, ""));
+            }
+            TextDelta::Insert { insert, .. } => {
+                edits.push(TextEdit::new(at..at, insert.clone()));
+                at += insert.len();
+            }
+        }
+    }
+    Ok(edits)
+}

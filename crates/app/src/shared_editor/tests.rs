@@ -1,0 +1,220 @@
+use gpui_kit::{
+    AppContext as _, Entity, EntityInputHandler as _, TestAppContext, WindowHandle, base::Root,
+    red, test::TestWindowExt as _,
+};
+use rustex_collab::SharedText;
+use rustex_project::TextEdit;
+
+use super::{PeerCaret, SharedEditor};
+
+struct Session {
+    window: WindowHandle<Root>,
+    editor: Entity<SharedEditor>,
+    /// A collaborator without a user interface.
+    peer: SharedText,
+}
+
+impl Session {
+    fn start(text: &str, cx: &mut TestAppContext) -> Self {
+        cx.update(crate::init);
+        let doc = SharedText::new(text).unwrap();
+        let peer = SharedText::from_snapshot(&doc.snapshot().unwrap()).unwrap();
+        let mut editor = None;
+        let window = cx.add_window(|window, cx| {
+            let view = cx.new(|cx| SharedEditor::new(doc, window, cx));
+            editor = Some(view.clone());
+            Root::new(view, window, cx)
+        });
+        let session = Self {
+            window,
+            editor: editor.unwrap(),
+            peer,
+        };
+        session.with_window(cx, |editor, window, cx| {
+            window.render_frame(cx);
+            let state = editor.read(cx).state.clone();
+            state.update(cx, |state, cx| state.focus(window, cx));
+            window.render_frame(cx);
+        });
+        session
+    }
+
+    fn with_window<R>(
+        &self,
+        cx: &mut TestAppContext,
+        f: impl FnOnce(&Entity<SharedEditor>, &mut gpui_kit::Window, &mut gpui_kit::App) -> R,
+    ) -> R {
+        let result = cx
+            .update_window(self.window.into(), |_, window, cx| {
+                f(&self.editor, window, cx)
+            })
+            .unwrap();
+        cx.run_until_parked();
+        result
+    }
+
+    fn caret(&self, at: usize, cx: &mut TestAppContext) {
+        self.with_window(cx, |editor, _, cx| {
+            let state = editor.read(cx).state.clone();
+            state.update(cx, |state, cx| state.set_selected_range(at..at, cx));
+        });
+    }
+
+    fn type_text(&self, text: &str, cx: &mut TestAppContext) {
+        self.with_window(cx, |_, window, cx| window.input(text, cx));
+    }
+
+    /// An unfinished character from an input method.
+    fn compose(&self, text: &str, cx: &mut TestAppContext) {
+        self.with_window(cx, |editor, window, cx| {
+            let state = editor.read(cx).state.clone();
+            state.update(cx, |state, cx| {
+                state.replace_and_mark_text_in_range(None, text, None, window, cx);
+            });
+        });
+    }
+
+    fn press(&self, keys: &str, cx: &mut TestAppContext) {
+        self.with_window(cx, |_, window, cx| window.press(keys, cx));
+    }
+
+    /// The collaborator edits, and the update arrives here.
+    fn peer_edits(&mut self, edit: TextEdit, cx: &mut TestAppContext) {
+        self.pull(cx);
+        let before = self.peer.version();
+        self.peer.apply_local(&[edit]).unwrap();
+        let update = self.peer.updates_since(&before).unwrap();
+        self.with_window(cx, |editor, window, cx| {
+            editor.update(cx, |editor, cx| editor.receive(update, window, cx).unwrap());
+        });
+    }
+
+    fn pull(&mut self, cx: &mut TestAppContext) {
+        let update = self
+            .editor
+            .read_with(cx, |editor, _| {
+                editor.doc.updates_since(&self.peer.version())
+            })
+            .unwrap();
+        self.peer.import(&update).unwrap();
+    }
+
+    /// Everyone must see the same text.
+    fn expect(&mut self, text: &str, cx: &mut TestAppContext) {
+        self.pull(cx);
+        assert_eq!(self.peer.text(), text);
+        self.editor.read_with(cx, |editor, cx| {
+            assert_eq!(editor.text(), text);
+            assert_eq!(editor.state.read(cx).text().to_string(), text);
+            assert_eq!(editor.replayed, 0);
+        });
+    }
+
+    fn selection(&self, cx: &mut TestAppContext) -> std::ops::Range<usize> {
+        self.editor
+            .read_with(cx, |editor, cx| editor.state.read(cx).selected_range())
+    }
+}
+
+#[cfg(target_os = "macos")]
+const UNDO: &str = "cmd-z";
+#[cfg(not(target_os = "macos"))]
+const UNDO: &str = "ctrl-z";
+
+#[gpui_kit::test]
+fn typing_and_remote_edits_merge(cx: &mut TestAppContext) {
+    let mut session = Session::start("één\nlast", cx);
+    session.caret(6, cx);
+    session.type_text("local ", cx);
+    session.peer_edits(TextEdit::new(0..0, "🎉 remote (\n"), cx);
+    session.type_text("more ", cx);
+    session.expect("🎉 remote (\néén\nlocal more last", cx);
+}
+
+#[gpui_kit::test]
+fn remote_edits_leave_the_caret_in_place(cx: &mut TestAppContext) {
+    let mut session = Session::start("one two", cx);
+    session.with_window(cx, |editor, _, cx| {
+        let state = editor.read(cx).state.clone();
+        state.update(cx, |state, cx| state.set_selected_range(4..7, cx));
+    });
+    session.peer_edits(TextEdit::new(0..3, "longer"), cx);
+    assert_eq!(session.selection(cx), 7..10);
+    session.expect("longer two", cx);
+}
+
+#[gpui_kit::test]
+fn undo_only_reverts_local_typing(cx: &mut TestAppContext) {
+    let mut session = Session::start("base", cx);
+    session.caret(0, cx);
+    session.type_text("mine ", cx);
+    session.peer_edits(TextEdit::new(9..9, " theirs"), cx);
+    session.expect("mine base theirs", cx);
+    session.press(UNDO, cx);
+    session.expect("base theirs", cx);
+    session.press(UNDO, cx);
+    session.expect("base theirs", cx);
+}
+
+#[gpui_kit::test]
+fn peer_carets_follow_edits(cx: &mut TestAppContext) {
+    let session = Session::start("one two", cx);
+    session.with_window(cx, |editor, window, cx| {
+        editor.update(cx, |editor, cx| {
+            let peer = PeerCaret {
+                anchor: 4,
+                head: 7,
+                color: red(),
+            };
+            editor.set_peers(vec![peer], cx);
+        });
+        window.render_frame(cx);
+    });
+    session.caret(0, cx);
+    session.type_text("xx", cx);
+    session.editor.read_with(cx, |editor, cx| {
+        assert_eq!((editor.peers[0].anchor, editor.peers[0].head), (6, 9));
+        assert_eq!(editor.peer_selections.get_ranges(cx), vec![6..9]);
+    });
+}
+
+#[gpui_kit::test]
+fn composing_a_character_keeps_concurrent_edits(cx: &mut TestAppContext) {
+    let mut session = Session::start("one two three", cx);
+    session.caret(3, cx);
+    session.compose("´", cx);
+
+    // The peer has not seen the composition, nor we the peer's edit.
+    let before = session.peer.version();
+    session
+        .peer
+        .apply_local(&[TextEdit::new(8..8, "and ")])
+        .unwrap();
+    let update = session.peer.updates_since(&before).unwrap();
+    session.with_window(cx, |editor, window, cx| {
+        editor.update(cx, |editor, cx| editor.receive(update, window, cx).unwrap());
+    });
+    session.editor.read_with(cx, |editor, cx| {
+        assert_eq!(editor.waiting.len(), 1);
+        assert!(editor.state.read(cx).is_composing());
+    });
+
+    session.with_window(cx, |editor, window, cx| {
+        let state = editor.read(cx).state.clone();
+        state.update(cx, |state, cx| {
+            state.replace_text_in_range(None, "é", window, cx);
+        });
+    });
+    session.expect("oneé two and three", cx);
+}
+
+#[gpui_kit::test]
+fn a_cancelled_composition_changes_nothing(cx: &mut TestAppContext) {
+    let mut session = Session::start("ab", cx);
+    session.caret(1, cx);
+    session.compose("´", cx);
+    session.compose("", cx);
+    session.peer_edits(TextEdit::new(0..0, "x"), cx);
+    session.type_text("y", cx);
+    session.expect("xayb", cx);
+}

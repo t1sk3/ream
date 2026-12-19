@@ -1,0 +1,310 @@
+use anyhow::{Context as _, Result};
+use gpui_kit::{
+    App, AppContext as _, ContentMask, Context, Entity, EventEmitter, FocusHandle, Focusable, Hsla,
+    InteractiveElement as _, IntoElement, ParentElement as _, Render, Styled as _, Subscription,
+    Window,
+    base::input::{
+        InputEditsEvent, RangeDecoration, RangeDecorationCollection, RangeDecorationStyle, Redo,
+        RopeExt as _, Undo,
+    },
+    canvas,
+    component::input::{Editor, EditorState},
+    div, fill, px, size,
+};
+use rustex_collab::SharedText;
+use rustex_project::TextEdit;
+
+/// The text changed, by whoever.
+pub struct Changed;
+
+/// Where a collaborator is in the document, in bytes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PeerCaret {
+    pub anchor: usize,
+    pub head: usize,
+    pub color: Hsla,
+}
+
+/// An editor whose text can be changed by others while the user types.
+///
+/// The document ([`SharedText`]) is the source of truth for merging and undo;
+/// the editor mirrors it. Edits flow in exactly two directions: typed edits
+/// are recorded in the document, and merged edits are replayed in the editor.
+pub struct SharedEditor {
+    state: Entity<EditorState>,
+    doc: SharedText,
+    /// Replayed edits whose editor events have not come back yet. The editor
+    /// sends one event for each.
+    replayed: usize,
+    /// Updates held back while an input method is composing a character.
+    waiting: Vec<Vec<u8>>,
+    peers: Vec<PeerCaret>,
+    peer_selections: RangeDecorationCollection,
+    _subscriptions: [Subscription; 2],
+}
+
+impl EventEmitter<Changed> for SharedEditor {}
+
+impl SharedEditor {
+    pub fn new(doc: SharedText, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let state = cx.new(|cx| {
+            EditorState::new(window, cx)
+                .line_number(true)
+                .default_value(doc.text())
+        });
+        let peer_selections = state.update(cx, |state, cx| {
+            state.create_range_decorations_collection(Vec::new(), cx)
+        });
+        let subscriptions = [
+            cx.subscribe_in(&state, window, Self::on_edits),
+            cx.observe_in(&state, window, |this, _, window, cx| {
+                if !this.waiting.is_empty() {
+                    // The edit that ended a composition may still be queued
+                    // behind this notification; merge only after it.
+                    cx.defer_in(window, Self::receive_waiting);
+                }
+                cx.notify();
+            }),
+        ];
+        Self {
+            state,
+            doc,
+            replayed: 0,
+            waiting: Vec::new(),
+            peers: Vec::new(),
+            peer_selections,
+            _subscriptions: subscriptions,
+        }
+    }
+
+    pub fn text(&self) -> String {
+        self.doc.text()
+    }
+
+    /// Merges a collaborator's update. Must run in an update of its own, so
+    /// that edits typed before it have reached the document.
+    #[cfg_attr(not(test), expect(dead_code, reason = "used once sessions exist"))]
+    pub fn receive(
+        &mut self,
+        update: Vec<u8>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
+        if self.state.read(cx).is_composing() {
+            self.waiting.push(update);
+            return Ok(());
+        }
+        let edits = self.doc.import(&update)?;
+        self.replay(edits, false, window, cx);
+        Ok(())
+    }
+
+    #[cfg_attr(not(test), expect(dead_code, reason = "used once sessions exist"))]
+    pub fn set_peers(&mut self, peers: Vec<PeerCaret>, cx: &mut Context<Self>) {
+        self.peers = peers;
+        self.show_peer_selections(cx);
+        cx.notify();
+    }
+
+    fn receive_waiting(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.state.read(cx).is_composing() {
+            return;
+        }
+        for update in std::mem::take(&mut self.waiting) {
+            match self.doc.import(&update) {
+                Ok(edits) => self.replay(edits, false, window, cx),
+                Err(error) => eprintln!("rustex: ignored an update: {error:#}"),
+            }
+        }
+    }
+
+    fn on_edits(
+        &mut self,
+        _: &Entity<EditorState>,
+        event: &InputEditsEvent,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.replayed > 0 {
+            self.replayed -= 1;
+            return;
+        }
+        for (edit, after) in event.edits() {
+            let edit = TextEdit::new(
+                edit.start_byte..edit.old_end_byte,
+                after.slice(edit.start_byte..edit.new_end_byte).to_string(),
+            );
+            if let Err(error) = self.record(edit) {
+                // Only possible if the editor and the document disagree.
+                eprintln!("rustex: lost an edit: {error:#}");
+                debug_assert!(false, "the editor and the document disagree");
+            }
+        }
+        self.show_peer_selections(cx);
+        cx.emit(Changed);
+        cx.notify();
+    }
+
+    fn record(&mut self, mut edit: TextEdit) -> Result<()> {
+        // A finished input method composition arrives as a replacement of the
+        // whole document.
+        if !edit.range.is_empty() && !edit.new_text.is_empty() {
+            let text = self.doc.text();
+            let replaced = text
+                .get(edit.range.clone())
+                .context("the edit does not fit the document")?;
+            edit = edit.trimmed(replaced);
+        }
+        if edit.is_empty() {
+            return Ok(());
+        }
+        self.move_peers(&edit);
+        self.doc.apply_local(&[edit])
+    }
+
+    fn move_peers(&mut self, edit: &TextEdit) {
+        for peer in &mut self.peers {
+            peer.anchor = edit.map_offset(peer.anchor);
+            peer.head = edit.map_offset(peer.head);
+        }
+    }
+
+    fn undo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.step_history(SharedText::undo, window, cx);
+    }
+
+    fn redo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.step_history(SharedText::redo, window, cx);
+    }
+
+    fn step_history(
+        &mut self,
+        step: fn(&mut SharedText) -> Result<Vec<TextEdit>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.state.read(cx).is_composing() {
+            return;
+        }
+        match step(&mut self.doc) {
+            Ok(edits) => self.replay(edits, true, window, cx),
+            Err(error) => eprintln!("rustex: undo failed: {error:#}"),
+        }
+    }
+
+    /// Repeats edits from the document in the editor. Undo moves the caret to
+    /// the change; a collaborator's edit must leave caret and scrolling alone.
+    fn replay(
+        &mut self,
+        edits: Vec<TextEdit>,
+        follow: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if edits.is_empty() {
+            return;
+        }
+        self.state.update(cx, |state, cx| {
+            let mut selections = state.selections();
+            let scroll = state.scroll_y_f64();
+            for edit in &edits {
+                let text = state.text();
+                let range = lsp_types::Range::new(
+                    text.offset_to_position(edit.range.start),
+                    text.offset_to_position(edit.range.end),
+                );
+                let edit = lsp_types::TextEdit::new(range, edit.new_text.clone());
+                state.apply_lsp_edits(&vec![edit], window, cx);
+            }
+            if follow {
+                let caret = edits
+                    .last()
+                    .map_or(0, |edit| edit.range.start + edit.new_text.len());
+                state.set_selected_range(caret..caret, cx);
+            } else {
+                for (range, _) in &mut selections {
+                    for edit in &edits {
+                        *range = edit.map_offset(range.start)..edit.map_offset(range.end);
+                    }
+                }
+                state.set_selections(selections, cx);
+                state.set_scroll_y_f64(scroll, cx);
+            }
+        });
+        debug_assert_eq!(self.state.read(cx).text().to_string(), self.doc.text());
+        self.replayed += edits.len();
+        for edit in &edits {
+            self.move_peers(edit);
+        }
+        self.show_peer_selections(cx);
+        cx.emit(Changed);
+    }
+
+    fn show_peer_selections(&self, cx: &mut Context<Self>) {
+        let selections = self
+            .peers
+            .iter()
+            .filter(|peer| peer.anchor != peer.head)
+            .map(|peer| {
+                let range = peer.anchor.min(peer.head)..peer.anchor.max(peer.head);
+                RangeDecoration::new(range)
+                    .with_style(RangeDecorationStyle::Fill)
+                    .with_color(peer.color.opacity(0.25))
+            })
+            .collect();
+        self.peer_selections.set(selections, cx);
+    }
+}
+
+impl Focusable for SharedEditor {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.state.focus_handle(cx)
+    }
+}
+
+impl Render for SharedEditor {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let state = self.state.clone();
+        let peers = self.peers.clone();
+        div()
+            .relative()
+            .size_full()
+            // The editor's own history does not know whose edit is whose.
+            .capture_action(cx.listener(|this, _: &Undo, window, cx| {
+                cx.stop_propagation();
+                this.undo(window, cx);
+            }))
+            .capture_action(cx.listener(|this, _: &Redo, window, cx| {
+                cx.stop_propagation();
+                this.redo(window, cx);
+            }))
+            .child(Editor::new(&self.state).bordered(false).size_full())
+            .child(
+                canvas(
+                    |_, _, _| (),
+                    move |_, (), window, cx| {
+                        let state = state.read(cx);
+                        let carets: Vec<_> = peers
+                            .iter()
+                            .filter_map(|peer| {
+                                let place = state.range_to_bounds(&(peer.head..peer.head))?;
+                                Some((place, peer.color))
+                            })
+                            .collect();
+                        let bounds = state.input_bounds();
+                        window.with_content_mask(Some(ContentMask { bounds }), |window| {
+                            for (mut place, color) in carets {
+                                place.size = size(px(2.), place.size.height);
+                                window.paint_quad(fill(place, color));
+                            }
+                        });
+                    },
+                )
+                .absolute()
+                .size_full(),
+            )
+    }
+}
+
+#[cfg(test)]
+mod tests;
