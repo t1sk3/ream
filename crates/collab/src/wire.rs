@@ -1,0 +1,83 @@
+//! What members of a session say to each other.
+
+use anyhow::{Context as _, Result, ensure};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
+
+/// Members are not trusted to send sane lengths.
+pub(crate) const MAX_MESSAGE: usize = 64 * 1024 * 1024;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Person {
+    pub id: u64,
+    pub name: String,
+}
+
+/// Positions that stay with the text around them, from
+/// [`SharedText::anchor`](crate::SharedText::anchor).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Place {
+    pub path: String,
+    pub anchor: Vec<u8>,
+    pub head: Vec<u8>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Caret {
+    pub person: u64,
+    /// `None` if the person is in no shared file.
+    pub place: Option<Place>,
+}
+
+/// Paths are relative to the project, with `/` between their parts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Message {
+    /// The first files come after this, until [`Self::Ready`].
+    Welcome {
+        project: String,
+        you: u64,
+    },
+    Text {
+        path: String,
+        snapshot: Vec<u8>,
+    },
+    Binary {
+        path: String,
+        content: Vec<u8>,
+    },
+    Ready,
+    Update {
+        path: String,
+        update: Vec<u8>,
+    },
+    /// Everyone in the session, whenever that changes.
+    People(Vec<Person>),
+    Caret(Caret),
+}
+
+pub(crate) async fn write<T: Serialize>(
+    to: &mut (impl AsyncWrite + Unpin),
+    message: &T,
+) -> Result<()> {
+    let bytes = postcard::to_stdvec(message)?;
+    ensure!(bytes.len() <= MAX_MESSAGE, "a file is too large to share");
+    to.write_all(&(bytes.len() as u32).to_be_bytes()).await?;
+    to.write_all(&bytes).await?;
+    Ok(())
+}
+
+pub(crate) async fn read<T: DeserializeOwned>(
+    from: &mut (impl AsyncRead + Unpin),
+    limit: usize,
+) -> Result<T> {
+    let mut length = [0; 4];
+    from.read_exact(&mut length).await?;
+    let length = u32::from_be_bytes(length) as usize;
+    ensure!(length <= limit, "an oversized message arrived");
+    // Grows as content arrives, so that a length alone takes no memory.
+    let mut bytes = Vec::new();
+    let mut body = from.take(length as u64);
+    body.read_to_end(&mut bytes).await?;
+    ensure!(bytes.len() == length, "a message was cut off");
+    postcard::from_bytes(&bytes).context("an unreadable message arrived")
+}

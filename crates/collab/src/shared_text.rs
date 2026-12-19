@@ -2,7 +2,9 @@ use std::sync::{Arc, Mutex};
 
 use anyhow::{Context as _, Result, anyhow};
 use loro::{
-    ExportMode, LoroDoc, LoroText, Subscription, TextDelta, UndoManager, VersionVector, event::Diff,
+    ExportMode, LoroDoc, LoroText, Subscription, TextDelta, UndoManager, VersionVector,
+    cursor::{Cursor, PosType, Side},
+    event::Diff,
 };
 use rustex_project::TextEdit;
 
@@ -122,6 +124,30 @@ impl SharedText {
 
     pub fn snapshot(&self) -> Result<Vec<u8>> {
         Ok(self.doc.export(ExportMode::Snapshot)?)
+    }
+
+    /// A position that stays with the text around it when others edit.
+    pub fn anchor(&self, offset: usize) -> Option<Vec<u8>> {
+        let at = self
+            .text
+            .convert_pos(offset, PosType::Bytes, PosType::Unicode)?;
+        Some(self.text.get_cursor(at, Side::Middle)?.encode())
+    }
+
+    /// Where an [`Self::anchor`] is now, in bytes. `None` if it comes from an
+    /// edit that has not arrived yet.
+    pub fn offset_of(&self, anchor: &[u8]) -> Option<usize> {
+        let cursor = Cursor::decode(anchor).ok()?;
+        let at = self.doc.get_cursor_pos(&cursor).ok()?.current.pos;
+        self.text.convert_pos(at, PosType::Unicode, PosType::Bytes)
+    }
+
+    /// What the holder of `other` lacks, or `None` if that is nothing.
+    pub fn news_for(&self, other: &VersionVector) -> Result<Option<Vec<u8>>> {
+        if other.includes_vv(&self.version()) {
+            return Ok(None);
+        }
+        self.updates_since(other).map(Some)
     }
 
     pub fn version(&self) -> VersionVector {

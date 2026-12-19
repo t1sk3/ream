@@ -128,3 +128,23 @@ fn damaged_updates_are_rejected() {
     assert!(doc.import(b"not an update").is_err());
     assert_eq!(doc.text(), "safe");
 }
+
+#[test]
+fn anchors_stay_with_their_text() {
+    let mut ours = SharedText::new("é one two").unwrap();
+    let mut theirs = SharedText::from_snapshot(&ours.snapshot().unwrap()).unwrap();
+    let anchor = ours.anchor(7).unwrap();
+    let before = theirs.version();
+    theirs
+        .apply_local(&[TextEdit::new(0..0, "ü before ")])
+        .unwrap();
+    ours.import(&theirs.news_for(&before).unwrap().unwrap())
+        .unwrap();
+    assert_eq!(theirs.offset_of(&anchor), Some(7 + "ü before ".len()));
+    assert_eq!(ours.offset_of(&anchor), theirs.offset_of(&anchor));
+    assert_eq!(ours.news_for(&theirs.version()).unwrap(), None);
+    let end = ours.anchor(ours.text().len()).unwrap();
+    assert_eq!(ours.offset_of(&end), Some(ours.text().len()));
+    assert_eq!(ours.offset_of(b"nonsense"), None);
+    assert_eq!(SharedText::new("").unwrap().anchor(0).map(|_| ()), Some(()));
+}

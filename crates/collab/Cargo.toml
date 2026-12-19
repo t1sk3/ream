@@ -7,10 +7,18 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+base64.workspace = true
+futures-channel.workspace = true
+getrandom.workspace = true
 iroh.workspace = true
 loro.workspace = true
+postcard.workspace = true
 rustex-project.workspace = true
+serde.workspace = true
 tokio.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true
