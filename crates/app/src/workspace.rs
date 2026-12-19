@@ -30,7 +30,7 @@ use rustex_project::{Entry, TextFile, Unsaved, scan};
 use rustex_toolchain::{Tool, Versions};
 use rustex_typeset::{
     Place, Problem,
-    latex::{missing_file, root_comment},
+    latex::{missing_file, needs_biber, root_comment},
 };
 
 use crate::{
@@ -1513,6 +1513,7 @@ impl Workspace {
                     let hints: String = problem.hints.iter().map(|it| format!(" ({it})")).collect();
                     let missing = missing_file(&problem.message).filter(|_| has_packages);
                     let install = missing.map(|file| render_install(file, cx));
+                    let biber = needs_biber(&problem.message).then(|| render_biber_offer(cx));
                     let (icon, color) = if problem.is_error {
                         (IconName::CircleX, cx.theme().danger)
                     } else {
@@ -1532,6 +1533,7 @@ impl Workspace {
                             div().text_color(cx.theme().muted_foreground).child(place)
                         }))
                         .children(install)
+                        .children(biber.flatten())
                         .when_some(target, |row, (path, place)| {
                             row.cursor_pointer()
                                 .hover(|row| row.bg(cx.theme().muted))
@@ -1582,6 +1584,30 @@ fn render_install(file: &str, cx: &App) -> impl IntoElement + use<> {
                 }),
         )
         .children(problem)
+}
+
+/// Offers the Biber that fits Tectonic, if there is one for this computer.
+fn render_biber_offer(cx: &App) -> Option<impl IntoElement + use<>> {
+    Tool::Biber.recommended()?;
+    let tools = Tools::shared(cx);
+    let is_busy = tools.read(cx).is_downloading(Tool::Biber);
+    let problem = tools.read(cx).problem(Tool::Biber);
+    let label = if is_busy {
+        "Downloading Biber…"
+    } else {
+        "Get Biber"
+    };
+    let button = Button::new("get-biber")
+        .primary()
+        .xsmall()
+        .label(label)
+        .disabled(is_busy)
+        .on_click(move |_, _, cx| {
+            cx.stop_propagation();
+            tools.update(cx, |tools, cx| tools.install(Tool::Biber, cx));
+        });
+    let row = div().flex().items_center().gap_2();
+    Some(row.child(button).children(problem))
 }
 
 /// Handles a command that moves the focus. A menu gives the focus back to where

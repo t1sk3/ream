@@ -437,7 +437,7 @@ impl Preview {
         let job = self.job(cx);
         if !live {
             self.status = match &job {
-                Ok(Job::Latex(_, Engine::Tectonic(_))) if self.pages.is_empty() => {
+                Ok(Job::Latex(_, Engine::Tectonic { .. })) if self.pages.is_empty() => {
                     "Building… Tectonic downloads missing packages, so the first time takes minutes"
                         .into()
                 }

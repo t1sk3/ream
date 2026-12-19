@@ -60,7 +60,7 @@ impl Tool {
             Self::Tectonic => Some("tectonic-typesetting/tectonic"),
             Self::Tinymist => Some("Myriad-Dreamin/tinymist"),
             Self::Texlab => Some("latex-lsp/texlab"),
-            Self::Node => None,
+            Self::Biber | Self::Node => None,
         }
     }
 

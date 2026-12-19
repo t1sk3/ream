@@ -33,6 +33,8 @@ pub enum Tool {
     /// Part of Rustex. Downloaded only for projects that need another version.
     Typst,
     Tectonic,
+    /// Only for Tectonic. TeX Live brings its own.
+    Biber,
     Tinymist,
     Texlab,
     Node,
@@ -40,13 +42,20 @@ pub enum Tool {
 
 impl Tool {
     /// Those that everyone may want to download.
-    pub const ALL: [Self; 4] = [Self::Tinymist, Self::Texlab, Self::Tectonic, Self::Node];
+    pub const ALL: [Self; 5] = [
+        Self::Tinymist,
+        Self::Texlab,
+        Self::Tectonic,
+        Self::Biber,
+        Self::Node,
+    ];
 
     /// The name of its program.
     pub fn name(self) -> &'static str {
         match self {
             Self::Typst => "typst",
             Self::Tectonic => "tectonic",
+            Self::Biber => "biber",
             Self::Tinymist => "tinymist",
             Self::Texlab => "texlab",
             Self::Node => "node",
@@ -58,6 +67,9 @@ impl Tool {
         match self {
             Self::Typst => "0.15.1",
             Self::Tectonic => "0.17.0",
+            // Must fit the biblatex 3.17 that Tectonic downloads. Its own name
+            // for this version is 2.17.
+            Self::Biber => "2.17.0",
             // Must understand the Typst version that is built in.
             Self::Tinymist => "0.15.14",
             Self::Texlab => "5.26.0",
@@ -69,6 +81,7 @@ impl Tool {
         match self {
             Self::Typst => "Part of Rustex. A project can ask for another version",
             Self::Tectonic => "Builds LaTeX without a TeX installation",
+            Self::Biber => "Bibliographies with biblatex, when Tectonic builds them",
             Self::Tinymist => "Completion and help for Typst",
             Self::Texlab => "Completion and help for LaTeX",
             Self::Node => "Runs some of the AI agents",
@@ -196,7 +209,10 @@ impl Toolbox {
 
     /// A downloaded program, or else one that is installed on the system.
     pub fn find(&self, tool: Tool) -> Option<PathBuf> {
-        self.downloaded(tool).or_else(|| on_path(tool.name()))
+        // Biber only works with one version of biblatex, and the one of the
+        // system fits the TeX Live there.
+        let on_system = || on_path(tool.name()).filter(|_| tool != Tool::Biber);
+        self.downloaded(tool).or_else(on_system)
     }
 
     /// The newest one that suits this Rustex.
@@ -570,10 +586,19 @@ mod tests {
                         .find(|it| (it.tool, it.os, it.arch) == (tool, os, arch))
                 };
                 let download = find("x86_64").unwrap();
-                assert!(download.url.contains(tool.version()), "{}", download.url);
-                // Tectonic has no build for Windows on ARM.
-                if (tool, os) != (Tool::Tectonic, "windows") {
-                    assert!(find("aarch64").unwrap().url.contains(tool.version()));
+                let version = match tool {
+                    Tool::Biber => "/2.17/",
+                    _ => tool.version(),
+                };
+                assert!(download.url.contains(version), "{}", download.url);
+                // Not everything is built for ARM.
+                let is_missing = matches!(
+                    (tool, os),
+                    (Tool::Tectonic, "windows") | (Tool::Biber, "windows" | "linux")
+                );
+                assert_eq!(find("aarch64").is_none(), is_missing);
+                if let Some(download) = find("aarch64") {
+                    assert!(download.url.contains(version), "{}", download.url);
                 }
             }
         }

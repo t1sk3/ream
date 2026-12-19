@@ -5,7 +5,7 @@ use std::process::Command;
 use rustex_toolchain::{Progress, Tool, Toolbox, Version};
 
 #[test]
-#[ignore = "downloads about 150 MB"]
+#[ignore = "downloads about 200 MB"]
 fn downloaded_tools_run() {
     let root = tempfile::tempdir().unwrap();
     let toolbox = Toolbox::new(root.path().into());
@@ -13,7 +13,11 @@ fn downloaded_tools_run() {
         let program = toolbox.install(tool, &Progress::default()).unwrap();
         let output = Command::new(program).arg("--version").output().unwrap();
         let text = String::from_utf8_lossy(&output.stdout).into_owned();
-        assert!(text.contains(tool.version()), "{text}");
+        let version = match tool {
+            Tool::Biber => "2.17",
+            _ => tool.version(),
+        };
+        assert!(text.contains(version), "{text}");
     }
     // An older one beside it, and one of a tool that is built in.
     for (tool, version) in [(Tool::Tectonic, "0.16.9"), (Tool::Typst, "0.14.2")] {

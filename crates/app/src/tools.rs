@@ -147,7 +147,7 @@ impl Tools {
     /// But if a project asks for a version of Tectonic, it means Tectonic.
     pub fn latex_engine(&self, versions: &Versions) -> Result<Engine> {
         if let Some(version) = versions.get(Tool::Tectonic) {
-            return Ok(Engine::Tectonic(self.version(Tool::Tectonic, version)?));
+            return Ok(self.tectonic(self.version(Tool::Tectonic, version)?));
         }
         if let Some(texlive) = &self.texlive {
             // Someone chose to install it, even if the system has another.
@@ -158,7 +158,14 @@ impl Tools {
         }
         let tectonic = self.path(Tool::Tectonic);
         let tectonic = tectonic.context("LaTeX is not installed")?;
-        Ok(Engine::Tectonic(tectonic.to_path_buf()))
+        Ok(self.tectonic(tectonic.to_path_buf()))
+    }
+
+    fn tectonic(&self, program: PathBuf) -> Engine {
+        Engine::Tectonic {
+            program,
+            biber: self.path(Tool::Biber).map(Path::to_path_buf),
+        }
     }
 
     /// The program of a certain version.
@@ -231,7 +238,7 @@ impl Tools {
     }
 
     /// Installs or updates a tool.
-    fn install(&mut self, tool: Tool, cx: &mut Context<Self>) {
+    pub fn install(&mut self, tool: Tool, cx: &mut Context<Self>) {
         let Some(release) = self.newest(tool) else {
             return;
         };

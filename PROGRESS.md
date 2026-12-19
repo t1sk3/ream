@@ -63,7 +63,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - [x] TeX Live in the user's folder, without administrator rights, in three sizes; it can be extended and removed. The installer's signature is checked with a key that is part of Rustex. The user tried it on their machines.
 - [x] A missing LaTeX package can be installed from its error message, if Rustex installed the TeX Live
 - [x] Search Typst Universe and import packages; a list of fonts, and a `fonts` folder that travels with the project. The saved list and used packages also work without a network, which was tried. XeLaTeX and LuaLaTeX use the folder too, tried on Linux; completion does not know it yet.
-- [ ] Biber that fits biblatex. TeX Live brings the right one; Tectonic is open.
+- [ ] Biber that fits biblatex. TeX Live brings the right one. For Tectonic, Rustex offers Biber 2.17 in the Programs dialog and beside the error. **Still to do: run that Biber with Tectonic**; only its download and the reading of errors were tried.
 
 ## Milestone 3: AI chat over ACP
 
@@ -149,7 +149,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - The questions cover what an agent does through Rustex. An agent is a program with the user's rights, and one that uses its own tools decides itself when to ask. It may also read files directly and then misses unsaved text.
 - An agent may only offer a login that needs a terminal. Rustex cannot show that and says so.
 
-- Tectonic cannot run LuaLaTeX; Rustex warns and it uses XeLaTeX. Bibliographies that need biber have not been tried with it.
+- Tectonic cannot run LuaLaTeX; Rustex warns and it uses XeLaTeX. Its biblatex 3.17 refuses the Biber of current systems (tried with 2.22). There is no Biber 2.17 for Linux and Windows on ARM.
 - Tectonic's own package downloads show no progress, only a note that the first build takes long.
 - An edit that was accepted without asking can be undone only in an open document.
 - A chosen completion inserts plain text; there are no placeholders to jump through, and extra edits such as added imports are dropped.

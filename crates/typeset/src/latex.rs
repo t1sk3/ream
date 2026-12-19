@@ -25,8 +25,12 @@ pub enum Engine {
     /// An installed LaTeX, such as TeX Live. Its programs are in this folder,
     /// or else on the `PATH`.
     Latexmk(Option<PathBuf>),
-    /// The program of this name. It downloads the packages it needs.
-    Tectonic(PathBuf),
+    /// The program of this name. It downloads the packages it needs, but not
+    /// Biber, which must fit them.
+    Tectonic {
+        program: PathBuf,
+        biber: Option<PathBuf>,
+    },
 }
 
 /// Builds one LaTeX document. Intermediate files stay out of the project and
@@ -154,8 +158,14 @@ impl Builder {
                     // Do not break log lines after 79 characters.
                     .env("max_print_line", "10000");
             }
-            Engine::Tectonic(tectonic) => {
+            Engine::Tectonic {
+                program: tectonic,
+                biber,
+            } => {
                 command = Command::new(tectonic);
+                if let Some(folder) = biber.as_deref().and_then(Path::parent) {
+                    command.env("PATH", rustex_toolchain::with_path(folder));
+                }
                 command
                     .args(["-X", "compile", "--untrusted", "--synctex", "--keep-logs"])
                     .arg("--outdir")
@@ -179,11 +189,12 @@ impl Builder {
         let mut log = String::from_utf8_lossy(&log).into_owned();
         let mut problems = match engine {
             Engine::Latexmk(_) => parse_log(&log),
-            Engine::Tectonic(_) => {
+            Engine::Tectonic { biber, .. } => {
                 console.rewind()?;
                 let mut text = Vec::new();
                 console.read_to_end(&mut text)?;
-                let mut problems = parse_tectonic(&String::from_utf8_lossy(&text), &log);
+                let mut problems =
+                    parse_tectonic(&String::from_utf8_lossy(&text), &log, biber.is_some());
                 if program == Program::Lua {
                     problems.push(Problem {
                         is_error: false,
@@ -402,7 +413,14 @@ fn magic_comment<'a>(source: &'a str, keys: &[&str]) -> Option<&'a str> {
 }
 
 /// Tectonic stops at the first error and reports it on the console.
-fn parse_tectonic(console: &str, log: &str) -> Vec<Problem> {
+const NEEDS_BIBER: &str = "The bibliography needs Biber in the version that fits Tectonic";
+
+/// Whether the message says that Biber is missing or does not fit.
+pub fn needs_biber(message: &str) -> bool {
+    message == NEEDS_BIBER
+}
+
+fn parse_tectonic(console: &str, log: &str, has_biber: bool) -> Vec<Problem> {
     let log = join_broken_lines(log);
     let mut problems: Vec<Problem> = Vec::new();
     for line in console.lines() {
@@ -432,6 +450,35 @@ fn parse_tectonic(console: &str, log: &str) -> Vec<Problem> {
             hints: Vec::new(),
             place,
         });
+    }
+    if let Some((_, biber)) = console.split_once("Running external tool biber")
+        && !problems.is_empty()
+    {
+        // These only say that Biber failed and repeat its output.
+        let is_remark = |it: &Problem| {
+            it.message.contains("external tool") || it.message.starts_with("its stderr was")
+        };
+        problems.retain(|it| !is_remark(it));
+        let reasons: Vec<_> = biber
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("ERROR - "))
+            .collect();
+        let is_unfit = reasons
+            .iter()
+            .any(|it| it.contains("biblatex control file version"));
+        let reasons = match reasons.as_slice() {
+            _ if is_unfit && !has_biber => vec![NEEDS_BIBER],
+            [] if !problems.is_empty() => Vec::new(),
+            [] if has_biber => vec!["Biber failed to make the bibliography"],
+            [] => vec![NEEDS_BIBER],
+            _ => reasons,
+        };
+        problems.extend(reasons.into_iter().map(|reason| Problem {
+            is_error: true,
+            message: reason.into(),
+            hints: Vec::new(),
+            place: None,
+        }));
     }
     problems.extend(parse_log(&log).into_iter().filter(|it| !it.is_error));
     problems
@@ -605,6 +652,34 @@ mod tests {
     }
 
     #[test]
+    fn notices_a_biber_that_is_missing_or_unfit() {
+        let messages = |console: &str, has_biber| -> Vec<_> {
+            let problems = parse_tectonic(console, "", has_biber);
+            problems.into_iter().map(|it| it.message).collect()
+        };
+        let start = "note: Running external tool biber ...\n\
+                     error: the external tool exited with an error code; its stdout was:\n";
+        let end = "error: its stderr was:\nerror: the external tool exited with error code 2\n";
+        let unfit = format!(
+            "{start}INFO - This is Biber 2.22\n\
+             ERROR - Error: Found biblatex control file version 3.8, expected version 3.11.\n{end}"
+        );
+        assert!(needs_biber(&messages(&unfit, false)[0]));
+        assert_eq!(messages(&unfit, false).len(), 1);
+        // Getting it again would not help.
+        assert!(messages(&unfit, true)[0].contains("version 3.8"));
+        let silent = format!("{start}{end}");
+        assert!(needs_biber(&messages(&silent, false)[0]));
+        assert_eq!(
+            messages(&silent, true),
+            ["Biber failed to make the bibliography"]
+        );
+        let mistake = format!("{start}ERROR - Cannot find 'refs.bib'!\n{end}");
+        assert_eq!(messages(&mistake, false), ["Cannot find 'refs.bib'!"]);
+        assert!(messages("note: Running external tool biber ...\n", false).is_empty());
+    }
+
+    #[test]
     fn reads_what_tectonic_says() {
         let console = "\
 note: Running TeX ...
@@ -618,12 +693,12 @@ error: the XeTeX engine had an unrecoverable error
             &warning[..79],
             &warning[79..]
         );
-        let problems = parse_tectonic(console, &log);
+        let problems = parse_tectonic(console, &log, false);
         let summary: Vec<_> = problems.iter().map(|it| it.message.as_str()).collect();
         assert_eq!(summary, ["Undefined command \\wrong", &warning[15..]]);
         assert_eq!(problems[0].place.as_ref().unwrap().line, 2);
 
-        let offline = parse_tectonic("error: failed to fetch\n", "");
+        let offline = parse_tectonic("error: failed to fetch\n", "", false);
         assert_eq!(offline[0].message, "failed to fetch");
     }
 

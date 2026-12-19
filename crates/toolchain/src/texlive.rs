@@ -234,7 +234,7 @@ fn retry<T>(progress: &Progress, mut work: impl FnMut() -> Result<T>) -> Result<
     }
 }
 
-/// `PATH` with the programs of TeX Live first.
+/// `PATH` with the programs in this folder first.
 pub fn with_path(programs: &Path) -> std::ffi::OsString {
     let path = std::env::var_os("PATH").unwrap_or_default();
     let all = [programs.to_path_buf()]

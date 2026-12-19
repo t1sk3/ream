@@ -1,8 +1,8 @@
 //! Need an installed LaTeX:
 //! `cargo test --workspace --test latex -- --ignored`
 //!
-//! They also run with Tectonic if `RUSTEX_TECTONIC` is the path of its program,
-//! and with another TeX Live if `RUSTEX_TEXLIVE` is the folder of its programs.
+//! They also run with Tectonic if `RUSTEX_TECTONIC` is the path of its program
+//! (and `RUSTEX_BIBER` that of a Biber that fits), and with another TeX Live if `RUSTEX_TEXLIVE` is the folder of its programs.
 
 use std::{
     env, fs, thread,
@@ -16,7 +16,10 @@ use rustex_typeset::{
 };
 
 fn engines() -> Vec<Engine> {
-    let tectonic = env::var_os("RUSTEX_TECTONIC").map(|path| Engine::Tectonic(path.into()));
+    let tectonic = env::var_os("RUSTEX_TECTONIC").map(|path| Engine::Tectonic {
+        program: path.into(),
+        biber: env::var_os("RUSTEX_BIBER").map(Into::into),
+    });
     let texlive = env::var_os("RUSTEX_TEXLIVE").map(|path| Engine::Latexmk(Some(path.into())));
     [Engine::Latexmk(None)]
         .into_iter()
@@ -55,6 +58,19 @@ fn builds_with_a_bibliography_and_leaves_the_project_clean() {
         assert_eq!(output.problems, []);
         assert_eq!(render_pages(output.pdf.unwrap(), 1.0).unwrap().len(), 1);
         assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 3);
+    }
+}
+
+#[test]
+#[ignore = "needs LaTeX and Biber"]
+fn builds_with_biblatex() {
+    for engine in engines() {
+        let (output, _folder) = build(
+            &engine,
+            "\\documentclass{article}\\usepackage{biblatex}\\addbibresource{refs.bib}\\begin{document}Hi \\cite{knuth}.\\printbibliography\\end{document}",
+        );
+        assert!(output.pdf.is_some(), "{:?}", output.problems);
+        assert_eq!(output.problems, []);
     }
 }
 
