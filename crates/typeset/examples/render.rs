@@ -14,13 +14,12 @@ fn main() -> Result<()> {
     let bytes = if file.extension().is_some_and(|it| it == "typ") {
         let root = file.parent().context("no parent folder")?;
         let mut compiler = Compiler::new(root, &file)?;
-        let text = fs::read_to_string(&file)?;
         for attempt in ["first", "unchanged"] {
             let start = Instant::now();
-            compiler.compile(&text);
+            compiler.compile(&[]);
             println!("{attempt} compile: {:?}", start.elapsed());
         }
-        let output = compiler.compile(&text);
+        let output = compiler.compile(&[]);
         println!("{:#?}", output.problems);
         output.pdf.context("the document has errors")?
     } else {

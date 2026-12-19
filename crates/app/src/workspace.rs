@@ -1,330 +1,919 @@
 use std::{
-    path::Path,
-    sync::{Arc, Mutex},
-    time::Duration,
+    collections::HashMap,
+    path::{Path, PathBuf},
+    rc::Rc,
 };
 
 use gpui_kit::{
-    AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
-    Render, RenderImage, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription,
-    Task, Window, component::ActiveTheme as _, div, img, px,
+    App, AppContext as _, Context, Entity, Focusable as _, InteractiveElement as _, IntoElement,
+    ParentElement as _, PathPromptOptions, PromptLevel, Render, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
+    assets::IconName,
+    component::{
+        ActiveTheme as _, Icon, Selectable as _, Sizable as _,
+        button::{Button, ButtonVariants as _},
+        list::ListItem,
+        menu::{ContextMenuExt as _, PopupMenuItem},
+        resizable::{h_resizable, resizable_panel},
+        tab::{Tab, TabBar},
+        tree::{TreeEntry, TreeItem, TreeState, tree},
+    },
+    div,
+    prelude::FluentBuilder as _,
+    px,
 };
-use rustex_collab::SharedText;
-use rustex_project::TextFile;
-use rustex_typeset::{
-    Output, Problem,
-    latex::{self, Cancel},
-    pdf::{PageImage, render_pages},
-    typst,
+use rustex_project::{Entry, TextFile, scan};
+use rustex_typeset::{Problem, latex::root_comment};
+
+use crate::{
+    document::Document,
+    languages::language_of,
+    preview::{Preview, can_compile},
+    settings::{Appearance, Settings, apply_appearance, set_appearance, toggle_appearance},
+    shared_editor::Changed,
 };
 
-use crate::languages::language_of;
-use crate::shared_editor::{Changed, SharedEditor};
-
-gpui_kit::actions!(rustex, [Save]);
+gpui_kit::actions!(
+    rustex,
+    [Save, OpenFile, OpenFolder, CloseTab, Quit, ToggleAppearance]
+);
 
 const WELCOME: &str =
     "= Welcome to Rustex\n\nEdit this text and watch the page change: $e^(i pi) + 1 = 0$\n";
 
-/// Page size on screen relative to the document's own points.
-const ZOOM: f32 = 1.25;
+/// Where a document without a file pretends to be.
+const UNTITLED: &str = "/untitled.typ";
 
-struct Page {
-    image: Arc<RenderImage>,
-    width: f32,
-    height: f32,
+struct OpenDocument {
+    document: Entity<Document>,
+    _subscriptions: [Subscription; 2],
 }
 
-#[derive(Clone)]
-enum Compiler {
-    /// Fast enough to run on every change.
-    Typst(Arc<Mutex<typst::Compiler>>),
-    /// Runs on the saved files.
-    Latex(Arc<latex::Builder>),
-}
-
-/// One open document beside its preview.
-pub struct Workspace {
-    file: Option<TextFile>,
-    editor: Entity<SharedEditor>,
-    compiler: Option<Compiler>,
-    pages: Vec<Page>,
-    problems: Vec<Problem>,
-    status: SharedString,
-    preview: Task<()>,
-    cancel: Cancel,
+struct OpenPreview {
+    preview: Entity<Preview>,
     _subscription: Subscription,
 }
 
+/// The window: a project folder, open documents and the preview.
+pub struct Workspace {
+    folder: Option<PathBuf>,
+    files: Entity<TreeState>,
+    documents: Vec<OpenDocument>,
+    active: usize,
+    /// By main file. Several documents may share one.
+    previews: HashMap<PathBuf, OpenPreview>,
+    status: SharedString,
+    scanning: Task<()>,
+    /// A question about unsaved changes is on screen.
+    asking: bool,
+    _subscriptions: [Subscription; 2],
+}
+
+/// What to open first.
+pub enum Start {
+    Welcome,
+    File(TextFile, String),
+    Folder(PathBuf),
+}
+
 impl Workspace {
-    pub fn new(
-        document: Option<(TextFile, String)>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
-        let (file, text) = match document {
-            Some((file, text)) => (Some(file), text),
-            None => (None, WELCOME.to_string()),
-        };
-        let language = file
-            .as_ref()
-            .map_or("typst", |file| language_of(file.path()));
-        let doc = SharedText::new(&text).expect("a new document accepts any text");
-        let editor = cx.new(|cx| SharedEditor::new(doc, language, window, cx));
-        let subscription = cx.subscribe_in(&editor, window, |this, _, _: &Changed, window, cx| {
-            if matches!(this.compiler, Some(Compiler::Typst(_))) {
-                this.update_preview(window, cx);
-            }
+    pub fn new(start: Start, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        apply_appearance(window, cx);
+        let this = cx.weak_entity();
+        window.on_window_should_close(cx, move |window, cx| {
+            this.update(cx, |this, cx| this.may_close(window, cx))
+                .unwrap_or(true)
         });
-        let (compiler, status) = match compiler_for(file.as_ref().map(TextFile::path)) {
-            Ok(compiler) => (Some(compiler), "".into()),
-            Err(reason) => (None, reason),
-        };
+        let subscriptions = [
+            cx.observe_window_appearance(window, |_, window, cx| apply_appearance(window, cx)),
+            cx.observe_window_activation(window, |this, window, cx| {
+                if window.is_window_active() {
+                    this.look_for_outside_changes(window, cx);
+                }
+            }),
+        ];
         let mut this = Self {
-            file,
-            editor,
-            compiler,
-            pages: Vec::new(),
-            problems: Vec::new(),
-            status,
-            preview: Task::ready(()),
-            cancel: Cancel::default(),
-            _subscription: subscription,
+            folder: None,
+            files: cx.new(|cx| TreeState::new(cx)),
+            documents: Vec::new(),
+            active: 0,
+            previews: HashMap::new(),
+            status: "".into(),
+            scanning: Task::ready(()),
+            asking: false,
+            _subscriptions: subscriptions,
         };
-        this.update_preview(window, cx);
+        match start {
+            Start::Welcome => {
+                let document = cx.new(|cx| Document::untitled(WELCOME, window, cx));
+                this.add(document, window, cx);
+            }
+            Start::File(file, text) => {
+                let document = cx.new(|cx| Document::open(file, text, window, cx));
+                this.add(document, window, cx);
+            }
+            Start::Folder(folder) => this.open_folder(folder, cx),
+        }
         this
     }
 
-    /// Compiles in the background. A newer build replaces an older one, whose
-    /// result is dropped.
-    fn update_preview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(compiler) = self.compiler.clone() else {
+    fn active_document(&self) -> Option<&Entity<Document>> {
+        Some(&self.documents.get(self.active)?.document)
+    }
+
+    fn add(&mut self, document: Entity<Document>, window: &mut Window, cx: &mut Context<Self>) {
+        let subscriptions = [
+            cx.observe(&document, |_, _, cx| cx.notify()),
+            cx.subscribe_in(
+                &document,
+                window,
+                |this, document, _: &Changed, window, cx| {
+                    this.status = "".into();
+                    this.refresh_preview_of(document, false, window, cx);
+                },
+            ),
+        ];
+        self.documents.push(OpenDocument {
+            document,
+            _subscriptions: subscriptions,
+        });
+        self.activate(self.documents.len() - 1, window, cx);
+    }
+
+    fn activate(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.active = index;
+        if let Some(document) = self.active_document().cloned() {
+            self.ensure_preview_of(&document, window, cx);
+            window.focus(&document.read(cx).editor.focus_handle(cx), cx);
+        }
+        self.drop_unused_previews(cx);
+        cx.notify();
+    }
+
+    fn open_path(
+        &mut self,
+        path: &Path,
+        line: Option<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+        let open = self
+            .documents
+            .iter()
+            .position(|it| it.document.read(cx).path() == Some(&path));
+        if let Some(index) = open {
+            self.activate(index, window, cx);
+        } else {
+            let (file, text) = match TextFile::open(&path) {
+                Ok(opened) => opened,
+                Err(error) => {
+                    self.status = format!("Cannot open {}: {error}", path.display()).into();
+                    cx.notify();
+                    return;
+                }
+            };
+            self.close_untouched_welcome(cx);
+            let document = cx.new(|cx| Document::open(file, text, window, cx));
+            self.add(document, window, cx);
+        }
+        if let (Some(line), Some(document)) = (line, self.active_document()) {
+            let editor = document.read(cx).editor.clone();
+            editor.update(cx, |editor, cx| editor.go_to_line(line, window, cx));
+        }
+    }
+
+    fn close_untouched_welcome(&mut self, cx: &App) {
+        self.documents.retain(|it| {
+            let document = it.document.read(cx);
+            document.path().is_some() || document.is_dirty()
+        });
+    }
+
+    fn open_folder(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
+        let folder = folder.canonicalize().unwrap_or(folder);
+        self.close_untouched_welcome(cx);
+        self.active = 0;
+        self.folder = Some(folder);
+        // Typst files may now refer to the whole folder.
+        self.previews.clear();
+        self.scan_folder(cx);
+        cx.notify();
+    }
+
+    fn scan_folder(&mut self, cx: &mut Context<Self>) {
+        let Some(folder) = self.folder.clone() else {
             return;
         };
-        self.cancel.cancel();
-        self.cancel = Cancel::default();
-        let cancel = self.cancel.clone();
-        let editor = self.editor.clone();
-        let scale = window.scale_factor() * ZOOM;
-        if matches!(compiler, Compiler::Latex(_)) {
-            self.status = "Building…".into();
-            cx.notify();
-        }
-        self.preview = cx.spawn(async move |this, cx| {
-            let text = if matches!(compiler, Compiler::Typst(_)) {
-                // Wait until typing pauses briefly.
-                cx.background_executor()
-                    .timer(Duration::from_millis(60))
-                    .await;
-                editor.read_with(cx, |editor, _| editor.text())
-            } else {
-                String::new()
-            };
-            let result = cx
-                .background_spawn(async move { build(&compiler, &text, &cancel, scale) })
-                .await;
+        self.scanning = cx.spawn(async move |this, cx| {
+            let entries = cx.background_spawn(async move { scan(&folder) }).await;
             this.update(cx, |this, cx| {
-                match result {
-                    Ok(None) => return,
-                    Ok(Some((pages, problems))) => {
-                        // Keep the last good pages while the text has errors.
-                        if let Some(pages) = pages {
-                            let pages = pages.into_iter().map(|page| to_page(page, scale));
-                            for old in std::mem::replace(&mut this.pages, pages.collect()) {
-                                cx.drop_image(old.image, None);
-                            }
+                this.files.update(cx, |files, cx| {
+                    let mut expanded = Vec::new();
+                    let mut index = 0;
+                    while let Some(entry) = files.entry(index) {
+                        if entry.is_expanded() {
+                            expanded.push(entry.item().id.clone());
                         }
-                        this.problems = problems;
-                        this.status = "".into();
+                        index += 1;
                     }
-                    Err(error) => this.status = format!("Preview failed: {error:#}").into(),
-                }
-                cx.notify();
+                    files.set_items(tree_items(entries, &expanded), cx);
+                });
             })
             .ok();
         });
     }
 
-    fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.status = match &self.file {
-            None => "This sample has no file to save to.".into(),
-            Some(file) => match file.save(&self.editor.read(cx).text()) {
-                Ok(()) => "Saved".into(),
-                Err(error) => format!("Could not save: {error}").into(),
-            },
-        };
-        if self.status == "Saved" && matches!(self.compiler, Some(Compiler::Latex(_))) {
-            self.update_preview(window, cx);
+    /// Other programs may have changed files while we were in the background.
+    fn look_for_outside_changes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.scan_folder(cx);
+        for open in &self.documents {
+            open.document
+                .update(cx, |document, cx| document.reload(window, cx));
         }
+    }
+
+    /// The file to compile to see `document`: the project's main file, the
+    /// one a LaTeX comment names, or the document itself.
+    fn main_file_of(&self, document: &Document, cx: &App) -> Option<PathBuf> {
+        let Some(path) = document.path() else {
+            return Some(PathBuf::from(UNTITLED));
+        };
+        let language = language_of(path);
+        if let Some(main) = self.chosen_main_file(cx)
+            && self.folder.as_ref().is_some_and(|it| path.starts_with(it))
+            && (language_of(main) == language || language == "bibtex")
+            && main.exists()
+        {
+            return Some(main.clone());
+        }
+        if language == "latex"
+            && let Some(root) = root_comment(&document.text(cx))
+            && let Ok(root) = path.parent()?.join(root).canonicalize()
+            && can_compile(&root)
+        {
+            return Some(root);
+        }
+        can_compile(path).then(|| path.to_path_buf())
+    }
+
+    fn chosen_main_file<'a>(&self, cx: &'a App) -> Option<&'a PathBuf> {
+        cx.global::<Settings>()
+            .main_files
+            .get(self.folder.as_ref()?)
+    }
+
+    fn choose_main_file(
+        &mut self,
+        main: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(folder) = self.folder.clone() else {
+            return;
+        };
+        Settings::update(cx, |settings| {
+            match main {
+                Some(main) => settings.main_files.insert(folder, main),
+                None => settings.main_files.remove(&folder),
+            };
+        });
+        self.activate(self.active, window, cx);
+    }
+
+    /// Creates and builds the preview if it does not exist yet.
+    fn ensure_preview_of(
+        &mut self,
+        document: &Entity<Document>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(main) = self.main_file_of(document.read(cx), cx) else {
+            return;
+        };
+        if self.previews.contains_key(&main) {
+            return;
+        }
+        let preview = match Preview::new(self.folder.as_deref(), &main) {
+            Ok(preview) => cx.new(|_| preview),
+            Err(error) => {
+                self.status = format!("No preview: {error:#}").into();
+                return;
+            }
+        };
+        let subscription = cx.observe(&preview, |this, preview, cx| {
+            this.mark_problems(&preview, cx);
+            cx.notify();
+        });
+        self.previews.insert(
+            main,
+            OpenPreview {
+                preview,
+                _subscription: subscription,
+            },
+        );
+        self.refresh_preview_of(document, true, window, cx);
+    }
+
+    /// Rebuilds after a change, or after saving if `saved`.
+    fn refresh_preview_of(
+        &mut self,
+        document: &Entity<Document>,
+        saved: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(preview) = self.preview_of(document, cx) else {
+            return;
+        };
+        if !saved && !preview.read(cx).is_live() {
+            return;
+        }
+        let open = self
+            .documents
+            .iter()
+            .map(|it| {
+                let document = it.document.read(cx);
+                let path = document.path().unwrap_or(Path::new(UNTITLED));
+                (path.to_path_buf(), document.text(cx))
+            })
+            .collect();
+        preview.update(cx, |preview, cx| preview.refresh(open, window, cx));
+    }
+
+    fn preview_of(&self, document: &Entity<Document>, cx: &App) -> Option<Entity<Preview>> {
+        let main = self.main_file_of(document.read(cx), cx)?;
+        Some(self.previews.get(&main)?.preview.clone())
+    }
+
+    fn active_preview(&self, cx: &App) -> Option<Entity<Preview>> {
+        self.preview_of(self.active_document()?, cx)
+    }
+
+    fn drop_unused_previews(&mut self, cx: &App) {
+        let used: Vec<_> = self
+            .documents
+            .iter()
+            .filter_map(|it| self.main_file_of(it.document.read(cx), cx))
+            .collect();
+        self.previews.retain(|main, _| used.contains(main));
+    }
+
+    fn mark_problems(&self, preview: &Entity<Preview>, cx: &mut Context<Self>) {
+        for open in &self.documents {
+            if self.preview_of(&open.document, cx).as_ref() != Some(preview) {
+                continue;
+            }
+            let document = open.document.read(cx);
+            let path = document.path().unwrap_or(Path::new(UNTITLED)).to_path_buf();
+            let editor = document.editor.clone();
+            let problems: Vec<Problem> = {
+                let preview = preview.read(cx);
+                preview
+                    .problems
+                    .iter()
+                    .filter(|it| preview.path_of(it).as_deref() == Some(&path))
+                    .cloned()
+                    .collect()
+            };
+            editor.update(cx, |editor, cx| {
+                editor.show_problems(&problems.iter().collect::<Vec<_>>(), cx);
+            });
+        }
+    }
+
+    /// Saves, asking for a place or a decision if needed. Resolves to whether
+    /// the document is saved.
+    fn save(
+        &mut self,
+        document: Entity<Document>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Task<bool> {
+        let folder = self.folder.clone().or_else(dirs::home_dir);
+        cx.spawn_in(window, async move |this, cx| {
+            if document.read_with(cx, |document, _| document.path().is_none()) {
+                let folder = folder.unwrap_or_default();
+                let Ok(answer) =
+                    cx.update(|_, cx| cx.prompt_for_new_path(&folder, Some("untitled.typ")))
+                else {
+                    return false;
+                };
+                let Ok(Ok(Some(path))) = answer.await else {
+                    return false;
+                };
+                match TextFile::create(&path) {
+                    Ok(file) => document.update(cx, |document, cx| document.set_file(file, cx)),
+                    Err(error) => {
+                        this.update(cx, |this, cx| this.report_save(Err(error), cx))
+                            .ok();
+                        return false;
+                    }
+                }
+            } else if document.update(cx, |document, cx| document.conflicts_with_disk(cx)) {
+                let question = cx.update(|window, cx| {
+                    let name = document.read(cx).title();
+                    window.prompt(
+                        PromptLevel::Warning,
+                        &format!("Another program changed {name}."),
+                        Some("Saving replaces that version with yours."),
+                        &["Overwrite", "Cancel"],
+                        cx,
+                    )
+                });
+                let Ok(question) = question else {
+                    return false;
+                };
+                if question.await != Ok(0) {
+                    return false;
+                }
+            }
+            this.update_in(cx, |this, window, cx| {
+                let result = document.update(cx, |document, cx| document.save(cx));
+                let saved = result.is_ok();
+                this.report_save(result, cx);
+                if saved {
+                    this.ensure_preview_of(&document, window, cx);
+                    this.refresh_preview_of(&document, true, window, cx);
+                    this.drop_unused_previews(cx);
+                    this.scan_folder(cx);
+                }
+                saved
+            })
+            .unwrap_or(false)
+        })
+    }
+
+    fn report_save(&mut self, result: std::io::Result<()>, cx: &mut Context<Self>) {
+        self.status = match result {
+            Ok(()) => "Saved".into(),
+            Err(error) => format!("Could not save: {error}").into(),
+        };
         cx.notify();
     }
-}
 
-impl Drop for Workspace {
-    fn drop(&mut self) {
-        self.cancel.cancel();
-    }
-}
-
-type Built = (Option<Vec<PageImage>>, Vec<Problem>);
-
-/// `None` if cancelled; no pages if the document has errors.
-fn build(
-    compiler: &Compiler,
-    text: &str,
-    cancel: &Cancel,
-    scale: f32,
-) -> anyhow::Result<Option<Built>> {
-    let output = match compiler {
-        Compiler::Typst(compiler) => Some(compiler.lock().expect("compiler lock").compile(text)),
-        Compiler::Latex(builder) => builder.build(cancel)?,
-    };
-    let Some(Output { pdf, problems }) = output else {
-        return Ok(None);
-    };
-    let pages = pdf.map(|pdf| render_pages(pdf, scale)).transpose()?;
-    Ok(Some((pages, problems)))
-}
-
-fn compiler_for(path: Option<&Path>) -> Result<Compiler, SharedString> {
-    let path = path.unwrap_or(Path::new("/welcome.typ"));
-    let compiler = match language_of(path) {
-        "typst" => {
-            let root = path.parent().unwrap_or(Path::new("/"));
-            typst::Compiler::new(root, path)
-                .map(|compiler| Compiler::Typst(Arc::new(Mutex::new(compiler))))
+    /// Saves or discards changes as the user decides. Resolves to whether the
+    /// documents may be closed.
+    fn settle_changes(
+        &mut self,
+        documents: Vec<Entity<Document>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Task<bool> {
+        let dirty: Vec<_> = documents
+            .into_iter()
+            .filter(|document| document.read(cx).is_dirty())
+            .collect();
+        if dirty.is_empty() {
+            return Task::ready(true);
         }
-        "latex"
-            if path
-                .extension()
-                .is_some_and(|it| it == "tex" || it == "ltx") =>
-        {
-            latex::Builder::new(path).map(|builder| Compiler::Latex(Arc::new(builder)))
+        if self.asking {
+            return Task::ready(false);
         }
-        _ => return Err("No preview for this file type.".into()),
-    };
-    compiler.map_err(|error| format!("No preview: {error:#}").into())
+        self.asking = true;
+        let names: Vec<_> = dirty
+            .iter()
+            .map(|document| document.read(cx).title().to_string())
+            .collect();
+        let answer = window.prompt(
+            PromptLevel::Warning,
+            "Save your changes?",
+            Some(&format!("Not saved yet: {}", names.join(", "))),
+            &["Save", "Discard", "Cancel"],
+            cx,
+        );
+        cx.spawn_in(window, async move |this, cx| {
+            let answer = answer.await;
+            this.update(cx, |this, _| this.asking = false).ok();
+            match answer {
+                Ok(0) => {
+                    for document in dirty {
+                        let Ok(saved) =
+                            this.update_in(cx, |this, window, cx| this.save(document, window, cx))
+                        else {
+                            return false;
+                        };
+                        if !saved.await {
+                            return false;
+                        }
+                    }
+                    true
+                }
+                Ok(1) => true,
+                _ => false,
+            }
+        })
+    }
+
+    fn close_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(document) = self.documents.get(index).map(|it| it.document.clone()) else {
+            return;
+        };
+        let settled = self.settle_changes(vec![document.clone()], window, cx);
+        cx.spawn_in(window, async move |this, cx| {
+            if !settled.await {
+                return;
+            }
+            this.update_in(cx, |this, window, cx| {
+                // Other tabs may have moved while the question was open.
+                let Some(index) = this.documents.iter().position(|it| it.document == document)
+                else {
+                    return;
+                };
+                this.documents.remove(index);
+                let active = if index < this.active {
+                    this.active - 1
+                } else {
+                    this.active.min(this.documents.len().saturating_sub(1))
+                };
+                this.activate(active, window, cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Whether the window may close right now. Otherwise asks, and closes it
+    /// afterwards if the user agrees.
+    fn may_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let documents: Vec<_> = self
+            .documents
+            .iter()
+            .map(|it| it.document.clone())
+            .collect();
+        if !documents.iter().any(|it| it.read(cx).is_dirty()) {
+            return true;
+        }
+        let settled = self.settle_changes(documents, window, cx);
+        cx.spawn_in(window, async move |_, cx| {
+            if settled.await {
+                cx.update(|window, _| window.remove_window()).ok();
+            }
+        })
+        .detach();
+        false
+    }
+
+    fn ask_for_path(&mut self, folder: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let answer = cx.prompt_for_paths(PathPromptOptions {
+            files: !folder,
+            directories: folder,
+            multiple: false,
+            prompt: None,
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let path = match answer.await {
+                Ok(Ok(Some(paths))) => paths.into_iter().next(),
+                Ok(Err(error)) => {
+                    this.update(cx, |this, cx| {
+                        this.status = format!("Cannot show the file dialog: {error:#}").into();
+                        cx.notify();
+                    })
+                    .ok();
+                    None
+                }
+                _ => None,
+            };
+            let Some(path) = path else { return };
+            this.update_in(cx, |this, window, cx| {
+                if folder {
+                    this.open_folder(path, cx);
+                    this.activate(0, window, cx);
+                } else {
+                    this.open_path(&path, None, window, cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn render_files(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let this = cx.weak_entity();
+        let main = self.chosen_main_file(cx).cloned();
+        let menu_main = main.clone();
+        let menu_this = this.clone();
+        tree(&self.files, move |index, entry, selected, _, _| {
+            let path = path_of(entry);
+            let icon = match (entry.is_folder(), entry.is_expanded()) {
+                (true, true) => IconName::FolderOpen,
+                (true, false) => IconName::Folder,
+                (false, _) => IconName::FileText,
+            };
+            let is_main = main.as_ref() == Some(&path);
+            let item = ListItem::new(index)
+                .selected(selected)
+                .pl(px(8. + 14. * entry.depth() as f32))
+                .py_0p5()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .text_sm()
+                        .child(Icon::new(icon).small())
+                        .child(entry.item().label.clone())
+                        .when(is_main, |row| row.child(Icon::new(IconName::Star).xsmall())),
+                );
+            if entry.is_folder() {
+                return item;
+            }
+            let this = this.clone();
+            item.on_click(move |_, window, cx| {
+                this.update(cx, |this, cx| this.open_path(&path, None, window, cx))
+                    .ok();
+            })
+        })
+        .context_menu(move |_, entry, menu, _, _| {
+            let path = path_of(entry);
+            if entry.is_folder() || !can_compile(&path) {
+                return menu;
+            }
+            let is_main = menu_main.as_ref() == Some(&path);
+            let this = menu_this.clone();
+            menu.item(PopupMenuItem::new("Main file").checked(is_main).on_click(
+                move |_, window, cx| {
+                    let main = (!is_main).then(|| path.clone());
+                    this.update(cx, |this, cx| this.choose_main_file(main, window, cx))
+                        .ok();
+                },
+            ))
+        })
+        .size_full()
+    }
+
+    fn render_tabs(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let this = cx.weak_entity();
+        let tabs = self.documents.iter().enumerate().map(|(index, open)| {
+            let document = open.document.read(cx);
+            let title = document.title();
+            let label = if document.is_dirty() {
+                format!("● {title}")
+            } else {
+                title.to_string()
+            };
+            Tab::new().label(label).suffix(
+                Button::new(("close", index))
+                    .ghost()
+                    .xsmall()
+                    .icon(Icon::new(IconName::X))
+                    .accessibility_label(format!("Close {title}"))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        cx.stop_propagation();
+                        this.close_tab(index, window, cx);
+                    })),
+            )
+        });
+        TabBar::new("tabs")
+            .selected_index(self.active)
+            .children(tabs)
+            .on_click(move |index, window, cx| {
+                this.update(cx, |this, cx| this.activate(*index, window, cx))
+                    .ok();
+            })
+            .suffix(self.render_tools(cx))
+    }
+
+    fn render_tools(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let dark = cx.theme().is_dark();
+        let settings = cx.global::<Settings>();
+        let (appearance, dim) = (settings.appearance, settings.dim_pages);
+        let icon = if dark { IconName::Sun } else { IconName::Moon };
+        let hint = if dark { "Light mode" } else { "Dark mode" };
+        div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .px_2()
+            .child(
+                Button::new("open-folder")
+                    .ghost()
+                    .small()
+                    .icon(Icon::new(IconName::FolderOpen))
+                    .tooltip("Open folder")
+                    .accessibility_label("Open folder")
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.ask_for_path(true, window, cx);
+                    })),
+            )
+            .when(dark, |tools| {
+                tools.child(
+                    Button::new("dim-pages")
+                        .ghost()
+                        .small()
+                        .selected(dim)
+                        .icon(Icon::new(IconName::SunDim))
+                        .tooltip("Dim preview pages")
+                        .accessibility_label("Dim preview pages")
+                        .on_click(cx.listener(|_, _, window, cx| {
+                            Settings::update(cx, |it| it.dim_pages = !it.dim_pages);
+                            window.refresh();
+                        })),
+                )
+            })
+            .child(
+                div()
+                    .id("appearance-area")
+                    .child(
+                        Button::new("appearance")
+                            .ghost()
+                            .small()
+                            .icon(Icon::new(icon))
+                            .tooltip(format!("{hint} (right-click for more)"))
+                            .accessibility_label(hint)
+                            .on_click(|_, window, cx| toggle_appearance(window, cx)),
+                    )
+                    .context_menu(move |menu, _, _| {
+                        [
+                            ("Same as system", Appearance::System),
+                            ("Light", Appearance::Light),
+                            ("Dark", Appearance::Dark),
+                        ]
+                        .into_iter()
+                        .fold(menu, |menu, (label, choice)| {
+                            menu.item(
+                                PopupMenuItem::new(label)
+                                    .checked(choice == appearance)
+                                    .on_click(move |_, window, cx| {
+                                        set_appearance(choice, window, cx);
+                                    }),
+                            )
+                        })
+                    }),
+            )
+    }
+
+    fn render_problems(
+        &self,
+        preview: &Entity<Preview>,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
+        let preview = preview.read(cx);
+        if preview.problems.is_empty() {
+            return None;
+        }
+        let rows: Vec<_> =
+            preview
+                .problems
+                .iter()
+                .enumerate()
+                .map(|(index, problem)| {
+                    let place = problem.place.as_ref();
+                    let target = preview.path_of(problem).zip(place.map(|it| it.line));
+                    let place = place.map(|it| format!("{}:{}", it.file.display(), it.line));
+                    let hints: String = problem.hints.iter().map(|it| format!(" ({it})")).collect();
+                    let (icon, color) = if problem.is_error {
+                        (IconName::CircleX, cx.theme().danger)
+                    } else {
+                        (IconName::TriangleAlert, cx.theme().warning)
+                    };
+                    div()
+                        .id(("problem", index))
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .px_3()
+                        .py_0p5()
+                        .text_sm()
+                        .child(Icon::new(icon).small().text_color(color))
+                        .child(format!("{}{hints}", problem.message))
+                        .children(place.map(|place| {
+                            div().text_color(cx.theme().muted_foreground).child(place)
+                        }))
+                        .when_some(target, |row, (path, line)| {
+                            let path = Rc::new(path);
+                            row.cursor_pointer()
+                                .hover(|row| row.bg(cx.theme().muted))
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.open_path(&path, Some(line), window, cx);
+                                }))
+                        })
+                })
+                .collect();
+        Some(
+            div()
+                .id("problems")
+                .max_h(px(150.))
+                .overflow_y_scroll()
+                .border_t_1()
+                .border_color(cx.theme().border)
+                .py_1()
+                .children(rows),
+        )
+    }
 }
 
-fn to_page(page: PageImage, scale: f32) -> Page {
-    let zoom = ZOOM / scale;
-    let (width, height) = (page.width, page.height);
-    let mut pixels = page.rgba;
-    // GPUI wants BGRA.
-    for pixel in pixels.as_chunks_mut::<4>().0 {
-        pixel.swap(0, 2);
-    }
-    let buffer =
-        image::RgbaImage::from_raw(width, height, pixels).expect("a page has four bytes per pixel");
-    Page {
-        image: Arc::new(RenderImage::new(smallvec::smallvec![image::Frame::new(
-            buffer
-        )])),
-        width: width as f32 * zoom,
-        height: height as f32 * zoom,
-    }
+fn path_of(entry: &TreeEntry) -> PathBuf {
+    PathBuf::from(entry.item().id.as_ref())
+}
+
+fn tree_items(entries: Vec<Entry>, expanded: &[SharedString]) -> Vec<TreeItem> {
+    entries
+        .into_iter()
+        // The tree identifies files by text.
+        .filter_map(|entry| {
+            let id = SharedString::from(entry.path.to_str()?.to_string());
+            let is_expanded = expanded.contains(&id);
+            let item = TreeItem::new(id, entry.name);
+            Some(match entry.children {
+                Some(children) => item
+                    .folder(true)
+                    .expanded(is_expanded)
+                    .children(tree_items(children, expanded)),
+                None => item,
+            })
+        })
+        .collect()
 }
 
 impl Render for Workspace {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.theme();
-        let problem = self.problems.first().map(|problem| {
-            let kind = if problem.is_error { "Error" } else { "Warning" };
-            let hints: String = problem.hints.iter().map(|it| format!(" ({it})")).collect();
-            let place = problem.place.as_ref().map_or(String::new(), |place| {
-                format!(" in {}, line {}", place.file.display(), place.line)
-            });
-            SharedString::from(format!("{kind}{place}: {}{hints}", problem.message))
+        let preview = self.active_preview(cx);
+        let problems = preview.as_ref().and_then(|preview| {
+            self.render_problems(preview, cx)
+                .map(IntoElement::into_any_element)
         });
+        let editor = self
+            .active_document()
+            .map(|document| document.read(cx).editor.clone());
+        let status = if self.status.is_empty() {
+            preview
+                .as_ref()
+                .map_or_else(Default::default, |it| it.read(cx).status.clone())
+        } else {
+            self.status.clone()
+        };
+        let files = self
+            .folder
+            .is_some()
+            .then(|| self.render_files(cx).into_any_element());
+        let empty = div()
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_color(cx.theme().muted_foreground)
+            .child("Open a file to start writing.");
+        let theme = cx.theme();
+        let border = theme.border;
         div()
+            .key_context("Workspace")
             .size_full()
             .flex()
             .flex_col()
             .bg(theme.background)
             .text_color(theme.foreground)
-            .on_action(cx.listener(|this, _: &Save, window, cx| this.save(window, cx)))
+            .on_action(cx.listener(|this, _: &Save, window, cx| {
+                if let Some(document) = this.active_document().cloned() {
+                    this.save(document, window, cx).detach();
+                }
+            }))
+            .on_action(cx.listener(|this, _: &OpenFile, window, cx| {
+                this.ask_for_path(false, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &OpenFolder, window, cx| {
+                this.ask_for_path(true, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &CloseTab, window, cx| {
+                this.close_tab(this.active, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &Quit, window, cx| {
+                if this.may_close(window, cx) {
+                    window.remove_window();
+                }
+            }))
+            .on_action(|_: &ToggleAppearance, window, cx| toggle_appearance(window, cx))
+            .child(self.render_tabs(cx))
             .child(
-                div()
-                    .flex()
-                    .flex_1()
-                    .min_h_0()
-                    .child(div().flex_1().min_w_0().child(self.editor.clone()))
-                    .child(
-                        div()
-                            .id("preview")
-                            .flex_1()
-                            .min_w_0()
-                            .overflow_scroll()
-                            .border_l_1()
-                            .border_color(theme.border)
-                            .bg(theme.muted)
-                            .p_4()
-                            .flex()
-                            .flex_col()
-                            .gap_4()
-                            .children(self.pages.iter().map(|page| {
-                                img(page.image.clone())
-                                    .flex_none()
-                                    .w(px(page.width))
-                                    .h(px(page.height))
-                            })),
-                    ),
+                div().flex_1().min_h_0().child(
+                    h_resizable("panes")
+                        .when_some(files, |panes, files| {
+                            panes.child(resizable_panel().size(px(220.)).child(files))
+                        })
+                        .child(resizable_panel().child(match editor {
+                            Some(editor) => editor.into_any_element(),
+                            None => empty.into_any_element(),
+                        }))
+                        .when_some(preview, |panes, preview| {
+                            panes.child(resizable_panel().child(preview))
+                        }),
+                ),
             )
+            .children(problems)
             .child(
                 div()
-                    .h(px(28.))
+                    .h(px(26.))
+                    .flex_none()
                     .px_3()
                     .flex()
                     .items_center()
                     .border_t_1()
-                    .border_color(theme.border)
+                    .border_color(border)
                     .text_sm()
-                    .child(if self.status.is_empty() {
-                        problem.unwrap_or_default()
-                    } else {
-                        self.status.clone()
-                    }),
+                    .child(status),
             )
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use std::fs;
-
-    use gpui_kit::{Focusable as _, TestAppContext, base::Root, test::TestWindowExt as _};
-
-    use super::*;
-
-    #[gpui_kit::test]
-    fn typing_then_saving_writes_the_file(cx: &mut TestAppContext) {
-        cx.update(crate::init);
-        let folder = tempfile::tempdir().unwrap();
-        let path = folder.path().join("note.txt");
-        fs::write(&path, "text").unwrap();
-        let document = TextFile::open(&path).unwrap();
-        let mut workspace = None;
-        let window = cx.add_window(|window, cx| {
-            let view = cx.new(|cx| Workspace::new(Some(document), window, cx));
-            workspace = Some(view.clone());
-            Root::new(view, window, cx)
-        });
-        let workspace = workspace.unwrap();
-        cx.update_window(window.into(), |_, window, cx| {
-            window.render_frame(cx);
-            let focus = workspace.read(cx).editor.focus_handle(cx);
-            window.focus(&focus, cx);
-            window.render_frame(cx);
-            window.input("new ", cx);
-        })
-        .unwrap();
-        cx.run_until_parked();
-        cx.update_window(window.into(), |_, window, cx| {
-            window.press(crate::SAVE_KEY, cx);
-        })
-        .unwrap();
-        cx.run_until_parked();
-        assert_eq!(fs::read_to_string(&path).unwrap(), "new text");
-        workspace.read_with(cx, |workspace, _| assert_eq!(workspace.status, "Saved"));
-    }
-}
+mod tests;

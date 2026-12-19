@@ -106,19 +106,27 @@ impl Builder {
 
 /// Honours `% !TEX program = xelatex`, as most LaTeX editors do.
 fn engine_option(source: &str) -> &'static str {
-    let program = source.lines().take(20).find_map(|line| {
-        let comment = line.trim().strip_prefix('%')?.trim();
-        let (key, value) = comment.split_once('=')?;
-        let key = key.to_ascii_lowercase();
-        let mut words = key.split_whitespace();
-        (words.next()? == "!tex" && matches!(words.next()?, "program" | "ts-program"))
-            .then(|| value.trim().to_ascii_lowercase())
-    });
-    match program.as_deref() {
+    let program = magic_comment(source, &["program", "ts-program"]);
+    match program.map(str::to_ascii_lowercase).as_deref() {
         Some("xelatex") => "-pdfxe",
         Some("lualatex") => "-pdflua",
         _ => "-pdf",
     }
+}
+
+/// The main file named by `% !TEX root = ../thesis.tex`, relative to the file.
+pub fn root_comment(source: &str) -> Option<&str> {
+    magic_comment(source, &["root"])
+}
+
+fn magic_comment<'a>(source: &'a str, keys: &[&str]) -> Option<&'a str> {
+    source.lines().take(20).find_map(|line| {
+        let comment = line.trim().strip_prefix('%')?.trim();
+        let (key, value) = comment.split_once('=')?;
+        let key = key.to_ascii_lowercase();
+        let mut words = key.split_whitespace();
+        (words.next()? == "!tex" && keys.contains(&words.next()?)).then(|| value.trim())
+    })
 }
 
 /// Returns whether the command succeeded, or `None` if it was cancelled.
@@ -260,6 +268,10 @@ mod tests {
         assert_eq!(engine_option("\\documentclass{article}"), "-pdf");
         assert_eq!(engine_option("% !TEX program = xelatex\n"), "-pdfxe");
         assert_eq!(engine_option("%!TeX TS-program = LuaLaTeX\n"), "-pdflua");
+        assert_eq!(
+            root_comment("% !TEX root = ../a b.tex\n"),
+            Some("../a b.tex")
+        );
     }
 
     #[test]

@@ -7,12 +7,15 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+dirs.workspace = true
 gpui-kit.workspace = true
 image.workspace = true
 lsp-types.workspace = true
 rustex-collab.workspace = true
 rustex-project.workspace = true
 rustex-typeset.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 smallvec.workspace = true
 tree-sitter-latex.workspace = true
 tree-sitter-typst.workspace = true

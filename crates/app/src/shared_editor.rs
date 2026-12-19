@@ -4,8 +4,8 @@ use gpui_kit::{
     InteractiveElement as _, IntoElement, ParentElement as _, Render, Styled as _, Subscription,
     Window,
     base::input::{
-        InputEditsEvent, RangeDecoration, RangeDecorationCollection, RangeDecorationStyle, Redo,
-        RopeExt as _, Undo,
+        Diagnostic, DiagnosticSeverity, InputEditsEvent, Position, RangeDecoration,
+        RangeDecorationCollection, RangeDecorationStyle, Redo, RopeExt as _, Undo,
     },
     canvas,
     component::input::{Editor, EditorState},
@@ -13,6 +13,7 @@ use gpui_kit::{
 };
 use rustex_collab::SharedText;
 use rustex_project::TextEdit;
+use rustex_typeset::Problem;
 
 /// The text changed, by whoever.
 pub struct Changed;
@@ -85,6 +86,64 @@ impl SharedEditor {
 
     pub fn text(&self) -> String {
         self.doc.text()
+    }
+
+    pub fn set_language(&mut self, language: &'static str, cx: &mut Context<Self>) {
+        self.state
+            .update(cx, |state, cx| state.set_highlighter(language, cx));
+    }
+
+    /// Changes the text as if typed, touching only what differs.
+    pub fn replace_text(&mut self, new: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let old = self.doc.text();
+        let edit = TextEdit::new(0..old.len(), new).trimmed(&old);
+        if !edit.is_empty() {
+            self.state.update(cx, |state, cx| {
+                let caret = edit.map_offset(state.cursor());
+                apply_edit(state, &edit, window, cx);
+                state.set_selected_range(caret..caret, cx);
+            });
+        }
+    }
+
+    /// Puts the caret at the start of a line, counted from 1.
+    pub fn go_to_line(&mut self, line: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.state.update(cx, |state, cx| {
+            let position = Position::new(line.saturating_sub(1) as u32, 0);
+            state.set_cursor_position(position, window, cx);
+            state.focus(window, cx);
+        });
+    }
+
+    /// Marks problems in the text. Those without a range mark their line.
+    pub fn show_problems(&mut self, problems: &[&Problem], cx: &mut Context<Self>) {
+        self.state.update(cx, |state, cx| {
+            let text = state.text().clone();
+            let Some(marks) = state.diagnostics_mut() else {
+                return;
+            };
+            marks.reset(&text);
+            for problem in problems {
+                let Some(place) = &problem.place else {
+                    continue;
+                };
+                let range = place.range.clone().unwrap_or_else(|| {
+                    let row = place.line.saturating_sub(1);
+                    text.line_start_offset(row)..text.line_end_offset(row)
+                });
+                let [start, end] =
+                    [range.start, range.end].map(|at| text.offset_to_position(at.min(text.len())));
+                let severity = if problem.is_error {
+                    DiagnosticSeverity::Error
+                } else {
+                    DiagnosticSeverity::Warning
+                };
+                marks.push(
+                    Diagnostic::new(start..end, problem.message.clone()).with_severity(severity),
+                );
+            }
+            cx.notify();
+        });
     }
 
     /// Merges a collaborator's update. Must run in an update of its own, so
@@ -214,13 +273,7 @@ impl SharedEditor {
             let mut selections = state.selections();
             let scroll = state.scroll_y_f64();
             for edit in &edits {
-                let text = state.text();
-                let range = lsp_types::Range::new(
-                    text.offset_to_position(edit.range.start),
-                    text.offset_to_position(edit.range.end),
-                );
-                let edit = lsp_types::TextEdit::new(range, edit.new_text.clone());
-                state.apply_lsp_edits(&vec![edit], window, cx);
+                apply_edit(state, edit, window, cx);
             }
             if follow {
                 let caret = edits
@@ -260,6 +313,21 @@ impl SharedEditor {
             .collect();
         self.peer_selections.set(selections, cx);
     }
+}
+
+fn apply_edit(
+    state: &mut EditorState,
+    edit: &TextEdit,
+    window: &mut Window,
+    cx: &mut Context<EditorState>,
+) {
+    let text = state.text();
+    let range = lsp_types::Range::new(
+        text.offset_to_position(edit.range.start),
+        text.offset_to_position(edit.range.end),
+    );
+    let edit = lsp_types::TextEdit::new(range, edit.new_text.clone());
+    state.apply_lsp_edits(&vec![edit], window, cx);
 }
 
 impl Focusable for SharedEditor {

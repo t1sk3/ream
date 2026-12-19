@@ -4,7 +4,7 @@ Follows the milestones in [PLAN.md](PLAN.md). Last updated 2026-12-19.
 
 ## Now
 
-Milestone 0 is done except for the items marked open. Milestone 1, the MVP, is in progress. Next: project folders with a file tree and tabs.
+Milestone 0 is done except for the items marked open. Milestone 1, the MVP, is in progress. Next: crash recovery and autosave.
 
 ## Milestone 0: foundation and risk checks
 
@@ -22,11 +22,13 @@ Milestone 0 is done except for the items marked open. Milestone 1, the MVP, is i
 - [x] LaTeX build on open and save with an installed latexmk: bibliography, engine comment (`% !TEX program = xelatex`), cancelling. Intermediate files stay out of the project.
 - [x] Highlighting for `.tex` and `.typ`
 - [x] Save in one step, line endings preserved
-- [ ] Error list: errors are parsed with file and line, but only the first shows, in the status bar. Inline marks and the raw log are missing.
-- [ ] Project folder, file tree, tabs, autosave, crash recovery
-- [ ] Ask before closing with unsaved changes
-- [ ] Light and dark mode toggle that starts from the system setting and is remembered
-- [ ] Choose the main file of a LaTeX project
+- [x] Error list under the editor, with a click to the line, and marks in the text
+- [ ] Raw LaTeX log
+- [x] Project folder, file tree and tabs. Typst previews use unsaved text from every open tab.
+- [x] Ask before closing with unsaved changes, and before overwriting a change made by another program
+- [x] Light and dark mode toggle that starts from the system setting and is remembered, with optional dimmed pages
+- [x] Choose the main file, in the file tree or with `% !TEX root`
+- [ ] Autosave and crash recovery
 - [ ] Find and replace: the editor component has it; not checked yet
 - [ ] Highlighting for `.bib`
 - [ ] Completion and hover through tinymist and texlab
@@ -59,15 +61,19 @@ Milestone 0 is done except for the items marked open. Milestone 1, the MVP, is i
 - **Broken toolchain install.** The first pinned toolchain installed without cargo, probably because RustRover and the terminal installed it at the same time. Reinstalling fixed it.
 - **A hang that was none.** The LaTeX tests seemed to freeze. Testing one crate alone recompiled Typst with other features, and the time limit cut it off. Use `--workspace`.
 
+- **Blank buttons.** The toolkit ships only some of its icons and draws nothing for the rest. The missing ones are now embedded, and a test checks every icon in use.
+
 ## Known gaps
 
 - Building on this computer needs `sudo dnf install libxkbcommon-x11-devel`. Until then linking fails with "unable to find -lxkbcommon-x11".
 - A collaborator's edit above the visible part shifts the text on screen.
 - Edits from others are not shown in a read-only editor, which the viewer role will need.
 - Typst packages are refused until the download manager exists.
-- Closing the window discards unsaved changes without asking.
+- A crash loses unsaved changes.
+- The file tree only shows files; creating, renaming and deleting them is missing. It refreshes when the window gets focus or a file is saved.
+- LaTeX builds use the saved files, so other tabs with unsaved changes are not in the result. Nor does a change by another program start a build.
+- File and folder dialogs, the right-click menus and clicks in the error list have not been tried by hand. The system theme changing while Rustex runs has not either.
 - A LaTeX build that never ends keeps running if Rustex is closed meanwhile, and the temporary build folder may stay behind.
-- LaTeX builds always treat the open file as the main file.
 - LaTeX builds are tested on Linux only. The Windows code for stopping a build has never been compiled.
 
 ## Waiting for a decision

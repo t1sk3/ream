@@ -1,0 +1,220 @@
+use std::fs;
+
+use gpui_kit::{
+    AnyWindowHandle, TestAppContext, VisualTestContext, base::Root, test::TestWindowExt as _,
+};
+
+use super::*;
+use crate::key;
+
+struct Fixture {
+    folder: tempfile::TempDir,
+    window: AnyWindowHandle,
+    workspace: Entity<Workspace>,
+}
+
+impl Fixture {
+    /// Opens a project with the given files.
+    fn new(files: &[(&str, &str)], cx: &mut TestAppContext) -> Self {
+        cx.update(|cx| crate::init(Settings::default(), cx));
+        let folder = tempfile::tempdir().unwrap();
+        for (name, text) in files {
+            fs::write(folder.path().join(name), text).unwrap();
+        }
+        let start = Start::Folder(folder.path().to_path_buf());
+        let mut workspace = None;
+        let window = cx.add_window(|window, cx| {
+            let view = cx.new(|cx| Workspace::new(start, window, cx));
+            workspace = Some(view.clone());
+            Root::new(view, window, cx)
+        });
+        cx.run_until_parked();
+        Self {
+            folder,
+            window: window.into(),
+            workspace: workspace.unwrap(),
+        }
+    }
+
+    fn update<R>(
+        &self,
+        cx: &mut TestAppContext,
+        f: impl FnOnce(&mut Workspace, &mut Window, &mut Context<Workspace>) -> R,
+    ) -> R {
+        let result = cx
+            .update_window(self.window, |_, window, cx| {
+                self.workspace.update(cx, |this, cx| f(this, window, cx))
+            })
+            .unwrap();
+        cx.run_until_parked();
+        result
+    }
+
+    fn open(&self, name: &str, cx: &mut TestAppContext) {
+        let path = self.folder.path().join(name);
+        self.update(cx, |this, window, cx| {
+            this.open_path(&path, None, window, cx)
+        });
+        cx.update_window(self.window, |_, window, cx| window.render_frame(cx))
+            .unwrap();
+    }
+
+    fn type_text(&self, text: &str, cx: &mut TestAppContext) {
+        cx.update_window(self.window, |_, window, cx| window.input(text, cx))
+            .unwrap();
+        cx.run_until_parked();
+    }
+
+    fn press(&self, keys: &str, cx: &mut TestAppContext) {
+        cx.update_window(self.window, |_, window, cx| {
+            window.press(keys, cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+    }
+
+    fn disk(&self, name: &str) -> String {
+        fs::read_to_string(self.folder.path().join(name)).unwrap()
+    }
+
+    fn tabs(&self, cx: &mut TestAppContext) -> Vec<String> {
+        self.workspace.read_with(cx, |this, cx| {
+            this.documents
+                .iter()
+                .map(|it| it.document.read(cx).title().to_string())
+                .collect()
+        })
+    }
+}
+
+#[gpui_kit::test]
+fn typing_then_saving_writes_the_file(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("note.txt", "text")], cx);
+    fixture.open("note.txt", cx);
+    fixture.type_text("new ", cx);
+    assert_eq!(fixture.disk("note.txt"), "text");
+    fixture.press(key!("s"), cx);
+    assert_eq!(fixture.disk("note.txt"), "new text");
+}
+
+#[gpui_kit::test]
+fn opening_a_file_twice_reuses_its_tab(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.txt", ""), ("b.txt", "")], cx);
+    for name in ["a.txt", "b.txt", "a.txt"] {
+        fixture.open(name, cx);
+    }
+    assert_eq!(fixture.tabs(cx), ["a.txt", "b.txt"]);
+    fixture
+        .workspace
+        .read_with(cx, |this, _| assert_eq!(this.active, 0));
+}
+
+#[gpui_kit::test]
+fn closing_a_changed_tab_asks_first(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.txt", "a"), ("b.txt", "b")], cx);
+    fixture.open("a.txt", cx);
+    fixture.open("b.txt", cx);
+    fixture.type_text("x", cx);
+
+    fixture.press(key!("w"), cx);
+    cx.simulate_prompt_answer("Cancel");
+    cx.run_until_parked();
+    assert_eq!(fixture.tabs(cx), ["a.txt", "b.txt"]);
+
+    fixture.press(key!("w"), cx);
+    cx.simulate_prompt_answer("Save");
+    cx.run_until_parked();
+    assert_eq!(fixture.tabs(cx), ["a.txt"]);
+    assert_eq!(fixture.disk("b.txt"), "xb");
+
+    fixture.press(key!("w"), cx);
+    assert!(!cx.has_pending_prompt());
+    assert!(fixture.tabs(cx).is_empty());
+}
+
+#[gpui_kit::test]
+fn closing_the_window_asks_about_changes(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.txt", "a")], cx);
+    fixture.open("a.txt", cx);
+    fixture.type_text("x", cx);
+    let mut visual = VisualTestContext::from_window(fixture.window, cx);
+    assert!(!visual.simulate_close());
+    cx.simulate_prompt_answer("Discard");
+    cx.run_until_parked();
+    assert!(cx.windows().is_empty());
+    assert_eq!(fixture.disk("a.txt"), "a");
+}
+
+#[gpui_kit::test]
+fn changes_by_other_programs_are_not_lost(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.txt", "one\ntwo")], cx);
+    fixture.open("a.txt", cx);
+    let path = fixture.folder.path().join("a.txt");
+
+    // Without own changes, the new version is shown.
+    fs::write(&path, "one\ntwo\nthree").unwrap();
+    fixture.update(cx, |this, window, cx| {
+        this.look_for_outside_changes(window, cx)
+    });
+    fixture.workspace.read_with(cx, |this, cx| {
+        let document = this.documents[0].document.read(cx);
+        assert_eq!(document.text(cx), "one\ntwo\nthree");
+        assert!(!document.is_dirty());
+    });
+
+    // With own changes, saving asks first.
+    fixture.type_text("mine ", cx);
+    fs::write(&path, "theirs").unwrap();
+    fixture.update(cx, |this, window, cx| {
+        this.look_for_outside_changes(window, cx)
+    });
+    fixture.press(key!("s"), cx);
+    cx.simulate_prompt_answer("Cancel");
+    cx.run_until_parked();
+    assert_eq!(fixture.disk("a.txt"), "theirs");
+    fixture.press(key!("s"), cx);
+    cx.simulate_prompt_answer("Overwrite");
+    cx.run_until_parked();
+    assert_eq!(fixture.disk("a.txt"), "mine one\ntwo\nthree");
+}
+
+#[gpui_kit::test]
+fn appearance_is_toggled_and_remembered(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.txt", "")], cx);
+    fixture.open("a.txt", cx);
+    let dark = |cx: &mut TestAppContext| cx.update(|cx| cx.theme().is_dark());
+    let before = dark(cx);
+    fixture.press(key!("shift-d"), cx);
+    assert_eq!(dark(cx), !before);
+    fixture.press(key!("shift-d"), cx);
+    assert_eq!(dark(cx), before);
+    cx.update(|cx| assert_ne!(cx.global::<Settings>().appearance, Appearance::System));
+}
+
+#[gpui_kit::test]
+fn parts_are_built_through_their_main_file(cx: &mut TestAppContext) {
+    let files = [
+        ("main.typ", "#include \"part.typ\""),
+        ("part.typ", "text"),
+        ("thesis.tex", ""),
+        ("chapter.tex", "% !TEX root = thesis.tex\n"),
+        ("notes.txt", ""),
+    ];
+    let fixture = Fixture::new(&files, cx);
+    let folder = fixture.folder.path().canonicalize().unwrap();
+    let main_of = |name: &str, cx: &mut TestAppContext| {
+        let (file, text) = TextFile::open(&folder.join(name)).unwrap();
+        fixture.update(cx, |this, window, cx| {
+            let document = cx.new(|cx| Document::open(file, text, window, cx));
+            this.main_file_of(document.read(cx), cx)
+        })
+    };
+    assert_eq!(main_of("part.typ", cx), Some(folder.join("part.typ")));
+    assert_eq!(main_of("chapter.tex", cx), Some(folder.join("thesis.tex")));
+    assert_eq!(main_of("notes.txt", cx), None);
+    fixture.update(cx, |this, window, cx| {
+        this.choose_main_file(Some(folder.join("main.typ")), window, cx);
+    });
+    assert_eq!(main_of("part.typ", cx), Some(folder.join("main.typ")));
+    assert_eq!(main_of("chapter.tex", cx), Some(folder.join("thesis.tex")));
+}

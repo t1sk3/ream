@@ -1,0 +1,52 @@
+use std::borrow::Cow;
+
+use gpui_kit::{
+    AssetSource, Result, SharedString,
+    assets::{Assets, icon_assets},
+};
+
+// Icons we use that the toolkit does not embed by default.
+icon_assets!(ExtraIcons, [SunDim, X]);
+
+pub struct AppAssets;
+
+impl AssetSource for AppAssets {
+    fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
+        match ExtraIcons.load(path)? {
+            Some(icon) => Ok(Some(icon)),
+            None => Assets.load(path),
+        }
+    }
+
+    fn list(&self, path: &str) -> Result<Vec<SharedString>> {
+        let mut paths = ExtraIcons.list(path)?;
+        paths.extend(Assets.list(path)?);
+        Ok(paths)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::assets::IconName;
+
+    use super::*;
+
+    #[test]
+    fn every_icon_we_show_is_embedded() {
+        for icon in [
+            IconName::CircleX,
+            IconName::FileText,
+            IconName::Folder,
+            IconName::FolderOpen,
+            IconName::Moon,
+            IconName::Star,
+            IconName::Sun,
+            IconName::SunDim,
+            IconName::TriangleAlert,
+            IconName::X,
+        ] {
+            let path = icon.path();
+            assert!(matches!(AppAssets.load(&path), Ok(Some(_))), "{path}");
+        }
+    }
+}

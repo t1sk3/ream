@@ -16,7 +16,7 @@ struct Session {
 
 impl Session {
     fn start(text: &str, cx: &mut TestAppContext) -> Self {
-        cx.update(crate::init);
+        cx.update(|cx| crate::init(Default::default(), cx));
         let doc = SharedText::new(text).unwrap();
         let peer = SharedText::from_snapshot(&doc.snapshot().unwrap()).unwrap();
         let mut editor = None;
@@ -116,11 +116,6 @@ impl Session {
     }
 }
 
-#[cfg(target_os = "macos")]
-const UNDO: &str = "cmd-z";
-#[cfg(not(target_os = "macos"))]
-const UNDO: &str = "ctrl-z";
-
 #[gpui_kit::test]
 fn typing_and_remote_edits_merge(cx: &mut TestAppContext) {
     let mut session = Session::start("één\nlast", cx);
@@ -150,9 +145,9 @@ fn undo_only_reverts_local_typing(cx: &mut TestAppContext) {
     session.type_text("mine ", cx);
     session.peer_edits(TextEdit::new(9..9, " theirs"), cx);
     session.expect("mine base theirs", cx);
-    session.press(UNDO, cx);
+    session.press(crate::key!("z"), cx);
     session.expect("base theirs", cx);
-    session.press(UNDO, cx);
+    session.press(crate::key!("z"), cx);
     session.expect("base theirs", cx);
 }
 

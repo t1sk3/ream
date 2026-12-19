@@ -15,6 +15,10 @@ rustex-typeset = { path = "crates/typeset" }
 rustex-collab = { path = "crates/collab" }
 
 anyhow = "1"
+dirs = "7"
+ignore = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "io-util"] }
 tempfile = "3"
 smallvec = "1"

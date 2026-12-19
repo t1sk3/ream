@@ -9,6 +9,12 @@ fn fixtures() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures"))
 }
 
+fn compile(text: &str) -> rustex_typeset::Output {
+    let main = fixtures().join("sample.typ");
+    let mut compiler = Compiler::new(fixtures(), &main).unwrap();
+    compiler.compile(&[(main, text.to_string())])
+}
+
 fn ink(page: &PageImage) -> f64 {
     let dark = page.rgba.chunks(4).filter(|pixel| pixel[0] < 200).count();
     dark as f64 / f64::from(page.width * page.height)
@@ -31,8 +37,7 @@ fn unreadable_pdfs_are_errors() {
 #[test]
 fn typst_compiles_and_renders() {
     let main = fixtures().join("sample.typ");
-    let text = std::fs::read_to_string(&main).unwrap();
-    let output = Compiler::new(fixtures(), &main).unwrap().compile(&text);
+    let output = Compiler::new(fixtures(), &main).unwrap().compile(&[]);
     assert_eq!(output.problems, []);
     let pages = render_pages(output.pdf.unwrap(), 1.0).unwrap();
     assert_eq!(pages.len(), 1);
@@ -44,7 +49,7 @@ fn typst_errors_point_at_the_source() {
     let main = fixtures().join("sample.typ");
     let mut compiler = Compiler::new(fixtures(), &main).unwrap();
     let text = "é\n#missing";
-    let output = compiler.compile(text);
+    let output = compiler.compile(&[(main.clone(), text.into())]);
     assert!(output.pdf.is_none());
     let place = output.problems[0].place.clone().unwrap();
     assert_eq!(
@@ -53,14 +58,29 @@ fn typst_errors_point_at_the_source() {
     );
     assert_eq!(&text[place.range.unwrap()], "missing");
 
-    let output = compiler.compile("fixed");
+    let output = compiler.compile(&[(main, "fixed".into())]);
     assert!(output.pdf.is_some() && output.problems.is_empty());
 }
 
 #[test]
 fn typst_cannot_read_outside_the_project() {
-    let main = fixtures().join("sample.typ");
-    let mut compiler = Compiler::new(fixtures(), &main).unwrap();
-    let output = compiler.compile("#read(\"../output.rs\")");
+    let output = compile("#read(\"../output.rs\")");
     assert!(output.pdf.is_none());
+}
+
+#[test]
+fn typst_uses_unsaved_text_of_included_files() {
+    let folder = tempfile::tempdir().unwrap();
+    let main = folder.path().join("main.typ");
+    let part = folder.path().join("part.typ");
+    std::fs::write(&main, "#include \"part.typ\"").unwrap();
+    std::fs::write(&part, "fine").unwrap();
+    let mut compiler = Compiler::new(folder.path(), &main).unwrap();
+    assert!(compiler.compile(&[]).pdf.is_some());
+    let output = compiler.compile(&[(part, "\n#broken".into())]);
+    let place = output.problems[0].place.clone().unwrap();
+    assert_eq!(
+        (place.file.as_path(), place.line),
+        (Path::new("part.typ"), 2)
+    );
 }

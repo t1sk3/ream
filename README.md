@@ -2,11 +2,11 @@
 
 A desktop editor for LaTeX and Typst, written in Rust, for Linux, macOS and Windows.
 
-**Early development.** Today you can open one `.typ` or `.tex` file, edit it with syntax highlighting beside a preview, and save it. Typst previews update while you type. LaTeX is built when you save and needs an installed TeX distribution with `latexmk`.
+**Early development.** Today you can open a project folder, edit `.typ` and `.tex` files in tabs with syntax highlighting beside a preview, and see errors marked in the text. Typst previews update while you type. LaTeX is built when you save and needs an installed TeX distribution with `latexmk`.
 
 Planned, in this order:
 
-- project folders, completion, error lists and jumping between source and preview
+- completion and jumping between source and preview
 - a download manager for LaTeX and Typst tools
 - AI chat with Claude Code, Devin and other agents over the [Agent Client Protocol](https://agentclientprotocol.com)
 - serverless collaboration by invite, with an optional self-hosted node that keeps a project available
@@ -31,6 +31,7 @@ Then:
 ```sh
 cargo run                                                       # opens a sample text
 cargo run -- crates/typeset/tests/fixtures/sample.typ           # opens a file
+cargo run -- path/to/project                                    # opens a folder
 cargo test --workspace
 cargo test --workspace --test latex -- --ignored                 # needs latexmk
 ```
@@ -40,6 +41,19 @@ The first build compiles several hundred crates and takes a while. In RustRover,
 Only Fedora has been tried so far.
 
 Opening a `.tex` file builds it. Rustex ignores `latexmkrc` files and turns shell escape off, because both can run programs.
+
+## Use
+
+| Shortcut (Command on macOS) | Action |
+| --- | --- |
+| Ctrl+O, Ctrl+Shift+O | Open a file, open a folder |
+| Ctrl+S | Save; also builds LaTeX |
+| Ctrl+W, Ctrl+Q | Close the tab, quit |
+| Ctrl+Shift+D | Switch between light and dark mode |
+
+Right-click the light and dark button to follow the system again. To preview a whole document from any of its parts, right-click its main file in the file tree and choose "Main file", or start a LaTeX part with `% !TEX root = ../thesis.tex`.
+
+Settings are in `rustex/settings.json` in your configuration folder (`~/.config` on Linux).
 
 ## Code layout
 

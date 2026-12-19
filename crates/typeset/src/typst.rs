@@ -1,4 +1,5 @@
 use std::{
+    collections::HashMap,
     path::{Path, PathBuf},
     sync::OnceLock,
 };
@@ -38,18 +39,30 @@ impl Compiler {
         Ok(Self {
             world: ProjectWorld {
                 library: LazyHash::new(Library::default()),
-                files: FileStore::new(ProjectFiles(FsRoot::new(root.to_path_buf()))),
-                main: Source::new(main, String::new()),
+                files: FileStore::new(ProjectFiles {
+                    root: FsRoot::new(root.to_path_buf()),
+                    open: HashMap::new(),
+                }),
+                main,
                 time: Time::system(),
             },
         })
     }
 
-    /// Compiles with `text` as the main file, whether or not it is saved.
-    pub fn compile(&mut self, text: &str) -> Output {
+    /// Compiles the files on disk, except that `open` files have the given
+    /// text. They need not exist on disk.
+    pub fn compile(&mut self, open: &[(PathBuf, String)]) -> Output {
         self.world.files.reset();
+        let files = self.world.files.loader_mut();
+        files.open.clear();
+        for (path, text) in open {
+            // Files elsewhere cannot be part of this document.
+            if let Ok(path) = VirtualPath::virtualize(files.root.path(), path) {
+                let id = RootedPath::new(VirtualRoot::Project, path).intern();
+                files.open.insert(id, Bytes::from_string(text.clone()));
+            }
+        }
         self.world.time.reset();
-        self.world.main.replace(text);
         let result = typst::compile::<PagedDocument>(&self.world);
         let mut diagnostics = result.warnings;
         let pdf = match result
@@ -110,12 +123,19 @@ fn font_store() -> &'static FontStore {
     })
 }
 
-struct ProjectFiles(FsRoot);
+struct ProjectFiles {
+    root: FsRoot,
+    /// Text in the editor, which may not be saved.
+    open: HashMap<FileId, Bytes>,
+}
 
 impl FileLoader for ProjectFiles {
     fn load(&self, id: FileId) -> FileResult<Bytes> {
+        if let Some(text) = self.open.get(&id) {
+            return Ok(text.clone());
+        }
         match id.root() {
-            VirtualRoot::Project => self.0.load(id.vpath()),
+            VirtualRoot::Project => self.root.load(id.vpath()),
             VirtualRoot::Package(_) => Err(FileError::Package(PackageError::Other(Some(
                 "Typst packages are not supported yet".into(),
             )))),
@@ -126,7 +146,7 @@ impl FileLoader for ProjectFiles {
 struct ProjectWorld {
     library: LazyHash<Library>,
     files: FileStore<ProjectFiles>,
-    main: Source,
+    main: FileId,
     time: Time,
 }
 
@@ -140,23 +160,15 @@ impl World for ProjectWorld {
     }
 
     fn main(&self) -> FileId {
-        self.main.id()
+        self.main
     }
 
     fn source(&self, id: FileId) -> FileResult<Source> {
-        if id == self.main.id() {
-            Ok(self.main.clone())
-        } else {
-            self.files.source(id)
-        }
+        self.files.source(id)
     }
 
     fn file(&self, id: FileId) -> FileResult<Bytes> {
-        if id == self.main.id() {
-            Ok(Bytes::from_string(self.main.text().to_string()))
-        } else {
-            self.files.file(id)
-        }
+        self.files.file(id)
     }
 
     fn font(&self, index: usize) -> Option<Font> {

@@ -14,15 +14,29 @@ pub struct TextFile {
 impl TextFile {
     /// Opens `path`, following symlinks so that saving keeps them intact.
     pub fn open(path: &Path) -> io::Result<(Self, String)> {
-        let path = path.canonicalize()?;
-        let text = fs::read_to_string(&path)?;
-        let crlf = text.contains("\r\n");
-        let text = if crlf {
+        let mut file = Self {
+            path: path.canonicalize()?,
+            crlf: false,
+        };
+        let text = file.read()?;
+        Ok((file, text))
+    }
+
+    /// Creates an empty file, or empties the one that is there.
+    pub fn create(path: &Path) -> io::Result<Self> {
+        fs::write(path, "")?;
+        Ok(Self::open(path)?.0)
+    }
+
+    /// Reads the file as it is on disk now.
+    pub fn read(&mut self) -> io::Result<String> {
+        let text = fs::read_to_string(&self.path)?;
+        self.crlf = text.contains("\r\n");
+        Ok(if self.crlf {
             text.replace("\r\n", "\n")
         } else {
             text
-        };
-        Ok((Self { path, crlf }, text))
+        })
     }
 
     pub fn path(&self) -> &Path {

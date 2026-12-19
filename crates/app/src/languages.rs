@@ -26,6 +26,7 @@ pub fn language_of(path: &Path) -> &'static str {
     match path.extension().and_then(|it| it.to_str()) {
         Some("tex" | "sty" | "cls" | "ltx") => "latex",
         Some("typ") => "typst",
+        Some("bib") => "bibtex",
         _ => "text",
     }
 }

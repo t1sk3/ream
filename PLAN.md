@@ -28,14 +28,15 @@ As you work you should make logical commits at logical snapshots of the project.
 
 ## Milestone 1: MVP
 - (done) Open one file, edit and save it. Saving replaces the file in one step and keeps its line endings.
-- Open a folder; file tree, tabs, autosave, crash recovery, find and replace.
-- Ask before closing with unsaved changes.
-- Light and dark mode: a toggle in the window and a shortcut, following the system until the user picks one, and remembered after a restart. It covers the interface and syntax colours. Preview pages stay white, as they print, with an optional dimmed view.
-- Highlighting for `.tex` and `.typ` (done) and `.bib`; completion, hover and inline errors for all three.
+- (done) Open a folder; file tree and tabs.
+- Autosave, crash recovery, find and replace.
+- (done) Ask before closing with unsaved changes.
+- (done) Light and dark mode: a toggle in the window and a shortcut, following the system until the user picks one, and remembered after a restart. It covers the interface and syntax colours. Preview pages stay white, as they print, with an optional dimmed view.
+- Highlighting for `.tex` and `.typ` (done) and `.bib`; completion and hover for all three. Inline errors are done for `.tex` and `.typ`.
 - (done) Side-by-side preview: live for Typst, on save for LaTeX, keeping the last good page when a build fails.
 - Jump from source to preview and back (SyncTeX for LaTeX, compiler spans for Typst).
-- Readable error list, with the raw LaTeX log one click away. Errors are parsed already, but only the first one shows.
-- Let the user choose the main file, so a chapter opened on its own builds the whole document.
+- Readable error list (done), with the raw LaTeX log one click away.
+- (done) Let the user choose the main file, so a chapter opened on its own builds the whole document.
 - Minimal downloader: Tectonic, tinymist and texlab, with progress and checksum checks.
 - **Done when:** on a clean machine of each OS, you can install, open a sample of each format, edit it, see it and export a PDF.
 
