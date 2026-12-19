@@ -7,7 +7,7 @@ use gpui_kit::{
 use super::*;
 use crate::session::{Session, Stage};
 use crate::{document::Backups, key};
-use rustex_collab::{Caret, Event, Message, Person, SharedProject, SharedText};
+use rustex_collab::{Caret, Event, FileId, Message, Person, SharedProject, SharedText};
 use rustex_project::{Recovery, TextEdit};
 
 struct Fixture {
@@ -517,11 +517,11 @@ fn deliver(
 }
 
 /// Types into a copy that someone else has, and returns it for us.
-fn typed(text: &mut SharedText, path: &str, edit: TextEdit) -> Message {
+fn typed(text: &mut SharedText, id: FileId, edit: TextEdit) -> Message {
     let before = text.version();
     text.apply_local(&[edit]).unwrap();
     Message::Update {
-        path: path.into(),
+        id,
         update: text.news_for(&before).unwrap().unwrap(),
     }
 }
@@ -539,13 +539,18 @@ fn a_host_and_a_guest_edit_together(cx: &mut TestAppContext) {
         this.use_session(session.clone(), window, cx);
         session
     });
-    let copy = |name: &str, cx: &mut TestAppContext| {
+    let id_of = |name: &str, cx: &mut TestAppContext| {
+        let file = fixture.folder.path().canonicalize().unwrap().join(name);
+        session.read_with(cx, |it, _| it.project().id_of(&file).unwrap())
+    };
+    let (a_id, b_id) = (id_of("a.txt", cx), id_of("b.txt", cx));
+    let copy = |id: FileId, cx: &mut TestAppContext| {
         session.read_with(cx, |it, _| {
-            let snapshot = it.project().text(name).unwrap().snapshot().unwrap();
+            let snapshot = it.project().text(id).unwrap().snapshot().unwrap();
             SharedText::from_snapshot(&snapshot).unwrap()
         })
     };
-    let (mut a, mut b) = (copy("a.txt", cx), copy("b.txt", cx));
+    let (mut a, mut b) = (copy(a_id, cx), copy(b_id, cx));
     let sent = |cx: &mut TestAppContext| session.update(cx, |it, _| it.sent());
     sent(cx);
 
@@ -564,7 +569,7 @@ fn a_host_and_a_guest_edit_together(cx: &mut TestAppContext) {
     assert_eq!(a.offset_of(&caret.unwrap().head), Some(5));
 
     // What the guest types reaches the editor, and the disk on its own.
-    let edit = typed(&mut a, "a.txt", TextEdit::new(12..12, " three"));
+    let edit = typed(&mut a, a_id, TextEdit::new(12..12, " three"));
     deliver(&fixture, &session, edit.clone(), cx);
     fixture.type_text("x", cx);
     fixture.finish_build(cx);
@@ -576,7 +581,7 @@ fn a_host_and_a_guest_edit_together(cx: &mut TestAppContext) {
     assert!(fixture.disk("a.txt").ends_with("three"));
 
     // Files that nobody here has open are written too.
-    let edit = typed(&mut b, "b.txt", TextEdit::new(0..0, "a "));
+    let edit = typed(&mut b, b_id, TextEdit::new(0..0, "a "));
     deliver(&fixture, &session, edit, cx);
     fixture.finish_build(cx);
     assert_eq!(fixture.disk("b.txt"), "a bee");
@@ -584,8 +589,8 @@ fn a_host_and_a_guest_edit_together(cx: &mut TestAppContext) {
     sent(cx);
     fixture.type_text("not ", cx);
     for message in sent(cx) {
-        if let Message::Update { path, update } = message {
-            assert_eq!(path, "b.txt");
+        if let Message::Update { id, update } = message {
+            assert_eq!(id, b_id);
             b.import(&update).unwrap();
         }
     }
@@ -603,13 +608,43 @@ fn a_host_and_a_guest_edit_together(cx: &mut TestAppContext) {
             .any(|it| matches!(it, Message::Text { path, .. } if path == "c.txt"))
     );
 
-    // Guests cannot add files or speak for others.
-    let evil = Message::Binary {
-        path: "evil".into(),
-        content: Vec::new(),
+    // A guest renames the open file. Typing goes on in it.
+    let path = "parts/bee.txt".to_string();
+    deliver(&fixture, &session, Message::Moved { id: b_id, path }, cx);
+    let root = fixture.folder.path().canonicalize().unwrap();
+    let active = |cx: &mut TestAppContext| {
+        fixture
+            .workspace
+            .read_with(cx, |this, cx| this.active_path(cx))
     };
-    deliver(&fixture, &session, evil, cx);
-    assert!(!fixture.folder.path().join("evil").exists());
+    assert_eq!(active(cx), Some(root.join("parts/bee.txt")));
+    sent(cx);
+    fixture.type_text("really ", cx);
+    let typing = sent(cx);
+    assert!(
+        typing
+            .iter()
+            .any(|it| matches!(it, Message::Update { id, .. } if *id == b_id))
+    );
+    fixture.finish_build(cx);
+    assert_eq!(fixture.disk("parts/bee.txt"), "not really a bee");
+    assert!(!root.join("b.txt").exists());
+
+    // We rename the folder, and then the guest deletes the file.
+    fixture.update(cx, |this, window, cx| {
+        let naming = Naming::Rename(root.join("parts"));
+        this.apply_name(&naming, "chapters", window, cx).unwrap();
+    });
+    let path = "chapters/bee.txt".to_string();
+    assert!(sent(cx).contains(&Message::Moved { id: b_id, path }));
+    assert_eq!(active(cx), Some(root.join("chapters/bee.txt")));
+    deliver(&fixture, &session, Message::Removed { id: b_id }, cx);
+    assert_eq!(active(cx), Some(root.join("a.txt")));
+    assert!(!root.join("chapters").exists());
+
+    // Guests cannot end the session or speak for others.
+    deliver(&fixture, &session, Message::People(Vec::new()), cx);
+    session.read_with(cx, |it, _| assert_eq!(it.stage(), &Stage::Live));
 
     fixture.update(cx, |this, _, cx| this.end_session(cx));
     fixture.type_text("y", cx);
@@ -622,6 +657,7 @@ fn a_joined_project_is_opened(cx: &mut TestAppContext) {
     let theirs = tempfile::tempdir().unwrap();
     fs::write(theirs.path().join("main.txt"), "hello").unwrap();
     let host = SharedProject::share(theirs.path(), &[]).unwrap();
+    let main = host.id_of(&theirs.path().join("main.txt")).unwrap();
     let place = tempfile::tempdir().unwrap();
     let session = fixture.update(cx, |this, window, cx| {
         let session = cx.new(|_| Session::offline_guest(place.path()));
@@ -655,7 +691,7 @@ fn a_joined_project_is_opened(cx: &mut TestAppContext) {
     fixture.type_text("oh ", cx);
     let sent = session.update(cx, |it, _| it.sent());
     let mut text =
-        SharedText::from_snapshot(&host.text("main.txt").unwrap().snapshot().unwrap()).unwrap();
+        SharedText::from_snapshot(&host.text(main).unwrap().snapshot().unwrap()).unwrap();
     for message in sent {
         if let Message::Update { update, .. } = message {
             text.import(&update).unwrap();

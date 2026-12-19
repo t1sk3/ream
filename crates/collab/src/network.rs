@@ -26,7 +26,7 @@ use tokio::{
 
 use crate::wire::{self, MAX_MESSAGE, Message};
 
-const ALPN: &[u8] = b"rustex/session/0";
+const ALPN: &[u8] = b"rustex/session/1";
 const INVITE_PREFIX: &str = "rustex-";
 const MAX_HELLO: usize = 4096;
 const MAX_NAME: usize = 60;

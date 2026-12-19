@@ -13,8 +13,8 @@ use gpui_kit::{
     hsla,
 };
 use rustex_collab::{
-    Caret, Event, Events, Host, Link, Message, Peer, Person, Place, Reach, SharedProject,
-    SharedText, host, join,
+    Caret, Change, Event, Events, FileId, Host, Link, Message, Peer, Person, Place, Reach,
+    SharedProject, SharedText, host, join,
 };
 
 use crate::shared_editor::{Changed, PeerCaret, SharedEditor};
@@ -25,8 +25,12 @@ const HOST: Peer = 0;
 pub enum SessionEvent {
     /// A joined project is complete. Comes with the file to build.
     Arrived(Option<PathBuf>),
-    /// The host added files.
-    NewFiles,
+    /// Files on disk changed: new ones, images, or texts that are not open.
+    Files,
+    /// Someone renamed a file.
+    Moved { from: PathBuf, to: PathBuf },
+    /// Someone deleted a file.
+    Removed(PathBuf),
     /// Why it is over. Nothing is sent afterwards.
     Ended(SharedString),
 }
@@ -50,7 +54,7 @@ pub enum Stage {
 }
 
 struct OpenText {
-    path: String,
+    id: FileId,
     editor: Entity<SharedEditor>,
     _subscriptions: [Subscription; 2],
 }
@@ -72,7 +76,7 @@ pub struct Session {
     /// Texts in an editor.
     open: Vec<OpenText>,
     /// The file that the user looks at.
-    active: Option<String>,
+    active: Option<FileId>,
     /// What the others know about our caret.
     sent: Option<Place>,
     writing: Option<Task<()>>,
@@ -279,18 +283,29 @@ impl Session {
         for message in project.text_messages()? {
             host.send(peer, message);
         }
-        let files = project.other_files();
+        let files = project.binaries();
         cx.spawn(async move |this, cx| {
-            for (path, file) in files {
-                let content = cx.background_spawn(async move { std::fs::read(file) });
-                let Ok(content) = content.await else { continue };
-                let message = Message::Binary { path, content };
-                this.update(cx, |this, _| this.send_to(peer, message)).ok();
+            for id in files {
+                // It may be renamed or replaced while it is being read.
+                for _ in 0..5 {
+                    let place = this.read_with(cx, |this, _| this.project.as_ref()?.location(id));
+                    let Ok(Some(place)) = place else { break };
+                    let content = cx.background_spawn(async move { std::fs::read(place) });
+                    let Ok(content) = content.await else { continue };
+                    let sent = this.update(cx, |this, _| {
+                        let message = this.project.as_ref()?.binary_message(id, content)?;
+                        this.send_to(peer, message);
+                        Some(())
+                    });
+                    if !matches!(sent, Ok(None)) {
+                        break;
+                    }
+                }
             }
             this.update(cx, |this, _| {
                 this.send_to(peer, Message::Ready);
                 this.send(Message::People(this.people.clone()), None);
-                for (person, place) in &this.carets {
+                for (person, place) in &this.carets.clone() {
                     let caret = Caret {
                         person: *person,
                         place: Some(place.clone()),
@@ -312,9 +327,11 @@ impl Session {
         Ok(())
     }
 
-    fn send_to(&self, peer: Peer, message: Message) {
-        if let Line::Host(host) = &self.line {
-            host.send(peer, message);
+    fn send_to(&mut self, peer: Peer, message: Message) {
+        match &mut self.line {
+            Line::Host(host) => host.send(peer, message),
+            Line::Closed(sent) if cfg!(test) => sent.push(message),
+            _ => {}
         }
     }
 
@@ -325,13 +342,17 @@ impl Session {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<()> {
-        // Guests may only change texts and move their own caret.
+        // Guests may only change files and move their own caret.
         let message = match message {
             Message::Caret(caret) if self.is_host() => Message::Caret(Caret {
                 person: from,
                 ..caret
             }),
-            Message::Update { .. } => message,
+            Message::Text { .. }
+            | Message::Binary { .. }
+            | Message::Update { .. }
+            | Message::Moved { .. }
+            | Message::Removed { .. } => message,
             _ if self.is_host() => return Ok(()),
             message => message,
         };
@@ -340,44 +361,39 @@ impl Session {
                 self.me = you;
                 self.main = main;
                 let root = new_folder(&self.destination, &project)?;
-                self.project = Some(SharedProject::empty(root));
+                self.project = Some(for_tests(SharedProject::empty(root)));
                 self.stage = Stage::Receiving(0);
             }
             Message::Welcome { .. } => {}
-            Message::Text { .. } | Message::Binary { .. } => {
+            Message::Text { .. }
+            | Message::Binary { .. }
+            | Message::Update { .. }
+            | Message::Moved { .. }
+            | Message::Removed { .. } => {
                 let Some(project) = &mut self.project else {
                     return Ok(());
                 };
-                let result = project.add(message);
-                if let Stage::Receiving(count) = &mut self.stage {
+                if let (Stage::Receiving(count), Message::Text { .. } | Message::Binary { .. }) =
+                    (&mut self.stage, &message)
+                {
                     *count += 1;
-                } else {
-                    cx.emit(SessionEvent::NewFiles);
                 }
-                result?;
+                let taken = project.take(message)?;
+                for message in taken.relay {
+                    self.send(message, Some(from));
+                }
+                for message in taken.reply {
+                    self.send_to(from, message);
+                }
+                for change in taken.changes {
+                    self.apply(change, window, cx)?;
+                }
             }
             Message::Ready => {
                 self.stage = Stage::Live;
                 let main = self.main.as_ref().zip(self.root());
                 let main = main.map(|(main, root)| root.join(main));
                 cx.emit(SessionEvent::Arrived(main.filter(|it| it.is_file())));
-            }
-            Message::Update { path, update } => {
-                let Some(project) = &mut self.project else {
-                    return Ok(());
-                };
-                if !project.merge(&path, &update)? {
-                    return Ok(());
-                }
-                if let Some(open) = self.open.iter().find(|it| it.path == path) {
-                    open.editor
-                        .update(cx, |editor, cx| editor.receive(update.clone(), window, cx))?;
-                } else {
-                    self.write_soon(cx);
-                }
-                if self.is_host() {
-                    self.send(Message::Update { path, update }, Some(from));
-                }
             }
             Message::People(people) => {
                 self.people = people;
@@ -399,6 +415,49 @@ impl Session {
         Ok(())
     }
 
+    /// Shows a change by someone else that is on disk already.
+    fn apply(&mut self, change: Change, window: &mut Window, cx: &mut Context<Self>) -> Result<()> {
+        // Nobody looks at the files before all of them have arrived.
+        let is_live = self.stage == Stage::Live;
+        match change {
+            Change::Text { id, update } => {
+                if let Some(open) = self.open.iter().find(|it| it.id == id) {
+                    open.editor
+                        .update(cx, |editor, cx| editor.receive(update, window, cx))?;
+                } else {
+                    self.write_soon(cx);
+                }
+            }
+            Change::Files if is_live => cx.emit(SessionEvent::Files),
+            Change::Moved { from, to } if is_live => cx.emit(SessionEvent::Moved { from, to }),
+            Change::Removed(path) if is_live => cx.emit(SessionEvent::Removed(path)),
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// Tells the others what the user renamed, or a folder above it.
+    pub fn moved(&mut self, old: &Path, new: &Path) {
+        if let Some(project) = &mut self.project {
+            let news = project.moved(old, new);
+            self.send_all(news);
+        }
+    }
+
+    /// Tells the others what the user deleted.
+    pub fn removed(&mut self, path: &Path) {
+        if let Some(project) = &mut self.project {
+            let news = project.removed(path);
+            self.send_all(news);
+        }
+    }
+
+    fn send_all(&mut self, messages: Vec<Message>) {
+        for message in messages {
+            self.send(message, None);
+        }
+    }
+
     /// Connects an editor to the shared text, if `file` is part of the session.
     pub fn attach(
         &mut self,
@@ -409,17 +468,21 @@ impl Session {
         let Some(project) = &self.project else {
             return Ok(());
         };
+        let id = project.id_of(file);
         if let Some(index) = self.open.iter().position(|it| &it.editor == editor) {
-            if project.name_of(file).as_ref() == Some(&self.open[index].path) {
+            if id == Some(self.open[index].id) {
                 return Ok(());
             }
-            // Renamed. The new name is another text for the others.
-            self.open.remove(index);
+            // Saved under another name, or deleted by someone.
+            let old = self.open.remove(index).id;
+            if let Some(project) = &mut self.project {
+                project.closed(old);
+            }
         }
-        let Some((path, text)) = project
-            .name_of(file)
-            .and_then(|path| Some((path.clone(), project.text(&path)?)))
-        else {
+        let Some(project) = &self.project else {
+            return Ok(());
+        };
+        let Some((id, text)) = id.and_then(|id| Some((id, project.text(id)?))) else {
             return Ok(());
         };
         // Editors that were open before have the same history already.
@@ -436,7 +499,7 @@ impl Session {
             cx.observe(editor, |this, _, cx| this.send_caret(cx)),
         ];
         self.open.push(OpenText {
-            path,
+            id,
             editor: editor.clone(),
             _subscriptions: subscriptions,
         });
@@ -451,13 +514,13 @@ impl Session {
         self.open.retain(|it| {
             let stays = open.contains(&it.editor);
             if !stays {
-                closed.push(it.path.clone());
+                closed.push(it.id);
             }
             stays
         });
         if let Some(project) = &mut self.project {
-            for path in &closed {
-                project.closed(path);
+            for id in &closed {
+                project.closed(*id);
             }
         }
         if !closed.is_empty() {
@@ -468,7 +531,7 @@ impl Session {
     /// Tells the others which file the user looks at.
     pub fn set_active(&mut self, editor: Option<&Entity<SharedEditor>>, cx: &mut Context<Self>) {
         let open = self.open.iter().find(|it| Some(&it.editor) == editor);
-        self.active = open.map(|it| it.path.clone());
+        self.active = open.map(|it| it.id);
         self.send_caret(cx);
     }
 
@@ -479,7 +542,7 @@ impl Session {
         let Some(project) = &mut self.project else {
             return;
         };
-        match project.record(&open.path, editor.read(cx).document()) {
+        match project.record(open.id, editor.read(cx).document()) {
             Ok(Some(message)) => self.send(message, None),
             Ok(None) => {}
             Err(error) => {
@@ -490,13 +553,13 @@ impl Session {
     }
 
     fn send_caret(&mut self, cx: &mut Context<Self>) {
-        let active = self.active.as_ref();
-        let place = active.and_then(|path| {
-            let open = self.open.iter().find(|it| &it.path == path)?;
+        let active = self.active;
+        let place = active.and_then(|id| {
+            let open = self.open.iter().find(|it| it.id == id)?;
             let editor = open.editor.read(cx);
             let (anchor, head) = editor.selection(cx);
             Some(Place {
-                path: path.clone(),
+                file: id,
                 anchor: editor.document().anchor(anchor)?,
                 head: editor.document().anchor(head)?,
             })
@@ -519,7 +582,7 @@ impl Session {
 
     fn show_carets(&self, cx: &mut Context<Self>) {
         for open in &self.open {
-            let peers = self.carets.iter().filter(|(_, it)| it.path == open.path);
+            let peers = self.carets.iter().filter(|(_, it)| it.file == open.id);
             let document = open.editor.read(cx).document();
             let peers = peers
                 .filter_map(|(person, place)| {
@@ -540,11 +603,11 @@ impl Session {
     /// Where a person is, for going there.
     pub fn file_of(&self, person: Peer) -> Option<(PathBuf, &Place)> {
         let place = self.carets.get(&person)?;
-        Some((self.root()?.join(&place.path), place))
+        Some((self.project.as_ref()?.location(place.file)?, place))
     }
 
-    fn open_paths(&self) -> BTreeSet<String> {
-        self.open.iter().map(|it| it.path.clone()).collect()
+    fn open_files(&self) -> BTreeSet<FileId> {
+        self.open.iter().map(|it| it.id).collect()
     }
 
     fn write_soon(&mut self, cx: &mut Context<Self>) {
@@ -561,35 +624,31 @@ impl Session {
     /// Brings files that are not in an editor up to date on disk.
     pub fn write_files(&mut self, cx: &mut Context<Self>) {
         self.writing = None;
-        let open = self.open_paths();
-        if let Some(project) = &mut self.project
-            && let Err(error) = project.write_files(&open)
-        {
-            self.problem = Some(format!("Cannot write a file: {error}").into());
-            cx.notify();
+        let open = self.open_files();
+        let Some(project) = &mut self.project else {
+            return;
+        };
+        match project.write_files(&open) {
+            Ok(true) if self.stage == Stage::Live => cx.emit(SessionEvent::Files),
+            Ok(_) => {}
+            Err(error) => {
+                self.problem = Some(format!("Cannot write a file: {error:#}").into());
+                cx.notify();
+            }
         }
     }
 
     /// Shares what other programs changed on disk.
     pub fn read_files(&mut self, cx: &mut Context<Self>) {
         self.write_files(cx);
-        let open = self.open_paths();
-        let is_host = self.is_host();
+        let open = self.open_files();
         // A guest's copy is complete only then.
         let Some(project) = self.project.as_mut().filter(|_| self.stage == Stage::Live) else {
             return;
         };
-        let news = project.read_files(&open).and_then(|mut news| {
-            if is_host {
-                news.extend(project.new_texts()?);
-            }
-            Ok(news)
-        });
-        match news {
+        match project.read_files(&open) {
             Ok(news) => {
-                for message in news {
-                    self.send(message, None);
-                }
+                self.send_all(news);
             }
             Err(error) => {
                 self.problem = Some(format!("A change was not shared: {error:#}").into());
@@ -597,6 +656,14 @@ impl Session {
             }
         }
     }
+}
+
+/// Tests leave the system's trash alone.
+fn for_tests(mut project: SharedProject) -> SharedProject {
+    if cfg!(test) {
+        project.discard = |path| std::fs::remove_file(path);
+    }
+    project
 }
 
 /// A new folder for a project. Its name comes from someone else.
@@ -645,7 +712,7 @@ impl Session {
     /// A host without a network, for tests.
     pub fn offline(root: &Path, open: &[(PathBuf, Vec<u8>)]) -> Self {
         let mut this = Self::new(Line::Closed(Vec::new()), root.to_path_buf());
-        this.project = Some(SharedProject::share(root, open).unwrap());
+        this.project = Some(for_tests(SharedProject::share(root, open).unwrap()));
         this.invite = Some("invite".into());
         this.stage = Stage::Live;
         this

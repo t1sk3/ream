@@ -592,6 +592,23 @@ impl Workspace {
         preview.update(cx, |preview, cx| preview.refresh(open, cx));
     }
 
+    /// Shows changes in files that are not open, such as images.
+    fn refresh_live_previews(&mut self, cx: &mut Context<Self>) {
+        let mut seen = Vec::new();
+        let documents: Vec<_> = self
+            .documents
+            .iter()
+            .map(|it| it.document.clone())
+            .collect();
+        for document in documents {
+            let preview = self.preview_of(&document, cx);
+            if let Some(preview) = preview.filter(|it| !seen.contains(it)) {
+                seen.push(preview);
+                self.refresh_preview_of(&document, false, cx);
+            }
+        }
+    }
+
     fn preview_of(&self, document: &Entity<Document>, cx: &App) -> Option<Entity<Preview>> {
         let main = self.main_file_of(document.read(cx), cx)?;
         Some(self.previews.get(&main)?.preview.clone())

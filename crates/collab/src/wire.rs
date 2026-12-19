@@ -4,6 +4,9 @@ use anyhow::{Context as _, Result, ensure};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
 
+/// Stays with a file when it is renamed. Random, so that everyone can make one.
+pub type FileId = u64;
+
 /// Members are not trusted to send sane lengths.
 pub(crate) const MAX_MESSAGE: usize = 64 * 1024 * 1024;
 
@@ -17,7 +20,7 @@ pub struct Person {
 /// [`SharedText::anchor`](crate::SharedText::anchor).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Place {
-    pub path: String,
+    pub file: FileId,
     pub anchor: Vec<u8>,
     pub head: Vec<u8>,
 }
@@ -39,18 +42,31 @@ pub enum Message {
         /// The file to build, if the host chose one.
         main: Option<String>,
     },
+    /// A new text file.
     Text {
+        id: FileId,
         path: String,
         snapshot: Vec<u8>,
     },
+    /// Another new file, or new content for one.
     Binary {
+        id: FileId,
         path: String,
+        /// SHA-256 of the content that this replaces.
+        base: Option<[u8; 32]>,
         content: Vec<u8>,
     },
     Ready,
     Update {
-        path: String,
+        id: FileId,
         update: Vec<u8>,
+    },
+    Moved {
+        id: FileId,
+        path: String,
+    },
+    Removed {
+        id: FileId,
     },
     /// Everyone in the session, whenever that changes.
     People(Vec<Person>),

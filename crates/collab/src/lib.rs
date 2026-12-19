@@ -7,6 +7,6 @@ mod shared_text;
 mod wire;
 
 pub use network::{Event, Events, Host, Link, Peer, Reach, host, join};
-pub use project::{SharedProject, is_safe_path};
+pub use project::{Change, SharedProject, Taken, is_safe_path};
 pub use shared_text::SharedText;
-pub use wire::{Caret, Message, Person, Place};
+pub use wire::{Caret, FileId, Message, Person, Place};

@@ -130,7 +130,20 @@ impl Workspace {
                 window.close_all_dialogs(cx);
                 self.status = format!("Joined. Your copy is in {}", root.display()).into();
             }
-            SessionEvent::NewFiles => self.scan_folder(cx),
+            SessionEvent::Files => {
+                self.scan_folder(cx);
+                self.refresh_live_previews(cx);
+            }
+            SessionEvent::Moved { from, to } => {
+                self.follow_rename(from, to, window, cx);
+                self.scan_folder(cx);
+            }
+            SessionEvent::Removed(path) => {
+                self.forget_deleted(path, window, cx);
+                self.scan_folder(cx);
+                let name = path.file_name().unwrap_or_default().to_string_lossy();
+                self.status = format!("Someone deleted {name}. It is in your trash.").into();
+            }
             SessionEvent::Ended(reason) => {
                 self.session = None;
                 self.session_problem = Some(reason.clone());

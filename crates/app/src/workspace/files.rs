@@ -115,6 +115,10 @@ impl Workspace {
             }
             Naming::Rename(path) => {
                 let new = manage::rename(path, name)?;
+                if let Some(open) = &self.session {
+                    open.session
+                        .update(cx, |session, _| session.moved(path, &new));
+                }
                 self.follow_rename(path, &new, window, cx);
             }
         }
@@ -125,7 +129,7 @@ impl Workspace {
 
     /// Open documents and the chosen main file keep working after a rename of
     /// themselves or of a folder above them.
-    fn follow_rename(
+    pub(super) fn follow_rename(
         &mut self,
         old: &Path,
         new: &Path,
@@ -183,7 +187,12 @@ impl Workspace {
                 .await;
             this.update_in(cx, |this, window, cx| {
                 match result {
-                    Ok(()) => this.forget_deleted(&path, window, cx),
+                    Ok(()) => {
+                        if let Some(open) = &this.session {
+                            open.session.update(cx, |session, _| session.removed(&path));
+                        }
+                        this.forget_deleted(&path, window, cx);
+                    }
                     Err(error) => {
                         this.status =
                             format!("Could not move {} to the trash: {error}", name_of(&path))

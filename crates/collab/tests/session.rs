@@ -51,9 +51,9 @@ fn meet(reach: Reach) {
     // Ada and the host type at the same time; large enough to cross.
     let mut ours = SharedText::new("shared").unwrap();
     let snapshot = ours.snapshot().unwrap();
-    let path = "main.typ".to_string();
     let text = Message::Text {
-        path: path.clone(),
+        id: 7,
+        path: "main.typ".into(),
         snapshot,
     };
     host.broadcast(text.clone(), None);
@@ -69,7 +69,7 @@ fn meet(reach: Reach) {
     hers.apply_local(&[TextEdit::new(6..6, format!(" {long}ada"))])
         .unwrap();
     let update = |text: &SharedText| Message::Update {
-        path: path.clone(),
+        id: 7,
         update: text.news_for(&start).unwrap().unwrap(),
     };
     host.send(ada_id, update(&ours));
