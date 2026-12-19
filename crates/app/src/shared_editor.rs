@@ -46,9 +46,15 @@ pub struct SharedEditor {
 impl EventEmitter<Changed> for SharedEditor {}
 
 impl SharedEditor {
-    pub fn new(doc: SharedText, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        doc: SharedText,
+        language: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let state = cx.new(|cx| {
             EditorState::new(window, cx)
+                .language(language)
                 .line_number(true)
                 .default_value(doc.text())
         });

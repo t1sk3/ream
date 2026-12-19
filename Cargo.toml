@@ -18,9 +18,13 @@ anyhow = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "io-util"] }
 tempfile = "3"
 smallvec = "1"
+rustix = { version = "1", features = ["process"] }
+# The grammars used by the codebook spell checker, as maintained crates.
+tree-sitter-latex = { package = "codebook-tree-sitter-latex", version = "0.6" }
+tree-sitter-typst = { package = "codebook-tree-sitter-typst", version = "0.12" }
 
 # The UI toolkit is young: pin it exactly and upgrade deliberately.
-gpui-kit = "=1.0.0"
+gpui-kit = { version = "=1.0.0", features = ["tree-sitter"] }
 hayro = "0.10"
 iroh = "1.7"
 loro = "1.21"

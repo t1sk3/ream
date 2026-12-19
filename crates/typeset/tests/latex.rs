@@ -1,0 +1,84 @@
+//! Need an installed LaTeX:
+//! `cargo test --workspace --test latex -- --ignored`
+
+use std::{
+    fs, thread,
+    time::{Duration, Instant},
+};
+
+use rustex_typeset::{
+    latex::{Builder, Cancel},
+    pdf::render_pages,
+};
+
+fn build(text: &str) -> (rustex_typeset::Output, tempfile::TempDir) {
+    let folder = tempfile::tempdir().unwrap();
+    let main = folder.path().join("main file.tex");
+    fs::write(&main, text).unwrap();
+    fs::write(
+        folder.path().join("refs.bib"),
+        "@book{knuth, author={Donald Knuth}, title={The {\\TeX}book}, year={1984}, publisher={A}}",
+    )
+    .unwrap();
+    // Must be ignored: this would be a program from the project.
+    fs::write(folder.path().join(".latexmkrc"), "die 'ran project code';").unwrap();
+    let output = Builder::new(&main)
+        .unwrap()
+        .build(&Cancel::default())
+        .unwrap()
+        .unwrap();
+    (output, folder)
+}
+
+#[test]
+#[ignore = "needs LaTeX"]
+fn builds_with_a_bibliography_and_leaves_the_project_clean() {
+    let (output, folder) = build(
+        "\\documentclass{article}\\begin{document}Hi \\cite{knuth}.\n\\bibliographystyle{plain}\\bibliography{refs}\\end{document}",
+    );
+    assert_eq!(output.problems, []);
+    assert_eq!(render_pages(output.pdf.unwrap(), 1.0).unwrap().len(), 1);
+    assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 3);
+}
+
+#[test]
+#[ignore = "needs LaTeX"]
+fn reports_errors_with_their_line() {
+    let (output, _folder) =
+        build("\\documentclass{article}\\begin{document}\nText \\wrong\n\\end{document}");
+    assert!(output.pdf.is_none());
+    let problem = &output.problems[0];
+    assert_eq!(problem.message, "Undefined command \\wrong");
+    let place = problem.place.as_ref().unwrap();
+    assert_eq!(
+        (place.file.to_str().unwrap(), place.line),
+        ("main file.tex", 2)
+    );
+}
+
+#[test]
+#[ignore = "needs LaTeX"]
+fn documents_cannot_run_commands() {
+    let (_, folder) = build(
+        "\\documentclass{article}\\begin{document}\\immediate\\write18{touch ran}x\\end{document}",
+    );
+    assert!(!folder.path().join("ran").exists());
+}
+
+#[test]
+#[ignore = "needs LaTeX"]
+fn endless_documents_can_be_cancelled() {
+    let folder = tempfile::tempdir().unwrap();
+    let main = folder.path().join("main.tex");
+    fs::write(&main, "\\def\\x{\\x}\\x").unwrap();
+    let builder = Builder::new(&main).unwrap();
+    let cancel = Cancel::default();
+    let stop = cancel.clone();
+    let start = Instant::now();
+    thread::spawn(move || {
+        thread::sleep(Duration::from_secs(1));
+        stop.cancel();
+    });
+    assert!(builder.build(&cancel).unwrap().is_none());
+    assert!(start.elapsed() < Duration::from_secs(5));
+}

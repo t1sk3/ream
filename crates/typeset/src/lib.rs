@@ -1,4 +1,8 @@
 //! Turns sources into PDF and PDF into pixels.
 
+pub mod latex;
 pub mod pdf;
+mod problem;
 pub mod typst;
+
+pub use problem::{Output, Place, Problem};

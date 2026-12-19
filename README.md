@@ -2,11 +2,11 @@
 
 A desktop editor for LaTeX and Typst, written in Rust, for Linux, macOS and Windows.
 
-**Early development.** Today you can open one `.typ` file, edit it with a live preview, and save it. LaTeX files open and save, but are not compiled yet.
+**Early development.** Today you can open one `.typ` or `.tex` file, edit it with syntax highlighting beside a preview, and save it. Typst previews update while you type. LaTeX is built when you save and needs an installed TeX distribution with `latexmk`.
 
 Planned, in this order:
 
-- LaTeX compilation, project folders, completion and error lists
+- project folders, completion, error lists and jumping between source and preview
 - a download manager for LaTeX and Typst tools
 - AI chat with Claude Code, Devin and other agents over the [Agent Client Protocol](https://agentclientprotocol.com)
 - serverless collaboration by invite, with an optional self-hosted node that keeps a project available
@@ -32,11 +32,14 @@ Then:
 cargo run                                                       # opens a sample text
 cargo run -- crates/typeset/tests/fixtures/sample.typ           # opens a file
 cargo test --workspace
+cargo test --workspace --test latex -- --ignored                 # needs latexmk
 ```
 
 The first build compiles several hundred crates and takes a while. In RustRover, open the folder and use the shared run configurations: Rustex, Rustex (Typst sample), Tests and Clippy.
 
 Only Fedora has been tried so far.
+
+Opening a `.tex` file builds it. Rustex ignores `latexmkrc` files and turns shell escape off, because both can run programs.
 
 ## Code layout
 
@@ -44,5 +47,5 @@ Only Fedora has been tried so far.
 | --- | --- |
 | `crates/app` | The window, editor and preview. The only crate that knows about the interface toolkit, GPUI. |
 | `crates/project` | Files on disk and the `TextEdit` type that every change is expressed in. |
-| `crates/typeset` | Typst compiler and PDF rendering. |
+| `crates/typeset` | Typst compiler, LaTeX builds through latexmk, and PDF rendering. |
 | `crates/collab` | Mergeable documents (Loro) and peer-to-peer sync (iroh). |

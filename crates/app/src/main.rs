@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod languages;
 mod shared_editor;
 mod workspace;
 
@@ -54,5 +55,6 @@ const SAVE_KEY: &str = "ctrl-s";
 
 fn init(cx: &mut App) {
     gpui_kit::init(cx);
+    languages::register();
     cx.bind_keys([KeyBinding::new(SAVE_KEY, Save, None)]);
 }

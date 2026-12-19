@@ -14,6 +14,8 @@ rustex-collab.workspace = true
 rustex-project.workspace = true
 rustex-typeset.workspace = true
 smallvec.workspace = true
+tree-sitter-latex.workspace = true
+tree-sitter-typst.workspace = true
 
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }

@@ -1,5 +1,4 @@
 use std::{
-    ops::Range,
     path::{Path, PathBuf},
     sync::OnceLock,
 };
@@ -21,20 +20,7 @@ use typst_kit::{
 use typst_layout::PagedDocument;
 use typst_pdf::PdfOptions;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Problem {
-    pub is_error: bool,
-    pub message: String,
-    pub hints: Vec<String>,
-    /// File below the project root and byte range, when known.
-    pub place: Option<(PathBuf, Range<usize>)>,
-}
-
-pub struct Output {
-    /// Missing when the document has errors.
-    pub pdf: Option<Vec<u8>>,
-    pub problems: Vec<Problem>,
-}
+use crate::{Output, Place, Problem};
 
 /// Compiles Typst documents below one project folder.
 ///
@@ -86,7 +72,19 @@ impl Compiler {
     fn problem(&self, diagnostic: &SourceDiagnostic) -> Problem {
         let place = diagnostic.span.id().and_then(|id| {
             let range = self.world.range(diagnostic.span)?;
-            Some((PathBuf::from(id.vpath().get_without_slash()), range))
+            let before = self
+                .world
+                .source(id)
+                .ok()?
+                .text()
+                .get(..range.start)?
+                .matches('\n')
+                .count();
+            Some(Place {
+                file: PathBuf::from(id.vpath().get_without_slash()),
+                line: before + 1,
+                range: Some(range),
+            })
         });
         Problem {
             is_error: diagnostic.severity == Severity::Error,

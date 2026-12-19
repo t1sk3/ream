@@ -21,7 +21,7 @@ impl Session {
         let peer = SharedText::from_snapshot(&doc.snapshot().unwrap()).unwrap();
         let mut editor = None;
         let window = cx.add_window(|window, cx| {
-            let view = cx.new(|cx| SharedEditor::new(doc, window, cx));
+            let view = cx.new(|cx| SharedEditor::new(doc, "latex", window, cx));
             editor = Some(view.clone());
             Root::new(view, window, cx)
         });

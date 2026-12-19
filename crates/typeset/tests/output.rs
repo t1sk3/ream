@@ -43,12 +43,15 @@ fn typst_compiles_and_renders() {
 fn typst_errors_point_at_the_source() {
     let main = fixtures().join("sample.typ");
     let mut compiler = Compiler::new(fixtures(), &main).unwrap();
-    let text = "é #missing";
+    let text = "é\n#missing";
     let output = compiler.compile(text);
     assert!(output.pdf.is_none());
-    let (file, range) = output.problems[0].place.clone().unwrap();
-    assert_eq!(file, Path::new("sample.typ"));
-    assert_eq!(&text[range], "missing");
+    let place = output.problems[0].place.clone().unwrap();
+    assert_eq!(
+        (place.file.as_path(), place.line),
+        (Path::new("sample.typ"), 2)
+    );
+    assert_eq!(&text[place.range.unwrap()], "missing");
 
     let output = compiler.compile("fixed");
     assert!(output.pdf.is_some() && output.problems.is_empty());
