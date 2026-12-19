@@ -71,7 +71,7 @@ The buttons above the file tree create files and folders; right-click an entry t
 
 Settings are in `rustex/settings.json` in your configuration folder (`~/.config` on Linux).
 
-Completion and help on hover come from [tinymist](https://github.com/Myriad-Dreamin/tinymist) (Typst) and [texlab](https://github.com/latex-lsp/texlab) (LaTeX). Download them under "Programs…" in the Tools menu, along with [Tectonic](https://tectonic-typesetting.github.io), which builds LaTeX if you have no LaTeX installed, and the Biber that Tectonic needs for `biblatex` (not for Linux or Windows on ARM). Rustex also finds them on your `PATH`.
+Completion and help on hover come from [tinymist](https://github.com/Myriad-Dreamin/tinymist) (Typst) and [texlab](https://github.com/latex-lsp/texlab) (LaTeX). Download them under "Programs…" in the Tools menu, along with [Tectonic](https://tectonic-typesetting.github.io), which builds LaTeX if you have no LaTeX installed, and the Biber that Tectonic needs for `biblatex` (not for Linux or Windows on ARM; Fedora, RHEL and Arch Linux also need their package `libxcrypt-compat`). Rustex also finds them on your `PATH`.
 
 "Look for updates" there finds newer versions. "Versions for This Project…" in the Tools menu binds a project to certain versions of Typst, Tectonic and the two helpers. They are kept in `rustex.toml` in the project's folder, so that everyone who works on it gets the same result:
 

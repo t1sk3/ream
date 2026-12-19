@@ -1,6 +1,7 @@
 //! What can be downloaded. The checksums are part of Rustex, so a changed file
 //! on the server is refused. Linux builds are static where available, because
-//! those run on every distribution.
+//! those run on every distribution. The musl build of Biber is not static and
+//! needs musl on the system, so the usual one is used.
 
 use crate::Tool;
 
@@ -173,9 +174,9 @@ pub(crate) const DOWNLOADS: &[Download] = &[
         tool: Tool::Biber,
         os: "linux",
         arch: "x86_64",
-        url: "https://downloads.sourceforge.net/project/biblatex-biber/biblatex-biber/2.17/binaries/Linux-musl/biber-linux_x86_64-musl.tar.gz",
-        size: 18_956_537,
-        sha256: "8967c4d34bfd2ed3d71e54d8a20a0c766b90368348994c99fca56ee2d812619e",
+        url: "https://downloads.sourceforge.net/project/biblatex-biber/biblatex-biber/2.17/binaries/Linux/biber-linux_x86_64.tar.gz",
+        size: 24_636_951,
+        sha256: "129d2e0332a57e985ffa253e5e9fbd28ef99af5a068d1b141145211969aa8999",
     },
     Download {
         tool: Tool::Biber,

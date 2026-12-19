@@ -63,7 +63,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - [x] TeX Live in the user's folder, without administrator rights, in three sizes; it can be extended and removed. The installer's signature is checked with a key that is part of Rustex. The user tried it on their machines.
 - [x] A missing LaTeX package can be installed from its error message, if Rustex installed the TeX Live
 - [x] Search Typst Universe and import packages; a list of fonts, and a `fonts` folder that travels with the project. The saved list and used packages also work without a network, which was tried. XeLaTeX and LuaLaTeX use the folder too, tried on Linux; completion does not know it yet.
-- [ ] Biber that fits biblatex. TeX Live brings the right one. For Tectonic, Rustex offers Biber 2.17 in the Programs dialog and beside the error. **Still to do: run that Biber with Tectonic**; only its download and the reading of errors were tried.
+- [ ] Biber that fits biblatex. TeX Live brings the right one. For Tectonic, Rustex offers Biber 2.17 in the Programs dialog and beside the error. **Still to do: run that Biber with Tectonic.** On Fedora it needs the package libxcrypt-compat, which Rustex says. The musl build was tried and does not start without musl.
 
 ## Milestone 3: AI chat over ACP
 

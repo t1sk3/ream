@@ -459,29 +459,50 @@ fn parse_tectonic(console: &str, log: &str, has_biber: bool) -> Vec<Problem> {
             it.message.contains("external tool") || it.message.starts_with("its stderr was")
         };
         problems.retain(|it| !is_remark(it));
-        let reasons: Vec<_> = biber
-            .lines()
-            .filter_map(|line| line.trim().strip_prefix("ERROR - "))
-            .collect();
-        let is_unfit = reasons
-            .iter()
-            .any(|it| it.contains("biblatex control file version"));
-        let reasons = match reasons.as_slice() {
-            _ if is_unfit && !has_biber => vec![NEEDS_BIBER],
-            [] if !problems.is_empty() => Vec::new(),
-            [] if has_biber => vec!["Biber failed to make the bibliography"],
-            [] => vec![NEEDS_BIBER],
-            _ => reasons,
-        };
-        problems.extend(reasons.into_iter().map(|reason| Problem {
-            is_error: true,
-            message: reason.into(),
-            hints: Vec::new(),
-            place: None,
-        }));
+        if let Some(library) = missing_library(biber) {
+            let package = match library {
+                "libcrypt.so.1" => "libxcrypt-compat",
+                "libnsl.so.1" => "libnsl",
+                _ => "",
+            };
+            let hint = format!("on Fedora, RHEL and Arch Linux, install the package {package}");
+            problems.push(Problem {
+                is_error: true,
+                message: format!("Biber needs {library}, which is not on this system"),
+                hints: (!package.is_empty()).then_some(hint).into_iter().collect(),
+                place: None,
+            });
+        } else {
+            let reasons: Vec<_> = biber
+                .lines()
+                .filter_map(|line| line.trim().strip_prefix("ERROR - "))
+                .collect();
+            let is_unfit = reasons
+                .iter()
+                .any(|it| it.contains("biblatex control file version"));
+            let reasons = match reasons.as_slice() {
+                _ if is_unfit && !has_biber => vec![NEEDS_BIBER],
+                [] if !problems.is_empty() => Vec::new(),
+                [] if has_biber => vec!["Biber failed to make the bibliography"],
+                [] => vec![NEEDS_BIBER],
+                _ => reasons,
+            };
+            problems.extend(reasons.into_iter().map(|reason| Problem {
+                is_error: true,
+                message: reason.into(),
+                hints: Vec::new(),
+                place: None,
+            }));
+        }
     }
     problems.extend(parse_log(&log).into_iter().filter(|it| !it.is_error));
     problems
+}
+
+/// What the system says if it cannot start a program for lack of a library.
+fn missing_library(text: &str) -> Option<&str> {
+    let (_, rest) = text.split_once("error while loading shared libraries: ")?;
+    Some(rest.split_once(':')?.0)
 }
 
 /// Undoes TeX's habit of breaking lines after 79 characters.
@@ -668,6 +689,16 @@ mod tests {
         assert_eq!(messages(&unfit, false).len(), 1);
         // Getting it again would not help.
         assert!(messages(&unfit, true)[0].contains("version 3.8"));
+        let library = format!(
+            "{start}error: its stderr was:\n\
+             /x/biber: error while loading shared libraries: libcrypt.so.1: cannot open \
+             shared object file: No such file or directory\n\
+             error: the external tool exited with error code 127\n"
+        );
+        let problems = parse_tectonic(&library, "", true);
+        assert_eq!(problems.len(), 1);
+        assert!(problems[0].message.contains("needs libcrypt.so.1,"));
+        assert!(problems[0].hints[0].contains("libxcrypt-compat"));
         let silent = format!("{start}{end}");
         assert!(needs_biber(&messages(&silent, false)[0]));
         assert_eq!(
