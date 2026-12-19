@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use rustex_typeset::{
+    Spot, Target,
     pdf::{PageImage, render_pages},
     typst::Compiler,
 };
@@ -83,4 +84,27 @@ fn typst_uses_unsaved_text_of_included_files() {
         (place.file.as_path(), place.line),
         (Path::new("part.typ"), 2)
     );
+}
+
+#[test]
+fn typst_jumps_between_source_and_pages() {
+    let main = fixtures().join("sample.typ");
+    let text = "#let unused = 1\nFirst\n#pagebreak()\nSecond https://typst.app";
+    let mut compiler = Compiler::new(fixtures(), &main).unwrap();
+    compiler.compile(&[(main.clone(), text.into())]);
+    let second = text.find("Second").unwrap();
+    let spot = compiler.spot_of(&main, second + 2).unwrap();
+    assert_eq!(spot.page, 1);
+    // Just above the baseline, inside the first letter.
+    let inside = Spot {
+        x: spot.x + 1.0,
+        y: spot.y - 2.0,
+        ..spot
+    };
+    let Some(Target::Source(place)) = compiler.target_at(inside) else {
+        panic!("no source");
+    };
+    assert_eq!((place.line, place.range), (4, Some(second..second)));
+    // Code that shows nothing leads to the nearest text.
+    assert_eq!(compiler.spot_of(&main, 3).unwrap().page, 0);
 }

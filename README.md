@@ -6,7 +6,7 @@ A desktop editor for LaTeX and Typst, written in Rust, for Linux, macOS and Wind
 
 Planned, in this order:
 
-- completion and jumping between source and preview
+- completion and hover
 - a download manager for LaTeX and Typst tools
 - AI chat with Claude Code, Devin and other agents over the [Agent Client Protocol](https://agentclientprotocol.com)
 - serverless collaboration by invite, with an optional self-hosted node that keeps a project available
@@ -44,10 +44,12 @@ Opening a `.tex` file builds it. Rustex ignores `latexmkrc` files and turns shel
 
 ## Use
 
-| Shortcut (Command on macOS) | Action |
+| Input (Command instead of Ctrl on macOS) | Action |
 | --- | --- |
 | Ctrl+O, Ctrl+Shift+O | Open a file, open a folder |
 | Ctrl+S | Save; also builds LaTeX |
+| Ctrl+Shift+J | Show the text at the caret in the preview |
+| Double-click in the preview | Go to the source, or follow a link |
 | Ctrl+E | Export the preview as PDF |
 | Ctrl+F, Ctrl+H | Find, replace |
 | Ctrl+W, Ctrl+Q | Close the tab, quit |

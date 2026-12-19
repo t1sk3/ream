@@ -4,7 +4,7 @@ Follows the milestones in [PLAN.md](PLAN.md). Last updated 2026-12-19.
 
 ## Now
 
-Milestone 0 is done except for the items marked open. Milestone 1, the MVP, is in progress. Next: jumping between source and preview, then completion.
+Milestone 0 is done except for the items marked open. Milestone 1, the MVP, is in progress. Next: completion and hover through tinymist and texlab.
 
 ## Milestone 0: foundation and risk checks
 
@@ -33,7 +33,7 @@ Milestone 0 is done except for the items marked open. Milestone 1, the MVP, is i
 - [x] Find and replace, from the editor component. Replacing has not been tried.
 - [ ] Highlighting for `.bib`
 - [ ] Completion and hover through tinymist and texlab
-- [ ] Jump between source and preview (LaTeX builds already write SyncTeX data)
+- [x] Jump between source and preview, with typst-ide for Typst and the `synctex` tool for LaTeX
 - [ ] Download Tectonic, tinymist and texlab
 - [x] PDF export
 
@@ -69,6 +69,8 @@ Milestone 0 is done except for the items marked open. Milestone 1, the MVP, is i
 
 ## Known gaps
 
+- LaTeX jumps need the `synctex` program that comes with TeX Live. Tectonic does not include it, so reading SyncTeX files ourselves will be needed then.
+- In Typst, a double-click has to hit the text itself; LaTeX picks the nearest line.
 - A collaborator's edit above the visible part shifts the text on screen.
 - Edits from others are not shown in a read-only editor, which the viewer role will need.
 - Typst packages are refused until the download manager exists.

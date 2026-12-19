@@ -1,5 +1,7 @@
 use std::{
     collections::HashMap,
+    num::NonZeroUsize,
+    ops::Range,
     path::{Path, PathBuf},
     sync::OnceLock,
 };
@@ -9,10 +11,13 @@ use typst::{
     Library, LibraryExt as _, World, WorldExt as _,
     diag::{FileError, FileResult, PackageError, Severity, SourceDiagnostic},
     foundations::{Bytes, Datetime, Duration},
-    syntax::{FileId, RootedPath, Source, VirtualPath, VirtualRoot},
+    introspection::PagedPosition,
+    layout::{Abs, Point},
+    syntax::{FileId, LinkedNode, RootedPath, Source, SyntaxKind, VirtualPath, VirtualRoot},
     text::{Font, FontBook},
     utils::LazyHash,
 };
+use typst_ide::{IdeWorld, Jump, jump_from_click, jump_from_cursor};
 use typst_kit::{
     datetime::Time,
     files::{FileLoader, FileStore, FsRoot},
@@ -21,13 +26,15 @@ use typst_kit::{
 use typst_layout::PagedDocument;
 use typst_pdf::PdfOptions;
 
-use crate::{Output, Place, Problem};
+use crate::{Output, Place, Problem, Spot, Target};
 
 /// Compiles Typst documents below one project folder.
 ///
 /// Keep it alive between compilations: unchanged parts are then reused.
 pub struct Compiler {
     world: ProjectWorld,
+    /// The last one without errors.
+    document: Option<PagedDocument>,
 }
 
 impl Compiler {
@@ -46,6 +53,7 @@ impl Compiler {
                 main,
                 time: Time::system(),
             },
+            document: None,
         })
     }
 
@@ -65,11 +73,14 @@ impl Compiler {
         self.world.time.reset();
         let result = typst::compile::<PagedDocument>(&self.world);
         let mut diagnostics = result.warnings;
-        let pdf = match result
-            .output
-            .and_then(|document| typst_pdf::pdf(&document, &PdfOptions::default()))
-        {
-            Ok(pdf) => Some(pdf),
+        let pdf = match result.output.and_then(|document| {
+            let pdf = typst_pdf::pdf(&document, &PdfOptions::default())?;
+            Ok((document, pdf))
+        }) {
+            Ok((document, pdf)) => {
+                self.document = Some(document);
+                Some(pdf)
+            }
             Err(errors) => {
                 diagnostics.extend(errors);
                 None
@@ -83,23 +94,55 @@ impl Compiler {
         }
     }
 
-    fn problem(&self, diagnostic: &SourceDiagnostic) -> Problem {
-        let place = diagnostic.span.id().and_then(|id| {
-            let range = self.world.range(diagnostic.span)?;
-            let before = self
-                .world
-                .source(id)
-                .ok()?
-                .text()
-                .get(..range.start)?
-                .matches('\n')
-                .count();
-            Some(Place {
-                file: PathBuf::from(id.vpath().get_without_slash()),
-                line: before + 1,
-                range: Some(range),
-            })
+    fn place(&self, id: FileId, range: Range<usize>) -> Option<Place> {
+        let source = self.world.source(id).ok()?;
+        let before = source.text().get(..range.start)?.matches('\n').count();
+        Some(Place {
+            file: PathBuf::from(id.vpath().get_without_slash()),
+            line: before + 1,
+            range: Some(range),
+        })
+    }
+
+    /// What is at a point of the last good document.
+    pub fn target_at(&self, spot: Spot) -> Option<Target> {
+        let position = PagedPosition {
+            page: NonZeroUsize::new(spot.page + 1)?,
+            point: Point::new(Abs::pt(spot.x.into()), Abs::pt(spot.y.into())),
+        };
+        match jump_from_click(&self.world, self.document.as_ref()?, &position)? {
+            Jump::File(id, offset) => Some(Target::Source(self.place(id, offset..offset)?)),
+            Jump::Url(url) => Some(Target::Url(url.as_str().to_string())),
+            Jump::Position(position) => Some(Target::Spot(to_spot(&position))),
+        }
+    }
+
+    /// Where the text nearest to `offset` ended up in the last good document.
+    pub fn spot_of(&self, file: &Path, offset: usize) -> Option<Spot> {
+        /// Text near the caret may produce nothing, such as an argument.
+        const ATTEMPTS: usize = 50;
+        let document = self.document.as_ref()?;
+        let root = self.world.files.loader().root.path();
+        let path = VirtualPath::virtualize(root, file).ok()?;
+        let id = RootedPath::new(VirtualRoot::Project, path).intern();
+        let source = self.world.source(id).ok()?;
+        let mut texts = Vec::new();
+        collect_texts(&LinkedNode::new(source.root()), &mut texts);
+        texts.sort_by_key(|text| {
+            text.start.saturating_sub(offset) + offset.saturating_sub(text.end)
         });
+        let spots = texts
+            .iter()
+            .take(ATTEMPTS)
+            .flat_map(|text| jump_from_cursor(document, &source, text.end));
+        spots.map(|position| to_spot(&position)).next()
+    }
+
+    fn problem(&self, diagnostic: &SourceDiagnostic) -> Problem {
+        let place = diagnostic
+            .span
+            .id()
+            .and_then(|id| self.place(id, self.world.range(diagnostic.span)?));
         Problem {
             is_error: diagnostic.severity == Severity::Error,
             message: diagnostic.message.to_string(),
@@ -110,6 +153,23 @@ impl Compiler {
                 .collect(),
             place,
         }
+    }
+}
+
+fn collect_texts(node: &LinkedNode, texts: &mut Vec<Range<usize>>) {
+    if matches!(node.kind(), SyntaxKind::Text | SyntaxKind::MathText) {
+        texts.push(node.range());
+    }
+    for child in node.children() {
+        collect_texts(&child, texts);
+    }
+}
+
+fn to_spot(position: &PagedPosition) -> Spot {
+    Spot {
+        page: position.page.get() - 1,
+        x: position.point.x.to_pt() as f32,
+        y: position.point.y.to_pt() as f32,
     }
 }
 
@@ -149,6 +209,12 @@ struct ProjectWorld {
     files: FileStore<ProjectFiles>,
     main: FileId,
     time: Time,
+}
+
+impl IdeWorld for ProjectWorld {
+    fn upcast(&self) -> &dyn World {
+        self
+    }
 }
 
 impl World for ProjectWorld {

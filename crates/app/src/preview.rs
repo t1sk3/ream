@@ -7,12 +7,13 @@ use std::{
 
 use anyhow::Result;
 use gpui_kit::{
-    AppContext as _, Context, InteractiveElement as _, IntoElement, ParentElement as _, Render,
-    RenderImage, SharedString, StatefulInteractiveElement as _, Styled as _, Task, Window, black,
-    component::ActiveTheme as _, div, img, px,
+    AppContext as _, Context, EventEmitter, InteractiveElement as _, IntoElement, MouseButton,
+    MouseDownEvent, ParentElement as _, Pixels, Point, Render, RenderImage, ScrollHandle,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Task, Window, black,
+    component::ActiveTheme as _, div, img, px, rgba,
 };
 use rustex_typeset::{
-    Output, Problem,
+    Output, Place, Problem, Spot, Target,
     latex::{self, Cancel},
     pdf::{PageImage, render_pages},
     typst,
@@ -22,6 +23,14 @@ use crate::{languages::language_of, settings::Settings};
 
 /// Page size on screen relative to the document's own points.
 const ZOOM: f32 = 1.25;
+
+/// Space around and between pages.
+const GAP: f32 = 16.;
+
+/// The user wants to see the source of something in the preview.
+pub struct OpenSource(pub Place);
+
+impl EventEmitter<OpenSource> for Preview {}
 
 #[derive(Clone)]
 enum Compiler {
@@ -49,6 +58,10 @@ pub struct Preview {
     pub log: Option<Rc<Vec<SharedString>>>,
     pub problems: Vec<Problem>,
     pub status: SharedString,
+    scroll: ScrollHandle,
+    /// Points out where a jump went.
+    marker: Option<Spot>,
+    jump: Task<()>,
     task: Task<()>,
     cancel: Cancel,
 }
@@ -81,6 +94,9 @@ impl Preview {
             log: None,
             problems: Vec::new(),
             status: "".into(),
+            scroll: ScrollHandle::new(),
+            marker: None,
+            jump: Task::ready(()),
             task: Task::ready(()),
             cancel: Cancel::default(),
         })
@@ -91,8 +107,99 @@ impl Preview {
         matches!(self.compiler, Compiler::Typst(_))
     }
 
-    pub fn path_of(&self, problem: &Problem) -> Option<PathBuf> {
-        Some(self.folder.join(&problem.place.as_ref()?.file))
+    pub fn path_of(&self, place: &Place) -> PathBuf {
+        self.folder.join(&place.file)
+    }
+
+    /// Scrolls to where the text at a caret ended up.
+    pub fn show_text_at(
+        &mut self,
+        file: PathBuf,
+        (offset, line): (usize, usize),
+        cx: &mut Context<Self>,
+    ) {
+        let compiler = self.compiler.clone();
+        self.jump = cx.spawn(async move |this, cx| {
+            let spot = cx.background_spawn(async move {
+                match compiler {
+                    Compiler::Typst(compiler) => {
+                        let compiler = compiler.lock().expect("compiler lock");
+                        Ok(compiler.spot_of(&file, offset))
+                    }
+                    Compiler::Latex(builder) => builder.spot_of(&file, line),
+                }
+            });
+            let spot = spot.await;
+            this.update(cx, |this, cx| match spot {
+                Ok(Some(spot)) => this.show(spot, cx),
+                Ok(None) => this.report("This text is not in the preview", cx),
+                Err(error) => this.report(format!("Cannot jump: {error:#}"), cx),
+            })
+            .ok();
+        });
+    }
+
+    /// Goes where a point on a page leads: to its source or along its link.
+    fn follow(&mut self, page: usize, position: Point<Pixels>, cx: &mut Context<Self>) {
+        let origin = self.scroll.bounds().origin + self.scroll.offset();
+        let spot = Spot {
+            page,
+            x: (f32::from(position.x - origin.x) - GAP) / ZOOM,
+            y: (f32::from(position.y - origin.y) - self.top_of(page)) / ZOOM,
+        };
+        let compiler = self.compiler.clone();
+        self.jump = cx.spawn(async move |this, cx| {
+            let target = cx.background_spawn(async move {
+                match compiler {
+                    Compiler::Typst(compiler) => {
+                        let compiler = compiler.lock().expect("compiler lock");
+                        Ok(compiler.target_at(spot))
+                    }
+                    Compiler::Latex(builder) => builder.target_at(spot),
+                }
+            });
+            let target = target.await;
+            this.update(cx, |this, cx| match target {
+                Ok(Some(Target::Source(place))) => cx.emit(OpenSource(place)),
+                Ok(Some(Target::Spot(spot))) => this.show(spot, cx),
+                // A shared document must not start other programs.
+                Ok(Some(Target::Url(url))) if is_web_address(&url) => cx.open_url(&url),
+                Ok(_) => {}
+                Err(error) => this.report(format!("Cannot jump: {error:#}"), cx),
+            })
+            .ok();
+        });
+    }
+
+    fn report(&mut self, status: impl Into<SharedString>, cx: &mut Context<Self>) {
+        self.status = status.into();
+        cx.notify();
+    }
+
+    /// Distance of a page from the top of all pages.
+    fn top_of(&self, page: usize) -> f32 {
+        let above = self.pages.iter().take(page);
+        GAP + above.map(|page| page.height + GAP).sum::<f32>()
+    }
+
+    fn show(&mut self, spot: Spot, cx: &mut Context<Self>) {
+        let third = f32::from(self.scroll.bounds().size.height) / 3.;
+        let y = self.top_of(spot.page) + spot.y * ZOOM - third;
+        let y = y.clamp(0., f32::from(self.scroll.max_offset().y).max(0.));
+        self.scroll
+            .set_offset(Point::new(self.scroll.offset().x, px(-y)));
+        self.marker = Some(spot);
+        cx.notify();
+        self.jump = cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(Duration::from_millis(1500))
+                .await;
+            this.update(cx, |this, cx| {
+                this.marker = None;
+                cx.notify();
+            })
+            .ok();
+        });
     }
 
     /// Compiles in the background with the unsaved text of `open` files. A
@@ -160,6 +267,12 @@ impl Preview {
     }
 }
 
+fn is_web_address(url: &str) -> bool {
+    ["https://", "http://", "mailto:"]
+        .iter()
+        .any(|start| url.starts_with(start))
+}
+
 impl Drop for Preview {
     fn drop(&mut self) {
         self.cancel.cancel();
@@ -222,13 +335,24 @@ impl Render for Preview {
             .id("preview")
             .size_full()
             .overflow_scroll()
+            .track_scroll(&self.scroll)
             .bg(cx.theme().muted)
-            .p_4()
+            .p(px(GAP))
             .flex()
             .flex_col()
-            .gap_4()
-            .children(self.pages.iter().map(|page| {
+            .gap(px(GAP))
+            .children(self.pages.iter().enumerate().map(|(index, page)| {
+                let marker = self.marker.filter(|spot| spot.page == index);
                 div()
+                    .relative()
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                            if event.click_count == 2 || event.modifiers.secondary(cx) {
+                                this.follow(index, event.position, cx);
+                            }
+                        }),
+                    )
                     .flex_none()
                     .bg(black())
                     .child(
@@ -238,6 +362,15 @@ impl Render for Preview {
                             .opacity(if dim { 0.7 } else { 1.0 }),
                     )
                     .w(px(page.width))
+                    .children(marker.map(|spot| {
+                        div()
+                            .absolute()
+                            .left_0()
+                            .right_0()
+                            .top(px((spot.y - 12.) * ZOOM))
+                            .h(px(16. * ZOOM))
+                            .bg(rgba(0xffc80055))
+                    }))
             }))
     }
 }

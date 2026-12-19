@@ -16,7 +16,7 @@ use std::{
 
 use anyhow::{Context as _, Result, bail};
 
-use crate::{Output, Place, Problem};
+use crate::{Output, Place, Problem, Spot, Target};
 
 /// Stops the build it was handed to.
 #[derive(Clone, Default)]
@@ -38,6 +38,9 @@ pub struct Builder {
     main: PathBuf,
     /// Also keeps two builds from using the folder at the same time.
     build_dir: Mutex<tempfile::TempDir>,
+    /// The last good PDF with its SyncTeX data. Kept apart, so that jumping
+    /// neither waits for a build nor sees half of one.
+    shown: Mutex<tempfile::TempDir>,
 }
 
 impl Builder {
@@ -45,6 +48,7 @@ impl Builder {
         Ok(Self {
             main: main.to_path_buf(),
             build_dir: Mutex::new(tempfile::Builder::new().prefix("rustex-").tempdir()?),
+            shown: Mutex::new(tempfile::Builder::new().prefix("rustex-").tempdir()?),
         })
     }
 
@@ -98,7 +102,12 @@ impl Builder {
             );
         }
         let pdf = if success {
-            Some(fs::read(stem.with_extension("pdf")).context("LaTeX produced no PDF")?)
+            let pdf = stem.with_extension("pdf");
+            let shown = self.shown.lock().expect("shown folder lock");
+            fs::copy(&pdf, shown.path().join(SHOWN)).context("LaTeX produced no PDF")?;
+            let synctex = shown.path().join(SHOWN).with_extension("synctex.gz");
+            fs::copy(stem.with_extension("synctex.gz"), synctex).ok();
+            Some(fs::read(pdf)?)
         } else {
             None
         };
@@ -109,6 +118,60 @@ impl Builder {
         }))
     }
 }
+
+const SHOWN: &str = "shown.pdf";
+
+impl Builder {
+    /// What is at a point of the last good document.
+    pub fn target_at(&self, spot: Spot) -> Result<Option<Target>> {
+        let place = format!("{}:{}:{}:{SHOWN}", spot.page + 1, spot.x, spot.y);
+        let answer = self.synctex(&["edit", "-o", &place])?;
+        let Some((file, line)) = field(&answer, "Input:").zip(field(&answer, "Line:")) else {
+            return Ok(None);
+        };
+        // Reported as `/folder/./main.tex`.
+        let file = Path::new(file).canonicalize()?;
+        Ok(Some(Target::Source(Place {
+            file,
+            line: line.parse()?,
+            range: None,
+        })))
+    }
+
+    /// Where a line, counted from 1, ended up in the last good document.
+    pub fn spot_of(&self, file: &Path, line: usize) -> Result<Option<Spot>> {
+        let place = format!("{line}:0:{}", file.display());
+        let answer = self.synctex(&["view", "-i", &place, "-o", SHOWN])?;
+        let [page, x, y] = ["Page:", "x:", "y:"].map(|name| field(&answer, name));
+        let (Some(page), Some(x), Some(y)) = (page, x, y) else {
+            return Ok(None);
+        };
+        Ok(Some(Spot {
+            page: page.parse::<usize>()?.saturating_sub(1),
+            x: x.parse()?,
+            y: y.parse()?,
+        }))
+    }
+
+    fn synctex(&self, arguments: &[&str]) -> Result<String> {
+        let shown = self.shown.lock().expect("shown folder lock");
+        let mut command = Command::new("synctex");
+        command.args(arguments).current_dir(shown.path());
+        #[cfg(windows)]
+        std::os::windows::process::CommandExt::creation_flags(&mut command, NO_WINDOW);
+        let output = command.output().context("starting synctex")?;
+        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    }
+}
+
+/// The first value of a field in the output of synctex.
+fn field<'a>(answer: &'a str, name: &str) -> Option<&'a str> {
+    answer.lines().find_map(|line| line.strip_prefix(name))
+}
+
+/// Keeps Windows from opening a console.
+#[cfg(windows)]
+const NO_WINDOW: u32 = 0x0800_0000;
 
 /// Honours `% !TEX program = xelatex`, as most LaTeX editors do.
 fn engine_option(source: &str) -> &'static str {
@@ -141,7 +204,7 @@ fn run(command: &mut Command, cancel: &Cancel) -> Result<Option<bool>> {
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(command, 0);
     #[cfg(windows)]
-    std::os::windows::process::CommandExt::creation_flags(command, 0x0800_0000); // no console window
+    std::os::windows::process::CommandExt::creation_flags(command, NO_WINDOW);
     if cancel.is_cancelled() {
         return Ok(None);
     }

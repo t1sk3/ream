@@ -36,6 +36,7 @@ lsp-types = "0.97"
 image = { version = "0.25", default-features = false }
 # One Typst release across all of its crates.
 typst = "=0.15.1"
+typst-ide = "=0.15.1"
 typst-kit = { version = "=0.15.1", features = ["embedded-fonts", "scan-fonts", "datetime"] }
 typst-layout = "=0.15.1"
 typst-pdf = "=0.15.1"

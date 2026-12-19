@@ -57,9 +57,7 @@ impl Fixture {
 
     fn open(&self, name: &str, cx: &mut TestAppContext) {
         let path = self.folder.path().join(name);
-        self.update(cx, |this, window, cx| {
-            this.open_path(&path, None, window, cx)
-        });
+        self.update(cx, |this, window, cx| this.open_path(&path, window, cx));
         cx.update_window(self.window, |_, window, cx| window.render_frame(cx))
             .unwrap();
     }
@@ -345,4 +343,23 @@ fn the_preview_is_exported_as_pdf(cx: &mut TestAppContext) {
     cx.simulate_new_path_selection(|_| Some(target.clone()));
     cx.run_until_parked();
     assert!(fs::read(&target).unwrap().starts_with(b"%PDF"));
+}
+
+#[gpui_kit::test]
+fn jumping_to_a_place_opens_its_file(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.txt", "a"), ("b.txt", "one\ntwo\nthree")], cx);
+    fixture.open("a.txt", cx);
+    let path = fixture.folder.path().canonicalize().unwrap().join("b.txt");
+    for (range, caret) in [(None, (4, 2)), (Some(9..9), (9, 3))] {
+        let place = Place {
+            file: path.clone(),
+            line: 2,
+            range,
+        };
+        fixture.update(cx, |this, window, cx| {
+            this.open_place(&path, &place, window, cx);
+            let editor = this.documents[1].document.read(cx).editor.clone();
+            assert_eq!(editor.read(cx).caret(cx), caret);
+        });
+    }
 }

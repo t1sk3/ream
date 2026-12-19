@@ -24,12 +24,12 @@ use gpui_kit::{
     px, uniform_list,
 };
 use rustex_project::{Entry, TextFile, Unsaved, scan};
-use rustex_typeset::{Problem, latex::root_comment};
+use rustex_typeset::{Place, Problem, latex::root_comment};
 
 use crate::{
     document::Document,
     languages::language_of,
-    preview::{Preview, can_compile},
+    preview::{OpenSource, Preview, can_compile},
     settings::{Appearance, Settings, apply_appearance, set_appearance, toggle_appearance},
     shared_editor::Changed,
 };
@@ -41,6 +41,7 @@ gpui_kit::actions!(
         OpenFile,
         OpenFolder,
         ExportPdf,
+        ShowInPreview,
         CloseTab,
         Quit,
         ToggleAppearance
@@ -61,7 +62,7 @@ struct OpenDocument {
 
 struct OpenPreview {
     preview: Entity<Preview>,
-    _subscription: Subscription,
+    _subscriptions: [Subscription; 2],
 }
 
 /// The window: a project folder, open documents and the preview.
@@ -137,7 +138,9 @@ impl Workspace {
                 let document = cx.new(|cx| Document::untitled(WELCOME, window, cx));
                 this.add(document, window, cx);
             }
-            Start::File(path) => this.open_path(&path, None, window, cx),
+            Start::File(path) => {
+                this.open_path(&path, window, cx);
+            }
             _ => {}
         }
         if restored > 0 {
@@ -185,13 +188,8 @@ impl Workspace {
         cx.notify();
     }
 
-    fn open_path(
-        &mut self,
-        path: &Path,
-        line: Option<usize>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    /// Returns whether the file is open now.
+    fn open_path(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
         let open = self
             .documents
@@ -205,17 +203,47 @@ impl Workspace {
                 Err(error) => {
                     self.status = format!("Cannot open {}: {error}", path.display()).into();
                     cx.notify();
-                    return;
+                    return false;
                 }
             };
             self.close_untouched_welcome(cx);
             let document = cx.new(|cx| Document::open(file, text, window, cx));
             self.add(document, window, cx);
         }
-        if let (Some(line), Some(document)) = (line, self.active_document()) {
-            let editor = document.read(cx).editor.clone();
-            editor.update(cx, |editor, cx| editor.go_to_line(line, window, cx));
+        true
+    }
+
+    fn open_place(
+        &mut self,
+        path: &Path,
+        place: &Place,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // Documents that are not saved yet have no file to open.
+        if path != Path::new(UNTITLED) && !self.open_path(path, window, cx) {
+            return;
         }
+        let Some(document) = self.active_document() else {
+            return;
+        };
+        let editor = document.read(cx).editor.clone();
+        editor.update(cx, |editor, cx| match &place.range {
+            Some(range) => editor.go_to_offset(range.start, window, cx),
+            None => editor.go_to_line(place.line, window, cx),
+        });
+    }
+
+    fn show_in_preview(&mut self, cx: &mut Context<Self>) {
+        let (Some(document), Some(preview)) = (self.active_document(), self.active_preview(cx))
+        else {
+            return;
+        };
+        let document = document.read(cx);
+        let path = document.path().unwrap_or(Path::new(UNTITLED)).to_path_buf();
+        let caret = document.editor.read(cx).caret(cx);
+        self.status = "".into();
+        preview.update(cx, |preview, cx| preview.show_text_at(path, caret, cx));
     }
 
     fn close_untouched_welcome(&mut self, cx: &App) {
@@ -336,15 +364,25 @@ impl Workspace {
                 return;
             }
         };
-        let subscription = cx.observe(&preview, |this, preview, cx| {
-            this.mark_problems(&preview, cx);
-            cx.notify();
-        });
+        let subscriptions = [
+            cx.observe(&preview, |this, preview, cx| {
+                this.mark_problems(&preview, cx);
+                cx.notify();
+            }),
+            cx.subscribe_in(
+                &preview,
+                window,
+                |this, preview, OpenSource(place), window, cx| {
+                    let path = preview.read(cx).path_of(place);
+                    this.open_place(&path, place, window, cx);
+                },
+            ),
+        ];
         self.previews.insert(
             main,
             OpenPreview {
                 preview,
-                _subscription: subscription,
+                _subscriptions: subscriptions,
             },
         );
         self.refresh_preview_of(document, true, window, cx);
@@ -407,7 +445,11 @@ impl Workspace {
                 preview
                     .problems
                     .iter()
-                    .filter(|it| preview.path_of(it).as_deref() == Some(&path))
+                    .filter(|it| {
+                        it.place
+                            .as_ref()
+                            .is_some_and(|it| preview.path_of(it) == path)
+                    })
                     .cloned()
                     .collect()
             };
@@ -731,7 +773,7 @@ impl Workspace {
                     this.open_folder(path, cx);
                     this.activate(0, window, cx);
                 } else {
-                    this.open_path(&path, None, window, cx);
+                    this.open_path(&path, window, cx);
                 }
             })
             .ok();
@@ -771,8 +813,10 @@ impl Workspace {
             }
             let this = this.clone();
             item.on_click(move |_, window, cx| {
-                this.update(cx, |this, cx| this.open_path(&path, None, window, cx))
-                    .ok();
+                this.update(cx, |this, cx| {
+                    this.open_path(&path, window, cx);
+                })
+                .ok();
             })
         })
         .context_menu(move |_, entry, menu, _, _| {
@@ -907,7 +951,7 @@ impl Workspace {
                 .enumerate()
                 .map(|(index, problem)| {
                     let place = problem.place.as_ref();
-                    let target = preview.path_of(problem).zip(place.map(|it| it.line));
+                    let target = place.map(|place| (preview.path_of(place), place.clone()));
                     let place = place.map(|it| format!("{}:{}", it.file.display(), it.line));
                     let hints: String = problem.hints.iter().map(|it| format!(" ({it})")).collect();
                     let (icon, color) = if problem.is_error {
@@ -928,12 +972,11 @@ impl Workspace {
                         .children(place.map(|place| {
                             div().text_color(cx.theme().muted_foreground).child(place)
                         }))
-                        .when_some(target, |row, (path, line)| {
-                            let path = Rc::new(path);
+                        .when_some(target, |row, (path, place)| {
                             row.cursor_pointer()
                                 .hover(|row| row.bg(cx.theme().muted))
                                 .on_click(cx.listener(move |this, _, window, cx| {
-                                    this.open_path(&path, Some(line), window, cx);
+                                    this.open_place(&path, &place, window, cx);
                                 }))
                         })
                 })
@@ -1078,6 +1121,7 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &ExportPdf, window, cx| {
                 this.export_pdf(window, cx);
             }))
+            .on_action(cx.listener(|this, _: &ShowInPreview, _, cx| this.show_in_preview(cx)))
             .on_action(cx.listener(|this, _: &CloseTab, window, cx| {
                 this.close_tab(this.active, window, cx);
             }))

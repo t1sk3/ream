@@ -17,7 +17,8 @@ use crate::{
     document::Backups,
     settings::Settings,
     workspace::{
-        CloseTab, ExportPdf, OpenFile, OpenFolder, Quit, Save, Start, ToggleAppearance, Workspace,
+        CloseTab, ExportPdf, OpenFile, OpenFolder, Quit, Save, ShowInPreview, Start,
+        ToggleAppearance, Workspace,
     },
 };
 
@@ -95,6 +96,7 @@ fn init(settings: Settings, cx: &mut App) {
         KeyBinding::new(key!("o"), OpenFile, None),
         KeyBinding::new(key!("shift-o"), OpenFolder, None),
         KeyBinding::new(key!("e"), ExportPdf, None),
+        KeyBinding::new(key!("shift-j"), ShowInPreview, None),
         KeyBinding::new(key!("w"), CloseTab, None),
         KeyBinding::new(key!("q"), Quit, None),
         KeyBinding::new(key!("shift-d"), ToggleAppearance, None),

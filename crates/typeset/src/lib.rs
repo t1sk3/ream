@@ -5,4 +5,4 @@ pub mod pdf;
 mod problem;
 pub mod typst;
 
-pub use problem::{Output, Place, Problem};
+pub use problem::{Output, Place, Problem, Spot, Target};

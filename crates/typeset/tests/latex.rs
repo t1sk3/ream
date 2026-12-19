@@ -7,6 +7,7 @@ use std::{
 };
 
 use rustex_typeset::{
+    Target,
     latex::{Builder, Cancel},
     pdf::render_pages,
 };
@@ -81,4 +82,27 @@ fn endless_documents_can_be_cancelled() {
     });
     assert!(builder.build(&cancel).unwrap().is_none());
     assert!(start.elapsed() < Duration::from_secs(5));
+}
+
+#[test]
+#[ignore = "needs LaTeX"]
+fn jumps_between_source_and_pages() {
+    let folder = tempfile::tempdir().unwrap();
+    let folder = folder.path().canonicalize().unwrap();
+    let main = folder.join("main.tex");
+    let part = folder.join("part.tex");
+    fs::write(
+        &main,
+        "\\documentclass{article}\n\\begin{document}\nFirst\n\\newpage\n\\input{part}\n\\end{document}",
+    )
+    .unwrap();
+    fs::write(&part, "\n\nSecond page\n").unwrap();
+    let builder = Builder::new(&main).unwrap();
+    builder.build(&Cancel::default()).unwrap().unwrap();
+    let spot = builder.spot_of(&part, 3).unwrap().unwrap();
+    assert_eq!(spot.page, 1);
+    let Some(Target::Source(place)) = builder.target_at(spot).unwrap() else {
+        panic!("no source");
+    };
+    assert_eq!((place.file, place.line), (part, 3));
 }

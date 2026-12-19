@@ -19,6 +19,26 @@ pub struct Place {
     pub range: Option<Range<usize>>,
 }
 
+/// A point in the finished document.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Spot {
+    /// Counted from 0.
+    pub page: usize,
+    /// PDF points from the top left corner.
+    pub x: f32,
+    pub y: f32,
+}
+
+/// What a point in the finished document leads to.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Target {
+    /// The text that produced it.
+    Source(Place),
+    /// Another point, through a link or reference.
+    Spot(Spot),
+    Url(String),
+}
+
 pub struct Output {
     /// Missing when the document has errors.
     pub pdf: Option<Vec<u8>>,

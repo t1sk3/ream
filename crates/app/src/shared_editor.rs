@@ -127,6 +127,23 @@ impl SharedEditor {
         });
     }
 
+    /// Where the caret is, in bytes and as a line counted from 1.
+    pub fn caret(&self, cx: &App) -> (usize, usize) {
+        let state = self.state.read(cx);
+        let line = state.cursor_position().line as usize + 1;
+        (state.cursor(), line)
+    }
+
+    pub fn go_to_offset(&mut self, offset: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.state.update(cx, |state, cx| {
+            let position = state
+                .text()
+                .offset_to_position(offset.min(state.text().len()));
+            state.set_cursor_position(position, window, cx);
+            state.focus(window, cx);
+        });
+    }
+
     /// Marks problems in the text. Those without a range mark their line.
     pub fn show_problems(&mut self, problems: &[&Problem], cx: &mut Context<Self>) {
         self.state.update(cx, |state, cx| {
