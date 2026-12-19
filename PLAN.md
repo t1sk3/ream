@@ -1,38 +1,41 @@
 # Rustex: plan from empty crate to finished LaTeX and Typst IDE
 
-I read "typist" as Typst. Today the repo is a hello-world crate with no commits. Each milestone ends in a usable app and a point where you can change direction.
+I read "typist" as Typst. Each milestone ends in a usable app and a point where you can change direction. [PROGRESS.md](PROGRESS.md) tracks what is done; "(done)" below marks finished steps.
 
 As you work you should make logical commits at logical snapshots of the project.
 
 ## Main choices
-- **Interface: GPUI with gpui-component.** It is native Rust and includes a code editor with Tree-sitter and LSP support. The risks are a young API and the need for working GPU drivers.
-- **Fallback: Tauri with CodeMirror.** Its editor is more mature, but much of the app would then be TypeScript. Milestone 0 decides.
+- **Interface: GPUI with gpui-component.** It is native Rust and includes a code editor with Tree-sitter and LSP support. Milestone 0 confirmed it, so the Tauri fallback is dropped. The risks left are a young API, pinned to an exact version, and the need for working GPU drivers.
 - **Typst:** embed the compiler for instant preview. Projects pinned to another version use that version's downloaded binary.
-- **LaTeX:** Tectonic is the small default download. An installed TeX Live or MiKTeX is detected and used through latexmk.
+- **LaTeX:** an installed TeX Live or MiKTeX is used through latexmk, which works today. Tectonic becomes the small default download for everyone else.
 - **Language help:** run tinymist (Typst) and texlab (LaTeX) as managed background programs.
-- **PDF view:** hayro (pure Rust), with PDFium as the fallback if real papers render badly.
-- **Collaboration:** Loro merges edits; iroh makes encrypted peer-to-peer connections.
+- **PDF view:** hayro (pure Rust). It matched Poppler closely on 697 pages, so PDFium is not needed.
+- **Collaboration:** every document is a Loro document, also when working alone. Loro merges edits and owns undo; iroh makes encrypted peer-to-peer connections.
 - **AI:** Rustex is an ACP client, so one integration covers every ACP agent.
 
 ## Code layout
-- Cargo workspace: `app` (UI), `project` (files, buffers), `typeset` (compile, errors, sync), `toolchain` (downloads), `agents` (ACP), `collab`, `node` (headless peer).
+- Cargo workspace, with each crate added once it has content: `app` (UI), `project` (files, buffers), `typeset` (compile, errors, sync), `toolchain` (downloads), `agents` (ACP), `collab`, `node` (headless peer).
 - Only `app` depends on GPUI, so changing the interface leaves the rest intact.
 - Every edit, whether typed, from an agent or from a peer, goes through one buffer transaction API. This avoids rewriting the editor for collaboration.
 
 ## Milestone 0: foundation and risk checks
-- Set up the workspace, shared RustRover run configurations, rustfmt, clippy, a pinned toolchain and a first commit.
-- Run CI builds and tests on Linux, macOS and Windows from the first day.
-- Spike 1: the editor accepts remote edits and draws remote cursors without breaking undo or input methods.
-- Spike 2: hayro renders a set of real LaTeX and Typst PDFs correctly and quickly.
-- Spike 3: two machines on different networks sync one Loro document over iroh.
-- **Decide:** keep GPUI or move to Tauri.
+- (done) Set up the workspace, shared RustRover run configurations, rustfmt, clippy, a pinned toolchain and a first commit.
+- Run CI builds and tests on Linux, macOS and Windows. The workflow is written; it needs a remote to run.
+- (done) Spike 1: the editor accepts remote edits and draws remote cursors without breaking undo or input methods.
+- (done) Spike 2: hayro renders a set of real LaTeX and Typst PDFs correctly and quickly.
+- Spike 3: two machines on different networks sync one Loro document over iroh. Works between two endpoints on one computer; two networks are still to be tried.
+- (done) **Decided:** keep GPUI.
 
 ## Milestone 1: MVP
-- Open a folder; file tree, tabs, save, autosave, crash recovery, find and replace.
-- Highlighting, completion, hover and inline errors for `.tex`, `.bib` and `.typ`.
-- Side-by-side preview: live for Typst, on save for LaTeX, keeping the last good page when a build fails.
+- (done) Open one file, edit and save it. Saving replaces the file in one step and keeps its line endings.
+- Open a folder; file tree, tabs, autosave, crash recovery, find and replace.
+- Ask before closing with unsaved changes.
+- Light and dark mode: a toggle in the window and a shortcut, following the system until the user picks one, and remembered after a restart. It covers the interface and syntax colours. Preview pages stay white, as they print, with an optional dimmed view.
+- Highlighting for `.tex` and `.typ` (done) and `.bib`; completion, hover and inline errors for all three.
+- (done) Side-by-side preview: live for Typst, on save for LaTeX, keeping the last good page when a build fails.
 - Jump from source to preview and back (SyncTeX for LaTeX, compiler spans for Typst).
-- Readable error list parsed from LaTeX logs, with the raw log one click away.
+- Readable error list, with the raw LaTeX log one click away. Errors are parsed already, but only the first one shows.
+- Let the user choose the main file, so a chapter opened on its own builds the whole document.
 - Minimal downloader: Tectonic, tinymist and texlab, with progress and checksum checks.
 - **Done when:** on a clean machine of each OS, you can install, open a sample of each format, edit it, see it and export a PDF.
 
@@ -58,7 +61,7 @@ As you work you should make logical commits at logical snapshots of the project.
 - Everyone has a full copy, so work continues offline or after the host leaves and merges later.
 - Same-network sessions need no internet. Otherwise iroh uses a relay to connect peers and as a fallback path.
 - Public iroh relays are shared and rate-limited, so a custom relay address is a setting from the start.
-- Treat shared projects as untrusted: shell-escape off, project `latexmkrc` ignored, paths confined to the project.
+- Treat shared projects as untrusted: shell-escape off, project `latexmkrc` ignored, paths confined to the project. Local LaTeX builds already do the first two.
 
 ## Milestone 5: always available
 - **Recommended: `rustex-node`**, the same sync code as a headless peer for a Raspberry Pi, NAS or VPS, shipped as one binary and a container.
@@ -72,7 +75,7 @@ As you work you should make logical commits at logical snapshots of the project.
 - Spelling and grammar in several languages, word count, symbol picker, table and equation helpers, image paste.
 - Templates for papers, theses, slides and letters; multi-file projects with a main-file setting.
 - Git status, diff, commit and push; export to PDF and, for Typst, PNG and SVG.
-- Settings, themes, rebindable keys, command palette, optional Vim mode, keyboard and screen-reader review.
+- Settings, more colour themes beyond light and dark, rebindable keys, command palette, optional Vim mode, keyboard and screen-reader review.
 
 ## Milestone 7: packaging and 1.0
 - Linux: `.rpm` (Fedora, RHEL), `.deb` (Ubuntu, Debian), AUR (Arch) and AppImage for the rest; x86-64 and ARM.
@@ -85,12 +88,15 @@ As you work you should make logical commits at logical snapshots of the project.
 - Unit tests per crate, a fixed corpus of documents, and visual comparison of rendered pages.
 - Randomized merge tests with dropped connections; a fake ACP agent for repeatable chat tests.
 
+## Decided
+- GPUI for the interface.
+- AI comes before collaboration, as recommended, unless you say otherwise.
+
 ## Please decide
-1. Is GPUI first, with Tauri as fallback, fine? I recommend it.
-2. Should AI come before collaboration? I recommend it, since it is the smaller and less risky of the two.
+1. Where will the remote live, for example GitHub? macOS and Windows stay untested until there is one.
+2. Open source or closed, and under which licence? This limits which dependencies we can ship.
 3. Is RHEL 9 the oldest supported version? Supporting RHEL 8 adds build and graphics work.
-4. Open source or closed, and under which licence? This limits which dependencies we can ship.
-5. Will you pay for Apple and Windows signing? Without it, users see security warnings.
+4. Will you pay for Apple and Windows signing? Without it, users see security warnings.
 
 ## Sources
 - [gpui-component](https://github.com/longbridge/gpui-component), [tinymist preview](https://myriad-dreamin.github.io/tinymist/feature/preview.html)

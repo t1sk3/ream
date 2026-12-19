@@ -24,6 +24,9 @@ Milestone 0 is done except for the items marked open. Milestone 1, the MVP, is i
 - [x] Save in one step, line endings preserved
 - [ ] Error list: errors are parsed with file and line, but only the first shows, in the status bar. Inline marks and the raw log are missing.
 - [ ] Project folder, file tree, tabs, autosave, crash recovery
+- [ ] Ask before closing with unsaved changes
+- [ ] Light and dark mode toggle that starts from the system setting and is remembered
+- [ ] Choose the main file of a LaTeX project
 - [ ] Find and replace: the editor component has it; not checked yet
 - [ ] Highlighting for `.bib`
 - [ ] Completion and hover through tinymist and texlab
@@ -69,6 +72,7 @@ Milestone 0 is done except for the items marked open. Milestone 1, the MVP, is i
 
 ## Waiting for a decision
 
+- Where the remote will live.
 - Licence. All main dependencies so far are MIT or Apache-2.0, so both open and closed source remain possible.
 - Is RHEL 9 the oldest supported version?
 - Paid signing for macOS and Windows.
