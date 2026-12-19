@@ -92,12 +92,10 @@ As you work you should make logical commits at logical snapshots of the project.
 ## Decided
 - GPUI for the interface.
 - AI comes before collaboration, as recommended, unless you say otherwise.
-
-## Please decide
-1. Where will the remote live, for example GitHub? macOS and Windows stay untested until there is one.
-2. Open source or closed, and under which licence? This limits which dependencies we can ship.
-3. Is RHEL 9 the oldest supported version? Supporting RHEL 8 adds build and graphics work.
-4. Will you pay for Apple and Windows signing? Without it, users see security warnings.
+- The code lives on GitHub, private until 1.0.
+- Open source under GPL 3 or later. All dependencies allow this.
+- RHEL 9 is the oldest supported version.
+- No paid signing for now, so macOS and Windows show a warning. Milestone 7 ships unsigned programs unless this changes.
 
 ## Sources
 - [gpui-component](https://github.com/longbridge/gpui-component), [tinymist preview](https://myriad-dreamin.github.io/tinymist/feature/preview.html)

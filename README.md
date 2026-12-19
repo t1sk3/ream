@@ -112,3 +112,7 @@ Every push to GitHub that changes more than documents runs the tests and builds 
 | `crates/agents` | Client for AI agents that speak the Agent Client Protocol. |
 | `crates/toolchain` | Finds, downloads and removes the programs Rustex uses. |
 | `crates/collab` | Mergeable documents (Loro) and peer-to-peer sync (iroh). |
+
+## Licence
+
+Rustex is free software under the [GNU General Public License](LICENSE), version 3 or any later version.
