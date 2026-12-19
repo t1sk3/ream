@@ -6,7 +6,7 @@ use gpui_kit::{
 };
 
 // Icons we use that the toolkit does not embed by default.
-icon_assets!(ExtraIcons, [FileDown, X]);
+icon_assets!(ExtraIcons, [FileDown, FilePlus, FolderPlus, X]);
 
 pub struct AppAssets;
 
@@ -36,9 +36,11 @@ mod tests {
         for icon in [
             IconName::CircleX,
             IconName::FileDown,
+            IconName::FilePlus,
             IconName::FileText,
             IconName::Folder,
             IconName::FolderOpen,
+            IconName::FolderPlus,
             IconName::Moon,
             IconName::Star,
             IconName::Sun,

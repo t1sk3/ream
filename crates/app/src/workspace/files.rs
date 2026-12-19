@@ -1,0 +1,245 @@
+//! Creating, renaming and deleting files in the tree.
+
+use std::{
+    cell::RefCell,
+    io,
+    path::{Path, PathBuf},
+    rc::Rc,
+};
+
+use gpui_kit::{
+    App, AppContext as _, Context, ParentElement as _, PromptLevel, SharedString, Styled as _,
+    Window,
+    component::{
+        ActiveTheme as _, WindowExt as _,
+        button::{Button, ButtonVariants as _},
+        dialog::{DialogClose, DialogFooter},
+        input::{Input, InputState},
+    },
+    div,
+};
+use rustex_project::manage;
+
+use super::Workspace;
+use crate::settings::Settings;
+
+/// What to do with a name that the user enters.
+#[derive(Clone)]
+pub(super) enum Naming {
+    NewFile(PathBuf),
+    NewFolder(PathBuf),
+    Rename(PathBuf),
+}
+
+impl Workspace {
+    pub(super) fn ask_for_name(
+        &mut self,
+        naming: Naming,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (title, button, name) = match &naming {
+            Naming::NewFile(_) => ("New file", "Create", String::new()),
+            Naming::NewFolder(_) => ("New folder", "Create", String::new()),
+            Naming::Rename(path) => ("Rename", "Rename", name_of(path)),
+        };
+        let input = cx.new(|cx| InputState::new(window, cx).default_value(name));
+        let problem = Rc::new(RefCell::new(SharedString::default()));
+        let this = cx.weak_entity();
+        window.open_dialog(cx, {
+            let input = input.clone();
+            move |dialog, _, cx| {
+                let shown = problem.borrow().clone();
+                let submit = Rc::new({
+                    let (naming, this) = (naming.clone(), this.clone());
+                    let (input, problem) = (input.clone(), problem.clone());
+                    // Returns whether the dialog is done.
+                    move |window: &mut Window, cx: &mut App| {
+                        let name = input.read(cx).value();
+                        let result =
+                            this.update(cx, |this, cx| this.apply_name(&naming, &name, window, cx));
+                        let Ok(Err(error)) = result else {
+                            return true;
+                        };
+                        *problem.borrow_mut() = format!("Not possible: {error}").into();
+                        window.refresh();
+                        false
+                    }
+                });
+                let on_enter = submit.clone();
+                dialog
+                    .title(title)
+                    .child(Input::new(&input))
+                    .child(
+                        div()
+                            .h_5()
+                            .text_sm()
+                            .text_color(cx.theme().danger)
+                            .child(shown),
+                    )
+                    .footer(
+                        DialogFooter::new()
+                            .child(DialogClose::new().trigger(|button| button.label("Cancel")))
+                            .child(
+                                Button::new("submit")
+                                    .flex_1()
+                                    .primary()
+                                    .label(button)
+                                    .on_click(move |_, window, cx| {
+                                        if submit(window, cx) {
+                                            window.close_dialog(cx);
+                                        }
+                                    }),
+                            ),
+                    )
+                    .on_ok(move |_, window, cx| on_enter(window, cx))
+            }
+        });
+        input.update(cx, |input, cx| input.focus(window, cx));
+    }
+
+    pub(super) fn apply_name(
+        &mut self,
+        naming: &Naming,
+        name: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> io::Result<()> {
+        match naming {
+            Naming::NewFile(folder) => {
+                let path = manage::create_file(folder, name)?;
+                self.open_path(&path, window, cx);
+            }
+            Naming::NewFolder(folder) => {
+                manage::create_folder(folder, name)?;
+            }
+            Naming::Rename(path) => {
+                let new = manage::rename(path, name)?;
+                self.follow_rename(path, &new, window, cx);
+            }
+        }
+        self.scan_folder(cx);
+        cx.notify();
+        Ok(())
+    }
+
+    /// Open documents and the chosen main file keep working after a rename of
+    /// themselves or of a folder above them.
+    fn follow_rename(
+        &mut self,
+        old: &Path,
+        new: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let moved = |path: &Path| -> Option<PathBuf> {
+            let rest = path.strip_prefix(old).ok()?;
+            // Joining an empty path would add a slash.
+            Some(if rest.as_os_str().is_empty() {
+                new.to_path_buf()
+            } else {
+                new.join(rest)
+            })
+        };
+        let documents: Vec<_> = self
+            .documents
+            .iter()
+            .map(|it| it.document.clone())
+            .collect();
+        for document in documents {
+            let Some(path) = document.read(cx).path().map(Path::to_path_buf) else {
+                continue;
+            };
+            if let Some(new) = moved(&path) {
+                for server in self.servers.values().flatten() {
+                    server.close(&path);
+                }
+                document.update(cx, |document, cx| document.moved_to(new, cx));
+                self.attach_language_server(&document, cx);
+            }
+        }
+        if let Some(main) = self.chosen_main_file(cx).and_then(|main| moved(main)) {
+            self.choose_main_file(Some(main), window, cx);
+        } else {
+            self.activate(self.active, window, cx);
+        }
+    }
+
+    pub(super) fn delete(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let answer = window.prompt(
+            PromptLevel::Warning,
+            &format!("Move {} to the trash?", name_of(&path)),
+            None,
+            &["Move to trash", "Cancel"],
+            cx,
+        );
+        cx.spawn_in(window, async move |this, cx| {
+            if answer.await != Ok(0) {
+                return;
+            }
+            let target = path.clone();
+            let result = cx
+                .background_spawn(async move { manage::move_to_trash(&target) })
+                .await;
+            this.update_in(cx, |this, window, cx| {
+                match result {
+                    Ok(()) => this.forget_deleted(&path, window, cx),
+                    Err(error) => {
+                        this.status =
+                            format!("Could not move {} to the trash: {error}", name_of(&path))
+                                .into();
+                    }
+                }
+                this.scan_folder(cx);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Closes deleted documents, except those with changes: saving them
+    /// creates the file again.
+    pub(super) fn forget_deleted(
+        &mut self,
+        path: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let is_gone = |document: &crate::document::Document| {
+            !document.is_dirty() && document.path().is_some_and(|it| it.starts_with(path))
+        };
+        let active = self.active_document().cloned();
+        for open in &self.documents {
+            let document = open.document.read(cx);
+            if let (true, Some(path)) = (is_gone(document), document.path()) {
+                for server in self.servers.values().flatten() {
+                    server.close(path);
+                }
+            }
+        }
+        self.documents.retain(|it| !is_gone(it.document.read(cx)));
+        if self
+            .chosen_main_file(cx)
+            .is_some_and(|main| main.starts_with(path))
+            && let Some(folder) = self.folder.clone()
+        {
+            Settings::update(cx, |settings| {
+                settings.main_files.remove(&folder);
+            });
+        }
+        let active = self
+            .documents
+            .iter()
+            .position(|it| Some(&it.document) == active.as_ref())
+            .unwrap_or_else(|| self.active.min(self.documents.len().saturating_sub(1)));
+        self.activate(active, window, cx);
+    }
+}
+
+fn name_of(path: &Path) -> String {
+    path.file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
+}

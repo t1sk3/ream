@@ -1,4 +1,8 @@
-use std::{io, path::Path, time::Duration};
+use std::{
+    io,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use gpui_kit::{
     App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Subscription, Task,
@@ -159,6 +163,21 @@ impl Document {
         self.dirty = true;
         self.editor
             .update(cx, |editor, cx| editor.set_language(language, cx));
+        cx.notify();
+    }
+
+    /// Follows a file that was renamed.
+    pub fn moved_to(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        let language = language_of(&path);
+        if let Some(file) = &mut self.file {
+            file.set_path(path);
+        }
+        self.editor
+            .update(cx, |editor, cx| editor.set_language(language, cx));
+        if self.dirty {
+            // The copy for a crash has to name the new path.
+            self.schedule_backup(cx);
+        }
         cx.notify();
     }
 

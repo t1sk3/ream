@@ -44,6 +44,11 @@ impl TextFile {
         })
     }
 
+    /// The file now has another path.
+    pub fn set_path(&mut self, path: PathBuf) {
+        self.path = path;
+    }
+
     pub fn path(&self) -> &Path {
         &self.path
     }

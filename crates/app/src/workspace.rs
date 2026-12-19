@@ -37,6 +37,10 @@ use crate::{
     shared_editor::Changed,
 };
 
+mod files;
+
+use files::Naming;
+
 gpui_kit::actions!(
     rustex,
     [
@@ -892,20 +896,87 @@ impl Workspace {
         })
         .context_menu(move |_, entry, menu, _, _| {
             let path = path_of(entry);
-            if entry.is_folder() || !can_compile(&path) {
-                return menu;
-            }
-            let is_main = menu_main.as_ref() == Some(&path);
-            let this = menu_this.clone();
-            menu.item(PopupMenuItem::new("Main file").checked(is_main).on_click(
-                move |_, window, cx| {
-                    let main = (!is_main).then(|| path.clone());
-                    this.update(cx, |this, cx| this.choose_main_file(main, window, cx))
+            let item = |label, action: fn(&mut Self, PathBuf, &mut Window, &mut Context<Self>)| {
+                let (this, path) = (menu_this.clone(), path.clone());
+                PopupMenuItem::new(label).on_click(move |_, window, cx| {
+                    this.update(cx, |this, cx| action(this, path.clone(), window, cx))
                         .ok();
-                },
-            ))
+                })
+            };
+            // New things go into a folder, or next to a file.
+            let menu = if entry.is_folder() {
+                menu.item(item("New file…", |this, path, window, cx| {
+                    this.ask_for_name(Naming::NewFile(path), window, cx);
+                }))
+                .item(item("New folder…", |this, path, window, cx| {
+                    this.ask_for_name(Naming::NewFolder(path), window, cx);
+                }))
+                .separator()
+            } else if can_compile(&path) {
+                let is_main = menu_main.as_ref() == Some(&path);
+                menu.item(
+                    item("Main file", |this, path, window, cx| {
+                        let is_main = this.chosen_main_file(cx) == Some(&path);
+                        this.choose_main_file((!is_main).then_some(path), window, cx);
+                    })
+                    .checked(is_main),
+                )
+                .separator()
+            } else {
+                menu
+            };
+            menu.item(item("Rename…", |this, path, window, cx| {
+                this.ask_for_name(Naming::Rename(path), window, cx);
+            }))
+            .item(item("Move to trash…", Self::delete).danger())
         })
         .size_full()
+    }
+
+    /// The folder's name, with buttons to create things directly in it.
+    fn render_folder_title(
+        &self,
+        folder: &Path,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let name = folder.file_name().unwrap_or(folder.as_os_str());
+        let button = |id, icon, label, naming: fn(PathBuf) -> Naming| {
+            let folder = folder.to_path_buf();
+            Button::new(id)
+                .ghost()
+                .xsmall()
+                .icon(Icon::new(icon))
+                .tooltip(label)
+                .accessibility_label(label)
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.ask_for_name(naming(folder.clone()), window, cx);
+                }))
+        };
+        let new_file = button("new-file", IconName::FilePlus, "New file", Naming::NewFile);
+        let new_folder = button(
+            "new-folder",
+            IconName::FolderPlus,
+            "New folder",
+            Naming::NewFolder,
+        );
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap_1()
+            .px_2()
+            .py_1()
+            .text_sm()
+            .text_color(cx.theme().muted_foreground)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .child(name.to_string_lossy().into_owned()),
+            )
+            .child(new_file)
+            .child(new_folder)
     }
 
     fn render_tabs(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -1158,10 +1229,14 @@ impl Render for Workspace {
         } else {
             self.status.clone()
         };
-        let files = self
-            .folder
-            .is_some()
-            .then(|| self.render_files(cx).into_any_element());
+        let files = self.folder.clone().map(|folder| {
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .child(self.render_folder_title(&folder, cx))
+                .child(div().flex_1().min_h_0().child(self.render_files(cx)))
+        });
         let empty = div()
             .size_full()
             .flex()

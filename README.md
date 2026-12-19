@@ -58,6 +58,8 @@ Opening a `.tex` file builds it. Rustex ignores `latexmkrc` files and turns shel
 
 The gear menu holds the other settings, such as following the system theme and saving automatically. To preview a whole document from any of its parts, right-click its main file in the file tree and choose "Main file", or start a LaTeX part with `% !TEX root = ../thesis.tex`.
 
+The buttons above the file tree create files and folders; right-click an entry to rename it or move it to the trash.
+
 Settings are in `rustex/settings.json` in your configuration folder (`~/.config` on Linux).
 
 Completion and help on hover appear if [tinymist](https://github.com/Myriad-Dreamin/tinymist) (Typst) or [texlab](https://github.com/latex-lsp/texlab) (LaTeX) is on your `PATH`.

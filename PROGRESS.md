@@ -21,7 +21,7 @@ Follows the milestones in [PLAN.md](PLAN.md). Last updated 2026-12-19.
 
 ## Now
 
-Milestone 0 is done except for the items marked open. Milestone 1, the MVP, is in progress. Being worked on: creating, renaming and deleting files in the tree. After that: the downloader for Tectonic, tinymist and texlab, and trying completion with the real servers.
+Milestone 0 is done except for the items marked open. Milestone 1, the MVP, is in progress. Next: the downloader for Tectonic, tinymist and texlab, and trying completion with the real servers.
 
 ## Milestone 0: foundation and risk checks
 
@@ -41,7 +41,7 @@ Milestone 0 is done except for the items marked open. Milestone 1, the MVP, is i
 - [x] Save in one step, line endings preserved
 - [x] Error list under the editor, with a click to the line, and marks in the text
 - [x] Raw LaTeX log, behind the Log button in the status bar
-- [x] Project folder, file tree and tabs. Typst previews use unsaved text from every open tab.
+- [x] Project folder, file tree and tabs; creating, renaming and trashing files. Typst previews use unsaved text from every open tab.
 - [x] Ask before closing with unsaved changes, and before overwriting a change made by another program
 - [x] Light and dark mode toggle that starts from the system setting and is remembered, with optional dimmed pages
 - [x] Choose the main file, in the file tree or with `% !TEX root`
@@ -76,6 +76,8 @@ Milestone 0 is done except for the items marked open. Milestone 1, the MVP, is i
 - Language servers get the whole text after each change. That is simple and cannot drift; sending only the edits can come later if large files need it.
 - Errors come from the compilers, so errors reported by language servers are ignored.
 
+- Deleting moves to the system trash through the `trash` crate. It works on all three systems, but its author has stopped maintaining it, so it may need replacing.
+
 ## What went wrong
 
 - **Whole-document edits.** After composing a character such as é, the editor reports that the entire text was replaced. Passed on, that would have scrambled simultaneous edits by others. Edits are now trimmed to what changed.
@@ -96,7 +98,7 @@ Milestone 0 is done except for the items marked open. Milestone 1, the MVP, is i
 - Edits from others are not shown in a read-only editor, which the viewer role will need.
 - Typst packages are refused until the download manager exists.
 - A crash loses at most the last second of typing. The copies are plain text in the user's data folder, readable only by that user on Linux and macOS.
-- The file tree only shows files; creating, renaming and deleting them is missing. It refreshes when the window gets focus or a file is saved.
+- Files cannot be dragged to another folder in the tree. It refreshes when the window gets focus or a file is saved.
 - LaTeX builds use the saved files, so other tabs with unsaved changes are not in the result. Nor does a change by another program start a build.
 - File and folder dialogs have not been tried by hand, nor has the system theme changing while Rustex runs.
 - A LaTeX build that never ends keeps running if Rustex is closed meanwhile, and the temporary build folder may stay behind.

@@ -10,6 +10,7 @@ ignore.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
+trash.workspace = true
 
 [lints]
 workspace = true

@@ -363,3 +363,42 @@ fn jumping_to_a_place_opens_its_file(cx: &mut TestAppContext) {
         });
     }
 }
+
+#[gpui_kit::test]
+fn renaming_keeps_open_documents_and_the_main_file(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("main.typ", "a")], cx);
+    let folder = fixture.folder.path().canonicalize().unwrap();
+    fixture.open("main.typ", cx);
+    fixture.type_text("x", cx);
+    fixture.update(cx, |this, window, cx| {
+        this.choose_main_file(Some(folder.join("main.typ")), window, cx);
+        let naming = Naming::Rename(folder.join("main.typ"));
+        assert!(this.apply_name(&naming, "../up.typ", window, cx).is_err());
+        this.apply_name(&naming, "book.typ", window, cx).unwrap();
+        assert_eq!(this.chosen_main_file(cx), Some(&folder.join("book.typ")));
+        assert!(this.active_preview(cx).is_some());
+    });
+    assert_eq!(fixture.tabs(cx), ["book.typ"]);
+    fixture.press(key!("s"), cx);
+    assert!(!cx.has_pending_prompt());
+    assert_eq!(fixture.disk("book.typ"), "xa");
+    assert!(!folder.join("main.typ").exists());
+}
+
+#[gpui_kit::test]
+fn deleting_keeps_documents_with_changes(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.txt", "a"), ("b.txt", "b")], cx);
+    let folder = fixture.folder.path().canonicalize().unwrap();
+    fixture.open("a.txt", cx);
+    fixture.open("b.txt", cx);
+    fixture.type_text("x", cx);
+    fixture.update(cx, |this, window, cx| {
+        for name in ["a.txt", "b.txt"] {
+            fs::remove_file(folder.join(name)).unwrap();
+            this.forget_deleted(&folder.join(name), window, cx);
+        }
+    });
+    assert_eq!(fixture.tabs(cx), ["b.txt"]);
+    fixture.press(key!("s"), cx);
+    assert_eq!(fixture.disk("b.txt"), "xb");
+}
