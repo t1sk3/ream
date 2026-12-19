@@ -1,0 +1,517 @@
+//! Working on a project together.
+
+use std::path::{Path, PathBuf};
+
+use anyhow::Result;
+use gpui_kit::{
+    App, AppContext as _, ClipboardItem, Context, Entity, IntoElement, ParentElement as _, Render,
+    SharedString, Styled as _, Subscription, Window,
+    component::{
+        ActiveTheme as _, Sizable as _, WindowExt as _,
+        button::{Button, ButtonVariants as _},
+        input::{Input, InputState},
+    },
+    div,
+    prelude::FluentBuilder as _,
+    px,
+};
+use rustex_collab::Person;
+
+use super::Workspace;
+use crate::{
+    session::{Session, SessionEvent, Stage, color_of, default_folder},
+    settings::Settings,
+    shared_editor::SharedEditor,
+};
+
+pub(super) struct OpenSession {
+    pub session: Entity<Session>,
+    _subscriptions: [Subscription; 2],
+}
+
+impl Workspace {
+    fn share_folder(
+        &mut self,
+        name: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
+        let folder = self.folder.clone();
+        let folder = folder.ok_or_else(|| anyhow::anyhow!("Open a folder first"))?;
+        let open = self
+            .documents
+            .iter()
+            .filter_map(|it| {
+                let document = it.document.read(cx);
+                let path = document.path()?.to_path_buf();
+                Some((path, document.editor.read(cx).document().snapshot()))
+            })
+            .map(|(path, snapshot)| Ok((path, snapshot?)))
+            .collect::<Result<Vec<_>>>()?;
+        let main = self.chosen_main_file(cx).cloned();
+        let mut problem = None;
+        let session = cx.new(|cx| {
+            let session = Session::share(&folder, main.as_deref(), name, &open, window, cx);
+            session.unwrap_or_else(|error| {
+                problem = Some(error);
+                Session::nowhere()
+            })
+        });
+        match problem {
+            Some(error) => Err(error),
+            None => {
+                self.use_session(session, window, cx);
+                Ok(())
+            }
+        }
+    }
+
+    fn join_project(
+        &mut self,
+        invite: &str,
+        name: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
+        let mut problem = None;
+        let session = cx.new(|cx| {
+            let session = Session::join(invite, name, default_folder(), window, cx);
+            session.unwrap_or_else(|error| {
+                problem = Some(error);
+                Session::nowhere()
+            })
+        });
+        match problem {
+            Some(error) => Err(error),
+            None => {
+                self.use_session(session, window, cx);
+                Ok(())
+            }
+        }
+    }
+
+    pub(super) fn use_session(
+        &mut self,
+        session: Entity<Session>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let subscriptions = [
+            cx.observe(&session, |_, _, cx| cx.notify()),
+            cx.subscribe_in(&session, window, Self::on_session_event),
+        ];
+        self.session = Some(OpenSession {
+            session,
+            _subscriptions: subscriptions,
+        });
+        self.session_problem = None;
+        self.follow_documents(cx);
+        self.schedule_autosaves(cx);
+        cx.notify();
+    }
+
+    fn on_session_event(
+        &mut self,
+        session: &Entity<Session>,
+        event: &SessionEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            SessionEvent::Arrived(main) => {
+                let Some(root) = session.read(cx).root().map(Path::to_path_buf) else {
+                    return;
+                };
+                self.show_folder(root.clone(), cx);
+                if let Some(main) = main {
+                    self.choose_main_file(Some(main.clone()), window, cx);
+                    self.open_path(main, window, cx);
+                }
+                window.close_all_dialogs(cx);
+                self.status = format!("Joined. Your copy is in {}", root.display()).into();
+            }
+            SessionEvent::NewFiles => self.scan_folder(cx),
+            SessionEvent::Ended(reason) => {
+                self.session = None;
+                self.session_problem = Some(reason.clone());
+                self.status = reason.clone();
+            }
+        }
+        cx.notify();
+    }
+
+    /// Stops sharing or leaves. Everyone keeps their copy.
+    pub(super) fn end_session(&mut self, cx: &mut Context<Self>) {
+        if let Some(open) = self.session.take() {
+            open.session.update(cx, |session, cx| {
+                session.end("The session ended".into(), cx);
+            });
+            self.status = "The session ended. Everyone keeps their copy.".into();
+            cx.notify();
+        }
+    }
+
+    /// Connects newly opened documents to the session, and lets go of closed
+    /// ones.
+    pub(super) fn follow_documents(&mut self, cx: &mut Context<Self>) {
+        let Some(open) = &self.session else { return };
+        let documents: Vec<(Option<PathBuf>, Entity<SharedEditor>)> = self
+            .documents
+            .iter()
+            .map(|it| {
+                let document = it.document.read(cx);
+                (
+                    document.path().map(Path::to_path_buf),
+                    document.editor.clone(),
+                )
+            })
+            .collect();
+        let active = documents.get(self.active).map(|it| it.1.clone());
+        let problem = open.session.update(cx, |session, cx| {
+            let editors: Vec<_> = documents.iter().map(|it| it.1.clone()).collect();
+            session.detach_others(&editors, cx);
+            let mut problem = None;
+            for (path, editor) in &documents {
+                if let Some(path) = path
+                    && let Err(error) = session.attach(path, editor, cx)
+                {
+                    problem = Some(error);
+                }
+            }
+            session.set_active(active.as_ref(), cx);
+            problem
+        });
+        if let Some(error) = problem {
+            self.status = format!("This file is not shared: {error:#}").into();
+        }
+    }
+
+    /// Before a file is opened or after files changed, so that the disk and the
+    /// session agree.
+    pub(super) fn compare_session_with_disk(&self, cx: &mut Context<Self>) {
+        if let Some(open) = &self.session {
+            open.session.update(cx, Session::read_files);
+        }
+    }
+
+    /// Shows the file that someone else looks at.
+    fn go_to_person(&mut self, person: u64, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(open) = &self.session else { return };
+        let session = open.session.read(cx);
+        let Some((path, place)) = session.file_of(person) else {
+            return;
+        };
+        let head = place.head.clone();
+        if !self.open_path(&path, window, cx) {
+            return;
+        }
+        if let Some(document) = self.active_document() {
+            let editor = document.read(cx).editor.clone();
+            editor.update(cx, |editor, cx| {
+                if let Some(offset) = editor.document().offset_of(&head) {
+                    editor.go_to_offset(offset, window, cx);
+                }
+            });
+        }
+    }
+
+    pub(super) fn open_sharing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let workspace = cx.entity();
+        self.session_problem = None;
+        let panel = cx.new(|cx| SharingPanel::new(workspace, window, cx));
+        window.open_dialog(cx, move |dialog, _, _| {
+            dialog
+                .title("Work together")
+                .w(px(520.))
+                .child(panel.clone())
+        });
+    }
+
+    /// Who is here, in the status bar. Someone who waits stands out.
+    pub(super) fn render_people(&self, cx: &mut Context<Self>) -> Option<Button> {
+        let session = self.session.as_ref()?.session.read(cx);
+        let button = Button::new("people").xsmall();
+        let button = if let Some(person) = session.asking().first() {
+            button
+                .primary()
+                .label(format!("{} wants to join", person.name))
+        } else {
+            let label = match (session.stage(), session.people()) {
+                (Stage::Connecting, _) => "Connecting…".to_string(),
+                (Stage::Receiving(_), _) => "Receiving the project…".to_string(),
+                (Stage::Live, [_]) => "Shared, nobody else here".to_string(),
+                (Stage::Live, people) => {
+                    let others = people.iter().filter(|it| it.id != session.me());
+                    let names: Vec<_> = others.map(|it| it.name.as_str()).collect();
+                    format!("With {}", names.join(", "))
+                }
+            };
+            button.ghost().label(label)
+        };
+        Some(button.on_click(cx.listener(|this, _, window, cx| this.open_sharing(window, cx))))
+    }
+}
+
+/// The contents of the dialog.
+struct SharingPanel {
+    workspace: Entity<Workspace>,
+    name: Entity<InputState>,
+    invite: Entity<InputState>,
+    problem: SharedString,
+    _subscription: Subscription,
+}
+
+impl SharingPanel {
+    fn new(workspace: Entity<Workspace>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let name = cx.global::<Settings>().name.clone();
+        Self {
+            name: cx.new(|cx| {
+                InputState::new(window, cx)
+                    .placeholder("Your name, as others see it")
+                    .default_value(name)
+            }),
+            invite: cx.new(|cx| InputState::new(window, cx).placeholder("rustex-…")),
+            problem: "".into(),
+            _subscription: cx.observe(&workspace, |_, _, cx| cx.notify()),
+            workspace,
+        }
+    }
+
+    fn start(&mut self, joins: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let name = self.name.read(cx).value().trim().to_string();
+        if name.is_empty() {
+            self.problem = "Enter your name first".into();
+            return cx.notify();
+        }
+        if cx.global::<Settings>().name != name {
+            Settings::update(cx, |settings| settings.name.clone_from(&name));
+        }
+        let invite = self.invite.read(cx).value();
+        let result = self.workspace.update(cx, |workspace, cx| {
+            if joins {
+                workspace.join_project(&invite, &name, window, cx)
+            } else {
+                workspace.share_folder(&name, window, cx)
+            }
+        });
+        self.problem = result.err().map_or_else(SharedString::default, |error| {
+            format!("Not possible: {error:#}").into()
+        });
+        cx.notify();
+    }
+
+    fn render_start(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let workspace = self.workspace.read(cx);
+        let folder = workspace.folder.as_ref().and_then(|it| it.file_name());
+        let label = folder.map(|it| format!("Share “{}”", it.to_string_lossy()));
+        let muted = cx.theme().muted_foreground;
+        let note = |text: String| div().text_sm().text_color(muted).child(text);
+        let problem = if self.problem.is_empty() {
+            workspace.session_problem.clone()
+        } else {
+            Some(self.problem.clone())
+        };
+        div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(Input::new(&self.name))
+            .child(note(
+                "Share the open folder. People need your invite and your approval, get a copy \
+                 of all files, and can edit them. Hidden files stay out."
+                    .into(),
+            ))
+            .child(match label {
+                Some(label) => Button::new("share")
+                    .primary()
+                    .label(label)
+                    .on_click(cx.listener(|this, _, window, cx| this.start(false, window, cx)))
+                    .into_any_element(),
+                None => note("Open a folder to share it.".into()).into_any_element(),
+            })
+            .child(div().border_t_1().border_color(cx.theme().border))
+            .child(note(format!(
+                "Or join someone. The copy goes into {}.",
+                default_folder().display()
+            )))
+            .child(
+                div()
+                    .flex()
+                    .gap_2()
+                    .child(div().flex_1().child(Input::new(&self.invite)))
+                    .child(
+                        Button::new("join").label("Join").on_click(
+                            cx.listener(|this, _, window, cx| this.start(true, window, cx)),
+                        ),
+                    ),
+            )
+            .children(
+                problem.map(|problem| div().text_sm().text_color(cx.theme().danger).child(problem)),
+            )
+    }
+
+    fn render_session(
+        &self,
+        session: &Entity<Session>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let state = session.read(cx);
+        let theme = cx.theme();
+        let muted = theme.muted_foreground;
+        let is_host = state.is_host();
+        let note = |text: String| div().text_sm().text_color(muted).child(text);
+        let hint = match (state.stage(), is_host) {
+            (Stage::Connecting, true) => "Looking for a way that others can reach you…".into(),
+            (Stage::Connecting, false) => "Waiting until the host lets you in…".into(),
+            (Stage::Receiving(count), _) => format!("Receiving the project: {count} files"),
+            (Stage::Live, true) => {
+                "Send this invite to people you trust. It works until you stop sharing, and \
+                 contains the network address of this computer."
+                    .into()
+            }
+            (Stage::Live, false) => "You have a copy of the project and edit it together.".into(),
+        };
+        let invite = state.invite().cloned().map(|invite| {
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_sm()
+                        .font_family(theme.mono_font_family.clone())
+                        .child(invite.clone()),
+                )
+                .child(
+                    Button::new("copy")
+                        .small()
+                        .primary()
+                        .label("Copy invite")
+                        .on_click(move |_, _, cx| {
+                            cx.write_to_clipboard(ClipboardItem::new_string(invite.to_string()));
+                        }),
+                )
+        });
+        let asking: Vec<_> = state
+            .asking()
+            .iter()
+            .map(|person| {
+                let act = |act: fn(&mut Session, u64, &mut Context<Session>)| {
+                    let (session, id) = (session.clone(), person.id);
+                    move |_: &gpui_kit::ClickEvent, _: &mut Window, cx: &mut App| {
+                        session.update(cx, |session, cx| act(session, id, cx));
+                    }
+                };
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(format!("{} wants to join", person.name)),
+                    )
+                    .child(
+                        Button::new(("refuse", person.id))
+                            .small()
+                            .label("Decline")
+                            .on_click(act(Session::refuse)),
+                    )
+                    .child(
+                        Button::new(("admit", person.id))
+                            .small()
+                            .primary()
+                            .label("Let in")
+                            .on_click(act(Session::admit)),
+                    )
+            })
+            .collect();
+        let people: Vec<_> = state
+            .people()
+            .iter()
+            .map(|person| self.render_person(person, session, cx))
+            .collect();
+        let problem = state.problem().cloned();
+        let workspace = self.workspace.clone();
+        div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(note(hint))
+            .children(invite)
+            .children(asking)
+            .children(people)
+            .children(
+                problem.map(|problem| div().text_sm().text_color(cx.theme().danger).child(problem)),
+            )
+            .child(
+                Button::new("end")
+                    .label(if is_host { "Stop sharing" } else { "Leave" })
+                    .on_click(move |_, _, cx| {
+                        workspace.update(cx, Workspace::end_session);
+                    }),
+            )
+    }
+
+    fn render_person(
+        &self,
+        person: &Person,
+        session: &Entity<Session>,
+        cx: &App,
+    ) -> impl IntoElement + use<> {
+        let state = session.read(cx);
+        let (id, is_me) = (person.id, person.id == state.me());
+        let name = if is_me {
+            format!("{} (you)", person.name)
+        } else {
+            person.name.clone()
+        };
+        let file = state.file_of(id).and_then(|(path, _)| {
+            let name = path.file_name()?.to_string_lossy().into_owned();
+            Some(Button::new(("go", id)).small().ghost().label(name))
+        });
+        let workspace = self.workspace.clone();
+        let file = file.map(|button| {
+            button.tooltip("Go there").on_click(move |_, window, cx| {
+                window.close_dialog(cx);
+                let workspace = workspace.clone();
+                // Closing gives the focus back first.
+                window.defer(cx, move |window, cx| {
+                    workspace.update(cx, |it, cx| it.go_to_person(id, window, cx));
+                });
+            })
+        });
+        let session = session.clone();
+        div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(div().size_2p5().rounded_full().bg(color_of(id)))
+            .child(div().flex_1().min_w_0().truncate().child(name))
+            .children(file)
+            .when(state.is_host() && !is_me, |row| {
+                row.child(
+                    Button::new(("remove", id))
+                        .small()
+                        .label("Remove")
+                        .on_click(move |_, _, cx| {
+                            session.update(cx, |session, cx| session.remove(id, cx));
+                        }),
+                )
+            })
+    }
+}
+
+impl Render for SharingPanel {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let session = self.workspace.read(cx).session.as_ref();
+        match session.map(|it| it.session.clone()) {
+            Some(session) => self.render_session(&session, cx).into_any_element(),
+            None => self.render_start(cx).into_any_element(),
+        }
+    }
+}

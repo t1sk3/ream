@@ -8,7 +8,7 @@ use gpui_kit::{
 // Icons we use that the toolkit does not embed by default.
 icon_assets!(
     ExtraIcons,
-    [ClockArrowLeft, FileDown, FilePlus, FolderPlus, X]
+    [ClockArrowLeft, FileDown, FilePlus, FolderPlus, Users, X]
 );
 
 pub struct AppAssets;
@@ -54,6 +54,7 @@ mod tests {
             IconName::Star,
             IconName::Sun,
             IconName::TriangleAlert,
+            IconName::Users,
             IconName::X,
         ] {
             let path = icon.path();

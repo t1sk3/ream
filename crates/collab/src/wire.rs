@@ -36,6 +36,8 @@ pub enum Message {
     Welcome {
         project: String,
         you: u64,
+        /// The file to build, if the host chose one.
+        main: Option<String>,
     },
     Text {
         path: String,

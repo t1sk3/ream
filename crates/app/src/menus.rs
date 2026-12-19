@@ -98,6 +98,8 @@ fn menus(state: &MenuState) -> Vec<Menu> {
             preview(MenuItem::action("Show in Preview", ws::ShowInPreview)),
         ]),
         Menu::new("Tools").items([
+            MenuItem::action("Work Together…", ws::ShowSharing),
+            line(),
             MenuItem::action("Programs…", ws::ShowPrograms),
             MenuItem::action("AI Agents…", ws::ShowAgents),
         ]),

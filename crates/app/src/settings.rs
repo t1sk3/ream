@@ -32,6 +32,8 @@ pub struct Settings {
     pub main_files: BTreeMap<PathBuf, PathBuf>,
     /// Project folders in which agents may edit without asking.
     pub accept_edits: BTreeSet<PathBuf>,
+    /// What others in a shared project see.
+    pub name: String,
     /// More AI agents than the ones we know.
     pub agents: Vec<rustex_agents::Command>,
     /// `None` keeps the settings in memory.

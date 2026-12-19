@@ -5,8 +5,10 @@ use gpui_kit::{
 };
 
 use super::*;
+use crate::session::{Session, Stage};
 use crate::{document::Backups, key};
-use rustex_project::Recovery;
+use rustex_collab::{Caret, Event, Message, Person, SharedProject, SharedText};
+use rustex_project::{Recovery, TextEdit};
 
 struct Fixture {
     folder: tempfile::TempDir,
@@ -499,4 +501,176 @@ fn untitled_files_are_separate(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(this.disk("b.typ"), "#two");
     assert!(this.disk("c.typ").contains('3'));
+}
+
+fn deliver(
+    fixture: &Fixture,
+    session: &Entity<Session>,
+    message: Message,
+    cx: &mut TestAppContext,
+) {
+    fixture.update(cx, |_, window, cx| {
+        session.update(cx, |session, cx| {
+            session.deliver(Event::Message { from: 1, message }, window, cx);
+        });
+    });
+}
+
+/// Types into a copy that someone else has, and returns it for us.
+fn typed(text: &mut SharedText, path: &str, edit: TextEdit) -> Message {
+    let before = text.version();
+    text.apply_local(&[edit]).unwrap();
+    Message::Update {
+        path: path.into(),
+        update: text.news_for(&before).unwrap().unwrap(),
+    }
+}
+
+#[gpui_kit::test]
+fn a_host_and_a_guest_edit_together(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.txt", "one two"), ("b.txt", "bee")], cx);
+    fixture.open("a.txt", cx);
+    let session = fixture.update(cx, |this, window, cx| {
+        let document = this.active_document().unwrap().read(cx);
+        let path = document.path().unwrap().to_path_buf();
+        let snapshot = document.editor.read(cx).document().snapshot().unwrap();
+        let root = this.folder.clone().unwrap();
+        let session = cx.new(|_| Session::offline(&root, &[(path, snapshot)]));
+        this.use_session(session.clone(), window, cx);
+        session
+    });
+    let copy = |name: &str, cx: &mut TestAppContext| {
+        session.read_with(cx, |it, _| {
+            let snapshot = it.project().text(name).unwrap().snapshot().unwrap();
+            SharedText::from_snapshot(&snapshot).unwrap()
+        })
+    };
+    let (mut a, mut b) = (copy("a.txt", cx), copy("b.txt", cx));
+    let sent = |cx: &mut TestAppContext| session.update(cx, |it, _| it.sent());
+    sent(cx);
+
+    // What we type reaches the guest, with our caret behind it.
+    fixture.type_text("zero ", cx);
+    let messages = sent(cx);
+    let mut caret = None;
+    for message in messages {
+        match message {
+            Message::Update { update, .. } => drop(a.import(&update).unwrap()),
+            Message::Caret(Caret { place, .. }) => caret = place,
+            other => panic!("{other:?}"),
+        }
+    }
+    assert_eq!(a.text(), "zero one two");
+    assert_eq!(a.offset_of(&caret.unwrap().head), Some(5));
+
+    // What the guest types reaches the editor, and the disk on its own.
+    let edit = typed(&mut a, "a.txt", TextEdit::new(12..12, " three"));
+    deliver(&fixture, &session, edit.clone(), cx);
+    fixture.type_text("x", cx);
+    fixture.finish_build(cx);
+    assert_eq!(fixture.disk("a.txt"), "zero xone two three");
+    // It is passed on to other guests.
+    assert!(sent(cx).contains(&edit));
+    fixture.press(key!("z"), cx);
+    fixture.finish_build(cx);
+    assert!(fixture.disk("a.txt").ends_with("three"));
+
+    // Files that nobody here has open are written too.
+    let edit = typed(&mut b, "b.txt", TextEdit::new(0..0, "a "));
+    deliver(&fixture, &session, edit, cx);
+    fixture.finish_build(cx);
+    assert_eq!(fixture.disk("b.txt"), "a bee");
+    fixture.open("b.txt", cx);
+    sent(cx);
+    fixture.type_text("not ", cx);
+    for message in sent(cx) {
+        if let Message::Update { path, update } = message {
+            assert_eq!(path, "b.txt");
+            b.import(&update).unwrap();
+        }
+    }
+    assert_eq!(b.text(), "not a bee");
+
+    // So do changes by other programs, and new files.
+    fs::write(fixture.folder.path().join("c.txt"), "sea").unwrap();
+    fixture.update(cx, |this, window, cx| {
+        this.look_for_outside_changes(window, cx)
+    });
+    let messages = sent(cx);
+    assert!(
+        messages
+            .iter()
+            .any(|it| matches!(it, Message::Text { path, .. } if path == "c.txt"))
+    );
+
+    // Guests cannot add files or speak for others.
+    let evil = Message::Binary {
+        path: "evil".into(),
+        content: Vec::new(),
+    };
+    deliver(&fixture, &session, evil, cx);
+    assert!(!fixture.folder.path().join("evil").exists());
+
+    fixture.update(cx, |this, _, cx| this.end_session(cx));
+    fixture.type_text("y", cx);
+    assert!(sent(cx).is_empty());
+}
+
+#[gpui_kit::test]
+fn a_joined_project_is_opened(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("mine.txt", "mine")], cx);
+    let theirs = tempfile::tempdir().unwrap();
+    fs::write(theirs.path().join("main.txt"), "hello").unwrap();
+    let host = SharedProject::share(theirs.path(), &[]).unwrap();
+    let place = tempfile::tempdir().unwrap();
+    let session = fixture.update(cx, |this, window, cx| {
+        let session = cx.new(|_| Session::offline_guest(place.path()));
+        this.use_session(session.clone(), window, cx);
+        session
+    });
+    let welcome = Message::Welcome {
+        // Names from others must not lead elsewhere.
+        project: "../Thesis".into(),
+        you: 3,
+        main: Some("main.txt".into()),
+    };
+    deliver(&fixture, &session, welcome, cx);
+    for message in host.text_messages().unwrap() {
+        deliver(&fixture, &session, message, cx);
+    }
+    let people = [(0, "Ada"), (3, "Me")].map(|(id, name)| Person {
+        id,
+        name: name.into(),
+    });
+    deliver(&fixture, &session, Message::Ready, cx);
+    deliver(&fixture, &session, Message::People(people.to_vec()), cx);
+
+    let root = place.path().canonicalize().unwrap().join("Thesis");
+    fixture.workspace.read_with(cx, |this, cx| {
+        assert_eq!(this.folder.as_ref(), Some(&root));
+        assert_eq!(this.active_path(cx), Some(root.join("main.txt")));
+        assert_eq!(session.read(cx).stage(), &Stage::Live);
+    });
+    session.update(cx, |it, _| it.sent());
+    fixture.type_text("oh ", cx);
+    let sent = session.update(cx, |it, _| it.sent());
+    let mut text =
+        SharedText::from_snapshot(&host.text("main.txt").unwrap().snapshot().unwrap()).unwrap();
+    for message in sent {
+        if let Message::Update { update, .. } = message {
+            text.import(&update).unwrap();
+        }
+    }
+    assert_eq!(text.text(), "oh hello");
+
+    // The copy stays when the host leaves.
+    fixture.update(cx, |_, window, cx| {
+        session.update(cx, |it, cx| {
+            it.deliver(Event::Ended("over".into()), window, cx)
+        });
+    });
+    fixture
+        .workspace
+        .read_with(cx, |this, _| assert!(this.session.is_none()));
+    assert!(root.join("main.txt").exists());
 }

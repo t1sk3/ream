@@ -111,10 +111,12 @@ impl SharedProject {
         files
     }
 
-    /// Takes a file that the host sent, in a [`Self::empty`] copy.
+    /// Takes a file that the host sent. One of our own with the same name is
+    /// kept under another.
     pub fn add(&mut self, message: Message) -> Result<()> {
         match message {
             Message::Text { path, snapshot } => {
+                ensure!(!self.texts.contains_key(&path), "a file came twice");
                 let file = self.place_for(&path)?;
                 let text = SharedText::from_snapshot(&snapshot)?;
                 TextFile::missing(file).save(&text.text())?;
@@ -130,6 +132,13 @@ impl SharedProject {
         ensure!(is_safe_path(path), "the host sent an unsafe file name");
         let file = self.root.join(path);
         fs::create_dir_all(file.parent().context("no folder")?)?;
+        if fs::symlink_metadata(&file).is_ok() {
+            let name = file.file_name().context("no name")?.to_string_lossy();
+            let free = (1..)
+                .map(|it| file.with_file_name(format!("mine-{it}-{name}")))
+                .find(|it| fs::symlink_metadata(it).is_err());
+            fs::rename(&file, free.context("no free name")?)?;
+        }
         Ok(file)
     }
 
@@ -144,6 +153,47 @@ impl SharedProject {
             self.unwritten.insert(path.to_string());
         }
         Ok(is_news)
+    }
+
+    /// Makes sure that a file gets written, now that no editor does that.
+    pub fn closed(&mut self, path: &str) {
+        if self.texts.contains_key(path) {
+            self.unwritten.insert(path.to_string());
+        }
+    }
+
+    /// Records what was typed in an editor that has a copy of the text.
+    /// Returns it for the others, or `None` if it is not new.
+    pub fn record(&mut self, path: &str, editor: &SharedText) -> Result<Option<Message>> {
+        let Some(text) = self.texts.get_mut(path) else {
+            return Ok(None);
+        };
+        let Some(update) = editor.news_for(&text.version())? else {
+            return Ok(None);
+        };
+        text.import(&update)?;
+        let path = path.to_string();
+        Ok(Some(Message::Update { path, update }))
+    }
+
+    /// Text files that were not there before. Only the host looks for them, so
+    /// that no file starts twice.
+    pub fn new_texts(&mut self) -> Result<Vec<Message>> {
+        let mut messages = Vec::new();
+        for (path, file) in self.files() {
+            if self.texts.contains_key(&path) {
+                continue;
+            }
+            if let Ok((_, text)) = TextFile::open(&file)
+                && !text.contains('\0')
+            {
+                let text = SharedText::new(&text)?;
+                let snapshot = text.snapshot()?;
+                self.texts.insert(path.clone(), text);
+                messages.push(Message::Text { path, snapshot });
+            }
+        }
+        Ok(messages)
     }
 
     /// Writes changed files, except `open` ones: their editor does that.
@@ -287,5 +337,17 @@ mod tests {
             b"one\r\ntwo\r\nthree\r\n"
         );
         assert_eq!(host.read_files(&none).unwrap(), []);
+
+        fs::write(file("new.tex"), "new").unwrap();
+        fs::write(theirs.path().join("new.tex"), "other").unwrap();
+        for message in host.new_texts().unwrap() {
+            guest.add(message).unwrap();
+        }
+        assert_eq!(host.new_texts().unwrap(), []);
+        let read = |name: &str| fs::read_to_string(theirs.path().join(name)).unwrap();
+        assert_eq!(
+            (read("new.tex"), read("mine-1-new.tex")),
+            ("new".into(), "other".into())
+        );
     }
 }

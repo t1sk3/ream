@@ -1,0 +1,673 @@
+//! A project that several people work on at the same time.
+
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::{Path, PathBuf},
+    time::Duration,
+};
+
+use anyhow::Result;
+use futures_util::StreamExt as _;
+use gpui_kit::{
+    AppContext as _, Context, Entity, EventEmitter, Hsla, SharedString, Subscription, Task, Window,
+    hsla,
+};
+use rustex_collab::{
+    Caret, Event, Events, Host, Link, Message, Peer, Person, Place, Reach, SharedProject,
+    SharedText, host, join,
+};
+
+use crate::shared_editor::{Changed, PeerCaret, SharedEditor};
+
+/// The host in every session.
+const HOST: Peer = 0;
+
+pub enum SessionEvent {
+    /// A joined project is complete. Comes with the file to build.
+    Arrived(Option<PathBuf>),
+    /// The host added files.
+    NewFiles,
+    /// Why it is over. Nothing is sent afterwards.
+    Ended(SharedString),
+}
+
+impl EventEmitter<SessionEvent> for Session {}
+
+enum Line {
+    Host(Host),
+    Guest(Link),
+    /// Nothing is sent any more, or in tests: what would have been.
+    Closed(Vec<Message>),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Stage {
+    /// Looking for a way that others can reach us, or for the host.
+    Connecting,
+    /// Files are arriving: how many so far.
+    Receiving(usize),
+    Live,
+}
+
+struct OpenText {
+    path: String,
+    editor: Entity<SharedEditor>,
+    _subscriptions: [Subscription; 2],
+}
+
+pub struct Session {
+    line: Line,
+    stage: Stage,
+    project: Option<SharedProject>,
+    /// The file to build.
+    main: Option<String>,
+    /// Where a joined project goes.
+    destination: PathBuf,
+    invite: Option<SharedString>,
+    me: Peer,
+    people: Vec<Person>,
+    /// Who wants to join.
+    asking: Vec<Person>,
+    carets: BTreeMap<Peer, Place>,
+    /// Texts in an editor.
+    open: Vec<OpenText>,
+    /// The file that the user looks at.
+    active: Option<String>,
+    /// What the others know about our caret.
+    sent: Option<Place>,
+    writing: Option<Task<()>>,
+    problem: Option<SharedString>,
+    _events: Task<()>,
+}
+
+impl Session {
+    /// Opens the project in `root` to others. `open` has the texts in editors.
+    pub fn share(
+        root: &Path,
+        main: Option<&Path>,
+        name: &str,
+        open: &[(PathBuf, Vec<u8>)],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<Self> {
+        let project = SharedProject::share(root, open)?;
+        let (host, events) = host(Reach::Internet);
+        let mut this = Self::new(Line::Host(host), root.to_path_buf());
+        this._events = Self::listen(events, window, cx);
+        this.main = main.and_then(|it| project.name_of(it));
+        this.project = Some(project);
+        this.people = vec![Person {
+            id: HOST,
+            name: name.to_string(),
+        }];
+        Ok(this)
+    }
+
+    /// Asks to join a session. The project goes into a new folder in `folder`.
+    pub fn join(
+        invite: &str,
+        name: &str,
+        folder: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<Self> {
+        let (link, events) = join(invite, name, Reach::Internet)?;
+        let mut this = Self::new(Line::Guest(link), folder);
+        this._events = Self::listen(events, window, cx);
+        Ok(this)
+    }
+
+    fn new(line: Line, destination: PathBuf) -> Self {
+        Self {
+            line,
+            stage: Stage::Connecting,
+            project: None,
+            main: None,
+            destination,
+            invite: None,
+            me: HOST,
+            people: Vec::new(),
+            asking: Vec::new(),
+            carets: BTreeMap::new(),
+            open: Vec::new(),
+            active: None,
+            sent: None,
+            writing: None,
+            problem: None,
+            _events: Task::ready(()),
+        }
+    }
+
+    /// Stands in for a session that could not start.
+    pub fn nowhere() -> Self {
+        Self::new(Line::Closed(Vec::new()), PathBuf::new())
+    }
+
+    fn listen(mut events: Events, window: &mut Window, cx: &mut Context<Self>) -> Task<()> {
+        cx.spawn_in(window, async move |this, cx| {
+            while let Some(event) = events.next().await {
+                // Each in an update of its own, so that typed text comes first.
+                let handled = this.update_in(cx, |this, window, cx| this.handle(event, window, cx));
+                if handled.is_err() {
+                    break;
+                }
+            }
+        })
+    }
+
+    pub fn is_host(&self) -> bool {
+        self.invite.is_some() || matches!(self.line, Line::Host(_))
+    }
+
+    pub fn stage(&self) -> &Stage {
+        &self.stage
+    }
+
+    pub fn invite(&self) -> Option<&SharedString> {
+        self.invite.as_ref()
+    }
+
+    pub fn people(&self) -> &[Person] {
+        &self.people
+    }
+
+    pub fn asking(&self) -> &[Person] {
+        &self.asking
+    }
+
+    pub fn me(&self) -> Peer {
+        self.me
+    }
+
+    pub fn problem(&self) -> Option<&SharedString> {
+        self.problem.as_ref()
+    }
+
+    /// The folder of the project, once it is there.
+    pub fn root(&self) -> Option<&Path> {
+        self.project.as_ref().map(SharedProject::root)
+    }
+
+    fn send(&mut self, message: Message, except: Option<Peer>) {
+        match &mut self.line {
+            Line::Host(host) => host.broadcast(message, except),
+            Line::Guest(link) => link.send(message),
+            Line::Closed(sent) => {
+                if cfg!(test) {
+                    sent.push(message);
+                }
+            }
+        }
+    }
+
+    pub fn admit(&mut self, peer: Peer, cx: &mut Context<Self>) {
+        self.decide(peer, Host::admit, cx);
+    }
+
+    pub fn refuse(&mut self, peer: Peer, cx: &mut Context<Self>) {
+        self.decide(peer, Host::refuse, cx);
+        self.asking.retain(|it| it.id != peer);
+    }
+
+    fn decide(&self, peer: Peer, act: fn(&Host, Peer), cx: &mut Context<Self>) {
+        if let Line::Host(host) = &self.line {
+            act(host, peer);
+        }
+        cx.notify();
+    }
+
+    pub fn remove(&self, peer: Peer, cx: &mut Context<Self>) {
+        self.decide(peer, Host::remove, cx);
+    }
+
+    fn handle(&mut self, event: Event, window: &mut Window, cx: &mut Context<Self>) {
+        match event {
+            Event::Invite(invite) => {
+                self.invite = Some(invite.into());
+                self.stage = Stage::Live;
+            }
+            Event::Asks { peer, name } => self.asking.push(Person { id: peer, name }),
+            Event::Joined(peer) => {
+                if let Some(index) = self.asking.iter().position(|it| it.id == peer) {
+                    let person = self.asking.remove(index);
+                    self.people.push(person);
+                    if let Err(error) = self.welcome(peer, cx) {
+                        self.problem = Some(format!("Cannot send the project: {error:#}").into());
+                    }
+                }
+            }
+            Event::Left(peer) => {
+                self.asking.retain(|it| it.id != peer);
+                self.people.retain(|it| it.id != peer);
+                self.send(Message::People(self.people.clone()), None);
+                self.forget_lost_carets(cx);
+            }
+            Event::Message { from, message } => {
+                if let Err(error) = self.receive(from, message, window, cx) {
+                    self.problem = Some(format!("{error:#}").into());
+                }
+            }
+            Event::Ended(reason) => self.end(reason.into(), cx),
+        }
+        cx.notify();
+    }
+
+    /// Stops the session. Everyone keeps their copy.
+    pub fn end(&mut self, reason: SharedString, cx: &mut Context<Self>) {
+        self.line = Line::Closed(Vec::new());
+        self.write_files(cx);
+        self.carets.clear();
+        self.show_carets(cx);
+        self.open.clear();
+        cx.emit(SessionEvent::Ended(reason));
+    }
+
+    /// Sends the whole project to someone who just joined.
+    fn welcome(&mut self, peer: Peer, cx: &mut Context<Self>) -> Result<()> {
+        let (Line::Host(host), Some(project)) = (&self.line, &self.project) else {
+            return Ok(());
+        };
+        let name = project.root().file_name().unwrap_or_default();
+        host.send(
+            peer,
+            Message::Welcome {
+                project: name.to_string_lossy().into_owned(),
+                you: peer,
+                main: self.main.clone(),
+            },
+        );
+        for message in project.text_messages()? {
+            host.send(peer, message);
+        }
+        let files = project.other_files();
+        cx.spawn(async move |this, cx| {
+            for (path, file) in files {
+                let content = cx.background_spawn(async move { std::fs::read(file) });
+                let Ok(content) = content.await else { continue };
+                let message = Message::Binary { path, content };
+                this.update(cx, |this, _| this.send_to(peer, message)).ok();
+            }
+            this.update(cx, |this, _| {
+                this.send_to(peer, Message::Ready);
+                this.send(Message::People(this.people.clone()), None);
+                for (person, place) in &this.carets {
+                    let caret = Caret {
+                        person: *person,
+                        place: Some(place.clone()),
+                    };
+                    this.send_to(peer, Message::Caret(caret));
+                }
+                // The new one does not know where we are.
+                if let Some(place) = this.sent.clone() {
+                    let caret = Caret {
+                        person: HOST,
+                        place: Some(place),
+                    };
+                    this.send_to(peer, Message::Caret(caret));
+                }
+            })
+            .ok();
+        })
+        .detach();
+        Ok(())
+    }
+
+    fn send_to(&self, peer: Peer, message: Message) {
+        if let Line::Host(host) = &self.line {
+            host.send(peer, message);
+        }
+    }
+
+    fn receive(
+        &mut self,
+        from: Peer,
+        message: Message,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
+        // Guests may only change texts and move their own caret.
+        let message = match message {
+            Message::Caret(caret) if self.is_host() => Message::Caret(Caret {
+                person: from,
+                ..caret
+            }),
+            Message::Update { .. } => message,
+            _ if self.is_host() => return Ok(()),
+            message => message,
+        };
+        match message {
+            Message::Welcome { project, you, main } if self.project.is_none() => {
+                self.me = you;
+                self.main = main;
+                let root = new_folder(&self.destination, &project)?;
+                self.project = Some(SharedProject::empty(root));
+                self.stage = Stage::Receiving(0);
+            }
+            Message::Welcome { .. } => {}
+            Message::Text { .. } | Message::Binary { .. } => {
+                let Some(project) = &mut self.project else {
+                    return Ok(());
+                };
+                let result = project.add(message);
+                if let Stage::Receiving(count) = &mut self.stage {
+                    *count += 1;
+                } else {
+                    cx.emit(SessionEvent::NewFiles);
+                }
+                result?;
+            }
+            Message::Ready => {
+                self.stage = Stage::Live;
+                let main = self.main.as_ref().zip(self.root());
+                let main = main.map(|(main, root)| root.join(main));
+                cx.emit(SessionEvent::Arrived(main.filter(|it| it.is_file())));
+            }
+            Message::Update { path, update } => {
+                let Some(project) = &mut self.project else {
+                    return Ok(());
+                };
+                if !project.merge(&path, &update)? {
+                    return Ok(());
+                }
+                if let Some(open) = self.open.iter().find(|it| it.path == path) {
+                    open.editor
+                        .update(cx, |editor, cx| editor.receive(update.clone(), window, cx))?;
+                } else {
+                    self.write_soon(cx);
+                }
+                if self.is_host() {
+                    self.send(Message::Update { path, update }, Some(from));
+                }
+            }
+            Message::People(people) => {
+                self.people = people;
+                self.forget_lost_carets(cx);
+            }
+            Message::Caret(caret) => {
+                if self.is_host() {
+                    self.send(Message::Caret(caret.clone()), Some(from));
+                }
+                if caret.person != self.me {
+                    match caret.place {
+                        Some(place) => self.carets.insert(caret.person, place),
+                        None => self.carets.remove(&caret.person),
+                    };
+                    self.show_carets(cx);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Connects an editor to the shared text, if `file` is part of the session.
+    pub fn attach(
+        &mut self,
+        file: &Path,
+        editor: &Entity<SharedEditor>,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
+        let Some(project) = &self.project else {
+            return Ok(());
+        };
+        if let Some(index) = self.open.iter().position(|it| &it.editor == editor) {
+            if project.name_of(file).as_ref() == Some(&self.open[index].path) {
+                return Ok(());
+            }
+            // Renamed. The new name is another text for the others.
+            self.open.remove(index);
+        }
+        let Some((path, text)) = project
+            .name_of(file)
+            .and_then(|path| Some((path.clone(), project.text(&path)?)))
+        else {
+            return Ok(());
+        };
+        // Editors that were open before have the same history already.
+        let is_copy = editor.read(cx).document().version() == text.version();
+        if !is_copy {
+            let copy = SharedText::from_snapshot(&text.snapshot()?)?;
+            editor.update(cx, |editor, _| editor.join(copy))?;
+        }
+        let subscriptions = [
+            cx.subscribe(editor, |this, editor, _: &Changed, cx| {
+                this.send_typed(&editor, cx);
+            }),
+            // Also tells when the caret moves.
+            cx.observe(editor, |this, _, cx| this.send_caret(cx)),
+        ];
+        self.open.push(OpenText {
+            path,
+            editor: editor.clone(),
+            _subscriptions: subscriptions,
+        });
+        self.send_typed(editor, cx);
+        self.show_carets(cx);
+        Ok(())
+    }
+
+    /// Lets go of editors that are not among `open` any more.
+    pub fn detach_others(&mut self, open: &[Entity<SharedEditor>], cx: &mut Context<Self>) {
+        let mut closed = Vec::new();
+        self.open.retain(|it| {
+            let stays = open.contains(&it.editor);
+            if !stays {
+                closed.push(it.path.clone());
+            }
+            stays
+        });
+        if let Some(project) = &mut self.project {
+            for path in &closed {
+                project.closed(path);
+            }
+        }
+        if !closed.is_empty() {
+            self.write_files(cx);
+        }
+    }
+
+    /// Tells the others which file the user looks at.
+    pub fn set_active(&mut self, editor: Option<&Entity<SharedEditor>>, cx: &mut Context<Self>) {
+        let open = self.open.iter().find(|it| Some(&it.editor) == editor);
+        self.active = open.map(|it| it.path.clone());
+        self.send_caret(cx);
+    }
+
+    fn send_typed(&mut self, editor: &Entity<SharedEditor>, cx: &mut Context<Self>) {
+        let Some(open) = self.open.iter().find(|it| &it.editor == editor) else {
+            return;
+        };
+        let Some(project) = &mut self.project else {
+            return;
+        };
+        match project.record(&open.path, editor.read(cx).document()) {
+            Ok(Some(message)) => self.send(message, None),
+            Ok(None) => {}
+            Err(error) => {
+                self.problem = Some(format!("A change was not shared: {error:#}").into());
+                cx.notify();
+            }
+        }
+    }
+
+    fn send_caret(&mut self, cx: &mut Context<Self>) {
+        let active = self.active.as_ref();
+        let place = active.and_then(|path| {
+            let open = self.open.iter().find(|it| &it.path == path)?;
+            let editor = open.editor.read(cx);
+            let (anchor, head) = editor.selection(cx);
+            Some(Place {
+                path: path.clone(),
+                anchor: editor.document().anchor(anchor)?,
+                head: editor.document().anchor(head)?,
+            })
+        });
+        // While text is being typed, the document may lag behind for a moment.
+        if self.sent == place || (place.is_none() && active.is_some()) {
+            return;
+        }
+        self.sent = place.clone();
+        let person = self.me;
+        self.send(Message::Caret(Caret { person, place }), None);
+    }
+
+    fn forget_lost_carets(&mut self, cx: &mut Context<Self>) {
+        let people = &self.people;
+        self.carets
+            .retain(|person, _| people.iter().any(|it| it.id == *person));
+        self.show_carets(cx);
+    }
+
+    fn show_carets(&self, cx: &mut Context<Self>) {
+        for open in &self.open {
+            let peers = self.carets.iter().filter(|(_, it)| it.path == open.path);
+            let document = open.editor.read(cx).document();
+            let peers = peers
+                .filter_map(|(person, place)| {
+                    let name = self.people.iter().find(|it| it.id == *person)?;
+                    Some(PeerCaret {
+                        anchor: document.offset_of(&place.anchor)?,
+                        head: document.offset_of(&place.head)?,
+                        color: color_of(*person),
+                        name: name.name.clone().into(),
+                    })
+                })
+                .collect();
+            open.editor
+                .update(cx, |editor, cx| editor.set_peers(peers, cx));
+        }
+    }
+
+    /// Where a person is, for going there.
+    pub fn file_of(&self, person: Peer) -> Option<(PathBuf, &Place)> {
+        let place = self.carets.get(&person)?;
+        Some((self.root()?.join(&place.path), place))
+    }
+
+    fn open_paths(&self) -> BTreeSet<String> {
+        self.open.iter().map(|it| it.path.clone()).collect()
+    }
+
+    fn write_soon(&mut self, cx: &mut Context<Self>) {
+        if self.writing.is_some() {
+            return;
+        }
+        self.writing = Some(cx.spawn(async move |this, cx| {
+            let pause = cx.background_executor().timer(Duration::from_millis(500));
+            pause.await;
+            this.update(cx, |this, cx| this.write_files(cx)).ok();
+        }));
+    }
+
+    /// Brings files that are not in an editor up to date on disk.
+    pub fn write_files(&mut self, cx: &mut Context<Self>) {
+        self.writing = None;
+        let open = self.open_paths();
+        if let Some(project) = &mut self.project
+            && let Err(error) = project.write_files(&open)
+        {
+            self.problem = Some(format!("Cannot write a file: {error}").into());
+            cx.notify();
+        }
+    }
+
+    /// Shares what other programs changed on disk.
+    pub fn read_files(&mut self, cx: &mut Context<Self>) {
+        self.write_files(cx);
+        let open = self.open_paths();
+        let is_host = self.is_host();
+        // A guest's copy is complete only then.
+        let Some(project) = self.project.as_mut().filter(|_| self.stage == Stage::Live) else {
+            return;
+        };
+        let news = project.read_files(&open).and_then(|mut news| {
+            if is_host {
+                news.extend(project.new_texts()?);
+            }
+            Ok(news)
+        });
+        match news {
+            Ok(news) => {
+                for message in news {
+                    self.send(message, None);
+                }
+            }
+            Err(error) => {
+                self.problem = Some(format!("A change was not shared: {error:#}").into());
+                cx.notify();
+            }
+        }
+    }
+}
+
+/// A new folder for a project. Its name comes from someone else.
+fn new_folder(parent: &Path, project: &str) -> Result<PathBuf> {
+    let name: String = project
+        .chars()
+        .filter(|it| it.is_alphanumeric() || " -_".contains(*it))
+        .take(80)
+        .collect();
+    let name = match name.trim() {
+        "" => "Shared project",
+        name => name,
+    };
+    std::fs::create_dir_all(parent)?;
+    for number in 1.. {
+        let folder = if number == 1 {
+            parent.join(name)
+        } else {
+            parent.join(format!("{name} {number}"))
+        };
+        match std::fs::create_dir(&folder) {
+            Ok(()) => return Ok(folder.canonicalize()?),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error.into()),
+        }
+    }
+    unreachable!("some number is free")
+}
+
+/// Readable below white text, in light and dark mode.
+pub fn color_of(person: Peer) -> Hsla {
+    const HUES: [f32; 7] = [0.58, 0.95, 0.38, 0.75, 0.07, 0.48, 0.85];
+    hsla(HUES[(person % 7) as usize], 0.65, 0.42, 1.)
+}
+
+/// Where joined projects go.
+pub fn default_folder() -> PathBuf {
+    dirs::document_dir()
+        .or_else(dirs::home_dir)
+        .unwrap_or_default()
+        .join("Rustex")
+}
+
+#[cfg(test)]
+impl Session {
+    /// A host without a network, for tests.
+    pub fn offline(root: &Path, open: &[(PathBuf, Vec<u8>)]) -> Self {
+        let mut this = Self::new(Line::Closed(Vec::new()), root.to_path_buf());
+        this.project = Some(SharedProject::share(root, open).unwrap());
+        this.invite = Some("invite".into());
+        this.stage = Stage::Live;
+        this
+    }
+
+    /// A guest without a network.
+    pub fn offline_guest(folder: &Path) -> Self {
+        Self::new(Line::Closed(Vec::new()), folder.to_path_buf())
+    }
+
+    pub fn sent(&mut self) -> Vec<Message> {
+        match &mut self.line {
+            Line::Closed(sent) => std::mem::take(sent),
+            _ => Vec::new(),
+        }
+    }
+
+    pub fn deliver(&mut self, event: Event, window: &mut Window, cx: &mut Context<Self>) {
+        self.handle(event, window, cx);
+    }
+
+    pub fn project(&self) -> &SharedProject {
+        self.project.as_ref().unwrap()
+    }
+}

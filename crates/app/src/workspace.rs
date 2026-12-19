@@ -43,8 +43,10 @@ use crate::{
 
 mod agent;
 mod files;
+mod sharing;
 
 use files::Naming;
+use sharing::OpenSession;
 
 gpui_kit::actions!(
     rustex,
@@ -71,7 +73,8 @@ gpui_kit::actions!(
         ToggleDimPages,
         BuildNow,
         ShowPrograms,
-        ShowAgents
+        ShowAgents,
+        ShowSharing
     ]
 );
 
@@ -102,6 +105,9 @@ pub struct Workspace {
     /// Kept while hidden, so that an agent can go on working.
     chat: Option<Entity<Chat>>,
     chat_is_shown: bool,
+    session: Option<OpenSession>,
+    /// Why the last session ended.
+    session_problem: Option<SharedString>,
     title: SharedString,
     status: SharedString,
     show_log: bool,
@@ -164,6 +170,8 @@ impl Workspace {
             servers: HashMap::new(),
             chat: None,
             chat_is_shown: false,
+            session: None,
+            session_problem: None,
             title: "".into(),
             status: "".into(),
             show_log: false,
@@ -335,6 +343,7 @@ impl Workspace {
             window.focus(&self.focus, cx);
         }
         self.drop_unused_previews(cx);
+        self.follow_documents(cx);
         cx.notify();
     }
 
@@ -348,6 +357,7 @@ impl Workspace {
         if let Some(index) = open {
             self.activate(index, window, cx);
         } else {
+            self.compare_session_with_disk(cx);
             let (file, text) = match TextFile::open(&path) {
                 Ok(opened) => opened,
                 Err(error) => {
@@ -410,6 +420,12 @@ impl Workspace {
     }
 
     fn open_folder(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
+        // A session belongs to one folder.
+        self.end_session(cx);
+        self.show_folder(folder, cx);
+    }
+
+    fn show_folder(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
         let folder = folder.canonicalize().unwrap_or(folder);
         self.close_untouched_welcome(cx);
         self.active = 0;
@@ -427,6 +443,8 @@ impl Workspace {
     }
 
     fn scan_folder(&mut self, cx: &mut Context<Self>) {
+        self.compare_session_with_disk(cx);
+        self.follow_documents(cx);
         let Some(folder) = self.folder.clone() else {
             return;
         };
@@ -756,7 +774,7 @@ impl Workspace {
     /// Saves once typing pauses, if the user wants that. Never asks anything:
     /// documents that need a decision stay unsaved.
     fn schedule_autosave(&mut self, document: &Entity<Document>, cx: &mut Context<Self>) {
-        if !cx.global::<Settings>().autosave {
+        if !self.saves_by_itself(cx) {
             return;
         }
         let Some(open) = self
@@ -772,7 +790,7 @@ impl Workspace {
             this.update(cx, |this, cx| {
                 // The setting may have changed, or a question about this very
                 // document may be open.
-                let wanted = cx.global::<Settings>().autosave && !this.asking;
+                let wanted = this.saves_by_itself(cx) && !this.asking;
                 let state = document.read(cx);
                 if !wanted || !state.is_dirty() || state.path().is_none() {
                     return;
@@ -798,6 +816,15 @@ impl Workspace {
 
     fn toggle_autosave(&mut self, cx: &mut Context<Self>) {
         Settings::update(cx, |settings| settings.autosave = !settings.autosave);
+        self.schedule_autosaves(cx);
+    }
+
+    /// Others see changes at once, so a session does not wait for saving.
+    fn saves_by_itself(&self, cx: &App) -> bool {
+        cx.global::<Settings>().autosave || self.session.is_some()
+    }
+
+    fn schedule_autosaves(&mut self, cx: &mut Context<Self>) {
         let documents: Vec<_> = self
             .documents
             .iter()
@@ -1287,6 +1314,16 @@ impl Workspace {
                     .on_click(cx.listener(|this, _, window, cx| this.toggle_chat(window, cx))),
             )
             .child(
+                Button::new("sharing")
+                    .ghost()
+                    .small()
+                    .selected(self.session.is_some())
+                    .icon(Icon::new(IconName::Users))
+                    .tooltip("Work together")
+                    .accessibility_label("Work together")
+                    .on_click(cx.listener(|this, _, window, cx| this.open_sharing(window, cx))),
+            )
+            .child(
                 Button::new("appearance")
                     .ghost()
                     .small()
@@ -1556,6 +1593,9 @@ impl Render for Workspace {
             .on_action(after_menu(cx, |_, _: &ShowAgents, window, cx| {
                 tools::open_agents(window, cx);
             }))
+            .on_action(after_menu(cx, |this, _: &ShowSharing, window, cx| {
+                this.open_sharing(window, cx);
+            }))
             .on_action(after_menu(cx, |_, _: &ShowPrograms, window, cx| {
                 tools::open_dialog(window, cx);
             }))
@@ -1598,6 +1638,7 @@ impl Render for Workspace {
                     .text_sm()
                     .child(div().flex_1().min_w_0().truncate().child(status))
                     .children(self.render_latex_offer(cx))
+                    .children(self.render_people(cx))
                     .children(log_button)
                     .children(zoom),
             )

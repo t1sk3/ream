@@ -160,6 +160,7 @@ fn peer_carets_follow_edits(cx: &mut TestAppContext) {
                 anchor: 4,
                 head: 7,
                 color: red(),
+                name: "Ada".into(),
             };
             editor.set_peers(vec![peer], cx);
         });

@@ -8,6 +8,7 @@ mod languages;
 mod menus;
 mod preview;
 mod prompt;
+mod session;
 mod settings;
 mod shared_editor;
 mod tools;

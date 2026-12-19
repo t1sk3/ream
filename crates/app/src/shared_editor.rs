@@ -2,9 +2,9 @@ use std::rc::Rc;
 
 use anyhow::{Context as _, Result};
 use gpui_kit::{
-    App, AppContext as _, ContentMask, Context, Entity, EventEmitter, FocusHandle, Focusable, Hsla,
-    InteractiveElement as _, IntoElement, ParentElement as _, Render, Styled as _, Subscription,
-    Window,
+    App, AppContext as _, Bounds, ContentMask, Context, Entity, EventEmitter, FocusHandle,
+    Focusable, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Render,
+    SharedString, Styled as _, Subscription, TextAlign, TextRun, Window,
     base::input::{
         Diagnostic, DiagnosticSeverity, InputEditsEvent, Position, RangeDecoration,
         RangeDecorationCollection, RangeDecorationStyle, Redo, RopeExt as _, TextDecoration,
@@ -15,7 +15,7 @@ use gpui_kit::{
         ActiveTheme as _, Theme,
         input::{Editor, EditorState},
     },
-    div, fill, px, size,
+    div, fill, point, px, size, white,
 };
 use rustex_collab::SharedText;
 use rustex_project::TextEdit;
@@ -32,6 +32,7 @@ pub struct PeerCaret {
     pub anchor: usize,
     pub head: usize,
     pub color: Hsla,
+    pub name: SharedString,
 }
 
 /// An editor whose text can be changed by others while the user types.
@@ -228,7 +229,6 @@ impl SharedEditor {
 
     /// Merges a collaborator's update. Must run in an update of its own, so
     /// that edits typed before it have reached the document.
-    #[cfg_attr(not(test), expect(dead_code, reason = "used once sessions exist"))]
     pub fn receive(
         &mut self,
         update: Vec<u8>,
@@ -244,7 +244,31 @@ impl SharedEditor {
         Ok(())
     }
 
-    #[cfg_attr(not(test), expect(dead_code, reason = "used once sessions exist"))]
+    /// Continues with a copy of a shared document. Text that differs from it
+    /// counts as typed here.
+    pub fn join(&mut self, doc: SharedText) -> Result<()> {
+        let text = self.doc.text();
+        self.doc = doc;
+        let shared = self.doc.text();
+        self.record(TextEdit::new(0..shared.len(), text))
+    }
+
+    pub fn document(&self) -> &SharedText {
+        &self.doc
+    }
+
+    /// The fixed and the moving end of the selection, in bytes.
+    pub fn selection(&self, cx: &App) -> (usize, usize) {
+        let state = self.state.read(cx);
+        let (range, head) = (state.selected_range(), state.cursor());
+        let anchor = if head == range.start {
+            range.end
+        } else {
+            range.start
+        };
+        (anchor, head)
+    }
+
     pub fn set_peers(&mut self, peers: Vec<PeerCaret>, cx: &mut Context<Self>) {
         self.peers = peers;
         self.show_peer_selections(cx);
@@ -397,6 +421,44 @@ impl SharedEditor {
     }
 }
 
+/// Says whose caret this is, above it or else below.
+fn paint_name(
+    name: SharedString,
+    caret: Bounds<Pixels>,
+    color: Hsla,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let run = TextRun {
+        len: name.len(),
+        font: window.text_style().font(),
+        color: white(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let line = window.text_system().shape_line(name, px(11.), &[run], None);
+    let height = px(15.);
+    let above = caret.origin.y - height;
+    let top = if above < window.content_mask().bounds.origin.y {
+        caret.bottom()
+    } else {
+        above
+    };
+    let origin = point(caret.origin.x, top);
+    let label = Bounds::new(origin, size(line.width + px(6.), height));
+    window.paint_quad(fill(label, color));
+    line.paint(
+        origin + point(px(3.), px(0.)),
+        height,
+        TextAlign::Left,
+        None,
+        window,
+        cx,
+    )
+    .ok();
+}
+
 fn apply_edit(
     state: &mut EditorState,
     edit: &TextEdit,
@@ -444,14 +506,15 @@ impl Render for SharedEditor {
                             .iter()
                             .filter_map(|peer| {
                                 let place = state.range_to_bounds(&(peer.head..peer.head))?;
-                                Some((place, peer.color))
+                                Some((place, peer.color, peer.name.clone()))
                             })
                             .collect();
                         let bounds = state.input_bounds();
                         window.with_content_mask(Some(ContentMask { bounds }), |window| {
-                            for (mut place, color) in carets {
+                            for (mut place, color, name) in carets {
                                 place.size = size(px(2.), place.size.height);
                                 window.paint_quad(fill(place, color));
+                                paint_name(name, place, color, window, cx);
                             }
                         });
                     },
