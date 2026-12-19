@@ -1509,28 +1509,32 @@ impl Render for Workspace {
             .child("Open a file to start writing.");
         // Nested, so that the files keep their width when a preview comes or
         // goes.
-        let panes = h_resizable("files-and-text")
-            .when_some(files, |panes, files| {
-                panes.child(resizable_panel().size(px(220.)).child(files))
-            })
-            .child(
-                resizable_panel().child(
-                    // Separate names, so that a new preview gets
-                    // half of the space.
-                    h_resizable(if preview.is_some() {
-                        "text-and-preview"
-                    } else {
-                        "text"
-                    })
-                    .child(resizable_panel().child(match editor {
-                        Some(editor) => editor.into_any_element(),
-                        None => empty.into_any_element(),
-                    }))
-                    .when_some(preview, |panes, preview| {
-                        panes.child(resizable_panel().child(preview))
-                    }),
-                ),
-            );
+        let panes = h_resizable(if files.is_some() {
+            "files-and-text"
+        } else {
+            "only-text"
+        })
+        .when_some(files, |panes, files| {
+            panes.child(resizable_panel().size(px(220.)).child(files))
+        })
+        .child(
+            resizable_panel().child(
+                // Separate names, so that a new preview gets
+                // half of the space.
+                h_resizable(if preview.is_some() {
+                    "text-and-preview"
+                } else {
+                    "text"
+                })
+                .child(resizable_panel().child(match editor {
+                    Some(editor) => editor.into_any_element(),
+                    None => empty.into_any_element(),
+                }))
+                .when_some(preview, |panes, preview| {
+                    panes.child(resizable_panel().child(preview))
+                }),
+            ),
+        );
         let chat = self.chat.clone().filter(|_| self.chat_is_shown);
         let theme = cx.theme();
         let border = theme.border;

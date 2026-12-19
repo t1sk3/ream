@@ -2,13 +2,13 @@
 
 <!-- progress -->
 ```text
-Everything   ███████████████░░░░░░░░░░░░░░░  50%  30 of 59 steps
+Everything   ████████████████░░░░░░░░░░░░░░  55%  33 of 60 steps
 
 0 ██████████████░░░░░░  5/7  foundation and risk checks
 1 ████████████████████ 20/20 MVP
 2 ░░░░░░░░░░░░░░░░░░░░  0/5  full download manager
 3 ████████████████░░░░  5/6  AI chat over ACP
-4 ░░░░░░░░░░░░░░░░░░░░  0/7  serverless collaboration
+4 ███████░░░░░░░░░░░░░  3/8  serverless collaboration
 5 ░░░░░░░░░░░░░░░░░░░░  0/5  always available
 6 ░░░░░░░░░░░░░░░░░░░░  0/5  complete writing environment
 7 ░░░░░░░░░░░░░░░░░░░░  0/4  packaging and 1.0
@@ -21,7 +21,7 @@ Follows the milestones in [PLAN.md](PLAN.md). Last updated 2026-12-19.
 
 ## Now
 
-Milestone 0 is done except for the items marked open. All steps of milestone 1, the MVP, are done on Linux; it still has to be tried on macOS and Windows. Milestone 3, AI chat, is in progress. Next there: several conversations at once.
+Milestone 0 is done except for the items marked open. All steps of milestone 1, the MVP, are done on Linux; it still has to be tried on macOS and Windows. Milestone 4, working together, has begun: live editing works. Milestone 3, AI chat, still lacks several conversations at once.
 
 ## Milestone 0: foundation and risk checks
 
@@ -64,6 +64,17 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - [x] Changes appear as a diff to accept or reject, or are accepted without asking if the user wants that for a project; commands and files outside of the project ask first
 - [x] Give agents compile errors and rendered pages, through two tools that Rustex offers them
 - [x] Logins stay with the agent; Rustex stores no keys
+
+## Milestone 4: serverless collaboration
+
+- [x] Share the open folder by invite, decide who joins, remove people, stop. Tried in the app with two windows on one computer, connected over the network.
+- [x] Live text with named carets and selections. Files that nobody has open are kept up to date on disk as well.
+- [x] Guests get a copy of all files, which stays when the session ends. Paths from others cannot leave the project, and hidden files are never sent or accepted.
+- [ ] Shared file changes. Files that the host adds reach the guests. Missing: files that guests add, renaming, deleting and changed images.
+- [ ] Continue a session later: offline changes merge on joining again. For now, joining again makes a new copy.
+- [ ] Roles (viewer), follow mode, friends list
+- [ ] Session chat and comments
+- [ ] A setting for an own relay
 
 ## Findings
 
@@ -129,6 +140,8 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - An edit that was accepted without asking can be undone only in an open document.
 - A chosen completion inserts plain text; there are no placeholders to jump through, and extra edits such as added imports are dropped.
 - In Typst, a double-click has to hit the text itself; LaTeX picks the nearest line.
+- The host cannot hand a session over. It ends when the host leaves.
+- Opening a file that another program changed at that moment, or editing a shared file outside of Rustex, is noticed only when the window gets the focus.
 - A collaborator's edit above the visible part shifts the text on screen.
 - Edits from others are not shown in a read-only editor, which the viewer role will need.
 - Typst packages are downloaded when a document imports them, but cannot be browsed or removed in Rustex.

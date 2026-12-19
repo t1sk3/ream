@@ -35,6 +35,7 @@ cargo run -- path/to/project                                    # opens a folder
 cargo test --workspace
 cargo test --workspace --test latex -- --ignored                 # needs latexmk
 cargo test --workspace --test download -- --ignored              # downloads 120 MB
+cargo test -p rustex-collab --test session -- --ignored           # needs internet
 cargo test -p rustex downloaded_agents -- --ignored              # downloads real agents and says hello
 ```
 
@@ -73,6 +74,12 @@ Settings are in `rustex/settings.json` in your configuration folder (`~/.config`
 Completion and help on hover come from [tinymist](https://github.com/Myriad-Dreamin/tinymist) (Typst) and [texlab](https://github.com/latex-lsp/texlab) (LaTeX). Download them under "Programs…" in the Tools menu, along with [Tectonic](https://tectonic-typesetting.github.io), which builds LaTeX if you have no LaTeX installed. Rustex also finds them on your `PATH`.
 
 Typst packages are downloaded when a document imports them, into the same folder that the `typst` command uses.
+
+### Working together
+
+Open a folder and choose "Work Together…" in the Tools menu, or the button with two people. Sharing creates an invite to send to people you trust. They paste it in the same place, and you decide who comes in. Everyone then types in the same files and sees where the others are.
+
+There is no server: guests connect to your computer, directly or through a public relay that cannot read along. The session lasts until you stop sharing, and guests keep their copy of the project. The invite contains your network address, so do not post it in public. While a session runs, files are saved automatically.
 
 ### AI chat
 
