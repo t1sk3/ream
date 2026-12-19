@@ -43,7 +43,7 @@ The first build compiles several hundred crates and takes a while. In RustRover,
 
 Only Fedora has been tried so far.
 
-Opening a `.tex` file builds it. Rustex ignores `latexmkrc` files and turns shell escape off, because both can run programs.
+Opening a `.tex` file builds it. Rustex chooses between pdfLaTeX, XeLaTeX and LuaLaTeX by itself; `% !TEX program = lualatex` at the top of the main file decides it. It never runs `latexmkrc` files and turns shell escape off, because both can run programs. From a `latexmkrc` it only reads which of the three to use.
 
 ## Use
 
