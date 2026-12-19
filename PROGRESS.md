@@ -27,7 +27,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 
 - [x] Workspace, pinned toolchain, rustfmt, clippy, RustRover run configurations
 - [x] README, progress log, first commits
-- [ ] CI on Linux, macOS and Windows. The workflow is written but has never run, because there is no remote yet. **macOS and Windows are therefore untested.**
+- [ ] CI on Linux, macOS and Windows. Each push also builds programs for all three, to download from the run's page on GitHub. **None of these builds has been seen to pass yet.**
 - [x] Spike 1, editor: remote edits, remote carets and undo work, including during input method composition
 - [x] Spike 2, PDF: hayro is good enough
 - [ ] Spike 3, network: sync works directly and through a public relay, but only between two endpoints on one computer. Two computers on different networks are still to be tried.
@@ -58,7 +58,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 
 ## Milestone 3: AI chat over ACP
 
-- [ ] Chat panel. Done: streaming, the agent's plan, tool calls, questions, stopping, starting over, and continuing earlier conversations if the agent keeps them. Missing: several conversations at once. Whole conversations have **only been tried with a stand-in**. Of the real agents, Devin opens a session in the app; Claude and Codex have only said hello in a test. None of them was logged in.
+- [ ] Chat panel. Done: streaming, the agent's plan, tool calls, questions, stopping, starting over, and continuing earlier conversations if the agent keeps them. Missing: several conversations at once. Whole conversations have **been tested with a stand-in, and briefly by hand with a real agent**. Of the real agents, Devin opens a session in the app; Claude and Codex have only said hello in a test. None of them was logged in.
 - [x] Install, update and remove agents from the ACP registry, in "AI Agents…" in the Tools menu or from the chat. Installing and removing were tried in the app, updating was not. Agents on the `PATH` are found too, and others can be added under `agents` in the settings file.
 - [x] Find or download Node for agents that need it. Tried with Codex on a `PATH` without Node.
 - [x] Changes appear as a diff to accept or reject, or are accepted without asking if the user wants that for a project; commands and files outside of the project ask first
@@ -101,6 +101,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 
 ## What went wrong
 
+- **A test build used up the memory.** The release build ran 20 compilers at once, beside other builds and with its files in `/tmp`, which is memory here. Such builds now use 4 at a time and the disk.
 - **Whole-document edits.** After composing a character such as é, the editor reports that the entire text was replaced. Passed on, that would have scrambled simultaneous edits by others. Edits are now trimmed to what changed.
 - **Merging too early.** An update held back during composition was merged just before the composed character arrived, which put text in the wrong place. A test caught it; the merge now waits its turn.
 - **Crash at startup.** An invalid key binding stopped the app from opening while all tests passed. Tests now run the same setup as the app.
@@ -130,7 +131,8 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - In Typst, a double-click has to hit the text itself; LaTeX picks the nearest line.
 - A collaborator's edit above the visible part shifts the text on screen.
 - Edits from others are not shown in a read-only editor, which the viewer role will need.
-- Typst packages are refused until the download manager exists.
+- Typst packages are downloaded when a document imports them, but cannot be browsed or removed in Rustex.
+- An error that a Typst package only finds during layout has no line in the project; Rustex names the package instead.
 - A crash loses at most the last second of typing. The copies are plain text in the user's data folder, readable only by that user on Linux and macOS.
 - Files cannot be dragged to another folder in the tree. It refreshes when the window gets focus or a file is saved.
 - LaTeX builds use the saved files, so other tabs with unsaved changes are not in the result. Nor does a change by another program start a build.
@@ -140,7 +142,5 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 
 ## Waiting for a decision
 
-- Where the remote will live.
-- Licence. All main dependencies so far are MIT or Apache-2.0, so both open and closed source remain possible.
-- Is RHEL 9 the oldest supported version?
+- Which open-source licence. All main dependencies so far are MIT or Apache-2.0, so any common one is possible.
 - Paid signing for macOS and Windows.

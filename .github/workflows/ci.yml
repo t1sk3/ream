@@ -1,10 +1,17 @@
 name: CI
 on:
   push:
+    paths-ignore: ["**.md", ".idea/**"]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+# A newer push replaces the run of an older one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -17,15 +24,75 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Linux libraries
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libfontconfig-dev libwayland-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev
+      # Newer versions of Xcode come without the compiler for shaders.
+      - if: runner.os == 'macOS'
+        run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
       # Reads rust-toolchain.toml.
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+
+  # Programs to try out, attached to the run. They are not signed.
+  build-linux:
+    runs-on: ubuntu-latest
+    # An old system library, so that the program also runs on RHEL 9,
+    # Ubuntu 22.04, Debian 12 and everything newer.
+    container: almalinux:9
+    steps:
+      - uses: actions/checkout@v7
+      - run: scripts/linux-build-tools.sh
+      - run: echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked
+      - run: tar -czf rustex-linux-x86_64.tar.gz -C target/release rustex
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rustex-linux-x86_64
+          path: rustex-linux-x86_64.tar.gz
+          retention-days: 14
+          if-no-files-found: error
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Newer versions of Xcode come without the compiler for shaders.
+      - run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked --target aarch64-apple-darwin --target x86_64-apple-darwin
+      - name: Join both processor types into one program
+        run: |
+          lipo -create -output rustex target/{aarch64,x86_64}-apple-darwin/release/rustex
+          codesign --force --sign - rustex
+          tar -czf rustex-macos.tar.gz rustex
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rustex-macos
+          path: rustex-macos.tar.gz
+          retention-days: 14
+          if-no-files-found: error
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rustex-windows-x86_64
+          path: target/release/rustex.exe
+          retention-days: 14
+          if-no-files-found: error

@@ -72,6 +72,8 @@ Settings are in `rustex/settings.json` in your configuration folder (`~/.config`
 
 Completion and help on hover come from [tinymist](https://github.com/Myriad-Dreamin/tinymist) (Typst) and [texlab](https://github.com/latex-lsp/texlab) (LaTeX). Download them under "Programs…" in the Tools menu, along with [Tectonic](https://tectonic-typesetting.github.io), which builds LaTeX if you have no LaTeX installed. Rustex also finds them on your `PATH`.
 
+Typst packages are downloaded when a document imports them, into the same folder that the `typst` command uses.
+
 ### AI chat
 
 Open a folder, then the robot button at the top right. "Get agents…" there, or "AI Agents…" in the Tools menu, installs agents such as Claude, Devin and Codex from the [public registry](https://agentclientprotocol.com) of the protocol. Some need Node; Rustex downloads its own copy if you have none. Agents on your `PATH` are listed as well. Each agent uses its own login. Add others in the settings file:
@@ -87,6 +89,10 @@ Tick "Accept edits" below the input to let agents change ordinary project files 
 The clock button above the chat lists earlier conversations about the project, if the agent keeps them.
 
 Rustex also offers agents two tools of its own: one builds the open document and returns its errors, the other shows a finished page as a picture.
+
+## Builds
+
+Every push to GitHub that changes more than documents runs the tests and builds Rustex for Linux (x86-64, from RHEL 9, Ubuntu 22.04 and Debian 12 on), macOS (Intel and Apple chips) and Windows (x86-64). The programs are under "Artifacts" on the page of the run, for 14 days. They are not signed, so macOS and Windows warn before opening them.
 
 ## Code layout
 
