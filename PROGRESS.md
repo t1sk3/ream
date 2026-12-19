@@ -35,7 +35,7 @@ Milestone 0 is done except for the items marked open. Milestone 1, the MVP, is i
 
 **Editor.** gpui-component reports every edit exactly and accepts edits from code. Remote carets are painted over it.
 
-**PDF.** Compared with Poppler on 697 pages from five LaTeX manuals: no missing content, and a 314-page manual renders in 1.1 s at 72 dpi. hayro does not draw link borders, which is fine for a preview. PDFium is not needed.
+**PDF.** Compared with Poppler on 697 pages from five LaTeX manuals by a blurred pixel score. All pages scored close, and the worst one looks the same by eye. A 314-page manual renders in 1.1 s at 72 dpi. hayro does not draw link borders, which is fine for a preview. PDFium is not needed.
 
 **Typst.** The first compile takes about 2.3 s in a debug build, mostly font scanning; repeating an unchanged one takes 3 ms.
 
