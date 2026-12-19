@@ -2,10 +2,10 @@
 
 <!-- progress -->
 ```text
-Everything   ██████████░░░░░░░░░░░░░░░░░░░░  35%  20 of 57 steps
+Everything   ███████████░░░░░░░░░░░░░░░░░░░  36%  21 of 57 steps
 
 0 ██████████████░░░░░░  5/7  foundation and risk checks
-1 ████████████████░░░░ 15/18 MVP
+1 █████████████████░░░ 16/18 MVP
 2 ░░░░░░░░░░░░░░░░░░░░  0/5  full download manager
 3 ░░░░░░░░░░░░░░░░░░░░  0/6  AI chat over ACP
 4 ░░░░░░░░░░░░░░░░░░░░  0/7  serverless collaboration
@@ -21,7 +21,7 @@ Follows the milestones in [PLAN.md](PLAN.md). Last updated 2026-12-19.
 
 ## Now
 
-Milestone 0 is done except for the items marked open. Milestone 1, the MVP, is in progress. Being worked on: highlighting for `.bib`. After that: the downloader for Tectonic, tinymist and texlab, and trying completion with the real servers.
+Milestone 0 is done except for the items marked open. Milestone 1, the MVP, is in progress. Being worked on: creating, renaming and deleting files in the tree. After that: the downloader for Tectonic, tinymist and texlab, and trying completion with the real servers.
 
 ## Milestone 0: foundation and risk checks
 
@@ -48,7 +48,7 @@ Milestone 0 is done except for the items marked open. Milestone 1, the MVP, is i
 - [x] Crash recovery: unsaved text is copied every second and comes back at the next start
 - [x] Autosave, off by default. It never overwrites a change made by another program.
 - [x] Find and replace, from the editor component. Replacing has not been tried.
-- [ ] Highlighting for `.bib`. The only grammar on crates.io is an abandoned 0.1.0, so this needs another source or a small highlighter of our own.
+- [x] Highlighting for `.bib`, with a small highlighter of our own because the only grammar on crates.io is abandoned
 - [ ] Completion and hover. The client works against a stand-in server, in tests and in the app. **The real tinymist and texlab have not been tried.** They are used if they are installed on the system.
 - [x] Jump between source and preview, with typst-ide for Typst and the `synctex` tool for LaTeX
 - [ ] Download Tectonic, tinymist and texlab

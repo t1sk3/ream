@@ -7,18 +7,21 @@ use gpui_kit::{
     Window,
     base::input::{
         Diagnostic, DiagnosticSeverity, InputEditsEvent, Position, RangeDecoration,
-        RangeDecorationCollection, RangeDecorationStyle, Redo, RopeExt as _, Undo,
-        highlight_characters,
+        RangeDecorationCollection, RangeDecorationStyle, Redo, RopeExt as _, TextDecoration,
+        TextDecorationCollection, Undo, highlight_characters,
     },
     canvas,
-    component::input::{Editor, EditorState},
+    component::{
+        ActiveTheme as _, Theme,
+        input::{Editor, EditorState},
+    },
     div, fill, px, size,
 };
 use rustex_collab::SharedText;
 use rustex_project::TextEdit;
 use rustex_typeset::Problem;
 
-use crate::language_server::LanguageFeatures;
+use crate::{language_server::LanguageFeatures, languages::bibtex};
 
 /// The text changed, by whoever.
 pub struct Changed;
@@ -46,7 +49,9 @@ pub struct SharedEditor {
     waiting: Vec<Vec<u8>>,
     peers: Vec<PeerCaret>,
     peer_selections: RangeDecorationCollection,
-    _subscriptions: [Subscription; 2],
+    language: &'static str,
+    colors: TextDecorationCollection,
+    _subscriptions: [Subscription; 3],
 }
 
 impl EventEmitter<Changed> for SharedEditor {}
@@ -68,6 +73,9 @@ impl SharedEditor {
         let peer_selections = state.update(cx, |state, cx| {
             state.create_range_decorations_collection(Vec::new(), cx)
         });
+        let colors = state.update(cx, |state, cx| {
+            state.create_decorations_collection(Vec::new(), cx)
+        });
         let subscriptions = [
             cx.subscribe_in(&state, window, Self::on_edits),
             cx.observe_in(&state, window, |this, _, window, cx| {
@@ -78,16 +86,21 @@ impl SharedEditor {
                 }
                 cx.notify();
             }),
+            cx.observe_global::<Theme>(Self::color_bibliography),
         ];
-        Self {
+        let mut this = Self {
             state,
             doc,
             replayed: 0,
             waiting: Vec::new(),
             peers: Vec::new(),
             peer_selections,
+            language,
+            colors,
             _subscriptions: subscriptions,
-        }
+        };
+        this.color_bibliography(cx);
+        this
     }
 
     pub fn text(&self) -> String {
@@ -105,7 +118,25 @@ impl SharedEditor {
         self.state.read(cx).search_session().open
     }
 
+    /// Colours BibTeX, which has no grammar that the editor could use itself.
+    fn color_bibliography(&mut self, cx: &mut Context<Self>) {
+        if self.language != "bibtex" {
+            return;
+        }
+        let theme = cx.theme().highlight_theme.clone();
+        let decorations = bibtex::highlight(&self.doc.text())
+            .into_iter()
+            .filter_map(|(range, style)| {
+                Some(TextDecoration::new(range, theme.style.syntax.style(style)?))
+            })
+            .collect();
+        self.colors.set(decorations, cx);
+    }
+
     pub fn set_language(&mut self, language: &'static str, cx: &mut Context<Self>) {
+        self.language = language;
+        self.colors.clear(cx);
+        self.color_bibliography(cx);
         self.state
             .update(cx, |state, cx| state.set_highlighter(language, cx));
     }
@@ -255,6 +286,7 @@ impl SharedEditor {
             }
         }
         self.show_peer_selections(cx);
+        self.color_bibliography(cx);
         cx.emit(Changed);
         cx.notify();
     }
@@ -345,6 +377,7 @@ impl SharedEditor {
             self.move_peers(edit);
         }
         self.show_peer_selections(cx);
+        self.color_bibliography(cx);
         cx.emit(Changed);
     }
 

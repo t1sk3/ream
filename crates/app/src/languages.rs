@@ -1,8 +1,10 @@
+pub mod bibtex;
+
 use std::path::Path;
 
 use gpui_kit::component::highlighter::{GrammarConfig, LanguageRegistry};
 
-/// Teaches the editor LaTeX and Typst.
+/// Teaches the editor LaTeX and Typst. [`bibtex`] works without a grammar.
 pub fn register() {
     let languages = [
         (
