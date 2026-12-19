@@ -8764,6 +8764,7 @@ dependencies = [
  "image",
  "lsp-types",
  "rustex-collab",
+ "rustex-language",
  "rustex-project",
  "rustex-typeset",
  "serde",
@@ -8781,6 +8782,18 @@ dependencies = [
  "loro",
  "rustex-project",
  "tokio",
+]
+
+[[package]]
+name = "rustex-language"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "futures-channel",
+ "futures-executor",
+ "lsp-types",
+ "serde_json",
+ "url",
 ]
 
 [[package]]

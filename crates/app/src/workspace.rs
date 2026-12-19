@@ -2,6 +2,7 @@ use std::{
     collections::HashMap,
     path::{Path, PathBuf},
     rc::Rc,
+    sync::Arc,
     time::Duration,
 };
 
@@ -23,11 +24,13 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     px, uniform_list,
 };
+use rustex_language::Server;
 use rustex_project::{Entry, TextFile, Unsaved, scan};
 use rustex_typeset::{Place, Problem, latex::root_comment};
 
 use crate::{
     document::Document,
+    language_server::{self, LanguageFeatures},
     languages::language_of,
     preview::{OpenSource, Preview, can_compile},
     settings::{Appearance, Settings, apply_appearance, set_appearance, toggle_appearance},
@@ -73,6 +76,8 @@ pub struct Workspace {
     active: usize,
     /// By main file. Several documents may share one.
     previews: HashMap<PathBuf, OpenPreview>,
+    /// By language and the folder they look after. `None` if not available.
+    servers: HashMap<(&'static str, PathBuf), Option<Arc<Server>>>,
     status: SharedString,
     show_log: bool,
     /// How many documents a crash left unsaved, until the next save.
@@ -118,6 +123,7 @@ impl Workspace {
             documents: Vec::new(),
             active: 0,
             previews: HashMap::new(),
+            servers: HashMap::new(),
             status: "".into(),
             show_log: false,
             restored: None,
@@ -166,12 +172,57 @@ impl Workspace {
                 },
             ),
         ];
+        self.attach_language_server(&document, cx);
         self.documents.push(OpenDocument {
             document,
             autosave: Task::ready(()),
             _subscriptions: subscriptions,
         });
         self.activate(self.documents.len() - 1, window, cx);
+    }
+
+    fn attach_language_server(&mut self, document: &Entity<Document>, cx: &mut Context<Self>) {
+        let Some(file) = document.read(cx).path().map(Path::to_path_buf) else {
+            return;
+        };
+        let language = language_of(&file);
+        let features = self
+            .server_for(language, &file)
+            .map(|server| LanguageFeatures {
+                server,
+                file,
+                language,
+            });
+        let editor = document.read(cx).editor.clone();
+        editor.update(cx, |editor, cx| editor.set_language_features(features, cx));
+    }
+
+    fn server_for(&mut self, language: &'static str, file: &Path) -> Option<Arc<Server>> {
+        // One server does both.
+        let key = if language == "bibtex" {
+            "latex"
+        } else {
+            language
+        };
+        let parent = file.parent()?;
+        let root = self.folder.as_deref().filter(|it| file.starts_with(it));
+        let root = root.unwrap_or(parent);
+        let known = self.servers.get(&(key, root.to_path_buf()));
+        if let Some(server) = known
+            && server.as_ref().is_none_or(|it| it.is_running())
+        {
+            return server.clone();
+        }
+        let server = match language_server::start(key, root)? {
+            Ok(server) => Some(Arc::new(server)),
+            Err(error) => {
+                self.status = format!("No completion: {error:#}").into();
+                None
+            }
+        };
+        self.servers
+            .insert((key, root.to_path_buf()), server.clone());
+        server
     }
 
     fn activate(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
@@ -260,6 +311,16 @@ impl Workspace {
         self.folder = Some(folder);
         // Typst files may now refer to the whole folder.
         self.previews.clear();
+        // Language servers look after one folder each.
+        self.servers.clear();
+        let documents: Vec<_> = self
+            .documents
+            .iter()
+            .map(|it| it.document.clone())
+            .collect();
+        for document in documents {
+            self.attach_language_server(&document, cx);
+        }
         self.scan_folder(cx);
         cx.notify();
     }
@@ -469,7 +530,8 @@ impl Workspace {
     ) -> Task<bool> {
         let folder = self.folder.clone().or_else(dirs::home_dir);
         cx.spawn_in(window, async move |this, cx| {
-            if document.read_with(cx, |document, _| document.path().is_none()) {
+            let was_untitled = document.read_with(cx, |document, _| document.path().is_none());
+            if was_untitled {
                 let folder = folder.unwrap_or_default();
                 let Ok(answer) =
                     cx.update(|_, cx| cx.prompt_for_new_path(&folder, Some("untitled.typ")))
@@ -510,6 +572,9 @@ impl Workspace {
                 let saved = result.is_ok();
                 this.report_save(result, cx);
                 if saved {
+                    if was_untitled {
+                        this.attach_language_server(&document, cx);
+                    }
                     this.ensure_preview_of(&document, window, cx);
                     this.refresh_preview_of(&document, true, window, cx);
                     this.drop_unused_previews(cx);
@@ -714,6 +779,12 @@ impl Workspace {
                     return;
                 };
                 this.documents.remove(index);
+                let path = document.read(cx).path().map(Path::to_path_buf);
+                for server in this.servers.values().flatten() {
+                    if let Some(path) = &path {
+                        server.close(path);
+                    }
+                }
                 let active = if index < this.active {
                     this.active - 1
                 } else {

@@ -12,6 +12,7 @@ gpui-kit.workspace = true
 image.workspace = true
 lsp-types.workspace = true
 rustex-collab.workspace = true
+rustex-language.workspace = true
 rustex-project.workspace = true
 rustex-typeset.workspace = true
 serde.workspace = true

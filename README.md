@@ -50,6 +50,7 @@ Opening a `.tex` file builds it. Rustex ignores `latexmkrc` files and turns shel
 | Ctrl+S | Save; also builds LaTeX |
 | Ctrl+Shift+J | Show the text at the caret in the preview |
 | Double-click in the preview | Go to the source, or follow a link |
+| Ctrl+Space | Show completions |
 | Ctrl+E | Export the preview as PDF |
 | Ctrl+F, Ctrl+H | Find, replace |
 | Ctrl+W, Ctrl+Q | Close the tab, quit |
@@ -59,6 +60,8 @@ The gear menu holds the other settings, such as following the system theme and s
 
 Settings are in `rustex/settings.json` in your configuration folder (`~/.config` on Linux).
 
+Completion and help on hover appear if [tinymist](https://github.com/Myriad-Dreamin/tinymist) (Typst) or [texlab](https://github.com/latex-lsp/texlab) (LaTeX) is on your `PATH`.
+
 ## Code layout
 
 | Crate | Contents |
@@ -66,4 +69,5 @@ Settings are in `rustex/settings.json` in your configuration folder (`~/.config`
 | `crates/app` | The window, editor and preview. The only crate that knows about the interface toolkit, GPUI. |
 | `crates/project` | Files on disk and the `TextEdit` type that every change is expressed in. |
 | `crates/typeset` | Typst compiler, LaTeX builds through latexmk, and PDF rendering. |
+| `crates/language` | Language server client for completion and hover. |
 | `crates/collab` | Mergeable documents (Loro) and peer-to-peer sync (iroh). |

@@ -2,6 +2,7 @@
 
 mod assets;
 mod document;
+mod language_server;
 mod languages;
 mod preview;
 mod settings;
@@ -10,7 +11,10 @@ mod workspace;
 
 use std::{env, io, path::PathBuf, process::ExitCode};
 
-use gpui_kit::{App, AppContext as _, KeyBinding, TaskExt as _, TitlebarOptions, WindowOptions};
+use gpui_kit::{
+    App, AppContext as _, KeyBinding, TaskExt as _, TitlebarOptions, WindowOptions,
+    base::input::ShowCompletions,
+};
 use rustex_project::{Recovery, TextFile, Unsaved};
 
 use crate::{
@@ -99,6 +103,12 @@ fn init(settings: Settings, cx: &mut App) {
         KeyBinding::new(key!("shift-j"), ShowInPreview, None),
         KeyBinding::new(key!("w"), CloseTab, None),
         KeyBinding::new(key!("q"), Quit, None),
+        // Command-space belongs to macOS itself.
+        KeyBinding::new(
+            "ctrl-space",
+            ShowCompletions,
+            Some("Input && mode == editor"),
+        ),
         KeyBinding::new(key!("shift-d"), ToggleAppearance, None),
     ]);
 }

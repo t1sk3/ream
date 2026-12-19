@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use anyhow::{Context as _, Result};
 use gpui_kit::{
     App, AppContext as _, ContentMask, Context, Entity, EventEmitter, FocusHandle, Focusable, Hsla,
@@ -6,6 +8,7 @@ use gpui_kit::{
     base::input::{
         Diagnostic, DiagnosticSeverity, InputEditsEvent, Position, RangeDecoration,
         RangeDecorationCollection, RangeDecorationStyle, Redo, RopeExt as _, Undo,
+        highlight_characters,
     },
     canvas,
     component::input::{Editor, EditorState},
@@ -14,6 +17,8 @@ use gpui_kit::{
 use rustex_collab::SharedText;
 use rustex_project::TextEdit;
 use rustex_typeset::Problem;
+
+use crate::language_server::LanguageFeatures;
 
 /// The text changed, by whoever.
 pub struct Changed;
@@ -103,6 +108,21 @@ impl SharedEditor {
     pub fn set_language(&mut self, language: &'static str, cx: &mut Context<Self>) {
         self.state
             .update(cx, |state, cx| state.set_highlighter(language, cx));
+    }
+
+    /// Completion and help while typing, or neither.
+    pub fn set_language_features(
+        &mut self,
+        features: Option<LanguageFeatures>,
+        cx: &mut Context<Self>,
+    ) {
+        self.state.update(cx, |state, _| {
+            let (completion, hover) = features.map(LanguageFeatures::providers).unzip();
+            let lsp = state.lsp_mut();
+            lsp.completion_provider = completion;
+            lsp.set_completion_highlighter(Rc::new(highlight_characters));
+            lsp.hover_provider = hover;
+        });
     }
 
     /// Changes the text as if typed, touching only what differs.

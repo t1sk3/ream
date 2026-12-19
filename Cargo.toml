@@ -13,14 +13,18 @@ publish = false
 rustex-project = { path = "crates/project" }
 rustex-typeset = { path = "crates/typeset" }
 rustex-collab = { path = "crates/collab" }
+rustex-language = { path = "crates/language" }
 
 anyhow = "1"
 dirs = "7"
+futures-channel = "0.3"
+futures-executor = "0.3"
 ignore = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "io-util"] }
 tempfile = "3"
+url = "2"
 smallvec = "1"
 rustix = { version = "1", features = ["process"] }
 # The grammars used by the codebook spell checker, as maintained crates.

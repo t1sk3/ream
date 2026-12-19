@@ -4,7 +4,7 @@ Follows the milestones in [PLAN.md](PLAN.md). Last updated 2026-12-19.
 
 ## Now
 
-Milestone 0 is done except for the items marked open. Milestone 1, the MVP, is in progress. Next: completion and hover through tinymist and texlab.
+Milestone 0 is done except for the items marked open. Milestone 1, the MVP, is in progress. Next: the downloader for Tectonic, tinymist and texlab, then trying completion with the real servers.
 
 ## Milestone 0: foundation and risk checks
 
@@ -31,8 +31,8 @@ Milestone 0 is done except for the items marked open. Milestone 1, the MVP, is i
 - [x] Crash recovery: unsaved text is copied every second and comes back at the next start
 - [x] Autosave, off by default. It never overwrites a change made by another program.
 - [x] Find and replace, from the editor component. Replacing has not been tried.
-- [ ] Highlighting for `.bib`
-- [ ] Completion and hover through tinymist and texlab
+- [ ] Highlighting for `.bib`. The only grammar on crates.io is an abandoned 0.1.0, so this needs another source or a small highlighter of our own.
+- [ ] Completion and hover. The client works against a stand-in server, in tests and in the app. **The real tinymist and texlab have not been tried.** They are used if they are installed on the system.
 - [x] Jump between source and preview, with typst-ide for Typst and the `synctex` tool for LaTeX
 - [ ] Download Tectonic, tinymist and texlab
 - [x] PDF export
@@ -51,10 +51,13 @@ Milestone 0 is done except for the items marked open. Milestone 1, the MVP, is i
 
 - Every document is a Loro document, also when working alone. That gives one undo implementation, and it never undoes a collaborator's typing.
 - The interface thread owns the document; the network code only passes updates along. Merging elsewhere would let someone type between the merge and the editor showing it.
-- Crates from the plan are added when they have content. `toolchain`, `agents` and `node` do not exist yet.
+- Crates from the plan are added when they have content. `toolchain`, `agents` and `node` do not exist yet. `language`, the language server client, was added to the list.
 
 - Autosave is off by default, because each save starts a LaTeX build.
 - Each running Rustex locks its own recovery folder. An unlocked one was left by a crash, so two windows never take each other's text.
+
+- Language servers get the whole text after each change. That is simple and cannot drift; sending only the edits can come later if large files need it.
+- Errors come from the compilers, so errors reported by language servers are ignored.
 
 ## What went wrong
 
@@ -70,6 +73,7 @@ Milestone 0 is done except for the items marked open. Milestone 1, the MVP, is i
 ## Known gaps
 
 - LaTeX jumps need the `synctex` program that comes with TeX Live. Tectonic does not include it, so reading SyncTeX files ourselves will be needed then.
+- A chosen completion inserts plain text; there are no placeholders to jump through, and extra edits such as added imports are dropped.
 - In Typst, a double-click has to hit the text itself; LaTeX picks the nearest line.
 - A collaborator's edit above the visible part shifts the text on screen.
 - Edits from others are not shown in a read-only editor, which the viewer role will need.
