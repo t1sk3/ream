@@ -100,6 +100,9 @@ fn menus(state: &MenuState) -> Vec<Menu> {
         Menu::new("Tools").items([
             MenuItem::action("Work Together…", ws::ShowSharing),
             line(),
+            MenuItem::action("Typst Packages…", ws::ShowPackages),
+            MenuItem::action("Fonts…", ws::ShowFonts),
+            line(),
             MenuItem::action("Programs…", ws::ShowPrograms),
             MenuItem::action("Versions for This Project…", ws::ShowVersions)
                 .disabled(!state.has_folder),

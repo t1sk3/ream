@@ -1,5 +1,7 @@
 //! Turns sources into PDF and PDF into pixels.
 
+pub mod catalog;
+pub mod fonts;
 pub mod latex;
 mod packages;
 pub mod pdf;

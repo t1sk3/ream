@@ -2,9 +2,8 @@
 //! the compiler and bibliography tools as often as needed.
 
 use std::{
-    env, fs,
+    fs,
     io::{self, Read as _, Seek as _},
-    iter,
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::{
@@ -66,10 +65,8 @@ impl Builder {
                 command = match programs {
                     Some(programs) => {
                         // latexmk looks for the others there.
-                        let path = env::var_os("PATH").unwrap_or_default();
-                        let path = iter::once(programs.clone()).chain(env::split_paths(&path));
                         let mut command = Command::new(programs.join("latexmk"));
-                        command.env("PATH", env::join_paths(path)?);
+                        command.env("PATH", rustex_toolchain::with_path(programs));
                         command
                     }
                     None => Command::new("latexmk"),

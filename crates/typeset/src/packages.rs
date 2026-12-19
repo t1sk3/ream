@@ -46,6 +46,13 @@ impl Packages {
         }
     }
 
+    /// Whether a package needs no download.
+    pub fn is_here(&self, package: &PackageSpec) -> bool {
+        let places = [self.system.data(), self.system.cache()];
+        let mut places = places.into_iter().flatten();
+        places.any(|it| it.obtain(package).is_some())
+    }
+
     /// Where the files of a package are. Blocks while it is downloaded.
     pub fn obtain(&self, package: &PackageSpec) -> PackageResult<FsRoot> {
         if let Some((when, error)) = lock(&self.failed).get(package)

@@ -48,6 +48,7 @@ use crate::{
 
 mod agent;
 mod files;
+mod library;
 mod sharing;
 
 use files::Naming;
@@ -79,6 +80,8 @@ gpui_kit::actions!(
         BuildNow,
         ShowPrograms,
         ShowVersions,
+        ShowPackages,
+        ShowFonts,
         ShowAgents,
         ShowSharing
     ]
@@ -1777,6 +1780,12 @@ impl Render for Workspace {
             }))
             .on_action(after_menu(cx, |this, _: &ShowSharing, window, cx| {
                 this.open_sharing(window, cx);
+            }))
+            .on_action(after_menu(cx, |this, _: &ShowPackages, window, cx| {
+                this.open_packages(window, cx);
+            }))
+            .on_action(after_menu(cx, |this, _: &ShowFonts, window, cx| {
+                this.open_fonts(window, cx);
             }))
             .on_action(after_menu(cx, |_, _: &ShowPrograms, window, cx| {
                 tools::open_dialog(window, cx);

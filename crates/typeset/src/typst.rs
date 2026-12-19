@@ -3,7 +3,6 @@ use std::{
     num::NonZeroUsize,
     ops::Range,
     path::{Path, PathBuf},
-    sync::OnceLock,
 };
 
 use anyhow::{Context as _, Result};
@@ -21,12 +20,11 @@ use typst_ide::{IdeWorld, Jump, jump_from_click, jump_from_cursor};
 use typst_kit::{
     datetime::Time,
     files::{FileLoader, FileStore, FsRoot},
-    fonts::{self, FontStore},
 };
 use typst_layout::PagedDocument;
 use typst_pdf::PdfOptions;
 
-use crate::{Output, Place, Problem, Spot, Target, packages::Packages};
+use crate::{Output, Place, Problem, Spot, Target, fonts::ProjectFonts, packages::Packages};
 
 /// Compiles Typst documents below one project folder.
 ///
@@ -51,6 +49,7 @@ impl Compiler {
                     open: HashMap::new(),
                 }),
                 main,
+                fonts: ProjectFonts::new(root),
                 time: Time::system(),
             },
             document: None,
@@ -71,6 +70,7 @@ impl Compiler {
             }
         }
         self.world.time.reset();
+        self.world.fonts.update();
         let result = typst::compile::<PagedDocument>(&self.world);
         let mut diagnostics = result.warnings;
         let pdf = match result.output.and_then(|document| {
@@ -189,17 +189,6 @@ fn to_spot(position: &PagedPosition) -> Spot {
     }
 }
 
-/// Scanning system fonts is slow and the result never changes while running.
-fn font_store() -> &'static FontStore {
-    static FONTS: OnceLock<FontStore> = OnceLock::new();
-    FONTS.get_or_init(|| {
-        let mut store = FontStore::new();
-        store.extend(fonts::system());
-        store.extend(fonts::embedded());
-        store
-    })
-}
-
 struct ProjectFiles {
     root: FsRoot,
     /// Text in the editor, which may not be saved.
@@ -225,6 +214,7 @@ struct ProjectWorld {
     library: LazyHash<Library>,
     files: FileStore<ProjectFiles>,
     main: FileId,
+    fonts: ProjectFonts,
     time: Time,
 }
 
@@ -240,7 +230,7 @@ impl World for ProjectWorld {
     }
 
     fn book(&self) -> &LazyHash<FontBook> {
-        font_store().book()
+        self.fonts.store.book()
     }
 
     fn main(&self) -> FileId {
@@ -256,7 +246,7 @@ impl World for ProjectWorld {
     }
 
     fn font(&self, index: usize) -> Option<Font> {
-        font_store().font(index)
+        self.fonts.store.font(index)
     }
 
     fn today(&self, offset: Option<Duration>) -> Option<Datetime> {

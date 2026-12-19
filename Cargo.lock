@@ -8994,6 +8994,8 @@ dependencies = [
  "image",
  "rustex-toolchain",
  "rustix",
+ "serde",
+ "serde_json",
  "tempfile",
  "typst",
  "typst-ide",

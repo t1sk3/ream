@@ -92,6 +92,12 @@ Open a folder and choose "Work Together…" in the Tools menu, or the button wit
 
 There is no server: guests connect to your computer, directly or through a public relay that cannot read along. The session lasts until you stop sharing, and guests keep their copy of the project. Everyone can go on alone; share the folder again, and those who join with the new invite have their changes merged into their old copy and yours. The invite contains your network address, so do not post it in public. While a session runs, files are saved automatically.
 
+### Typst packages and fonts
+
+"Typst Packages…" in the Tools menu searches [Typst Universe](https://typst.app/universe) and imports a package into the open document. The list is kept for a day, and packages that were used once also work without the internet.
+
+"Fonts…" lists the fonts that Typst documents can use. Font files in a folder named `fonts` in your project are used without installing them, also by the people you work with. LaTeX documents do not look there yet.
+
 ### AI chat
 
 Open a folder, then the robot button at the top right. "Get agents…" there, or "AI Agents…" in the Tools menu, installs agents such as Claude, Devin and Codex from the [public registry](https://agentclientprotocol.com) of the protocol. Some need Node; Rustex downloads its own copy if you have none. Agents on your `PATH` are listed as well. Each agent uses its own login. Add others in the settings file:

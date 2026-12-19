@@ -1,6 +1,7 @@
 //! Builds Typst documents with another version than the one in Rustex.
 
 use std::{
+    ffi::OsString,
     fs,
     io::{Read as _, Seek as _},
     path::{Path, PathBuf},
@@ -10,7 +11,7 @@ use std::{
 
 use anyhow::Result;
 
-use crate::{Output, Place, Problem, latex::Cancel, process::run};
+use crate::{Output, Place, Problem, fonts, latex::Cancel, process::run};
 
 /// Builds one document from the saved files.
 pub struct Builder {
@@ -30,6 +31,16 @@ impl Builder {
         })
     }
 
+    /// Tells Typst about fonts in the project.
+    fn fonts(&self) -> Vec<OsString> {
+        let folder = self.root.join(fonts::FOLDER);
+        if folder.is_dir() {
+            vec!["--font-path".into(), folder.into()]
+        } else {
+            Vec::new()
+        }
+    }
+
     /// Returns `None` if cancelled.
     pub fn build(&self, program: &Path, cancel: &Cancel) -> Result<Option<Output>> {
         let build_dir = self.build_dir.lock().expect("build folder lock");
@@ -41,6 +52,7 @@ impl Builder {
         command
             .args(["compile", "--diagnostic-format", "short", "--root"])
             .arg(&self.root)
+            .args(self.fonts())
             // A name starting with a dash must not be read as an option.
             .arg(Path::new(".").join(main))
             .arg(&pdf)

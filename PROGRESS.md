@@ -2,11 +2,11 @@
 
 <!-- progress -->
 ```text
-Everything   ███████████████████░░░░░░░░░░░  64%  41 of 64 steps
+Everything   ███████████████████░░░░░░░░░░░  65%  42 of 64 steps
 
 0 █████████████████░░░  6/7  foundation and risk checks
 1 ████████████████████ 21/21 MVP
-2 ████████████░░░░░░░░  3/5  full download manager
+2 ████████████████░░░░  4/5  full download manager
 3 ████████████████████  6/6  AI chat over ACP
 4 ████████████░░░░░░░░  5/8  serverless collaboration
 5 ░░░░░░░░░░░░░░░░░░░░  0/5  always available
@@ -62,7 +62,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - [x] Update Tectonic and the language servers, and bind a project to versions of them and of Typst, in `rustex.toml`. Another Typst than the built-in one builds on saving and has no jumps between text and page.
 - [x] TeX Live in the user's folder, without administrator rights, in three sizes; it can be extended and removed. The installer's signature is checked with a key that is part of Rustex. The user tried it on their machines.
 - [x] A missing LaTeX package can be installed from its error message, if Rustex installed the TeX Live
-- [ ] Browse Typst Universe packages, manage fonts, work offline
+- [x] Search Typst Universe and import packages; a list of fonts, and a `fonts` folder that travels with the project. The saved package list and used packages work offline, which is covered by tests only. LaTeX and completion do not know the `fonts` folder yet.
 - [ ] Biber that fits biblatex. TeX Live brings the right one; Tectonic is open.
 
 ## Milestone 3: AI chat over ACP
