@@ -1,7 +1,6 @@
 //! Connects the editor to the language servers.
 
 use std::{
-    env,
     path::{Path, PathBuf},
     rc::Rc,
     sync::Arc,
@@ -14,24 +13,20 @@ use gpui_kit::{
 };
 use lsp_types::{CompletionContext, CompletionResponse, Hover};
 use rustex_language::Server;
+use rustex_toolchain::Tool;
+
+use crate::tools::Tools;
 
 /// The server for a language, if it is installed.
-pub fn start(language: &str, root: &Path) -> Option<Result<Server>> {
-    let (name, arguments): (_, &[&str]) = match language {
-        "typst" => ("tinymist", &["lsp"]),
-        "latex" | "bibtex" => ("texlab", &[]),
+pub fn start(language: &str, root: &Path, cx: &App) -> Option<Result<Server>> {
+    let (tool, arguments): (_, &[&str]) = match language {
+        "typst" => (Tool::Tinymist, &["lsp"]),
+        "latex" | "bibtex" => (Tool::Texlab, &[]),
         _ => return None,
     };
-    let program = on_path(&format!("{name}{}", env::consts::EXE_SUFFIX))?;
-    Some(Server::start(&program, arguments, root))
-}
-
-fn on_path(name: &str) -> Option<PathBuf> {
-    env::split_paths(&env::var_os("PATH")?)
-        // A relative entry could start a program from the project.
-        .filter(|folder| folder.is_absolute())
-        .map(|folder| folder.join(name))
-        .find(|program| program.is_file())
+    let tools = Tools::shared(cx);
+    let program = tools.read(cx).path(tool)?;
+    Some(Server::start(program, arguments, root))
 }
 
 /// What a server offers for one file.

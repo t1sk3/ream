@@ -14,17 +14,24 @@ rustex-agents = { path = "crates/agents" }
 rustex-project = { path = "crates/project" }
 rustex-typeset = { path = "crates/typeset" }
 rustex-collab = { path = "crates/collab" }
+rustex-toolchain = { path = "crates/toolchain" }
 rustex-language = { path = "crates/language" }
 
 agent-client-protocol-schema = { version = "1.26", default-features = false }
 anyhow = "1"
 dirs = "7"
+flate2 = "1"
 futures-channel = "0.3"
 futures-executor = "0.3"
 futures-util = { version = "0.3", default-features = false }
 ignore = "0.4"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.11"
+tar = { version = "0.4", default-features = false }
+ureq = { version = "3", default-features = false, features = ["platform-verifier", "rustls-no-provider"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "io-util"] }
 similar = "2"
 tempfile = "3"

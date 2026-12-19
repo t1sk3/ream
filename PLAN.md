@@ -32,12 +32,12 @@ As you work you should make logical commits at logical snapshots of the project.
 - (done) Autosave, crash recovery, find and replace.
 - (done) Ask before closing with unsaved changes.
 - (done) Light and dark mode: a toggle in the window and a shortcut, following the system until the user picks one, and remembered after a restart. It covers the interface and syntax colours. Preview pages stay white, as they print, with an optional dimmed view.
-- Highlighting for `.tex` and `.typ` (done) and `.bib`; completion and hover for all three. Inline errors are done for `.tex` and `.typ`.
+- (done) Highlighting, completion and hover for `.tex`, `.typ` and `.bib`; inline errors for `.tex` and `.typ`.
 - (done) Side-by-side preview: live for Typst, on save for LaTeX, keeping the last good page when a build fails.
 - (done) Jump from source to preview and back (SyncTeX for LaTeX, compiler spans for Typst).
 - (done) Readable error list, with the raw LaTeX log one click away.
 - (done) Let the user choose the main file, so a chapter opened on its own builds the whole document.
-- Minimal downloader: Tectonic, tinymist and texlab, with progress and checksum checks.
+- (done) Minimal downloader: Tectonic, tinymist and texlab, with progress and checksum checks.
 - **Done when:** on a clean machine of each OS, you can install, open a sample of each format, edit it, see it and export a PDF.
 
 ## Milestone 2: full download manager

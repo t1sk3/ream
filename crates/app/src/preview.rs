@@ -5,7 +5,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use gpui_kit::{
     AppContext as _, Context, EventEmitter, InteractiveElement as _, IntoElement, MouseButton,
     MouseDownEvent, ParentElement as _, Pixels, Point, Render, RenderImage, ScrollHandle,
@@ -14,12 +14,12 @@ use gpui_kit::{
 };
 use rustex_typeset::{
     Output, Place, Problem, Spot, Target,
-    latex::{self, Cancel},
+    latex::{self, Cancel, Engine},
     pdf::{PageImage, render_pages},
     typst,
 };
 
-use crate::{languages::language_of, settings::Settings};
+use crate::{languages::language_of, settings::Settings, tools::Tools};
 
 /// Page size on screen relative to the document's own points.
 const ZOOM: f32 = 1.25;
@@ -216,8 +216,15 @@ impl Preview {
         let compiler = self.compiler.clone();
         let scale = window.scale_factor() * ZOOM;
         let live = self.is_live();
+        let engine = Tools::shared(cx).read(cx).latex_engine();
         if !live {
-            self.status = "Building…".into();
+            self.status = match &engine {
+                Some(Engine::Tectonic(_)) if self.pages.is_empty() => {
+                    "Building… Tectonic downloads missing packages, so the first time takes minutes"
+                        .into()
+                }
+                _ => "Building…".into(),
+            };
             cx.notify();
         }
         self.task = cx.spawn(async move |this, cx| {
@@ -229,7 +236,9 @@ impl Preview {
             }
             let start = Instant::now();
             let result = cx
-                .background_spawn(async move { build(&compiler, &open, &cancel, scale) })
+                .background_spawn(async move {
+                    build(&compiler, engine.as_ref(), &open, &cancel, scale)
+                })
                 .await;
             this.update(cx, |this, cx| {
                 match result {
@@ -289,13 +298,17 @@ struct Built {
 /// `None` if cancelled.
 fn build(
     compiler: &Compiler,
+    engine: Option<&Engine>,
     open: &[(PathBuf, String)],
     cancel: &Cancel,
     scale: f32,
 ) -> Result<Option<Built>> {
     let output = match compiler {
         Compiler::Typst(compiler) => Some(compiler.lock().expect("compiler lock").compile(open)),
-        Compiler::Latex(builder) => builder.build(cancel)?,
+        Compiler::Latex(builder) => {
+            let engine = engine.context("LaTeX is not installed")?;
+            builder.build(engine, cancel)?
+        }
     };
     let Some(Output { pdf, problems, log }) = output else {
         return Ok(None);

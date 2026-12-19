@@ -2,10 +2,10 @@
 
 <!-- progress -->
 ```text
-Everything   ████████████░░░░░░░░░░░░░░░░░░  40%  23 of 57 steps
+Everything   █████████████░░░░░░░░░░░░░░░░░  43%  25 of 57 steps
 
 0 ██████████████░░░░░░  5/7  foundation and risk checks
-1 █████████████████░░░ 16/18 MVP
+1 ████████████████████ 18/18 MVP
 2 ░░░░░░░░░░░░░░░░░░░░  0/5  full download manager
 3 ██████░░░░░░░░░░░░░░  2/6  AI chat over ACP
 4 ░░░░░░░░░░░░░░░░░░░░  0/7  serverless collaboration
@@ -21,7 +21,7 @@ Follows the milestones in [PLAN.md](PLAN.md). Last updated 2026-12-19.
 
 ## Now
 
-Milestone 0 is done except for the items marked open. Milestone 1, the MVP, lacks two steps: the downloader for Tectonic, tinymist and texlab, which waits for permission to download and run programs, and trying completion with the real servers. Milestone 3, AI chat, has been started meanwhile because it does not depend on them. Next there: giving agents the compile errors, and several conversations.
+Milestone 0 is done except for the items marked open. All steps of milestone 1, the MVP, are done on Linux; it still has to be tried on macOS and Windows. Milestone 3, AI chat, is in progress. Next there: giving agents the compile errors, and several conversations.
 
 ## Milestone 0: foundation and risk checks
 
@@ -49,9 +49,9 @@ Milestone 0 is done except for the items marked open. Milestone 1, the MVP, lack
 - [x] Autosave, off by default. It never overwrites a change made by another program.
 - [x] Find and replace, from the editor component. Replacing has not been tried.
 - [x] Highlighting for `.bib`, with a small highlighter of our own because the only grammar on crates.io is abandoned
-- [ ] Completion and hover. The client works against a stand-in server, in tests and in the app. **The real tinymist and texlab have not been tried.** They are used if they are installed on the system.
-- [x] Jump between source and preview, with typst-ide for Typst and the `synctex` tool for LaTeX
-- [ ] Download Tectonic, tinymist and texlab
+- [x] Completion and hover with tinymist and texlab. Completion was tried with the real ones, hover only with a stand-in.
+- [x] Jump between source and preview, with typst-ide for Typst and our own SyncTeX reader for LaTeX
+- [x] Download Tectonic, tinymist and texlab, with progress, cancelling and checksums. Tried in the app with an empty `PATH`: download, LaTeX build, completion and jumping all work. LaTeX builds use an installed LaTeX if there is one, else Tectonic.
 - [x] PDF export
 
 ## Milestone 3: AI chat over ACP
@@ -59,7 +59,7 @@ Milestone 0 is done except for the items marked open. Milestone 1, the MVP, lack
 - [ ] Chat panel. Done: streaming, the agent's plan, tool calls, questions, stopping, starting over. Missing: several conversations at once and history. **No real agent has been tried**, only a stand-in, in tests and in the app.
 - [ ] Install agents. Installed ones are found, and others can be added under `agents` in the settings file; nothing is downloaded yet.
 - [ ] Find or download Node for agents that need it
-- [x] Changes appear as a diff to accept or reject; commands and files outside of the project ask first
+- [x] Changes appear as a diff to accept or reject, or are accepted without asking if the user wants that for a project; commands and files outside of the project ask first
 - [ ] Give agents compile errors and rendered pages
 - [x] Logins stay with the agent; Rustex stores no keys
 
@@ -73,11 +73,15 @@ Milestone 0 is done except for the items marked open. Milestone 1, the MVP, lack
 
 **Network.** The relay test took 9 s in total, including connecting both endpoints to the public relays.
 
+**SyncTeX.** Compared with the `synctex` program on 31 pages built by pdfTeX and by Tectonic, our reader finds the same line for 78% of points and one within three lines for 95%.
+
+**Tectonic.** The first build of a small article took 100 s, nearly all of it downloading. Later ones take well under a second. It stops at the first error.
+
 ## Decisions
 
 - Every document is a Loro document, also when working alone. That gives one undo implementation, and it never undoes a collaborator's typing.
 - The interface thread owns the document; the network code only passes updates along. Merging elsewhere would let someone type between the merge and the editor showing it.
-- Crates from the plan are added when they have content. `toolchain` and `node` do not exist yet. `language`, the language server client, was added to the list.
+- Crates from the plan are added when they have content. `node` does not exist yet. `language`, the language server client, was added to the list.
 
 - Autosave is off by default, because each save starts a LaTeX build.
 - Each running Rustex locks its own recovery folder. An unlocked one was left by a crash, so two windows never take each other's text.
@@ -89,6 +93,9 @@ Milestone 0 is done except for the items marked open. Milestone 1, the MVP, lack
 
 - An approved change is refused if the file has changed since the question was asked, so it never replaces text the user has not seen compared.
 - The chat loads no images from an agent's answer and opens only web links. Text in a project could otherwise trick an agent into sending data out through an image address.
+
+- Checksums of the downloads are part of Rustex. A file that was changed on the server is refused, but a new version of a tool needs a new version of Rustex. Milestone 2 has to find a better balance.
+- "Accept edits" does not cover hidden files. A file in `.git/hooks`, for example, is a program that runs by itself.
 
 ## What went wrong
 
@@ -108,7 +115,9 @@ Milestone 0 is done except for the items marked open. Milestone 1, the MVP, lack
 - The questions cover what an agent does through Rustex. An agent is a program with the user's rights, and one that uses its own tools decides itself when to ask. It may also read files directly and then misses unsaved text.
 - An agent may only offer a login that needs a terminal. Rustex cannot show that and says so.
 
-- LaTeX jumps need the `synctex` program that comes with TeX Live. Tectonic does not include it, so reading SyncTeX files ourselves will be needed then.
+- Tectonic cannot run LuaLaTeX; Rustex warns and it uses XeLaTeX. Bibliographies that need biber have not been tried with it.
+- Tectonic's own package downloads show no progress, only a note that the first build takes long.
+- An edit that was accepted without asking can be undone only in an open document.
 - A chosen completion inserts plain text; there are no placeholders to jump through, and extra edits such as added imports are dropped.
 - In Typst, a double-click has to hit the text itself; LaTeX picks the nearest line.
 - A collaborator's edit above the visible part shifts the text on screen.

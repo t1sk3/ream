@@ -8,6 +8,7 @@ mod languages;
 mod preview;
 mod settings;
 mod shared_editor;
+mod tools;
 mod workspace;
 
 use std::{env, io, path::PathBuf, process::ExitCode};
@@ -21,6 +22,7 @@ use rustex_project::{Recovery, TextFile, Unsaved};
 use crate::{
     document::Backups,
     settings::Settings,
+    tools::Tools,
     workspace::{
         CloseTab, ExportPdf, OpenFile, OpenFolder, Quit, Save, ShowInPreview, Start,
         ToggleAppearance, ToggleChat, Workspace,
@@ -51,6 +53,8 @@ fn main() -> ExitCode {
                 }
             };
             cx.set_global(Backups(recovery));
+            let data = dirs::data_local_dir();
+            Tools::init(data.map(|it| it.join("rustex").join("tools")), cx);
             cx.on_window_closed(|cx, _| {
                 if cx.windows().is_empty() {
                     cx.quit();
@@ -96,6 +100,7 @@ fn init(settings: Settings, cx: &mut App) {
     languages::register();
     cx.set_global(settings);
     cx.set_global(Backups::default());
+    Tools::init(None, cx);
     cx.bind_keys([
         KeyBinding::new(key!("s"), Save, None),
         KeyBinding::new(key!("o"), OpenFile, None),

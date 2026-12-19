@@ -16,6 +16,7 @@ rustex-agents.workspace = true
 rustex-collab.workspace = true
 rustex-language.workspace = true
 rustex-project.workspace = true
+rustex-toolchain.workspace = true
 rustex-typeset.workspace = true
 serde.workspace = true
 serde_json.workspace = true

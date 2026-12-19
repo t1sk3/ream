@@ -2,7 +2,7 @@
 
 A desktop editor for LaTeX and Typst, written in Rust, for Linux, macOS and Windows.
 
-**Early development.** Today you can open a project folder, edit `.typ` and `.tex` files in tabs with syntax highlighting beside a preview, and see errors marked in the text. Typst previews update while you type. LaTeX is built when you save and needs an installed TeX distribution with `latexmk`.
+**Early development.** Today you can open a project folder, edit `.typ` and `.tex` files in tabs with syntax highlighting beside a preview, and see errors marked in the text. Typst previews update while you type. LaTeX is built when you save, with your installed TeX distribution or with Tectonic, which Rustex can download.
 
 Planned, in this order:
 
@@ -34,6 +34,7 @@ cargo run -- crates/typeset/tests/fixtures/sample.typ           # opens a file
 cargo run -- path/to/project                                    # opens a folder
 cargo test --workspace
 cargo test --workspace --test latex -- --ignored                 # needs latexmk
+cargo test --workspace --test download -- --ignored              # downloads 55 MB
 ```
 
 The first build compiles several hundred crates and takes a while. In RustRover, open the folder and use the shared run configurations: Rustex, Rustex (Typst sample), Tests and Clippy.
@@ -63,7 +64,7 @@ The buttons above the file tree create files and folders; right-click an entry t
 
 Settings are in `rustex/settings.json` in your configuration folder (`~/.config` on Linux).
 
-Completion and help on hover appear if [tinymist](https://github.com/Myriad-Dreamin/tinymist) (Typst) or [texlab](https://github.com/latex-lsp/texlab) (LaTeX) is on your `PATH`.
+Completion and help on hover come from [tinymist](https://github.com/Myriad-Dreamin/tinymist) (Typst) and [texlab](https://github.com/latex-lsp/texlab) (LaTeX). Download them under "Programs…" in the gear menu, along with [Tectonic](https://tectonic-typesetting.github.io), which builds LaTeX if you have no LaTeX installed. Rustex also finds them on your `PATH`.
 
 ### AI chat
 
@@ -83,7 +84,8 @@ Tick "Accept edits" below the input to let agents change ordinary project files 
 | --- | --- |
 | `crates/app` | The window, editor and preview. The only crate that knows about the interface toolkit, GPUI. |
 | `crates/project` | Files on disk and the `TextEdit` type that every change is expressed in. |
-| `crates/typeset` | Typst compiler, LaTeX builds through latexmk, and PDF rendering. |
+| `crates/typeset` | Typst compiler, LaTeX builds through latexmk or Tectonic, and PDF rendering. |
 | `crates/language` | Language server client for completion and hover. |
 | `crates/agents` | Client for AI agents that speak the Agent Client Protocol. |
+| `crates/toolchain` | Finds, downloads and removes the programs Rustex uses. |
 | `crates/collab` | Mergeable documents (Loro) and peer-to-peer sync (iroh). |

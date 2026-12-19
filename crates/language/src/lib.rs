@@ -18,8 +18,8 @@ use std::{
 use anyhow::{Context as _, Result, anyhow, bail, ensure};
 use futures_channel::oneshot;
 use lsp_types::{
-    CompletionItem, CompletionResponse, CompletionTextEdit, Hover, InsertTextFormat, Range,
-    TextEdit,
+    CompletionItem, CompletionResponse, CompletionTextEdit, Documentation, Hover, InsertTextFormat,
+    Range, TextEdit,
 };
 use serde_json::{Value, json};
 use url::Url;
@@ -150,11 +150,20 @@ impl Server {
         let text = text.to_string();
         async move {
             let answer: Option<CompletionResponse> = serde_json::from_value(answer?.await?)?;
-            let items = match answer {
+            let mut items = match answer {
                 Some(CompletionResponse::Array(items)) => items,
                 Some(CompletionResponse::List(list)) => list.items,
                 None => Vec::new(),
             };
+            for item in &mut items {
+                // texlab adds a picture of the symbol, which the editor cannot
+                // show.
+                if let Some(Documentation::MarkupContent(text)) = &item.documentation
+                    && text.value.starts_with("![")
+                {
+                    item.documentation = None;
+                }
+            }
             Ok(prepare(items, &text, offset))
         }
     }

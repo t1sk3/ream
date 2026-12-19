@@ -1,9 +1,9 @@
-//! Runs an installed LaTeX through latexmk, which repeats the compiler and
-//! bibliography tools as often as needed.
+//! Builds LaTeX documents with an installed LaTeX or with Tectonic. Both repeat
+//! the compiler and bibliography tools as often as needed.
 
 use std::{
     fs,
-    io::{ErrorKind, Read as _, Seek as _},
+    io::{self, ErrorKind, Read as _, Seek as _},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{
@@ -16,7 +16,16 @@ use std::{
 
 use anyhow::{Context as _, Result, bail};
 
-use crate::{Output, Place, Problem, Spot, Target};
+use crate::{Output, Place, Problem, Spot, Target, synctex::Links};
+
+/// What builds the documents.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Engine {
+    /// An installed LaTeX, such as TeX Live.
+    Latexmk,
+    /// The program of this name. It downloads the packages it needs.
+    Tectonic(PathBuf),
+}
 
 /// Stops the build it was handed to.
 #[derive(Clone, Default)]
@@ -53,26 +62,41 @@ impl Builder {
     }
 
     /// Builds the saved files. Returns `None` if cancelled.
-    pub fn build(&self, cancel: &Cancel) -> Result<Option<Output>> {
+    pub fn build(&self, engine: &Engine, cancel: &Cancel) -> Result<Option<Output>> {
         let build_dir = self.build_dir.lock().expect("build folder lock");
         let folder = self.main.parent().context("the file has no folder")?;
         let name = self.main.file_name().context("the file has no name")?;
         let source = fs::read_to_string(&self.main)?;
         let mut console = tempfile::tempfile()?;
 
-        let mut command = Command::new("latexmk");
+        // A name starting with a dash must not be read as an option.
+        let input = Path::new(".").join(name);
+        let mut command;
+        match engine {
+            Engine::Latexmk => {
+                command = Command::new("latexmk");
+                command
+                    // A project's latexmkrc is a Perl program, and shell escape
+                    // lets a document run commands. Opening a file must not do
+                    // either.
+                    .args(["-norc", "-latexoption=-no-shell-escape"])
+                    .args(["-interaction=nonstopmode", "-file-line-error", "-synctex=1"])
+                    .arg(engine_option(&source))
+                    .arg(format!("-outdir={}", build_dir.path().display()))
+                    // Do not break log lines after 79 characters.
+                    .env("max_print_line", "10000");
+            }
+            Engine::Tectonic(program) => {
+                command = Command::new(program);
+                command
+                    .args(["-X", "compile", "--untrusted", "--synctex", "--keep-logs"])
+                    .arg("--outdir")
+                    .arg(build_dir.path());
+            }
+        }
         command
-            // A project's latexmkrc is a Perl program, and shell escape lets a
-            // document run commands. Opening a file must not do either.
-            .args(["-norc", "-latexoption=-no-shell-escape"])
-            .args(["-interaction=nonstopmode", "-file-line-error", "-synctex=1"])
-            .arg(engine_option(&source))
-            .arg(format!("-outdir={}", build_dir.path().display()))
-            // A name starting with a dash must not be read as an option.
-            .arg(Path::new(".").join(name))
+            .arg(input)
             .current_dir(folder)
-            // Do not break log lines after 79 characters.
-            .env("max_print_line", "10000")
             .stdin(Stdio::null())
             .stdout(console.try_clone()?)
             .stderr(console.try_clone()?);
@@ -83,7 +107,24 @@ impl Builder {
         let stem = build_dir.path().join(name);
         let log = fs::read(stem.with_extension("log")).unwrap_or_default();
         let mut log = String::from_utf8_lossy(&log).into_owned();
-        let mut problems = parse_log(&log);
+        let mut problems = match engine {
+            Engine::Latexmk => parse_log(&log),
+            Engine::Tectonic(_) => {
+                console.rewind()?;
+                let mut text = Vec::new();
+                console.read_to_end(&mut text)?;
+                let mut problems = parse_tectonic(&String::from_utf8_lossy(&text), &log);
+                if engine_option(&source) == "-pdflua" {
+                    problems.push(Problem {
+                        is_error: false,
+                        message: "Tectonic cannot run LuaLaTeX and used XeLaTeX".into(),
+                        hints: vec!["install TeX Live to use LuaLaTeX".into()],
+                        place: None,
+                    });
+                }
+                problems
+            }
+        };
         if !success && !problems.iter().any(|problem| problem.is_error) {
             console.rewind()?;
             let mut text = Vec::new();
@@ -95,7 +136,7 @@ impl Builder {
                 0,
                 Problem {
                     is_error: true,
-                    message: last.unwrap_or("latexmk failed").trim().to_string(),
+                    message: last.unwrap_or("LaTeX failed").trim().to_string(),
                     hints: Vec::new(),
                     place: None,
                 },
@@ -124,49 +165,33 @@ const SHOWN: &str = "shown.pdf";
 impl Builder {
     /// What is at a point of the last good document.
     pub fn target_at(&self, spot: Spot) -> Result<Option<Target>> {
-        let place = format!("{}:{}:{}:{SHOWN}", spot.page + 1, spot.x, spot.y);
-        let answer = self.synctex(&["edit", "-o", &place])?;
-        let Some((file, line)) = field(&answer, "Input:").zip(field(&answer, "Line:")) else {
+        let links = self.links()?;
+        let Some((file, line)) = links.source_at(spot) else {
             return Ok(None);
         };
-        // Reported as `/folder/./main.tex`.
-        let file = Path::new(file).canonicalize()?;
         Ok(Some(Target::Source(Place {
-            file,
-            line: line.parse()?,
+            file: self.resolve(file)?,
+            line,
             range: None,
         })))
     }
 
     /// Where a line, counted from 1, ended up in the last good document.
     pub fn spot_of(&self, file: &Path, line: usize) -> Result<Option<Spot>> {
-        let place = format!("{line}:0:{}", file.display());
-        let answer = self.synctex(&["view", "-i", &place, "-o", SHOWN])?;
-        let [page, x, y] = ["Page:", "x:", "y:"].map(|name| field(&answer, name));
-        let (Some(page), Some(x), Some(y)) = (page, x, y) else {
-            return Ok(None);
-        };
-        Ok(Some(Spot {
-            page: page.parse::<usize>()?.saturating_sub(1),
-            x: x.parse()?,
-            y: y.parse()?,
-        }))
+        let is_file = |path: &Path| self.resolve(path).is_ok_and(|path| path == file);
+        Ok(self.links()?.spot_of(is_file, line))
     }
 
-    fn synctex(&self, arguments: &[&str]) -> Result<String> {
+    /// Files are recorded as `/folder/./main.tex`.
+    fn resolve(&self, file: &Path) -> io::Result<PathBuf> {
+        let folder = self.main.parent().unwrap_or(Path::new("."));
+        folder.join(file).canonicalize()
+    }
+
+    fn links(&self) -> Result<Links> {
         let shown = self.shown.lock().expect("shown folder lock");
-        let mut command = Command::new("synctex");
-        command.args(arguments).current_dir(shown.path());
-        #[cfg(windows)]
-        std::os::windows::process::CommandExt::creation_flags(&mut command, NO_WINDOW);
-        let output = command.output().context("starting synctex")?;
-        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+        Links::read(&shown.path().join(SHOWN).with_extension("synctex.gz"))
     }
-}
-
-/// The first value of a field in the output of synctex.
-fn field<'a>(answer: &'a str, name: &str) -> Option<&'a str> {
-    answer.lines().find_map(|line| line.strip_prefix(name))
 }
 
 /// Keeps Windows from opening a console.
@@ -211,9 +236,9 @@ fn run(command: &mut Command, cancel: &Cancel) -> Result<Option<bool>> {
     let mut child = match command.spawn() {
         Ok(child) => child,
         Err(error) if error.kind() == ErrorKind::NotFound => {
-            bail!("LaTeX is not installed: latexmk was not found")
+            bail!("LaTeX is not installed")
         }
-        Err(error) => return Err(error).context("starting latexmk"),
+        Err(error) => return Err(error).context("starting LaTeX"),
     };
     loop {
         if let Some(status) = child.try_wait()? {
@@ -247,18 +272,68 @@ fn stop(child: &mut Child) {
     child.kill().ok();
 }
 
+/// Tectonic stops at the first error and reports it on the console.
+fn parse_tectonic(console: &str, log: &str) -> Vec<Problem> {
+    let log = join_broken_lines(log);
+    let mut problems: Vec<Problem> = Vec::new();
+    for line in console.lines() {
+        let Some(error) = line.strip_prefix("error: ") else {
+            continue;
+        };
+        let (place, message) = match file_line_error(error) {
+            Some((place, message)) => (Some(place), message),
+            None => (None, error),
+        };
+        // General remarks that follow the real reason.
+        let is_remark = message.contains("something bad happened inside")
+            || message.contains("engine had an unrecoverable error");
+        if is_remark && !problems.is_empty() {
+            continue;
+        }
+        let mut message = message.to_string();
+        if message == "Undefined control sequence"
+            && let Some((_, rest)) = log.split_once("! Undefined control sequence.\n")
+            && let Some(command) = undefined_command(rest.lines().next())
+        {
+            message = format!("Undefined command {command}");
+        }
+        problems.push(Problem {
+            is_error: true,
+            message,
+            hints: Vec::new(),
+            place,
+        });
+    }
+    problems.extend(parse_log(&log).into_iter().filter(|it| !it.is_error));
+    problems
+}
+
+/// Undoes TeX's habit of breaking lines after 79 characters.
+fn join_broken_lines(log: &str) -> String {
+    let mut joined = String::with_capacity(log.len());
+    for line in log.lines() {
+        joined.push_str(line);
+        if line.chars().count() != 79 {
+            joined.push('\n');
+        }
+    }
+    joined
+}
+
+/// TeX breaks the source line at the spot it could not handle.
+fn undefined_command(source_line: Option<&str>) -> Option<&str> {
+    let line = source_line?.strip_prefix("l.")?;
+    Some(line[line.rfind('\\')?..].trim())
+}
+
 fn parse_log(log: &str) -> Vec<Problem> {
     let mut problems: Vec<Problem> = Vec::new();
     let mut lines = log.lines().peekable();
     while let Some(line) = lines.next() {
         let problem = if let Some((place, message)) = file_line_error(line) {
             let mut message = message.to_string();
-            // TeX breaks the source line at the spot it could not handle.
             if message == "Undefined control sequence."
-                && let Some(command) = lines
-                    .peek()
-                    .and_then(|next| next.strip_prefix("l."))
-                    .and_then(|next| next.rfind('\\').map(|at| next[at..].trim()))
+                && let Some(command) = undefined_command(lines.peek().copied())
             {
                 message = format!("Undefined command {command}");
             }
@@ -341,6 +416,29 @@ mod tests {
             root_comment("% !TEX root = ../a b.tex\n"),
             Some("../a b.tex")
         );
+    }
+
+    #[test]
+    fn reads_what_tectonic_says() {
+        let console = "\
+note: Running TeX ...
+error: parts/one.tex:2: Undefined control sequence
+error: something bad happened inside XeTeX; its output follows:
+error: the XeTeX engine had an unrecoverable error
+";
+        let warning = "LaTeX Warning: Citation `a-name-that-is-long-enough-to-break' on page 1 undefined on input line 4.";
+        let log = format!(
+            "{}\n{}\n! Undefined control sequence.\nl.2 Text \\wrong\n",
+            &warning[..79],
+            &warning[79..]
+        );
+        let problems = parse_tectonic(console, &log);
+        let summary: Vec<_> = problems.iter().map(|it| it.message.as_str()).collect();
+        assert_eq!(summary, ["Undefined command \\wrong", &warning[15..]]);
+        assert_eq!(problems[0].place.as_ref().unwrap().line, 2);
+
+        let offline = parse_tectonic("error: failed to fetch\n", "");
+        assert_eq!(offline[0].message, "failed to fetch");
     }
 
     #[test]

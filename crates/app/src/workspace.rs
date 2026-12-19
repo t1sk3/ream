@@ -26,6 +26,7 @@ use gpui_kit::{
 };
 use rustex_language::Server;
 use rustex_project::{Entry, TextFile, Unsaved, scan};
+use rustex_toolchain::Tool;
 use rustex_typeset::{Place, Problem, latex::root_comment};
 
 use crate::{
@@ -36,6 +37,7 @@ use crate::{
     preview::{OpenSource, Preview, can_compile},
     settings::{Appearance, Settings, apply_appearance, set_appearance, toggle_appearance},
     shared_editor::Changed,
+    tools::{self, Tools, ToolsChanged},
 };
 
 mod agent;
@@ -95,7 +97,7 @@ pub struct Workspace {
     scanning: Task<()>,
     /// A question about unsaved changes is on screen.
     asking: bool,
-    _subscriptions: [Subscription; 2],
+    _subscriptions: [Subscription; 4],
 }
 
 /// What to open first.
@@ -119,12 +121,17 @@ impl Workspace {
             this.update(cx, |this, cx| this.may_close(window, cx))
                 .unwrap_or(true)
         });
+        let tools = Tools::shared(cx);
         let subscriptions = [
             cx.observe_window_appearance(window, |_, window, cx| apply_appearance(window, cx)),
             cx.observe_window_activation(window, |this, window, cx| {
                 if window.is_window_active() {
                     this.look_for_outside_changes(window, cx);
                 }
+            }),
+            cx.observe(&tools, |_, _, cx| cx.notify()),
+            cx.subscribe_in(&tools, window, |this, _, _: &ToolsChanged, window, cx| {
+                this.use_changed_tools(window, cx);
             }),
         ];
         let mut this = Self {
@@ -199,7 +206,7 @@ impl Workspace {
         };
         let language = language_of(&file);
         let features = self
-            .server_for(language, &file)
+            .server_for(language, &file, cx)
             .map(|server| LanguageFeatures {
                 server,
                 file,
@@ -209,7 +216,53 @@ impl Workspace {
         editor.update(cx, |editor, cx| editor.set_language_features(features, cx));
     }
 
-    fn server_for(&mut self, language: &'static str, file: &Path) -> Option<Arc<Server>> {
+    fn attach_language_servers(&mut self, cx: &mut Context<Self>) {
+        let documents: Vec<_> = self
+            .documents
+            .iter()
+            .map(|it| it.document.clone())
+            .collect();
+        for document in documents {
+            self.attach_language_server(&document, cx);
+        }
+    }
+
+    fn use_changed_tools(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.servers.clear();
+        self.attach_language_servers(cx);
+        // Builds LaTeX if that has become possible.
+        if let Some(document) = self.active_document().cloned()
+            && self
+                .preview_of(&document, cx)
+                .is_some_and(|preview| preview.read(cx).pdf.is_none())
+        {
+            self.refresh_preview_of(&document, true, window, cx);
+        }
+    }
+
+    /// Offers Tectonic to people who open a LaTeX file without having LaTeX.
+    fn render_latex_offer(&self, cx: &App) -> Option<Button> {
+        let path = self.active_document()?.read(cx).path()?;
+        let tools = Tools::shared(cx);
+        let tools = tools.read(cx);
+        if language_of(path) != "latex" || tools.latex_engine().is_some() {
+            return None;
+        }
+        let label = if tools.is_downloading(Tool::Tectonic) {
+            "Downloading Tectonic…"
+        } else {
+            "Get LaTeX…"
+        };
+        Some(
+            Button::new("get-latex")
+                .primary()
+                .xsmall()
+                .label(label)
+                .on_click(|_, window, cx| tools::open_dialog(window, cx)),
+        )
+    }
+
+    fn server_for(&mut self, language: &'static str, file: &Path, cx: &App) -> Option<Arc<Server>> {
         // One server does both.
         let key = if language == "bibtex" {
             "latex"
@@ -225,7 +278,7 @@ impl Workspace {
         {
             return server.clone();
         }
-        let server = match language_server::start(key, root)? {
+        let server = match language_server::start(key, root, cx)? {
             Ok(server) => Some(Arc::new(server)),
             Err(error) => {
                 self.status = format!("No completion: {error:#}").into();
@@ -328,14 +381,7 @@ impl Workspace {
         // So do agents.
         self.chat = None;
         self.chat_is_shown = false;
-        let documents: Vec<_> = self
-            .documents
-            .iter()
-            .map(|it| it.document.clone())
-            .collect();
-        for document in documents {
-            self.attach_language_server(&document, cx);
-        }
+        self.attach_language_servers(cx);
         self.scan_folder(cx);
         cx.notify();
     }
@@ -1175,6 +1221,11 @@ fn settings_menu(menu: PopupMenu, workspace: &WeakEntity<Workspace>, cx: &App) -
     let workspace = workspace.clone();
     menu.separator()
         .item(
+            PopupMenuItem::new("Programs…")
+                .on_click(|_, window, cx| tools::open_dialog(window, cx)),
+        )
+        .separator()
+        .item(
             PopupMenuItem::new("Dim pages in dark mode")
                 .checked(settings.dim_pages)
                 .on_click(|_, window, cx| {
@@ -1353,6 +1404,7 @@ impl Render for Workspace {
                     .border_color(border)
                     .text_sm()
                     .child(div().flex_1().min_w_0().truncate().child(status))
+                    .children(self.render_latex_offer(cx))
                     .children(log_button),
             )
     }
