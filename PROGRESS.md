@@ -2,12 +2,12 @@
 
 <!-- progress -->
 ```text
-Everything   ███████████░░░░░░░░░░░░░░░░░░░  36%  21 of 57 steps
+Everything   ████████████░░░░░░░░░░░░░░░░░░  40%  23 of 57 steps
 
 0 ██████████████░░░░░░  5/7  foundation and risk checks
 1 █████████████████░░░ 16/18 MVP
 2 ░░░░░░░░░░░░░░░░░░░░  0/5  full download manager
-3 ░░░░░░░░░░░░░░░░░░░░  0/6  AI chat over ACP
+3 ██████░░░░░░░░░░░░░░  2/6  AI chat over ACP
 4 ░░░░░░░░░░░░░░░░░░░░  0/7  serverless collaboration
 5 ░░░░░░░░░░░░░░░░░░░░  0/5  always available
 6 ░░░░░░░░░░░░░░░░░░░░  0/5  complete writing environment
@@ -21,7 +21,7 @@ Follows the milestones in [PLAN.md](PLAN.md). Last updated 2026-12-19.
 
 ## Now
 
-Milestone 0 is done except for the items marked open. Milestone 1, the MVP, is in progress. Next: the downloader for Tectonic, tinymist and texlab, and trying completion with the real servers.
+Milestone 0 is done except for the items marked open. Milestone 1, the MVP, lacks two steps: the downloader for Tectonic, tinymist and texlab, which waits for permission to download and run programs, and trying completion with the real servers. Milestone 3, AI chat, has been started meanwhile because it does not depend on them. Next there: giving agents the compile errors, and several conversations.
 
 ## Milestone 0: foundation and risk checks
 
@@ -54,6 +54,15 @@ Milestone 0 is done except for the items marked open. Milestone 1, the MVP, is i
 - [ ] Download Tectonic, tinymist and texlab
 - [x] PDF export
 
+## Milestone 3: AI chat over ACP
+
+- [ ] Chat panel. Done: streaming, the agent's plan, tool calls, questions, stopping, starting over. Missing: several conversations at once and history. **No real agent has been tried**, only a stand-in, in tests and in the app.
+- [ ] Install agents. Installed ones are found, and others can be added under `agents` in the settings file; nothing is downloaded yet.
+- [ ] Find or download Node for agents that need it
+- [x] Changes appear as a diff to accept or reject; commands and files outside of the project ask first
+- [ ] Give agents compile errors and rendered pages
+- [x] Logins stay with the agent; Rustex stores no keys
+
 ## Findings
 
 **Editor.** gpui-component reports every edit exactly and accepts edits from code. Remote carets are painted over it.
@@ -68,7 +77,7 @@ Milestone 0 is done except for the items marked open. Milestone 1, the MVP, is i
 
 - Every document is a Loro document, also when working alone. That gives one undo implementation, and it never undoes a collaborator's typing.
 - The interface thread owns the document; the network code only passes updates along. Merging elsewhere would let someone type between the merge and the editor showing it.
-- Crates from the plan are added when they have content. `toolchain`, `agents` and `node` do not exist yet. `language`, the language server client, was added to the list.
+- Crates from the plan are added when they have content. `toolchain` and `node` do not exist yet. `language`, the language server client, was added to the list.
 
 - Autosave is off by default, because each save starts a LaTeX build.
 - Each running Rustex locks its own recovery folder. An unlocked one was left by a crash, so two windows never take each other's text.
@@ -77,6 +86,9 @@ Milestone 0 is done except for the items marked open. Milestone 1, the MVP, is i
 - Errors come from the compilers, so errors reported by language servers are ignored.
 
 - Deleting moves to the system trash through the `trash` crate. It works on all three systems, but its author has stopped maintaining it, so it may need replacing.
+
+- An approved change is refused if the file has changed since the question was asked, so it never replaces text the user has not seen compared.
+- The chat loads no images from an agent's answer and opens only web links. Text in a project could otherwise trick an agent into sending data out through an image address.
 
 ## What went wrong
 
@@ -89,7 +101,12 @@ Milestone 0 is done except for the items marked open. Milestone 1, the MVP, is i
 
 - **Blank buttons.** The toolkit ships only some of its icons and draws nothing for the rest. The missing ones are now embedded, and a test checks every icon in use.
 
+- **An approved change was not saved.** The editor passes new text on a moment later, so saving right after changing it wrote the old text. A test caught it; the file is now written first.
+
 ## Known gaps
+
+- The questions cover what an agent does through Rustex. An agent is a program with the user's rights, and one that uses its own tools decides itself when to ask. It may also read files directly and then misses unsaved text.
+- An agent may only offer a login that needs a terminal. Rustex cannot show that and says so.
 
 - LaTeX jumps need the `synctex` program that comes with TeX Live. Tectonic does not include it, so reading SyncTeX files ourselves will be needed then.
 - A chosen completion inserts plain text; there are no placeholders to jump through, and extra edits such as added imports are dropped.

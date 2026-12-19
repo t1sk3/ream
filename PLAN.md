@@ -51,9 +51,9 @@ As you work you should make logical commits at logical snapshots of the project.
 - Chat panel with streaming, plans, tool calls, cancel, history and several sessions.
 - Install agents from the ACP registry; allow custom commands. Test Claude Agent and Devin (`devin acp`) first.
 - The Claude adapter is an npm package, so the manager must find or download Node.
-- Agent edits appear as diffs to accept or reject; commands and outside-project access ask first.
+- (done) Agent edits appear as diffs to accept or reject; commands and outside-project access ask first.
 - Give agents compile errors and rendered pages, so they can check their own layout work.
-- Logins stay with each agent; Rustex stores no AI keys.
+- (done) Logins stay with each agent; Rustex stores no AI keys.
 
 ## Milestone 4: serverless collaboration
 - Works like a game lobby: host a project, share an invite code, approve who joins, keep a friends list.

@@ -34,7 +34,11 @@ mod tests {
     #[test]
     fn every_icon_we_show_is_embedded() {
         for icon in [
+            IconName::ArrowRight,
+            IconName::Bot,
+            IconName::Check,
             IconName::CircleX,
+            IconName::Ellipsis,
             IconName::FileDown,
             IconName::FilePlus,
             IconName::FileText,
@@ -42,6 +46,7 @@ mod tests {
             IconName::FolderOpen,
             IconName::FolderPlus,
             IconName::Moon,
+            IconName::Plus,
             IconName::Star,
             IconName::Sun,
             IconName::Settings,

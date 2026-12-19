@@ -202,6 +202,23 @@ impl Document {
         Ok(())
     }
 
+    /// Replaces the text in the file and then here. The change can be undone.
+    pub fn write(
+        &mut self,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> io::Result<()> {
+        let Some(file) = &self.file else {
+            return Err(io::Error::other("the document has no file yet"));
+        };
+        file.save(text)?;
+        self.saved = text.to_string();
+        self.editor
+            .update(cx, |editor, cx| editor.replace_text(text, window, cx));
+        Ok(())
+    }
+
     /// Takes over a change made by another program, unless that would lose
     /// edits made here. The change can be undone.
     pub fn reload(&mut self, window: &mut Window, cx: &mut Context<Self>) {

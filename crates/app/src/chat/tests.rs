@@ -1,0 +1,253 @@
+use std::fs;
+
+use gpui_kit::{AnyWindowHandle, TestAppContext, base::Root};
+use rustex_agents::FakeAgent;
+use serde_json::{Value, json};
+
+use super::*;
+use crate::workspace::Start;
+
+/// A chat whose agent is played by the test.
+struct Fixture {
+    folder: PathBuf,
+    _temporary: tempfile::TempDir,
+    window: AnyWindowHandle,
+    workspace: Entity<Workspace>,
+    chat: Entity<Chat>,
+    agent: FakeAgent,
+}
+
+impl Fixture {
+    /// A project with the file `a.txt`, in which a turn has begun.
+    fn new(cx: &mut TestAppContext) -> Self {
+        cx.update(|cx| crate::init(Settings::default(), cx));
+        let temporary = tempfile::tempdir().unwrap();
+        let folder = temporary.path().canonicalize().unwrap().join("project");
+        fs::create_dir(&folder).unwrap();
+        fs::write(folder.join("a.txt"), "one\ntwo\n").unwrap();
+        let start = Start::File(folder.join("a.txt"));
+        let mut workspace = None;
+        let window = cx.add_window(|window, cx| {
+            let view = cx.new(|cx| Workspace::new(start, Vec::new(), window, cx));
+            workspace = Some(view.clone());
+            Root::new(view, window, cx)
+        });
+        let workspace = workspace.unwrap();
+        let (agent, events, fake) = Agent::fake();
+        let chat = cx
+            .update_window(window.into(), |_, window, cx| {
+                let this = workspace.downgrade();
+                let chat = cx.new(|cx| Chat::new(folder.clone(), this, window, cx));
+                chat.update(cx, |chat, cx| {
+                    chat.begin("Fake".into(), agent, events, window, cx);
+                });
+                chat
+            })
+            .unwrap();
+        let this = Self {
+            folder,
+            _temporary: temporary,
+            window: window.into(),
+            workspace,
+            chat,
+            agent: fake,
+        };
+        let request = this.receive();
+        let result = json!({ "protocolVersion": 1 });
+        this.send(json!({ "id": request["id"], "result": result }), cx);
+        let request = this.receive();
+        assert_eq!(request["method"], "session/new");
+        let result = json!({ "sessionId": "s" });
+        this.send(json!({ "id": request["id"], "result": result }), cx);
+        this.update(cx, |chat, window, cx| {
+            chat.input
+                .update(cx, |input, cx| input.set_value("Fix it", window, cx));
+            chat.send(window, cx);
+        });
+        let prompt = this.receive();
+        assert_eq!(prompt["params"]["prompt"][0]["text"], "Fix it");
+        assert_eq!(prompt["params"]["prompt"][1]["name"], "a.txt");
+        this
+    }
+
+    fn receive(&self) -> Value {
+        self.agent.receive().expect("a message to the agent")
+    }
+
+    fn send(&self, message: Value, cx: &mut TestAppContext) {
+        self.agent.send(message);
+        cx.run_until_parked();
+    }
+
+    fn questions(&self, cx: &mut TestAppContext) -> usize {
+        self.chat.read_with(cx, |chat, _| chat.questions.len())
+    }
+
+    fn update(
+        &self,
+        cx: &mut TestAppContext,
+        f: impl FnOnce(&mut Chat, &mut Window, &mut Context<Chat>),
+    ) {
+        cx.update_window(self.window, |_, window, cx| {
+            self.chat.update(cx, |chat, cx| f(chat, window, cx));
+        })
+        .unwrap();
+        cx.run_until_parked();
+    }
+
+    fn type_text(&self, text: &str, cx: &mut TestAppContext) {
+        let document = |this: &Workspace, cx: &App| this.active_editor(cx).unwrap();
+        cx.update_window(self.window, |_, window, cx| {
+            let editor = document(self.workspace.read(cx), cx);
+            editor.update(cx, |editor, cx| editor.replace_text(text, window, cx));
+        })
+        .unwrap();
+        cx.run_until_parked();
+    }
+
+    fn ask_to_write(&self, path: &Path, text: &str, cx: &mut TestAppContext) {
+        let request = json!({ "id": 7, "method": "fs/write_text_file",
+            "params": { "sessionId": "s", "path": path, "content": text } });
+        self.send(request, cx);
+        assert_eq!(self.questions(cx), 1);
+    }
+
+    fn disk(&self, name: &str) -> String {
+        fs::read_to_string(self.folder.join(name)).unwrap()
+    }
+}
+
+#[gpui_kit::test]
+fn the_agent_reads_unsaved_text(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(cx);
+    fixture.type_text("new\ntwo\n", cx);
+    let path = fixture.folder.join("a.txt");
+    let request = json!({ "id": 1, "method": "fs/read_text_file",
+        "params": { "sessionId": "s", "path": path, "limit": 1 } });
+    fixture.send(request, cx);
+    assert_eq!(fixture.receive()["result"]["content"], json!("new\n"));
+}
+
+#[gpui_kit::test]
+fn writing_waits_for_the_user(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(cx);
+    let path = fixture.folder.join("a.txt");
+    fixture.ask_to_write(&path, "one\nthree\n", cx);
+    assert_eq!(fixture.disk("a.txt"), "one\ntwo\n");
+    fixture.update(cx, |chat, window, cx| chat.decide(0, false, window, cx));
+    assert!(fixture.receive()["error"].is_object());
+    assert_eq!(fixture.disk("a.txt"), "one\ntwo\n");
+
+    fixture.ask_to_write(&path, "one\nthree\n", cx);
+    fixture.update(cx, |chat, window, cx| chat.decide(0, true, window, cx));
+    assert!(fixture.receive()["error"].is_null());
+    assert_eq!(fixture.disk("a.txt"), "one\nthree\n");
+    let text = fixture
+        .workspace
+        .read_with(cx, |this, cx| this.text_for_agent(&path, cx).unwrap());
+    assert_eq!(text, "one\nthree\n");
+    let is_dirty = |this: &Workspace, cx: &App| this.active_is_dirty(cx);
+    assert!(!fixture.workspace.read_with(cx, is_dirty));
+
+    let new = fixture.folder.join("parts").join("b.txt");
+    fixture.ask_to_write(&new, "b", cx);
+    fixture.update(cx, |chat, window, cx| chat.decide(0, true, window, cx));
+    fixture.receive();
+    assert_eq!(fixture.disk("parts/b.txt"), "b");
+}
+
+#[gpui_kit::test]
+fn an_approved_change_never_replaces_newer_text(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(cx);
+    let path = fixture.folder.join("a.txt");
+    fixture.ask_to_write(&path, "agent", cx);
+    fixture.type_text("typed meanwhile", cx);
+    fixture.update(cx, |chat, window, cx| chat.decide(0, true, window, cx));
+    assert!(fixture.receive()["error"].is_object());
+    assert_eq!(fixture.disk("a.txt"), "one\ntwo\n");
+
+    // The same for a file that is not open.
+    let other = fixture.folder.join("b.txt");
+    fs::write(&other, "b").unwrap();
+    fixture.ask_to_write(&other, "agent", cx);
+    fs::write(&other, "newer").unwrap();
+    fixture.update(cx, |chat, window, cx| chat.decide(0, true, window, cx));
+    assert!(fixture.receive()["error"].is_object());
+    assert_eq!(fixture.disk("b.txt"), "newer");
+}
+
+#[gpui_kit::test]
+fn files_outside_of_the_project_need_permission(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(cx);
+    let secret = fixture.folder.join("../secret");
+    fs::write(&secret, "secret").unwrap();
+    let request = json!({ "id": 1, "method": "fs/read_text_file",
+        "params": { "sessionId": "s", "path": secret } });
+    fixture.send(request.clone(), cx);
+    assert_eq!(fixture.questions(cx), 1);
+    fixture.update(cx, |chat, window, cx| chat.decide(0, false, window, cx));
+    let answer = fixture.receive();
+    assert!(answer["error"].is_object() && answer["result"].is_null());
+
+    fixture.send(request.clone(), cx);
+    assert_eq!(fixture.questions(cx), 1);
+    fixture.update(cx, |chat, window, cx| chat.decide(0, true, window, cx));
+    assert_eq!(fixture.receive()["result"]["content"], "secret");
+}
+
+#[gpui_kit::test]
+fn stopping_answers_open_questions(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(cx);
+    let request = json!({ "id": 1, "method": "session/request_permission", "params": {
+        "sessionId": "s",
+        "toolCall": { "toolCallId": "t", "title": "Run make" },
+        "options": [{ "optionId": "yes", "name": "Allow", "kind": "allow_once" }] } });
+    fixture.send(request.clone(), cx);
+    assert_eq!(fixture.questions(cx), 1);
+    fixture.update(cx, |chat, _, cx| chat.answer(0, 0, cx));
+    assert_eq!(
+        fixture.receive()["result"]["outcome"],
+        json!({ "outcome": "selected", "optionId": "yes" })
+    );
+
+    fixture.send(request.clone(), cx);
+    assert_eq!(fixture.questions(cx), 1);
+    fixture.update(cx, |chat, _, cx| chat.cancel(cx));
+    assert_eq!(fixture.receive()["method"], "session/cancel");
+    assert_eq!(
+        fixture.receive()["result"]["outcome"]["outcome"],
+        "cancelled"
+    );
+    // Asked before the agent noticed.
+    fixture.send(request.clone(), cx);
+    assert_eq!(
+        fixture.receive()["result"]["outcome"]["outcome"],
+        "cancelled"
+    );
+}
+
+#[gpui_kit::test]
+fn a_stopped_agent_leaves_the_conversation(cx: &mut TestAppContext) {
+    let Fixture {
+        chat,
+        agent,
+        _temporary,
+        ..
+    } = Fixture::new(cx);
+    agent.stop("no credit");
+    cx.run_until_parked();
+    chat.read_with(cx, |chat, _| {
+        assert!(chat.agent.is_none() && !chat.working);
+        assert!(chat.problem.contains("no credit"), "{}", chat.problem);
+        assert_eq!(chat.conversation.entries[0], Entry::User("Fix it".into()));
+    });
+}
+
+#[test]
+fn gives_agents_the_lines_they_ask_for() {
+    let text = "1\n2\n3\n4";
+    assert_eq!(lines_of(text, None, None), text);
+    assert_eq!(lines_of(text, Some(2), Some(2)), "2\n3\n");
+    assert_eq!(lines_of(text, Some(4), None), "4");
+    assert_eq!(lines_of(text, Some(9), Some(1)), "");
+}

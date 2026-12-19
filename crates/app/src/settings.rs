@@ -30,6 +30,8 @@ pub struct Settings {
     pub autosave: bool,
     /// The chosen main file of each project folder.
     pub main_files: BTreeMap<PathBuf, PathBuf>,
+    /// More AI agents than the ones we know.
+    pub agents: Vec<rustex_agents::Command>,
     /// `None` keeps the settings in memory.
     #[serde(skip)]
     path: Option<PathBuf>,

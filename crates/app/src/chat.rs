@@ -1,0 +1,1067 @@
+//! The panel for talking to an AI agent.
+
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    rc::Rc,
+    sync::Arc,
+};
+
+use anyhow::Result;
+use futures_util::StreamExt as _;
+use gpui_kit::{
+    AnyElement, App, AppContext as _, Context, Entity, FocusHandle, Focusable, Image, ImageSource,
+    InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString,
+    StatefulInteractiveElement as _, StyleRefinement, Styled as _, Subscription, Task, WeakEntity,
+    Window,
+    assets::IconName,
+    component::{
+        ActiveTheme as _, Icon, Sizable as _,
+        button::{Button, ButtonVariants as _},
+        input::{InputEvent, Textarea, TextareaState},
+        message_scroller::{MessageScroller, MessageScrollerState},
+        text::TextView,
+    },
+    div,
+    prelude::FluentBuilder as _,
+    px,
+};
+use rustex_agents::{
+    Access, Agent, Command, Conversation, Entry, Event, Events, Refusal, Reply, access, installed,
+    protocol::{
+        AuthMethod, AuthMethodId, ContentBlock, PermissionOptionKind, PlanEntryStatus,
+        ReadTextFileRequest, ReadTextFileResponse, RequestPermissionOutcome,
+        RequestPermissionRequest, RequestPermissionResponse, ResourceLink,
+        SelectedPermissionOutcome, SessionId, StopReason, ToolCall, ToolCallContent, ToolCallId,
+        ToolCallStatus, WriteTextFileRequest, WriteTextFileResponse,
+    },
+};
+
+use crate::{settings::Settings, workspace::Workspace};
+
+mod changes;
+
+use changes::{Line, compare, render_changes};
+
+enum State {
+    /// No agent is chosen.
+    Choosing,
+    Starting,
+    /// The user has to log in to the agent first.
+    Login(Vec<AuthMethod>),
+    Ready(SessionId),
+}
+
+/// Something the agent may only do if the user agrees.
+enum Question {
+    Permission {
+        request: Box<RequestPermissionRequest>,
+        changes: Vec<(PathBuf, Rc<[Line]>)>,
+        reply: Reply<RequestPermissionResponse>,
+    },
+    /// Reading outside of the project.
+    Read {
+        path: PathBuf,
+        request: ReadTextFileRequest,
+        reply: Reply<ReadTextFileResponse>,
+    },
+    Write {
+        path: PathBuf,
+        outside: bool,
+        /// The text that the shown changes start from. `None` for a new file.
+        old: Option<String>,
+        new: String,
+        changes: Rc<[Line]>,
+        reply: Reply<WriteTextFileResponse>,
+    },
+}
+
+pub struct Chat {
+    workspace: WeakEntity<Workspace>,
+    /// The project folder, with symlinks resolved.
+    root: PathBuf,
+    commands: Vec<Command>,
+    name: SharedString,
+    agent: Option<Agent>,
+    login_methods: Vec<AuthMethod>,
+    state: State,
+    conversation: Conversation,
+    questions: Vec<Question>,
+    /// The agent works on an answer.
+    working: bool,
+    /// The user wants the agent to stop.
+    cancelling: bool,
+    problem: SharedString,
+    /// Tool calls whose changes are shown.
+    expanded: HashMap<ToolCallId, Rc<[Line]>>,
+    scroller: Entity<MessageScrollerState>,
+    input: Entity<TextareaState>,
+    /// Starting, logging in or waiting for the end of a turn.
+    task: Task<()>,
+    listening: Task<()>,
+    _subscription: Subscription,
+}
+
+impl Chat {
+    pub fn new(
+        root: PathBuf,
+        workspace: WeakEntity<Workspace>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let input = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .auto_grow(2, 8)
+                .submit_on_enter(true)
+                .placeholder("Ask or describe a change")
+        });
+        let subscription = cx.subscribe_in(&input, window, |this, _, event, window, cx| {
+            if let InputEvent::PressEnter { shift: false, .. } = event {
+                this.send(window, cx);
+            }
+        });
+        let mut commands = cx.global::<Settings>().agents.clone();
+        commands.extend(installed());
+        Self {
+            workspace,
+            root,
+            commands,
+            name: "".into(),
+            agent: None,
+            login_methods: Vec::new(),
+            state: State::Choosing,
+            conversation: Conversation::default(),
+            questions: Vec::new(),
+            working: false,
+            cancelling: false,
+            problem: "".into(),
+            expanded: HashMap::new(),
+            scroller: cx.new(|cx| MessageScrollerState::new(0, cx)),
+            input,
+            task: Task::ready(()),
+            listening: Task::ready(()),
+            _subscription: subscription,
+        }
+    }
+
+    fn start(&mut self, command: &Command, window: &mut Window, cx: &mut Context<Self>) {
+        self.leave(cx);
+        match Agent::start(command, &self.root) {
+            Ok((agent, events)) => {
+                self.begin(command.name.clone().into(), agent, events, window, cx);
+            }
+            Err(error) => self.problem = format!("{error:#}").into(),
+        }
+        cx.notify();
+    }
+
+    fn begin(
+        &mut self,
+        name: SharedString,
+        agent: Agent,
+        mut events: Events,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.name = name;
+        self.state = State::Starting;
+        let hello = agent.initialize();
+        self.agent = Some(agent);
+        self.listening = cx.spawn_in(window, async move |this, cx| {
+            while let Some(event) = events.next().await {
+                let handled = this.update_in(cx, |this, window, cx| this.handle(event, window, cx));
+                if handled.is_err() {
+                    return;
+                }
+            }
+        });
+        self.task = cx.spawn_in(window, async move |this, cx| {
+            let hello = hello.await;
+            this.update_in(cx, |this, window, cx| match hello {
+                Ok(hello) => {
+                    this.login_methods = hello.auth_methods;
+                    this.open_session(window, cx);
+                }
+                Err(error) => this.fail(&error, cx),
+            })
+            .ok();
+        });
+        window.focus(&self.input.focus_handle(cx), cx);
+    }
+
+    /// Starts an empty conversation with the running agent.
+    fn open_session(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(agent) = &self.agent else { return };
+        if let State::Ready(session) = &self.state {
+            agent.cancel(session.clone());
+        }
+        let session = agent.new_session(&self.root);
+        self.clear(cx);
+        self.state = State::Starting;
+        self.task = cx.spawn_in(window, async move |this, cx| {
+            let session = session.await;
+            this.update(cx, |this, cx| {
+                match session {
+                    Ok(session) => this.state = State::Ready(session.session_id),
+                    Err(error) if needs_login(&error) => {
+                        this.state = State::Login(this.login_methods.clone());
+                    }
+                    Err(error) => this.fail(&error, cx),
+                }
+                cx.notify();
+            })
+            .ok();
+        });
+        cx.notify();
+    }
+
+    fn log_in(&mut self, method: AuthMethodId, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(agent) = &self.agent else { return };
+        let answer = agent.authenticate(method);
+        self.state = State::Starting;
+        self.task = cx.spawn_in(window, async move |this, cx| {
+            let answer = answer.await;
+            this.update_in(cx, |this, window, cx| match answer {
+                Ok(_) => this.open_session(window, cx),
+                Err(error) => {
+                    this.problem = format!("Could not log in: {error:#}").into();
+                    this.state = State::Login(this.login_methods.clone());
+                    cx.notify();
+                }
+            })
+            .ok();
+        });
+        cx.notify();
+    }
+
+    fn clear(&mut self, cx: &mut Context<Self>) {
+        self.conversation = Conversation::default();
+        self.questions.clear();
+        self.expanded.clear();
+        self.working = false;
+        self.cancelling = false;
+        self.problem = "".into();
+        self.scroller.update(cx, |it, cx| it.reset(0, cx));
+    }
+
+    /// Stops the agent and goes back to the choice of agents.
+    fn leave(&mut self, cx: &mut Context<Self>) {
+        self.clear(cx);
+        self.listening = Task::ready(());
+        self.task = Task::ready(());
+        self.agent = None;
+        self.state = State::Choosing;
+        cx.notify();
+    }
+
+    fn fail(&mut self, error: &anyhow::Error, cx: &mut Context<Self>) {
+        // What the agent printed says more than that it stopped.
+        if !matches!(self.state, State::Choosing) {
+            self.leave(cx);
+            self.problem = format!("{} does not work: {error:#}", self.name).into();
+        }
+    }
+
+    fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(agent), State::Ready(session)) = (&self.agent, &self.state) else {
+            return;
+        };
+        let text = self.input.read(cx).value().trim().to_string();
+        if text.is_empty() || self.working {
+            return;
+        }
+        let mut prompt = vec![ContentBlock::from(text.as_str())];
+        let open = self.workspace.read_with(cx, |it, cx| it.active_path(cx));
+        if let Ok(Some(path)) = open
+            && let Ok(address) = url::Url::from_file_path(&path)
+        {
+            let name = path.strip_prefix(&self.root).unwrap_or(&path);
+            let link = ResourceLink::new(name.display().to_string(), address);
+            prompt.push(ContentBlock::ResourceLink(link));
+        }
+        let turn = agent.prompt(session.clone(), prompt);
+        self.conversation.entries.push(Entry::User(text));
+        self.working = true;
+        self.problem = "".into();
+        self.input
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.task = cx.spawn_in(window, async move |this, cx| {
+            let result = turn.await;
+            this.update_in(cx, |this, window, cx| {
+                this.end_turn(result.map(|it| it.stop_reason), window, cx);
+            })
+            .ok();
+        });
+        self.entries_changed(cx);
+        self.scroller.update(cx, |it, cx| it.scroll_to_end(cx));
+    }
+
+    fn end_turn(
+        &mut self,
+        result: Result<StopReason>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.working = false;
+        self.cancelling = false;
+        self.questions.clear();
+        self.conversation.finish();
+        let note = match result {
+            Ok(StopReason::EndTurn) => None,
+            Ok(StopReason::Cancelled) => Some("Stopped.".to_string()),
+            Ok(StopReason::Refusal) => Some("The agent declined to continue.".to_string()),
+            Ok(_) => Some("The agent reached a limit and stopped early.".to_string()),
+            Err(error) if needs_login(&error) => {
+                self.state = State::Login(self.login_methods.clone());
+                None
+            }
+            Err(error) => Some(format!("Something went wrong: {error:#}")),
+        };
+        self.conversation.entries.extend(note.map(Entry::Note));
+        self.entries_changed(cx);
+        self.files_may_have_changed(window, cx);
+    }
+
+    fn cancel(&mut self, cx: &mut Context<Self>) {
+        if let (Some(agent), State::Ready(session)) = (&self.agent, &self.state) {
+            agent.cancel(session.clone());
+        }
+        self.cancelling = true;
+        for question in self.questions.drain(..) {
+            // Dropping the others refuses them.
+            if let Question::Permission { reply, .. } = question {
+                reply.send(&cancelled());
+            }
+        }
+        cx.notify();
+    }
+
+    fn handle(&mut self, event: Event, window: &mut Window, cx: &mut Context<Self>) {
+        let State::Ready(current) = &self.state else {
+            if let Event::Stopped(reason) = event {
+                self.stopped(&reason, cx);
+            }
+            return;
+        };
+        match event {
+            Event::Update(update) if &update.session_id == current => {
+                let is_done = matches!(
+                    &update.update,
+                    rustex_agents::protocol::SessionUpdate::ToolCallUpdate(it)
+                        if it.fields.status == Some(ToolCallStatus::Completed)
+                );
+                self.conversation.apply(update.update);
+                self.entries_changed(cx);
+                if is_done {
+                    // Agents also change files without telling us.
+                    self.files_may_have_changed(window, cx);
+                }
+            }
+            Event::Permission(request, reply) if &request.session_id == current => {
+                if self.cancelling {
+                    return reply.send(&cancelled());
+                }
+                self.conversation.update_tool(request.tool_call.clone());
+                self.entries_changed(cx);
+                let content = request.tool_call.fields.content.iter().flatten();
+                let changes = content.filter_map(changes_in).collect();
+                self.ask(
+                    Question::Permission {
+                        request,
+                        changes,
+                        reply,
+                    },
+                    cx,
+                );
+            }
+            Event::Read(request, reply) if &request.session_id == current => {
+                match access(&self.root, &request.path) {
+                    Some(Access::Project(path)) => self.read(&path, &request, reply, cx),
+                    Some(Access::Outside(_)) if self.cancelling => {}
+                    Some(Access::Outside(path)) => {
+                        let question = Question::Read {
+                            path,
+                            request,
+                            reply,
+                        };
+                        self.ask(question, cx);
+                    }
+                    None => reply.refuse("this path cannot be resolved"),
+                }
+            }
+            Event::Write(request, reply) if &request.session_id == current => {
+                if !self.cancelling {
+                    self.offer_write(request, reply, cx);
+                }
+            }
+            Event::Stopped(reason) => self.stopped(&reason, cx),
+            // From an earlier conversation. Dropping a question refuses it.
+            _ => {}
+        }
+    }
+
+    fn stopped(&mut self, reason: &str, cx: &mut Context<Self>) {
+        self.agent = None;
+        self.questions.clear();
+        self.working = false;
+        let problem = if reason.is_empty() {
+            format!("{} stopped.", self.name)
+        } else {
+            format!("{} stopped: {reason}", self.name)
+        };
+        if self.conversation.entries.is_empty() {
+            self.leave(cx);
+        } else {
+            // Keep what was said readable.
+            self.task = Task::ready(());
+            self.conversation.finish();
+            self.entries_changed(cx);
+        }
+        self.problem = problem.into();
+        cx.notify();
+    }
+
+    fn ask(&mut self, question: Question, cx: &mut Context<Self>) {
+        self.questions.push(question);
+        // The agent waits, so the question must not stay hidden.
+        self.workspace
+            .update(cx, |workspace, cx| workspace.show_chat(cx))
+            .ok();
+        cx.notify();
+    }
+
+    fn read(
+        &self,
+        path: &Path,
+        request: &ReadTextFileRequest,
+        reply: Reply<ReadTextFileResponse>,
+        cx: &App,
+    ) {
+        let text = self
+            .workspace
+            .read_with(cx, |workspace, cx| workspace.text_for_agent(path, cx));
+        match text {
+            Ok(Ok(text)) => {
+                let text = lines_of(&text, request.line, request.limit);
+                reply.send(&ReadTextFileResponse::new(text));
+            }
+            Ok(Err(error)) => reply.refuse(&error.to_string()),
+            Err(_) => {}
+        }
+    }
+
+    fn offer_write(
+        &mut self,
+        request: WriteTextFileRequest,
+        reply: Reply<WriteTextFileResponse>,
+        cx: &mut Context<Self>,
+    ) {
+        let (path, outside) = match access(&self.root, &request.path) {
+            Some(Access::Project(path)) => (path, false),
+            Some(Access::Outside(path)) => (path, true),
+            None => return reply.refuse("this path cannot be resolved"),
+        };
+        let old = if path.exists() {
+            let text = self
+                .workspace
+                .read_with(cx, |workspace, cx| workspace.text_for_agent(&path, cx));
+            match text {
+                Ok(Ok(text)) => Some(text),
+                // Never replace something that cannot be shown.
+                Ok(Err(error)) => return reply.refuse(&error.to_string()),
+                Err(_) => return,
+            }
+        } else {
+            None
+        };
+        let new = request.content.replace("\r\n", "\n");
+        if old.as_ref() == Some(&new) {
+            return reply.send(&WriteTextFileResponse::new());
+        }
+        let changes = compare(old.as_deref().unwrap_or_default(), &new);
+        let question = Question::Write {
+            path,
+            outside,
+            old,
+            new,
+            changes,
+            reply,
+        };
+        self.ask(question, cx);
+    }
+
+    /// Carries out what the user decided about a question that is not a
+    /// permission request.
+    fn decide(&mut self, index: usize, agreed: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if index >= self.questions.len() {
+            return;
+        }
+        cx.notify();
+        match self.questions.remove(index) {
+            Question::Read {
+                path,
+                request,
+                reply,
+            } => {
+                if agreed {
+                    self.read(&path, &request, reply, cx);
+                } else {
+                    reply.refuse("the user does not allow this");
+                }
+            }
+            Question::Write {
+                path,
+                old,
+                new,
+                reply,
+                ..
+            } => {
+                if !agreed {
+                    return reply.refuse("the user rejected this change");
+                }
+                // A link may have been put there since.
+                let result = if matches!(access(&self.root, &path),
+                    Some(Access::Project(now) | Access::Outside(now)) if now == path)
+                {
+                    self.workspace.update(cx, |workspace, cx| {
+                        workspace.write_for_agent(&path, old.as_deref(), &new, window, cx)
+                    })
+                } else {
+                    Ok(Err(std::io::Error::other("the path leads elsewhere now")))
+                };
+                match result {
+                    Ok(Ok(())) => reply.send(&WriteTextFileResponse::new()),
+                    Ok(Err(error)) => {
+                        self.problem = format!("Not changed: {error}").into();
+                        reply.refuse(&error.to_string());
+                    }
+                    Err(_) => {}
+                }
+            }
+            question @ Question::Permission { .. } => self.questions.insert(index, question),
+        }
+    }
+
+    fn answer(&mut self, index: usize, option: usize, cx: &mut Context<Self>) {
+        if !matches!(
+            self.questions.get(index),
+            Some(Question::Permission { request, .. }) if option < request.options.len()
+        ) {
+            return;
+        }
+        if let Question::Permission { request, reply, .. } = self.questions.remove(index) {
+            let choice = request.options[option].option_id.clone();
+            reply.send(&RequestPermissionResponse::new(
+                RequestPermissionOutcome::Selected(SelectedPermissionOutcome::new(choice)),
+            ));
+        }
+        cx.notify();
+    }
+
+    fn files_may_have_changed(&self, window: &mut Window, cx: &mut Context<Self>) {
+        self.workspace
+            .update(cx, |it, cx| it.agent_changed_files(window, cx))
+            .ok();
+    }
+
+    fn entries_changed(&self, cx: &mut Context<Self>) {
+        let count = self.conversation.entries.len();
+        self.scroller.update(cx, |scroller, cx| {
+            let known = scroller.item_count();
+            scroller.append(count.saturating_sub(known), cx);
+            // An update may belong to any earlier entry.
+            scroller.remeasure(cx);
+        });
+        cx.notify();
+    }
+
+    fn toggle_changes(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(Entry::Tool(call)) = self.conversation.entries.get(index) else {
+            return;
+        };
+        if self.expanded.remove(&call.tool_call_id).is_none() {
+            let changes: Vec<_> = call
+                .content
+                .iter()
+                .filter_map(changes_in)
+                .flat_map(|(_, changes)| changes.to_vec())
+                .collect();
+            self.expanded
+                .insert(call.tool_call_id.clone(), changes.into());
+        }
+        self.entries_changed(cx);
+    }
+
+    fn render_header(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let has_agent = !matches!(self.state, State::Choosing);
+        let title = if has_agent {
+            self.name.clone()
+        } else {
+            "AI chat".into()
+        };
+        let button = |id, icon, label: &'static str| {
+            Button::new(id)
+                .ghost()
+                .xsmall()
+                .icon(Icon::new(icon))
+                .tooltip(label)
+                .accessibility_label(label)
+        };
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap_1()
+            .px_3()
+            .py_1()
+            .text_sm()
+            .text_color(cx.theme().muted_foreground)
+            .child(div().flex_1().min_w_0().truncate().child(title))
+            .when(has_agent && self.agent.is_some(), |row| {
+                row.child(
+                    button("new-chat", IconName::Plus, "New conversation")
+                        .on_click(cx.listener(|this, _, window, cx| this.open_session(window, cx))),
+                )
+            })
+            .when(has_agent, |row| {
+                row.child(
+                    button("leave-agent", IconName::X, "Stop this agent")
+                        .on_click(cx.listener(|this, _, _, cx| this.leave(cx))),
+                )
+            })
+    }
+
+    fn render_choice(&self, cx: &mut Context<Self>) -> AnyElement {
+        let hint = if self.commands.is_empty() {
+            "No agent found. Install one that speaks the Agent Client Protocol, such as \
+             claude-agent-acp for Claude or devin for Devin, and open this panel again."
+        } else {
+            "Choose an agent. It can read this project, and asks before it changes files \
+             through Rustex. It runs with your own rights and login."
+        };
+        let buttons = self.commands.iter().enumerate().map(|(index, command)| {
+            Button::new(("agent", index))
+                .label(command.name.clone())
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    if let Some(command) = this.commands.get(index).cloned() {
+                        this.start(&command, window, cx);
+                    }
+                }))
+        });
+        div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_3()
+            .text_sm()
+            .child(div().text_color(cx.theme().muted_foreground).child(hint))
+            .children(buttons)
+            .into_any_element()
+    }
+
+    fn render_login(&self, methods: &[AuthMethod], cx: &mut Context<Self>) -> AnyElement {
+        let buttons = methods.iter().enumerate().filter_map(|(index, method)| {
+            // Others need a terminal, which we do not offer to agents.
+            let AuthMethod::Agent(method) = method else {
+                return None;
+            };
+            let id = method.id.clone();
+            Some(
+                Button::new(("login", index))
+                    .label(method.name.clone())
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.log_in(id.clone(), window, cx);
+                    })),
+            )
+        });
+        let hint = format!(
+            "{} needs you to log in. If no button here works, log in with its own \
+             program in a terminal, then try again.",
+            self.name
+        );
+        div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_3()
+            .text_sm()
+            .child(hint)
+            .children(buttons)
+            .child(
+                Button::new("try-again")
+                    .label("Try again")
+                    .on_click(cx.listener(|this, _, window, cx| this.open_session(window, cx))),
+            )
+            .into_any_element()
+    }
+
+    fn render_entry(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme();
+        match self.conversation.entries.get(index) {
+            Some(Entry::User(text)) => div()
+                .rounded(theme.radius)
+                .bg(theme.muted)
+                .px_3()
+                .py_2()
+                .child(text.clone())
+                .into_any_element(),
+            Some(Entry::Agent(text)) => markdown(("message", index), text).into_any_element(),
+            Some(Entry::Thought(text)) => div()
+                .text_color(theme.muted_foreground)
+                .child(markdown(("thought", index), text))
+                .into_any_element(),
+            Some(Entry::Note(text)) => div()
+                .text_color(theme.muted_foreground)
+                .child(text.clone())
+                .into_any_element(),
+            Some(Entry::Tool(call)) => self.render_tool(index, call, cx),
+            None => div().into_any_element(),
+        }
+    }
+
+    fn render_tool(&self, index: usize, call: &ToolCall, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme();
+        let (icon, color) = match call.status {
+            ToolCallStatus::Completed => (IconName::Check, theme.success),
+            ToolCallStatus::Failed => (IconName::CircleX, theme.danger),
+            _ => (IconName::Ellipsis, theme.muted_foreground),
+        };
+        let has_changes = call
+            .content
+            .iter()
+            .any(|it| matches!(it, ToolCallContent::Diff(_)));
+        let changes = self.expanded.get(&call.tool_call_id).cloned();
+        div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .child(
+                div()
+                    .id(("tool", index))
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .text_color(theme.muted_foreground)
+                    .child(Icon::new(icon).small().text_color(color))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .child(call.title.clone()),
+                    )
+                    .when(has_changes, |row| {
+                        row.cursor_pointer()
+                            .child(if changes.is_some() { "Hide" } else { "Changes" })
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.toggle_changes(index, cx);
+                            }))
+                    }),
+            )
+            .children(changes.map(|changes| render_changes(("changes", index), &changes, cx)))
+            .into_any_element()
+    }
+
+    fn render_plan(&self, cx: &App) -> Option<impl IntoElement + use<>> {
+        let plan = &self.conversation.plan;
+        if plan.is_empty() || !self.working {
+            return None;
+        }
+        let rows = plan.iter().map(|step| {
+            let (icon, color) = match step.status {
+                PlanEntryStatus::Completed => (IconName::Check, cx.theme().success),
+                PlanEntryStatus::InProgress => (IconName::ArrowRight, cx.theme().foreground),
+                _ => (IconName::Ellipsis, cx.theme().muted_foreground),
+            };
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(Icon::new(icon).xsmall().text_color(color))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .child(step.content.clone()),
+                )
+        });
+        Some(
+            div()
+                .id("plan")
+                .flex_none()
+                .max_h(px(140.))
+                .overflow_y_scroll()
+                .border_t_1()
+                .border_color(cx.theme().border)
+                .px_3()
+                .py_2()
+                .text_sm()
+                .children(rows.collect::<Vec<_>>()),
+        )
+    }
+
+    fn render_question(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
+        let shown = |path: &Path| {
+            let path = path.strip_prefix(&self.root).unwrap_or(path);
+            path.display().to_string()
+        };
+        let mut details: Vec<AnyElement> = Vec::new();
+        let mut buttons = Vec::new();
+        let title = match &self.questions[index] {
+            Question::Permission {
+                request, changes, ..
+            } => {
+                let fields = &request.tool_call.fields;
+                let known = self
+                    .conversation
+                    .entries
+                    .iter()
+                    .rev()
+                    .find_map(|it| match it {
+                        Entry::Tool(call)
+                            if call.tool_call_id == request.tool_call.tool_call_id =>
+                        {
+                            Some(&**call)
+                        }
+                        _ => None,
+                    });
+                let input = fields
+                    .raw_input
+                    .as_ref()
+                    .or_else(|| known?.raw_input.as_ref());
+                // The title is the agent's own summary. Show the command too.
+                if let Some(command) = input.and_then(|it| it["command"].as_str()) {
+                    details.push(code(command, cx));
+                }
+                for (number, (path, changes)) in changes.iter().enumerate() {
+                    details.push(shown(path).into_any_element());
+                    details.push(
+                        render_changes(("asked", index * 100 + number), changes, cx)
+                            .into_any_element(),
+                    );
+                }
+                for (number, option) in request.options.iter().enumerate() {
+                    // Lasting permission should be a deliberate choice.
+                    let allows = option.kind == PermissionOptionKind::AllowOnce;
+                    buttons.push(
+                        Button::new(("option", index * 100 + number))
+                            .small()
+                            .when(allows, Button::primary)
+                            .label(option.name.clone())
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.answer(index, number, cx);
+                            })),
+                    );
+                }
+                fields
+                    .title
+                    .clone()
+                    .or_else(|| Some(known?.title.clone()))
+                    .unwrap_or_else(|| "The agent asks for permission".into())
+            }
+            Question::Read { path, .. } => {
+                format!("Read {}, outside of this project?", path.display())
+            }
+            Question::Write {
+                path,
+                outside,
+                old,
+                changes,
+                ..
+            } => {
+                details.push(render_changes(("write", index), changes, cx).into_any_element());
+                let action = if old.is_some() { "Change" } else { "Create" };
+                let place = if *outside {
+                    ", outside of this project"
+                } else {
+                    ""
+                };
+                format!("{action} {}{place}?", shown(path))
+            }
+        };
+        if buttons.is_empty() {
+            for (id, label, agreed) in [("accept", "Accept", true), ("reject", "Reject", false)] {
+                buttons.push(
+                    Button::new((id, index))
+                        .small()
+                        .when(agreed, Button::primary)
+                        .label(label)
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.decide(index, agreed, window, cx);
+                        })),
+                );
+            }
+        }
+        div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .border_t_1()
+            .border_color(cx.theme().border)
+            .px_3()
+            .py_2()
+            .text_sm()
+            .child(title)
+            .children(details)
+            .child(div().flex().flex_wrap().gap_2().children(buttons))
+            .into_any_element()
+    }
+
+    fn render_input(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let button = if self.working {
+            Button::new("stop")
+                .label(if self.cancelling {
+                    "Stopping…"
+                } else {
+                    "Stop"
+                })
+                .on_click(cx.listener(|this, _, _, cx| this.cancel(cx)))
+        } else {
+            Button::new("send")
+                .primary()
+                .label("Send")
+                .on_click(cx.listener(|this, _, window, cx| this.send(window, cx)))
+        };
+        div()
+            .flex()
+            .flex_none()
+            .flex_col()
+            .gap_2()
+            .border_t_1()
+            .border_color(cx.theme().border)
+            .p_3()
+            .child(Textarea::new(&self.input))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .text_sm()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(
+                        div()
+                            .flex_1()
+                            .child(if self.working { "Working…" } else { "" }),
+                    )
+                    .child(button.small()),
+            )
+    }
+}
+
+impl Focusable for Chat {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.input.focus_handle(cx)
+    }
+}
+
+impl Render for Chat {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let body = match &self.state {
+            State::Choosing => self.render_choice(cx),
+            State::Login(methods) => self.render_login(methods, cx),
+            State::Starting => div()
+                .p_3()
+                .text_sm()
+                .text_color(cx.theme().muted_foreground)
+                .child("Starting…")
+                .into_any_element(),
+            State::Ready(_) => {
+                let this = cx.entity();
+                MessageScroller::new("messages", self.scroller.clone(), move |index, _, cx| {
+                    this.update(cx, |this, cx| {
+                        div().text_sm().child(this.render_entry(index, cx))
+                    })
+                })
+                // Between messages; the toolkit leaves more space.
+                .with_row_style(StyleRefinement::default().pb_3())
+                .size_full()
+                .into_any_element()
+            }
+        };
+        let questions: Vec<_> = (0..self.questions.len())
+            .map(|index| self.render_question(index, cx))
+            .collect();
+        let can_write = matches!(self.state, State::Ready(_)) && self.agent.is_some();
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(self.render_header(cx))
+            .child(div().flex_1().min_h_0().child(body))
+            .children(self.render_plan(cx))
+            .when(!questions.is_empty(), |panel| {
+                panel.child(
+                    div()
+                        .id("questions")
+                        .flex_none()
+                        .max_h(px(420.))
+                        .overflow_y_scroll()
+                        .children(questions),
+                )
+            })
+            .when(!self.problem.is_empty(), |panel| {
+                panel.child(
+                    div()
+                        .flex_none()
+                        .px_3()
+                        .py_2()
+                        .text_sm()
+                        .text_color(cx.theme().danger)
+                        .child(self.problem.clone()),
+                )
+            })
+            .when(can_write, |panel| panel.child(self.render_input(cx)))
+    }
+}
+
+/// Shows an agent's text. A file the agent has read can make it write
+/// anything, so nothing is fetched and only web pages can be opened.
+fn markdown(id: (&'static str, usize), text: &str) -> TextView {
+    TextView::markdown(id, text.to_string())
+        .image_source(|_| ImageSource::Image(Arc::new(Image::empty())))
+        .on_link_click(|address, _, _, cx| {
+            if address.starts_with("https://") || address.starts_with("http://") {
+                cx.open_url(address);
+            }
+        })
+}
+
+fn code(text: &str, cx: &App) -> AnyElement {
+    div()
+        .rounded(cx.theme().radius)
+        .bg(cx.theme().muted)
+        .px_2()
+        .py_1()
+        .font_family(cx.theme().mono_font_family.clone())
+        .child(text.to_string())
+        .into_any_element()
+}
+
+fn changes_in(content: &ToolCallContent) -> Option<(PathBuf, Rc<[Line]>)> {
+    let ToolCallContent::Diff(diff) = content else {
+        return None;
+    };
+    let old = diff.old_text.as_deref().unwrap_or_default();
+    Some((diff.path.clone(), compare(old, &diff.new_text)))
+}
+
+fn cancelled() -> RequestPermissionResponse {
+    RequestPermissionResponse::new(RequestPermissionOutcome::Cancelled)
+}
+
+fn needs_login(error: &anyhow::Error) -> bool {
+    error
+        .downcast_ref::<Refusal>()
+        .is_some_and(Refusal::needs_login)
+}
+
+/// The part of a text that an agent asked for. Lines count from 1.
+fn lines_of(text: &str, first: Option<u32>, count: Option<u32>) -> String {
+    let skip = first.unwrap_or(1).saturating_sub(1) as usize;
+    let count = count.map_or(usize::MAX, |count| count as usize);
+    text.split_inclusive('\n').skip(skip).take(count).collect()
+}
+
+#[cfg(test)]
+mod tests;

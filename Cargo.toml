@@ -10,19 +10,23 @@ rust-version = "1.100"
 publish = false
 
 [workspace.dependencies]
+rustex-agents = { path = "crates/agents" }
 rustex-project = { path = "crates/project" }
 rustex-typeset = { path = "crates/typeset" }
 rustex-collab = { path = "crates/collab" }
 rustex-language = { path = "crates/language" }
 
+agent-client-protocol-schema = { version = "1.26", default-features = false }
 anyhow = "1"
 dirs = "7"
 futures-channel = "0.3"
 futures-executor = "0.3"
+futures-util = { version = "0.3", default-features = false }
 ignore = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "io-util"] }
+similar = "2"
 tempfile = "3"
 trash = "5"
 url = "2"

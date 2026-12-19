@@ -54,6 +54,7 @@ Opening a `.tex` file builds it. Rustex ignores `latexmkrc` files and turns shel
 | Ctrl+E | Export the preview as PDF |
 | Ctrl+F, Ctrl+H | Find, replace |
 | Ctrl+W, Ctrl+Q | Close the tab, quit |
+| Ctrl+Shift+A | Show or hide the AI chat |
 | Ctrl+Shift+D | Switch between light and dark mode |
 
 The gear menu holds the other settings, such as following the system theme and saving automatically. To preview a whole document from any of its parts, right-click its main file in the file tree and choose "Main file", or start a LaTeX part with `% !TEX root = ../thesis.tex`.
@@ -64,6 +65,16 @@ Settings are in `rustex/settings.json` in your configuration folder (`~/.config`
 
 Completion and help on hover appear if [tinymist](https://github.com/Myriad-Dreamin/tinymist) (Typst) or [texlab](https://github.com/latex-lsp/texlab) (LaTeX) is on your `PATH`.
 
+### AI chat
+
+Open a folder, then the robot button at the top right. Rustex lists the agents it finds on your `PATH`, such as `claude-agent-acp` for Claude and `devin` for Devin. Each agent uses its own login. Add others in the settings file:
+
+```json
+"agents": [{ "name": "My agent", "program": "/path/to/agent", "arguments": ["--acp"] }]
+```
+
+An agent is a program that runs with your rights. Changes it makes through Rustex are shown as a diff first; an agent that uses its own tools decides itself when to ask.
+
 ## Code layout
 
 | Crate | Contents |
@@ -72,4 +83,5 @@ Completion and help on hover appear if [tinymist](https://github.com/Myriad-Drea
 | `crates/project` | Files on disk and the `TextEdit` type that every change is expressed in. |
 | `crates/typeset` | Typst compiler, LaTeX builds through latexmk, and PDF rendering. |
 | `crates/language` | Language server client for completion and hover. |
+| `crates/agents` | Client for AI agents that speak the Agent Client Protocol. |
 | `crates/collab` | Mergeable documents (Loro) and peer-to-peer sync (iroh). |

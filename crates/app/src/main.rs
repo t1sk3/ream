@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod assets;
+mod chat;
 mod document;
 mod language_server;
 mod languages;
@@ -22,7 +23,7 @@ use crate::{
     settings::Settings,
     workspace::{
         CloseTab, ExportPdf, OpenFile, OpenFolder, Quit, Save, ShowInPreview, Start,
-        ToggleAppearance, Workspace,
+        ToggleAppearance, ToggleChat, Workspace,
     },
 };
 
@@ -110,5 +111,6 @@ fn init(settings: Settings, cx: &mut App) {
             Some("Input && mode == editor"),
         ),
         KeyBinding::new(key!("shift-d"), ToggleAppearance, None),
+        KeyBinding::new(key!("shift-a"), ToggleChat, None),
     ]);
 }

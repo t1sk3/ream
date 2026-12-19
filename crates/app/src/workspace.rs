@@ -29,6 +29,7 @@ use rustex_project::{Entry, TextFile, Unsaved, scan};
 use rustex_typeset::{Place, Problem, latex::root_comment};
 
 use crate::{
+    chat::Chat,
     document::Document,
     language_server::{self, LanguageFeatures},
     languages::language_of,
@@ -37,6 +38,7 @@ use crate::{
     shared_editor::Changed,
 };
 
+mod agent;
 mod files;
 
 use files::Naming;
@@ -51,7 +53,8 @@ gpui_kit::actions!(
         ShowInPreview,
         CloseTab,
         Quit,
-        ToggleAppearance
+        ToggleAppearance,
+        ToggleChat
     ]
 );
 
@@ -82,6 +85,9 @@ pub struct Workspace {
     previews: HashMap<PathBuf, OpenPreview>,
     /// By language and the folder they look after. `None` if not available.
     servers: HashMap<(&'static str, PathBuf), Option<Arc<Server>>>,
+    /// Kept while hidden, so that an agent can go on working.
+    chat: Option<Entity<Chat>>,
+    chat_is_shown: bool,
     status: SharedString,
     show_log: bool,
     /// How many documents a crash left unsaved, until the next save.
@@ -128,6 +134,8 @@ impl Workspace {
             active: 0,
             previews: HashMap::new(),
             servers: HashMap::new(),
+            chat: None,
+            chat_is_shown: false,
             status: "".into(),
             show_log: false,
             restored: None,
@@ -317,6 +325,9 @@ impl Workspace {
         self.previews.clear();
         // Language servers look after one folder each.
         self.servers.clear();
+        // So do agents.
+        self.chat = None;
+        self.chat_is_shown = false;
         let documents: Vec<_> = self
             .documents
             .iter()
@@ -1042,6 +1053,16 @@ impl Workspace {
                     .on_click(cx.listener(|this, _, window, cx| this.export_pdf(window, cx))),
             )
             .child(
+                Button::new("chat")
+                    .ghost()
+                    .small()
+                    .selected(self.chat_is_shown)
+                    .icon(Icon::new(IconName::Bot))
+                    .tooltip("AI chat")
+                    .accessibility_label("AI chat")
+                    .on_click(cx.listener(|this, _, window, cx| this.toggle_chat(window, cx))),
+            )
+            .child(
                 Button::new("appearance")
                     .ghost()
                     .small()
@@ -1244,6 +1265,31 @@ impl Render for Workspace {
             .justify_center()
             .text_color(cx.theme().muted_foreground)
             .child("Open a file to start writing.");
+        // Nested, so that the files keep their width when a preview comes or
+        // goes.
+        let panes = h_resizable("files-and-text")
+            .when_some(files, |panes, files| {
+                panes.child(resizable_panel().size(px(220.)).child(files))
+            })
+            .child(
+                resizable_panel().child(
+                    // Separate names, so that a new preview gets
+                    // half of the space.
+                    h_resizable(if preview.is_some() {
+                        "text-and-preview"
+                    } else {
+                        "text"
+                    })
+                    .child(resizable_panel().child(match editor {
+                        Some(editor) => editor.into_any_element(),
+                        None => empty.into_any_element(),
+                    }))
+                    .when_some(preview, |panes, preview| {
+                        panes.child(resizable_panel().child(preview))
+                    }),
+                ),
+            );
+        let chat = self.chat.clone().filter(|_| self.chat_is_shown);
         let theme = cx.theme();
         let border = theme.border;
         div()
@@ -1277,33 +1323,21 @@ impl Render for Workspace {
                 }
             }))
             .on_action(|_: &ToggleAppearance, window, cx| toggle_appearance(window, cx))
+            .on_action(cx.listener(|this, _: &ToggleChat, window, cx| {
+                this.toggle_chat(window, cx);
+            }))
             .child(self.render_tabs(cx))
             .child(
                 div().flex_1().min_h_0().child(
-                    // Nested, so that the files keep their width when a
-                    // preview comes or goes.
-                    h_resizable("files-and-text")
-                        .when_some(files, |panes, files| {
-                            panes.child(resizable_panel().size(px(220.)).child(files))
-                        })
-                        .child(
-                            resizable_panel().child(
-                                // Separate names, so that a new preview gets
-                                // half of the space.
-                                h_resizable(if preview.is_some() {
-                                    "text-and-preview"
-                                } else {
-                                    "text"
-                                })
-                                .child(resizable_panel().child(match editor {
-                                    Some(editor) => editor.into_any_element(),
-                                    None => empty.into_any_element(),
-                                }))
-                                .when_some(preview, |panes, preview| {
-                                    panes.child(resizable_panel().child(preview))
-                                }),
-                            ),
-                        ),
+                    h_resizable(if chat.is_some() {
+                        "window-and-chat"
+                    } else {
+                        "window"
+                    })
+                    .child(resizable_panel().child(panes))
+                    .when_some(chat, |window, chat| {
+                        window.child(resizable_panel().size(px(380.)).child(chat))
+                    }),
                 ),
             )
             .children(problems)
