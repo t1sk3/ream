@@ -74,6 +74,12 @@ As you work you should make logical commits at logical snapshots of the project.
 ## Milestone 6: complete writing environment
 - Outline, citation and label pickers, Zotero/BibTeX import, rename across files, formatting.
 - Spelling and grammar in several languages, word count, symbol picker, table and equation helpers, image paste.
+- **Viewers for everything a document can use**, opened from the file list in a tab:
+  images (PNG, JPEG, GIF, WebP, SVG) with zoom, size and resolution; PDF figures with their pages; EPS, which needs a converter;
+  data (CSV and TSV as a table; JSON, YAML, TOML, XML and plain text in the editor); bibliographies, styles and source code as text;
+  fonts (OTF, TTF) with a sample; for anything else its kind and size, and a button to open it in the system's program.
+- **Video and audio:** first a still picture, length and size, with playing in the system's player. Playing inside Rustex is decided after a test, because the decoders are large and differ per system. Few PDF readers play embedded video, so inserting one offers a picture with a link.
+- **Insert from the viewer or by dragging a file in:** writes the right LaTeX or Typst code with a relative path, copies files from outside into the project, and offers to convert what the compiler cannot read, such as SVG or WebP for LaTeX.
 - Templates for papers, theses, slides and letters; multi-file projects with a main-file setting.
 - Git status, diff, commit and push; export to PDF and, for Typst, PNG and SVG.
 - Settings, more colour themes beyond light and dark, rebindable keys, command palette, optional Vim mode, keyboard and screen-reader review.

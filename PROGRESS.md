@@ -2,15 +2,15 @@
 
 <!-- progress -->
 ```text
-Everything   ███████████████████░░░░░░░░░░░  63%  39 of 61 steps
+Everything   ██████████████████░░░░░░░░░░░░  62%  40 of 64 steps
 
-0 ██████████████░░░░░░  5/7  foundation and risk checks
+0 █████████████████░░░  6/7  foundation and risk checks
 1 ████████████████████ 21/21 MVP
 2 ████████░░░░░░░░░░░░  2/5  full download manager
 3 ████████████████████  6/6  AI chat over ACP
 4 ████████████░░░░░░░░  5/8  serverless collaboration
 5 ░░░░░░░░░░░░░░░░░░░░  0/5  always available
-6 ░░░░░░░░░░░░░░░░░░░░  0/5  complete writing environment
+6 ░░░░░░░░░░░░░░░░░░░░  0/8  complete writing environment
 7 ░░░░░░░░░░░░░░░░░░░░  0/4  packaging and 1.0
 ```
 <!-- /progress -->
@@ -21,16 +21,16 @@ Follows the milestones in [PLAN.md](PLAN.md). Last updated 2026-12-19.
 
 ## Now
 
-Milestone 0 is done except for the items marked open. All steps of milestone 1, the MVP, are done on Linux; it still has to be tried on macOS and Windows. Milestone 4, working together, has begun: live editing, shared files and rejoining work. Milestone 2, the download manager, has begun with TeX Live. Milestone 3, AI chat, is done, and will be looked at again before 1.0.
+Milestone 0 is done except for the items marked open. All steps of milestone 1, the MVP, are done; the user has tried it on their own machines and reports that everything works. Milestone 4, working together, has begun: live editing, shared files and rejoining work. Milestone 2, the download manager, has begun with TeX Live. Milestone 3, AI chat, is done, and will be looked at again before 1.0.
 
 ## Milestone 0: foundation and risk checks
 
 - [x] Workspace, pinned toolchain, rustfmt, clippy, RustRover run configurations
 - [x] README, progress log, first commits
-- [ ] CI on Linux, macOS and Windows. Each push also builds programs for all three, to download from the run's page on GitHub. The Linux build passes in the same container here and fits RHEL 9; **macOS and Windows have not been seen to pass yet.**
+- [ ] CI on Linux, macOS and Windows. Each push also builds programs for all three, to download from the run's page on GitHub. The Linux build passes in the same container here and fits RHEL 9; The results of these runs on GitHub have not been looked at yet.
 - [x] Spike 1, editor: remote edits, remote carets and undo work, including during input method composition
 - [x] Spike 2, PDF: hayro is good enough
-- [ ] Spike 3, network: sync works directly and through a public relay, but only between two endpoints on one computer. Two computers on different networks are still to be tried.
+- [x] Spike 3, network: sync works directly and through a public relay. The user has also tried it with the steps for two machines in the test guide and reports that it works.
 - [x] Decision: **stay with GPUI**, no need for the Tauri fallback
 
 ## Milestone 1: MVP
@@ -55,12 +55,12 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - [x] Jump between source and preview, with typst-ide for Typst and our own SyncTeX reader for LaTeX
 - [x] Download Tectonic, tinymist and texlab, with progress, cancelling and checksums. Tried in the app with an empty `PATH`: download, LaTeX build, completion and jumping all work. LaTeX builds use an installed LaTeX if there is one, else Tectonic.
 - [x] PDF export
-- [x] Icon, drawn as a vector from one of the user's designs. Inside the window its leg shows the state: purple when calm, pulsing blue while something is being built or an agent works, red when the document has errors. The icon in the taskbar stays the same, as no toolkit function changes it. **Not seen on Windows yet; macOS shows none until there is an app bundle.**
+- [x] Icon, drawn as a vector from one of the user's designs. Inside the window its leg shows the state: purple when calm, pulsing blue while something is being built or an agent works, red when the document has errors. The icon in the taskbar stays the same, as no toolkit function changes it. macOS shows none until there is an app bundle.
 
 ## Milestone 2: full download manager
 
 - [ ] Update and pin versions of Typst, Tectonic and the language servers, per project. Installing and removing them is part of the MVP.
-- [x] TeX Live in the user's folder, without administrator rights, in three sizes; it can be extended and removed. The installer's signature is checked with a key that is part of Rustex. **Windows and macOS are not tried yet.**
+- [x] TeX Live in the user's folder, without administrator rights, in three sizes; it can be extended and removed. The installer's signature is checked with a key that is part of Rustex. The user tried it on their machines.
 - [x] A missing LaTeX package can be installed from its error message, if Rustex installed the TeX Live
 - [ ] Browse Typst Universe packages, manage fonts, work offline
 - [ ] Biber that fits biblatex. TeX Live brings the right one; Tectonic is open.
