@@ -15,11 +15,11 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     px,
 };
-use rustex_collab::{Person, Reach, Role, relay_address};
+use rustex_collab::{Friend, Person, Reach, Role, relay_address};
 
-use super::{Workspace, session_chat::SessionChat};
+use super::{Workspace, friends, session_chat::SessionChat};
 use crate::{
-    session::{Session, SessionEvent, Stage, color_of, default_folder},
+    session::{Door, Session, SessionEvent, Stage, color_of, default_folder},
     settings::Settings,
     shared_editor::SharedEditor,
 };
@@ -78,14 +78,14 @@ impl Workspace {
 
     fn join_project(
         &mut self,
-        invite: &str,
+        door: &Door,
         name: &str,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<()> {
         let mut problem = None;
         let session = cx.new(|cx| {
-            let session = Session::join(invite, name, default_folder(), window, cx);
+            let session = Session::join(door, name, default_folder(), window, cx);
             session.unwrap_or_else(|error| {
                 problem = Some(error);
                 Session::nowhere()
@@ -122,6 +122,7 @@ impl Workspace {
             _subscriptions: subscriptions,
         });
         self.session_problem = None;
+        self.status = "".into();
         self.follow_documents(cx);
         self.schedule_autosaves(cx);
         cx.notify();
@@ -388,7 +389,7 @@ impl Workspace {
         window.open_dialog(cx, move |dialog, _, _| {
             dialog
                 .title("Work together")
-                .w(px(520.))
+                .w(px(600.))
                 .child(panel.clone())
         });
     }
@@ -423,8 +424,15 @@ impl Workspace {
     }
 }
 
+pub(super) enum Start {
+    Share,
+    /// Uses the invite in the field.
+    Join,
+    Friend(Friend),
+}
+
 /// The contents of the dialog.
-struct SharingPanel {
+pub(super) struct SharingPanel {
     workspace: Entity<Workspace>,
     name: Entity<InputState>,
     invite: Entity<InputState>,
@@ -456,7 +464,7 @@ impl SharingPanel {
         }
     }
 
-    fn start(&mut self, joins: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn start(&mut self, how: Start, window: &mut Window, cx: &mut Context<Self>) {
         let name = self.name.read(cx).value().trim().to_string();
         if name.is_empty() {
             self.problem = "Enter your name first".into();
@@ -466,16 +474,17 @@ impl SharingPanel {
             Settings::update(cx, |settings| settings.name.clone_from(&name));
         }
         let relay = self.relay.read(cx).value().trim().to_string();
-        if !joins && cx.global::<Settings>().relay != relay {
+        if matches!(how, Start::Share) && cx.global::<Settings>().relay != relay {
             Settings::update(cx, |settings| settings.relay = relay);
         }
-        let invite = self.invite.read(cx).value();
-        let result = self.workspace.update(cx, |workspace, cx| {
-            if joins {
-                workspace.join_project(&invite, &name, window, cx)
-            } else {
-                workspace.share_folder(&name, window, cx)
-            }
+        let door = match how {
+            Start::Share => None,
+            Start::Join => Some(Door::Invite(self.invite.read(cx).value().to_string())),
+            Start::Friend(friend) => Some(Door::Friend(friend)),
+        };
+        let result = self.workspace.update(cx, |workspace, cx| match &door {
+            Some(door) => workspace.join_project(door, &name, window, cx),
+            None => workspace.share_folder(&name, window, cx),
         });
         self.problem = result.err().map_or_else(SharedString::default, |error| {
             format!("Not possible: {error:#}").into()
@@ -508,7 +517,9 @@ impl SharingPanel {
                 Some(label) => Button::new("share")
                     .primary()
                     .label(label)
-                    .on_click(cx.listener(|this, _, window, cx| this.start(false, window, cx)))
+                    .on_click(
+                        cx.listener(|this, _, window, cx| this.start(Start::Share, window, cx)),
+                    )
                     .into_any_element(),
                 None => note("Open a folder to share it.".into()).into_any_element(),
             })
@@ -545,12 +556,11 @@ impl SharingPanel {
                     .flex()
                     .gap_2()
                     .child(div().flex_1().child(Input::new(&self.invite)))
-                    .child(
-                        Button::new("join").label("Join").on_click(
-                            cx.listener(|this, _, window, cx| this.start(true, window, cx)),
-                        ),
-                    ),
+                    .child(Button::new("join").label("Join").on_click(
+                        cx.listener(|this, _, window, cx| this.start(Start::Join, window, cx)),
+                    )),
             )
+            .children(self.render_friends(cx))
             .children(
                 problem.map(|problem| div().text_sm().text_color(cx.theme().danger).child(problem)),
             )
@@ -623,7 +633,13 @@ impl SharingPanel {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .child(format!("{} wants to join", person.name)),
+                            .child(format!("{} wants to join", person.name))
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .text_color(muted)
+                                    .child(friends::describe(state.key_of(person.id), cx)),
+                            ),
                     )
                     .child(
                         Button::new(("refuse", person.id))
@@ -743,6 +759,7 @@ impl SharingPanel {
                 row.child(div().text_sm().text_color(muted).child("views"))
             })
             .children(file)
+            .children(friends::add_button(id, &session, cx))
             .children(follow)
             .children(role)
             .when(state.is_host() && !is_me, |row| {

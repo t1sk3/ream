@@ -962,3 +962,42 @@ fn projects_can_ask_for_versions(cx: &mut TestAppContext) {
     let (is_live, pages, _) = preview(cx);
     assert_eq!((is_live, pages), (true, 1));
 }
+
+#[gpui_kit::test]
+fn friends_are_kept_and_recognized(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.txt", "one")], cx);
+    let session = share(&fixture, cx);
+    let key: rustex_collab::PersonKey = format!("58{}", "66".repeat(31)).parse().unwrap();
+    let describe =
+        |cx: &mut TestAppContext| cx.update(|cx| friends::describe(session.read(cx).key_of(2), cx));
+    let asks = |peer, key| Event::Asks {
+        peer,
+        name: "Ada".into(),
+        key,
+    };
+    fixture.update(cx, |_, window, cx| {
+        session.update(cx, |it, cx| {
+            it.deliver(asks(2, Some(key)), window, cx);
+            it.deliver(asks(3, None), window, cx);
+            it.deliver(Event::Joined(2), window, cx);
+            it.deliver(Event::Joined(3), window, cx);
+            // Someone who will not be the same next time.
+            assert_eq!(it.as_friend(3), None);
+        });
+    });
+    assert_eq!(describe(cx), "Not in your friends list");
+    let friend = session.read_with(cx, |it, _| it.as_friend(2)).unwrap();
+    assert_eq!((friend.key, friend.name.as_str()), (key, "Ada"));
+    cx.update(|cx| Settings::update(cx, |it| it.friends.push(friend)));
+    assert_eq!(describe(cx), "Your friend Ada");
+
+    // A friend who got a relay of their own is still found.
+    let relay = rustex_collab::relay_address("relay.example.org").ok();
+    fixture.update(cx, |_, window, cx| {
+        session.update(cx, |it, cx| {
+            let (host, relay) = (Some(key), relay.clone());
+            it.deliver(Event::Admitted { host, relay }, window, cx);
+        });
+    });
+    cx.update(|cx| assert_eq!(cx.global::<Settings>().friends[0].relay, relay));
+}

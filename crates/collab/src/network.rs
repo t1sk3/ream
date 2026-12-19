@@ -2,7 +2,8 @@
 //! only need to reach the host. Connections are encrypted, also over a relay.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
+    path::PathBuf,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicU64, Ordering},
@@ -16,6 +17,7 @@ use base64::{Engine as _, prelude::BASE64_URL_SAFE_NO_PAD};
 use futures_channel::mpsc as events;
 use iroh::{
     Endpoint, EndpointAddr, RelayMode, RelayUrl,
+    address_lookup::{DnsAddressLookup, PkarrResolver},
     endpoint::{Connection, Incoming, RecvStream, SendStream, presets},
 };
 use serde::{Deserialize, Serialize};
@@ -24,9 +26,12 @@ use tokio::{
     time::timeout,
 };
 
-use crate::wire::{self, MAX_MESSAGE, Message};
+use crate::{
+    identity::{Friend, Identity, PersonKey},
+    wire::{self, MAX_MESSAGE, Message},
+};
 
-const ALPN: &[u8] = b"rustex/session/2";
+const ALPN: &[u8] = b"rustex/session/3";
 const INVITE_PREFIX: &str = "rustex-";
 const MAX_HELLO: usize = 4096;
 const MAX_NAME: usize = 60;
@@ -73,11 +78,22 @@ pub enum Reach {
 pub enum Event {
     /// The session is open. This text lets others ask to join.
     Invite(String),
-    /// Someone with the invite wants to join. See [`Host::admit`].
+    /// Someone with the invite or a friend wants to join. See [`Host::admit`].
     Asks {
         peer: Peer,
         name: String,
+        /// Missing if it is not the one they have in other sessions.
+        key: Option<PersonKey>,
     },
+    /// For a guest: the host agreed.
+    Admitted {
+        host: Option<PersonKey>,
+        /// The host's own relay.
+        relay: Option<RelayUrl>,
+    },
+    /// Another session of the user has their key, so that friends do not
+    /// recognize them in this one.
+    Anonymous,
     /// An admitted peer is connected, and gets what is sent from now on.
     Joined(Peer),
     Message {
@@ -122,13 +138,16 @@ impl Invite {
 
 #[derive(Serialize, Deserialize)]
 struct Hello {
-    secret: [u8; 16],
+    /// From the invite. Friends need none.
+    secret: Option<[u8; 16]>,
     name: String,
+    /// Whether the key of the connection is the same in other sessions.
+    is_lasting: bool,
 }
 
 #[derive(Serialize, Deserialize)]
 enum Answer {
-    Admitted,
+    Admitted { is_lasting: bool },
     Refused(String),
 }
 
@@ -138,6 +157,7 @@ type Outbox = mpsc::Sender<Arc<Message>>;
 struct Members {
     waiting: HashMap<Peer, oneshot::Sender<bool>>,
     joined: HashMap<Peer, Outbox>,
+    friends: HashSet<PersonKey>,
 }
 
 type Shared = Arc<Mutex<Members>>;
@@ -172,6 +192,11 @@ impl Host {
         lock(&self.members).joined.remove(&peer);
     }
 
+    /// Who may ask to join without an invite.
+    pub fn set_friends(&self, friends: impl IntoIterator<Item = PersonKey>) {
+        lock(&self.members).friends = friends.into_iter().collect();
+    }
+
     pub fn send(&self, to: Peer, message: Message) {
         self.send_where(message, |peer| peer == to);
     }
@@ -199,8 +224,9 @@ impl Link {
     }
 }
 
-/// Opens a session. [`Event::Invite`] follows once others can join.
-pub fn host(reach: Reach) -> (Host, Events) {
+/// Opens a session. [`Event::Invite`] follows once others can join. The file
+/// keeps the user's key; without one they are a stranger to everybody.
+pub fn host(reach: Reach, identity: Option<PathBuf>) -> (Host, Events) {
     let (events, receiver) = events::unbounded();
     let (open, closed) = oneshot::channel();
     let members = Shared::default();
@@ -209,13 +235,18 @@ pub fn host(reach: Reach) -> (Host, Events) {
         _open: open,
     };
     run(events.clone(), async move {
-        serve(reach, members, events, closed).await
+        serve(reach, identity, members, events, closed).await
     });
     (host, receiver)
 }
 
 /// Asks to join. Messages follow once the host agrees.
-pub fn join(invite: &str, name: &str, reach: Reach) -> Result<(Link, Events)> {
+pub fn join(
+    invite: &str,
+    name: &str,
+    reach: Reach,
+    identity: Option<PathBuf>,
+) -> Result<(Link, Events)> {
     let invite = Invite::parse(invite)?;
     // Hosts with a relay of their own do not want the public ones involved.
     let public = RelayMode::Default.relay_map();
@@ -224,19 +255,53 @@ pub fn join(invite: &str, name: &str, reach: Reach) -> Result<(Link, Events)> {
         Some(relay) if reach == Reach::Internet => Reach::Relay(relay.clone()),
         _ => reach,
     };
-    let hello = Hello {
-        secret: invite.secret,
-        name: tidy_name(name),
-    };
+    Ok(enter(
+        invite.host,
+        Some(invite.secret),
+        name,
+        reach,
+        identity,
+    ))
+}
+
+/// Asks to join the session of a friend, who must know the user as one too.
+pub fn join_friend(friend: &Friend, name: &str, identity: Option<PathBuf>) -> (Link, Events) {
+    let mut host = EndpointAddr::new(friend.key);
+    let mut reach = Reach::Internet;
+    if let Some(relay) = &friend.relay {
+        host = host.with_relay_url(relay.clone());
+        reach = Reach::Relay(relay.clone());
+    }
+    enter(host, None, name, reach, identity)
+}
+
+fn enter(
+    host: EndpointAddr,
+    secret: Option<[u8; 16]>,
+    name: &str,
+    reach: Reach,
+    identity: Option<PathBuf>,
+) -> (Link, Events) {
+    let name = tidy_name(name);
     let (events, receiver) = events::unbounded();
     let (outbox, outgoing) = mpsc::channel(MAX_QUEUE);
     run(events.clone(), async move {
-        let endpoint = bind(reach, false).await?;
-        let result = visit(&endpoint, invite.host, &hello, outgoing, &events).await;
+        let relay = match &reach {
+            Reach::Relay(relay) => Some(relay.clone()),
+            _ => None,
+        };
+        let me = identify(identity, &events).await?;
+        let hello = Hello {
+            secret,
+            name,
+            is_lasting: me.is_lasting(),
+        };
+        let endpoint = bind(reach, &me, false).await?;
+        let result = visit(&endpoint, host, relay, &hello, outgoing, &events).await;
         endpoint.close().await;
         result
     });
-    Ok((Link(outbox), receiver))
+    (Link(outbox), receiver)
 }
 
 /// Runs a session on a thread of its own, so that callers need no runtime.
@@ -257,26 +322,43 @@ fn run(events: EventSender, session: impl Future<Output = Result<()>> + Send + '
     });
 }
 
-async fn bind(reach: Reach, accepts: bool) -> Result<Endpoint> {
+async fn identify(file: Option<PathBuf>, events: &EventSender) -> Result<Identity> {
+    let me = Identity::take(file.as_deref()).await?;
+    if file.is_some() && !me.is_lasting() {
+        events.unbounded_send(Event::Anonymous).ok();
+    }
+    Ok(me)
+}
+
+async fn bind(reach: Reach, me: &Identity, accepts: bool) -> Result<Endpoint> {
     let builder = match reach {
-        Reach::Internet => Endpoint::builder(presets::N0),
+        Reach::Internet if accepts => Endpoint::builder(presets::N0),
+        // Guests look for others, but nobody needs to find them.
+        Reach::Internet => Endpoint::builder(presets::N0)
+            .clear_address_lookup()
+            .address_lookup(PkarrResolver::n0_dns())
+            .address_lookup(DnsAddressLookup::n0_dns()),
         Reach::Relay(relay) => {
             Endpoint::builder(presets::Minimal).relay_mode(RelayMode::custom([relay]))
         }
         Reach::LocalNetwork => Endpoint::builder(presets::Minimal).relay_mode(RelayMode::Disabled),
     };
     let protocols = if accepts { vec![ALPN.to_vec()] } else { vec![] };
-    let endpoint = builder.alpns(protocols).bind().await;
+    let builder = builder.secret_key(me.key.clone()).alpns(protocols);
+    let endpoint = builder.bind().await;
     endpoint.context("cannot use the network")
 }
 
 async fn serve(
     reach: Reach,
+    identity: Option<PathBuf>,
     members: Shared,
     events: EventSender,
     mut closed: oneshot::Receiver<()>,
 ) -> Result<()> {
-    let endpoint = bind(reach.clone(), true).await?;
+    let me = identify(identity, &events).await?;
+    let is_lasting = me.is_lasting();
+    let endpoint = bind(reach.clone(), &me, true).await?;
     if reach != Reach::LocalNetwork {
         let online = timeout(Duration::from_secs(10), endpoint.online()).await;
         // Without a public relay, the same network may still work. But someone
@@ -303,7 +385,7 @@ async fn serve(
                 let (members, events, next) = (members.clone(), events.clone(), next.clone());
                 guests.spawn(async move {
                     // Whatever goes wrong here concerns only this guest.
-                    receive_guest(incoming, secret, &next, &members, &events).await.ok();
+                    receive_guest(incoming, (secret, is_lasting), &next, &members, &events).await.ok();
                 });
             }
             Some(_) = guests.join_next() => {}
@@ -319,7 +401,7 @@ async fn serve(
 
 async fn receive_guest(
     incoming: Incoming,
-    secret: [u8; 16],
+    (secret, is_lasting): ([u8; 16], bool),
     next: &AtomicU64,
     members: &Shared,
     events: &EventSender,
@@ -331,13 +413,21 @@ async fn receive_guest(
         anyhow::Ok((connection, send, recv, hello))
     };
     let (connection, mut send, recv, hello) = timeout(Duration::from_secs(20), greeting).await??;
-    // Takes the same time wherever the first difference is.
-    let difference = secret
-        .iter()
-        .zip(&hello.secret)
-        .fold(0, |found, (a, b)| found | (a ^ b));
-    if difference != 0 {
-        return refuse(&mut send, "The invite is no longer valid").await;
+    // The connection proves that they have it.
+    let key = hello.is_lasting.then(|| connection.remote_id());
+    let is_friend = key.is_some_and(|it| lock(members).friends.contains(&it));
+    let is_invited = hello.secret.is_some_and(|theirs| {
+        // Takes the same time wherever the first difference is.
+        let pairs = secret.iter().zip(&theirs);
+        pairs.fold(0, |found, (a, b)| found | (a ^ b)) == 0
+    });
+    if !is_friend && !is_invited {
+        let reason = if hello.secret.is_some() {
+            "The invite is no longer valid"
+        } else {
+            "They do not have you as a friend yet. Ask them for an invite"
+        };
+        return refuse(&mut send, reason).await;
     }
     let peer = next.fetch_add(1, Ordering::Relaxed);
     let (decision, mut decided) = oneshot::channel();
@@ -353,7 +443,7 @@ async fn receive_guest(
         return refuse(&mut send, "Too many people are waiting to join").await;
     }
     let name = tidy_name(&hello.name);
-    events.unbounded_send(Event::Asks { peer, name }).ok();
+    events.unbounded_send(Event::Asks { peer, name, key }).ok();
     let admitted = tokio::select! {
         decision = &mut decided => decision.unwrap_or(false),
         _ = connection.closed() => {
@@ -368,7 +458,7 @@ async fn receive_guest(
     let (outbox, outgoing) = mpsc::channel(MAX_QUEUE);
     lock(members).joined.insert(peer, outbox);
     let result = async {
-        wire::write(&mut send, &Answer::Admitted).await?;
+        wire::write(&mut send, &Answer::Admitted { is_lasting }).await?;
         events.unbounded_send(Event::Joined(peer)).ok();
         talk(&connection, send, recv, outgoing, events, peer).await
     };
@@ -388,6 +478,7 @@ async fn refuse(send: &mut SendStream, reason: &str) -> Result<()> {
 async fn visit(
     endpoint: &Endpoint,
     host: EndpointAddr,
+    relay: Option<RelayUrl>,
     hello: &Hello,
     outgoing: mpsc::Receiver<Arc<Message>>,
     events: &EventSender,
@@ -405,7 +496,10 @@ async fn visit(
         () = until_dropped(&outgoing) => return Ok(()),
     };
     match answer.context("The host ended the session")? {
-        Answer::Admitted => {}
+        Answer::Admitted { is_lasting } => {
+            let host = is_lasting.then(|| connection.remote_id());
+            events.unbounded_send(Event::Admitted { host, relay }).ok();
+        }
         Answer::Refused(reason) => bail!(reason),
     }
     talk(&connection, send, recv, outgoing, events, 0).await
@@ -508,19 +602,77 @@ mod tests {
         panic!("no event");
     }
 
-    #[test]
-    fn people_meet_through_their_own_relay() {
+    fn start_relay(runtime: &tokio::runtime::Runtime) -> (iroh_relay::server::Server, RelayUrl) {
         use iroh_relay::server::{RelayConfig, Server, ServerConfig};
 
-        let runtime = tokio::runtime::Runtime::new().unwrap();
         let server = runtime.block_on(async {
             let mut config = ServerConfig::default();
             config.relay = Some(RelayConfig::new((std::net::Ipv4Addr::LOCALHOST, 0)));
             Server::spawn(config).await.unwrap()
         });
         let relay = relay_address(&format!("http://{}", server.http_addr().unwrap())).unwrap();
+        (server, relay)
+    }
 
-        let (host, mut at_host) = host(Reach::Relay(relay.clone()));
+    #[test]
+    fn friends_need_no_invite() {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let (server, relay) = start_relay(&runtime);
+        let folder = tempfile::tempdir().unwrap();
+        let file = |name: &str| Some(folder.path().join(name));
+        let reach = Reach::Relay(relay.clone());
+        let invite = |events: &mut Events| match next(events) {
+            Event::Invite(invite) => invite,
+            other => panic!("{other:?}"),
+        };
+
+        // They meet through an invite.
+        let (first, mut at_first) = host(reach.clone(), file("host"));
+        let old_invite = invite(&mut at_first);
+        let (link, mut at_guest) = join(&old_invite, "Ada", Reach::Internet, file("ada")).unwrap();
+        let Event::Asks { peer, key, .. } = next(&mut at_first) else {
+            panic!("nobody asks");
+        };
+        let ada = key.unwrap();
+        first.admit(peer);
+        let Event::Admitted { host: key, relay } = next(&mut at_guest) else {
+            panic!("not admitted");
+        };
+        let friend = Friend {
+            key: key.unwrap(),
+            name: "Host".into(),
+            relay,
+        };
+        drop(link);
+        drop(first);
+
+        // Another session right after it has the same key.
+        let (second, mut at_second) = host(reach, file("host"));
+        invite(&mut at_second);
+        let refused = |mut events: Events| match next(&mut events) {
+            Event::Ended(reason) => reason,
+            other => panic!("{other:?}"),
+        };
+        let (_link, events) = join_friend(&friend, "Ada", file("ada"));
+        assert!(refused(events).contains("as a friend yet"));
+        second.set_friends([ada]);
+        // Someone else, who says the same name.
+        let (_link, events) = join_friend(&friend, "Ada", file("eve"));
+        assert!(refused(events).contains("as a friend yet"));
+        let (_link, _events) = join_friend(&friend, "Ada", file("ada"));
+        let Event::Asks { key, .. } = next(&mut at_second) else {
+            panic!("nobody asks");
+        };
+        assert_eq!(key, Some(ada));
+        runtime.block_on(server.shutdown()).ok();
+    }
+
+    #[test]
+    fn people_meet_through_their_own_relay() {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let (server, relay) = start_relay(&runtime);
+
+        let (host, mut at_host) = host(Reach::Relay(relay.clone()), None);
         let invite = match next(&mut at_host) {
             Event::Invite(invite) => invite,
             other => panic!("{other:?}"),
@@ -530,13 +682,20 @@ mod tests {
         assert_eq!(invite.host.relay_urls().collect::<Vec<_>>(), [&relay]);
         invite.host = EndpointAddr::new(invite.host.id).with_relay_url(relay);
         let (link, mut at_guest) =
-            join(&invite.to_text().unwrap(), "Ada", Reach::Internet).unwrap();
+            join(&invite.to_text().unwrap(), "Ada", Reach::Internet, None).unwrap();
         let Event::Asks { peer, .. } = next(&mut at_host) else {
             panic!("nobody asks");
         };
         host.admit(peer);
         assert!(matches!(next(&mut at_host), Event::Joined(_)));
         host.send(peer, Message::Ready);
+        assert!(matches!(
+            next(&mut at_guest),
+            Event::Admitted {
+                host: None,
+                relay: Some(_)
+            }
+        ));
         let arrived = next(&mut at_guest);
         assert!(matches!(
             arrived,
@@ -554,7 +713,7 @@ mod tests {
     #[test]
     fn an_unreachable_relay_is_reported() {
         let relay = relay_address("http://127.0.0.1:9").unwrap();
-        let (_host, mut events) = host(Reach::Relay(relay));
+        let (_host, mut events) = host(Reach::Relay(relay), None);
         let event = next(&mut events);
         assert!(matches!(event, Event::Ended(reason) if reason.contains("cannot be reached")));
     }

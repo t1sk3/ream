@@ -36,6 +36,8 @@ pub struct Settings {
     pub name: String,
     /// The relay for projects that the user shares, instead of public ones.
     pub relay: String,
+    /// People the user worked with before.
+    pub friends: Vec<rustex_collab::Friend>,
     /// More AI agents than the ones we know.
     pub agents: Vec<rustex_agents::Command>,
     /// `None` keeps the settings in memory.

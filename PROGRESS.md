@@ -2,13 +2,13 @@
 
 <!-- progress -->
 ```text
-Everything   █████████████████████░░░░░░░░░  70%  48 of 68 steps
+Everything   █████████████████████░░░░░░░░░  72%  49 of 68 steps
 
 0 █████████████████░░░  6/7  foundation and risk checks
 1 ████████████████████ 21/21 MVP
 2 ████████████████████  5/5  full download manager
 3 ████████████████████  7/7  AI chat over ACP
-4 ████████████████░░░░  9/11 serverless collaboration
+4 ██████████████████░░ 10/11 serverless collaboration
 5 ░░░░░░░░░░░░░░░░░░░░  0/5  always available
 6 ░░░░░░░░░░░░░░░░░░░░  0/8  complete writing environment
 7 ░░░░░░░░░░░░░░░░░░░░  0/4  packaging and 1.0
@@ -85,7 +85,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - [x] People who only view: the host decides when letting them in and can change it later. The host's program ignores their changes, whatever theirs does. Tried in the app.
 - [x] Follow someone through the files, until the user types, clicks or scrolls in the text. Tried in the app.
 - [x] Session chat, with a mark for new messages. It is not saved. Tried in the app.
-- [ ] Friends list
+- [x] Friends list: people who added each other can ask to join without an invite, and the host sees that it is really them. Tried in the app. It does not show which friends are sharing right now, and only the host and a guest can add each other, not two guests.
 - [ ] Comments in the text
 - [x] A setting for an own relay, in the dialog for working together. Guests take it over from the invite, and no public service is asked. Tested with a real iroh relay on this computer, not with one on a server.
 

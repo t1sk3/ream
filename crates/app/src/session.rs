@@ -9,14 +9,15 @@ use std::{
 use anyhow::Result;
 use futures_util::StreamExt as _;
 use gpui_kit::{
-    AppContext as _, Context, Entity, EventEmitter, Hsla, SharedString, Subscription, Task, Window,
-    hsla,
+    App, AppContext as _, Context, Entity, EventEmitter, Hsla, SharedString, Subscription, Task,
+    Window, hsla,
 };
 use rustex_collab::{
-    Caret, Change, Event, Events, FileId, Host, Link, Message, Peer, Person, Place, Reach, Remark,
-    Role, SharedProject, SharedText, host, join,
+    Caret, Change, Event, Events, FileId, Friend, Host, Link, Message, Peer, Person, PersonKey,
+    Place, Reach, RelayUrl, Remark, Role, SharedProject, SharedText, host, join, join_friend,
 };
 
+use crate::settings::Settings;
 use crate::shared_editor::{Changed, PeerCaret, SharedEditor};
 
 /// The host in every session.
@@ -46,6 +47,12 @@ pub enum SessionEvent {
 }
 
 impl EventEmitter<SessionEvent> for Session {}
+
+/// How to get into a session.
+pub enum Door {
+    Invite(String),
+    Friend(Friend),
+}
 
 enum Line {
     Host(Host),
@@ -91,6 +98,10 @@ pub struct Session {
     people: Vec<Person>,
     /// Who wants to join.
     asking: Vec<Person>,
+    /// Of those we are connected to, if they are the same next time.
+    keys: BTreeMap<Peer, PersonKey>,
+    /// The host's own relay.
+    relay: Option<RelayUrl>,
     carets: BTreeMap<Peer, Place>,
     /// Texts in an editor.
     open: Vec<OpenText>,
@@ -116,7 +127,8 @@ impl Session {
         cx: &mut Context<Self>,
     ) -> Result<Self> {
         let project = SharedProject::share(root, open, Some(&store()))?;
-        let (host, events) = host(reach);
+        let (host, events) = host(reach, Some(identity_file()));
+        host.set_friends(friend_keys(cx));
         let mut this = Self::new(Line::Host(host), root.to_path_buf());
         this._events = Self::listen(events, window, cx);
         this.main = main.and_then(|it| project.name_of(it));
@@ -131,13 +143,17 @@ impl Session {
 
     /// Asks to join a session. The project goes into a new folder in `folder`.
     pub fn join(
-        invite: &str,
+        door: &Door,
         name: &str,
         folder: PathBuf,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Self> {
-        let (link, events) = join(invite, name, Reach::Internet)?;
+        let identity = Some(identity_file());
+        let (link, events) = match door {
+            Door::Invite(invite) => join(invite, name, Reach::Internet, identity)?,
+            Door::Friend(friend) => join_friend(friend, name, identity),
+        };
         let mut this = Self::new(Line::Guest(link), folder);
         this._events = Self::listen(events, window, cx);
         Ok(this)
@@ -159,6 +175,8 @@ impl Session {
             is_following: false,
             people: Vec::new(),
             asking: Vec::new(),
+            keys: BTreeMap::new(),
+            relay: None,
             carets: BTreeMap::new(),
             open: Vec::new(),
             active: None,
@@ -210,6 +228,27 @@ impl Session {
 
     pub fn asking(&self) -> &[Person] {
         &self.asking
+    }
+
+    pub fn key_of(&self, peer: Peer) -> Option<PersonKey> {
+        self.keys.get(&peer).copied()
+    }
+
+    /// What to remember about someone to find or recognize them later.
+    pub fn as_friend(&self, peer: Peer) -> Option<Friend> {
+        Some(Friend {
+            key: self.key_of(peer)?,
+            name: self.people.iter().find(|it| it.id == peer)?.name.clone(),
+            relay: self.relay.clone(),
+        })
+    }
+
+    /// Lets the friends from the settings ask to join.
+    pub fn use_friends(&self, cx: &mut Context<Self>) {
+        if let Line::Host(host) = &self.line {
+            host.set_friends(friend_keys(cx));
+        }
+        cx.notify();
     }
 
     pub fn me(&self) -> Peer {
@@ -342,11 +381,33 @@ impl Session {
                 self.invite = Some(invite.into());
                 self.stage = Stage::Live;
             }
-            Event::Asks { peer, name } => self.asking.push(Person {
-                id: peer,
-                name,
-                role: Role::Editor,
-            }),
+            Event::Asks { peer, name, key } => {
+                self.keys.extend(key.map(|key| (peer, key)));
+                self.asking.push(Person {
+                    id: peer,
+                    name,
+                    role: Role::Editor,
+                });
+            }
+            Event::Admitted { host, relay } => {
+                self.keys.extend(host.map(|key| (HOST, key)));
+                // It may have changed since we became friends.
+                let is_old = |it: &Friend| Some(it.key) == host && it.relay != relay;
+                if cx.global::<Settings>().friends.iter().any(is_old) {
+                    Settings::update(cx, |settings| {
+                        for friend in settings.friends.iter_mut().filter(|it| is_old(it)) {
+                            friend.relay.clone_from(&relay);
+                        }
+                    });
+                }
+                self.relay = relay;
+            }
+            Event::Anonymous => {
+                self.problem = Some(
+                    "Another session of yours is open. Friends only recognize you in that one."
+                        .into(),
+                );
+            }
             Event::Joined(peer) => {
                 if let Some(index) = self.asking.iter().position(|it| it.id == peer) {
                     let person = self.asking.remove(index);
@@ -360,6 +421,7 @@ impl Session {
                 self.asking.retain(|it| it.id != peer);
                 self.people.retain(|it| it.id != peer);
                 self.demoted.remove(&peer);
+                self.keys.remove(&peer);
                 self.send(Message::People(self.people.clone()), None);
                 self.forget_lost_carets(cx);
             }
@@ -953,6 +1015,16 @@ pub fn color_of(person: Peer) -> Hsla {
 fn store() -> PathBuf {
     let data = dirs::data_local_dir().unwrap_or_else(std::env::temp_dir);
     data.join("rustex").join("sessions")
+}
+
+/// Keeps the user's key, by which friends recognize them.
+fn identity_file() -> PathBuf {
+    store().with_file_name("identity")
+}
+
+fn friend_keys(cx: &App) -> Vec<PersonKey> {
+    let friends = &cx.global::<Settings>().friends;
+    friends.iter().map(|it| it.key).collect()
 }
 
 /// Where joined projects go.

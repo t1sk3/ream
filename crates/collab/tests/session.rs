@@ -24,13 +24,16 @@ fn message(events: &mut Events) -> Message {
 }
 
 fn meet(reach: Reach) {
-    let (host, mut at_host) = host(reach.clone());
+    let (host, mut at_host) = host(reach.clone(), None);
     let Event::Invite(invite) = next(&mut at_host) else {
         panic!("no invite");
     };
     let enter = |name: &str, at_host: &mut Events| {
-        let (link, events) = join(&invite, name, reach.clone()).unwrap();
-        let Event::Asks { peer, name: asking } = next(at_host) else {
+        let (link, events) = join(&invite, name, reach.clone(), None).unwrap();
+        let Event::Asks {
+            peer, name: asking, ..
+        } = next(at_host)
+        else {
             panic!("nobody asks");
         };
         assert_eq!(asking, name);
@@ -43,9 +46,11 @@ fn meet(reach: Reach) {
 
     let (ada, mut at_ada, ada_id) = enter("Ada", &mut at_host);
     host.admit(ada_id);
+    assert!(matches!(next(&mut at_ada), Event::Admitted { .. }));
     assert!(matches!(next(&mut at_host), Event::Joined(peer) if peer == ada_id));
     let (bob, mut at_bob, bob_id) = enter("Bob", &mut at_host);
     host.admit(bob_id);
+    assert!(matches!(next(&mut at_bob), Event::Admitted { .. }));
     assert!(matches!(next(&mut at_host), Event::Joined(peer) if peer == bob_id));
 
     // Ada and the host type at the same time; large enough to cross.

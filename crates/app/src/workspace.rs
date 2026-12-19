@@ -48,6 +48,7 @@ use crate::{
 
 mod agent;
 mod files;
+mod friends;
 mod library;
 mod session_chat;
 mod sharing;
