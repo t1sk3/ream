@@ -1,0 +1,97 @@
+//! What a computer remembers about a shared project between sessions, so that
+//! changes made apart can be merged.
+
+use std::{
+    fs::{self, File},
+    io,
+    path::{Path, PathBuf},
+};
+
+use anyhow::{Context as _, Result};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest as _, Sha256};
+
+use crate::{FileId, project::Hash};
+
+/// Differs between projects, and is the same in all copies of one.
+pub type ProjectId = [u8; 16];
+
+const END: &str = "project";
+
+#[derive(Serialize, Deserialize)]
+pub(crate) struct Saved {
+    pub project: ProjectId,
+    pub root: PathBuf,
+    /// Whether the session ended in order, with all files written. Otherwise
+    /// nobody knows whether this or the disk is newer.
+    pub clean: bool,
+    pub files: Vec<SavedFile>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub(crate) struct SavedFile {
+    pub id: FileId,
+    pub path: String,
+    pub content: SavedContent,
+}
+
+#[derive(Serialize, Deserialize)]
+pub(crate) enum SavedContent {
+    /// A snapshot with its history.
+    Text(Vec<u8>),
+    Binary(Hash),
+}
+
+/// The place for one copy. Only one session can have it at a time.
+pub(crate) struct Memory {
+    file: PathBuf,
+    _lock: File,
+}
+
+impl Memory {
+    /// For the copy in `root`. `None` if a session uses it already.
+    pub fn open(store: &Path, root: &Path) -> Result<Option<Self>> {
+        fs::create_dir_all(store)?;
+        let digest = Sha256::digest(root.as_os_str().as_encoded_bytes());
+        let name: String = digest[..16].iter().map(|it| format!("{it:02x}")).collect();
+        let lock = File::create(store.join(format!("{name}.lock")))?;
+        match lock.try_lock() {
+            Ok(()) => Ok(Some(Self {
+                file: store.join(format!("{name}.{END}")),
+                _lock: lock,
+            })),
+            Err(fs::TryLockError::WouldBlock) => Ok(None),
+            Err(fs::TryLockError::Error(error)) => Err(error.into()),
+        }
+    }
+
+    /// What was saved. Something unreadable, perhaps from another version of
+    /// Rustex, counts as nothing.
+    pub fn load(&self) -> Option<Saved> {
+        read(&self.file)
+    }
+
+    pub fn save(&self, saved: &Saved) -> Result<()> {
+        let bytes = postcard::to_stdvec(saved)?;
+        let new = self.file.with_extension("new");
+        fs::write(&new, bytes)
+            .and_then(|()| fs::rename(&new, &self.file))
+            .context("cannot remember the session")
+    }
+}
+
+/// Where this computer has a copy of a project that no session uses now.
+pub(crate) fn find(store: &Path, project: ProjectId) -> Option<(Memory, Saved)> {
+    let entries = fs::read_dir(store).ok()?;
+    let files = entries.filter_map(|it| Some(it.ok()?.path()));
+    files
+        .filter(|it| it.extension().is_some_and(|end| end == END))
+        .filter_map(|it| read(&it))
+        .filter(|it| it.project == project && it.root.is_dir())
+        .find_map(|it| Some((Memory::open(store, &it.root).ok()??, it)))
+}
+
+fn read(file: &Path) -> Option<Saved> {
+    let bytes: io::Result<Vec<u8>> = fs::read(file);
+    postcard::from_bytes(&bytes.ok()?).ok()
+}

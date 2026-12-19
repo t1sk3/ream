@@ -84,6 +84,18 @@ impl SharedText {
         Ok(())
     }
 
+    /// Records that the text became `new` outside of an editor. Returns whether
+    /// that is a change.
+    pub fn replace(&mut self, new: &str) -> Result<bool> {
+        let old = self.text();
+        let edit = TextEdit::new(0..old.len(), new).trimmed(&old);
+        if edit.is_empty() {
+            return Ok(false);
+        }
+        self.apply_local(&[edit])?;
+        Ok(true)
+    }
+
     /// Merges a peer's update and returns the edits the editor must mirror.
     pub fn import(&mut self, update: &[u8]) -> Result<Vec<TextEdit>> {
         self.capture(|this| {
@@ -158,6 +170,16 @@ impl SharedText {
     pub fn updates_since(&self, version: &VersionVector) -> Result<Vec<u8>> {
         Ok(self.doc.export(ExportMode::updates(version))?)
     }
+}
+
+/// Combines two versions that were made from the same text.
+pub fn merge_texts(base: &str, ours: &str, theirs: &str) -> Result<String> {
+    let mut first = SharedText::new(base)?;
+    let mut second = SharedText::from_snapshot(&first.snapshot()?)?;
+    first.replace(ours)?;
+    second.replace(theirs)?;
+    first.import(&second.snapshot()?)?;
+    Ok(first.text())
 }
 
 /// Loro counts characters; the editor and [`TextEdit`] count bytes.

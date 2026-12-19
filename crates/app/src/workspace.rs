@@ -184,7 +184,7 @@ impl Workspace {
             _subscriptions: subscriptions,
         };
         if let Start::Folder(folder) = &start {
-            this.open_folder(folder.clone(), cx);
+            this.open_folder(folder.clone(), window, cx);
         }
         let restored = unsaved.len();
         for (id, unsaved) in unsaved {
@@ -419,13 +419,13 @@ impl Workspace {
         });
     }
 
-    fn open_folder(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
+    fn open_folder(&mut self, folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         // A session belongs to one folder.
         self.end_session(cx);
-        self.show_folder(folder, cx);
+        self.show_folder(folder, window, cx);
     }
 
-    fn show_folder(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
+    fn show_folder(&mut self, folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let folder = folder.canonicalize().unwrap_or(folder);
         self.close_untouched_welcome(cx);
         self.active = 0;
@@ -439,7 +439,8 @@ impl Workspace {
         self.chat_is_shown = false;
         self.attach_language_servers(cx);
         self.scan_folder(cx);
-        cx.notify();
+        // Shows the preview again.
+        self.activate(0, window, cx);
     }
 
     fn scan_folder(&mut self, cx: &mut Context<Self>) {
@@ -474,6 +475,7 @@ impl Workspace {
             open.document
                 .update(cx, |document, cx| document.reload(window, cx));
         }
+        self.refresh_live_previews(cx);
     }
 
     /// The file to compile to see `document`: the project's main file, the
@@ -838,7 +840,11 @@ impl Workspace {
 
     /// Others see changes at once, so a session does not wait for saving.
     fn saves_by_itself(&self, cx: &App) -> bool {
-        cx.global::<Settings>().autosave || self.session.is_some()
+        match &self.session {
+            // Files that are being merged must not change.
+            Some(open) => open.session.read(cx).is_complete(),
+            None => cx.global::<Settings>().autosave,
+        }
     }
 
     fn schedule_autosaves(&mut self, cx: &mut Context<Self>) {
@@ -1011,11 +1017,13 @@ impl Workspace {
             .map(|it| it.document.clone())
             .collect();
         if !documents.iter().any(|it| it.read(cx).is_dirty()) {
+            self.end_session(cx);
             return true;
         }
         let settled = self.settle_changes(documents, window, cx);
-        cx.spawn_in(window, async move |_, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             if settled.await {
+                this.update(cx, |this, cx| this.end_session(cx)).ok();
                 cx.update(|window, _| window.remove_window()).ok();
             }
         })
@@ -1046,7 +1054,7 @@ impl Workspace {
             let Some(path) = path else { return };
             this.update_in(cx, |this, window, cx| {
                 if folder {
-                    this.open_folder(path, cx);
+                    this.open_folder(path, window, cx);
                     this.activate(0, window, cx);
                 } else {
                     this.open_path(&path, window, cx);

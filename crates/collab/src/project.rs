@@ -13,20 +13,26 @@ use std::{
 };
 
 use anyhow::{Context as _, Result, ensure};
-use rustex_project::{Entry, TextEdit, TextFile, manage, scan};
+use loro::VersionVector;
+use rustex_project::{Entry, TextFile, manage, scan};
 use sha2::{Digest as _, Sha256};
 
-use crate::{FileId, Message, SharedText};
+use crate::{
+    FileId, Message, ProjectId, SharedText,
+    memory::{self, Memory, Saved, SavedContent, SavedFile},
+};
 
 /// Larger files are left out. They are more likely results than sources.
 const MAX_FILE: u64 = 40_000_000;
 
-type Hash = [u8; 32];
+pub(crate) type Hash = [u8; 32];
 
 struct File {
     /// Relative to the project, with `/` between its parts.
     path: String,
     content: Content,
+    /// A snapshot and its version, to make it only once.
+    snapshot: Option<(VersionVector, Vec<u8>)>,
 }
 
 enum Content {
@@ -70,12 +76,40 @@ pub struct Taken {
     pub reply: Vec<Message>,
 }
 
+/// What happened to a guest's copy since the last session. It is settled while
+/// the host sends its version.
+#[derive(Default)]
+struct Offline {
+    /// The last state that this copy and the host had in common.
+    base: BTreeMap<FileId, Base>,
+    seen: BTreeSet<FileId>,
+    renamed: Vec<FileId>,
+    news: Vec<Message>,
+}
+
+#[derive(Clone)]
+struct Base {
+    path: String,
+    content: BaseContent,
+}
+
+#[derive(Clone)]
+enum BaseContent {
+    Text(VersionVector),
+    Binary(Hash),
+}
+
 /// A project that several people have a copy of.
 ///
 /// It holds every text file. One that is open in an editor is a copy of its
 /// own there; the two exchange updates like two computers do.
 pub struct SharedProject {
+    id: ProjectId,
     root: PathBuf,
+    memory: Option<Memory>,
+    /// Present until the host has sent everything.
+    offline: Option<Offline>,
+    is_old: bool,
     is_host: bool,
     files: BTreeMap<FileId, File>,
     /// Deleted by others, but still on disk because that failed.
@@ -87,10 +121,27 @@ pub struct SharedProject {
 impl SharedProject {
     /// Shares what is in a folder. Files that are `open` come with their
     /// [`SharedText::snapshot`], which may have unsaved text.
-    pub fn share(root: &Path, open: &[(PathBuf, Vec<u8>)]) -> Result<Self> {
+    ///
+    /// With a `store`, it is the same project as the last time, and those who
+    /// have a copy can go on with theirs.
+    pub fn share(root: &Path, open: &[(PathBuf, Vec<u8>)], store: Option<&Path>) -> Result<Self> {
         let mut this = Self::empty(root.to_path_buf());
         this.is_host = true;
+        getrandom::fill(&mut this.id).context("no random numbers")?;
+        if let Some(store) = store {
+            let memory = Memory::open(store, root)?;
+            let memory = memory.context("this folder is in a session already")?;
+            if let Some(saved) = memory.load().filter(|it| it.root == root) {
+                this.id = saved.project;
+                this.restore(saved, open)?;
+            }
+            this.memory = Some(memory);
+        }
+        let known: BTreeSet<_> = this.files.values().map(|it| it.path.clone()).collect();
         for (path, file) in this.files_on_disk() {
+            if known.contains(&path) {
+                continue;
+            }
             let snapshot = open.iter().find(|(open, _)| *open == file);
             let content = match snapshot {
                 Some((_, snapshot)) => Content::Text {
@@ -102,15 +153,174 @@ impl SharedProject {
                     None => continue,
                 },
             };
-            this.files.insert(new_id()?, File { path, content });
+            this.insert(new_id()?, path, content);
         }
+        this.save(false)?;
         Ok(this)
     }
 
-    /// A guest's copy, to be filled by [`Self::take`]. The folder should be new.
-    pub fn empty(root: PathBuf) -> Self {
+    /// A guest's copy: the one from last time if there is one, or else a new
+    /// one in `new_folder`.
+    pub fn join(
+        id: ProjectId,
+        store: Option<&Path>,
+        new_folder: impl FnOnce() -> Result<PathBuf>,
+    ) -> Result<Self> {
+        if let Some((memory, saved)) = store.and_then(|it| memory::find(it, id)) {
+            let mut this = Self::empty(saved.root.clone());
+            this.id = id;
+            let base = this.restore(saved, &[])?;
+            this.memory = Some(memory);
+            this.is_old = true;
+            this.offline = Some(Offline {
+                base,
+                ..Offline::default()
+            });
+            return Ok(this);
+        }
+        let mut this = Self::empty(new_folder()?);
+        this.id = id;
+        if let Some(store) = store {
+            this.memory = Memory::open(store, &this.root)?;
+        }
+        this.offline = Some(Offline::default());
+        Ok(this)
+    }
+
+    pub fn id(&self) -> ProjectId {
+        self.id
+    }
+
+    /// Whether this copy is from an earlier session.
+    pub fn is_old(&self) -> bool {
+        self.is_old
+    }
+
+    /// Goes on with the files from last time, and finds out what happened to
+    /// them. Returns what they were like.
+    fn restore(
+        &mut self,
+        saved: Saved,
+        open: &[(PathBuf, Vec<u8>)],
+    ) -> Result<BTreeMap<FileId, Base>> {
+        let mut base = BTreeMap::new();
+        let mut disk: BTreeMap<String, PathBuf> = self.files_on_disk().into_iter().collect();
+        let mut missing = Vec::new();
+        for SavedFile { id, path, content } in saved.files {
+            let Some(place) = disk.remove(&path) else {
+                missing.push((id, path, content));
+                continue;
+            };
+            let (content, was) = match content {
+                SavedContent::Text(snapshot) => {
+                    let mut text = SharedText::from_snapshot(&snapshot)?;
+                    let was = text.version();
+                    let now = match open.iter().find(|(open, _)| *open == place) {
+                        Some((_, snapshot)) => SharedText::from_snapshot(snapshot)?.text(),
+                        None => match TextFile::open(&place) {
+                            Ok((_, now)) => now,
+                            Err(_) => continue,
+                        },
+                    };
+                    if text.text() != now && !saved.clean {
+                        // It counts as another file, so that both stay.
+                        continue;
+                    }
+                    text.replace(&now)?;
+                    let unwritten = false;
+                    (Content::Text { text, unwritten }, BaseContent::Text(was))
+                }
+                SavedContent::Binary(was) => {
+                    let stamp = stamp_of(&place);
+                    let Ok(now) = fs::read(&place) else { continue };
+                    let hash = hash_of(&now);
+                    (Content::Binary { hash, stamp }, BaseContent::Binary(was))
+                }
+            };
+            let was = Base {
+                path: path.clone(),
+                content: was,
+            };
+            base.insert(id, was);
+            self.insert(id, path, content);
+        }
+        // A new file with the very same content is a renamed one.
+        let mut new = Vec::new();
+        if !missing.is_empty() {
+            for (path, place) in disk {
+                if let Some((content, _)) = read(&place)? {
+                    new.push((path, content));
+                }
+            }
+        }
+        for (id, path, content) in missing {
+            let (content, was) = match content {
+                SavedContent::Text(snapshot) => {
+                    let text = SharedText::from_snapshot(&snapshot)?;
+                    let was = BaseContent::Text(text.version());
+                    let unwritten = false;
+                    (Content::Text { text, unwritten }, was)
+                }
+                SavedContent::Binary(hash) => {
+                    let stamp = None;
+                    (Content::Binary { hash, stamp }, BaseContent::Binary(hash))
+                }
+            };
+            if let Some(index) = new.iter().position(|(_, it)| is_same(it, &content)) {
+                // With the history that the others know.
+                self.insert(id, new.remove(index).0, content);
+            }
+            base.insert(id, Base { path, content: was });
+        }
+        Ok(base)
+    }
+
+    /// Remembers this copy for the next session. `clean` if this one is over
+    /// and all files are written.
+    pub fn save(&mut self, clean: bool) -> Result<()> {
+        // Half a project would look as if the rest had been deleted.
+        if self.offline.is_some() {
+            return Ok(());
+        }
+        let Some(memory) = &self.memory else {
+            return Ok(());
+        };
+        let mut files = Vec::new();
+        for (id, file) in &mut self.files {
+            let content = match &file.content {
+                Content::Text { text, .. } => {
+                    let version = text.version();
+                    let snapshot = match &file.snapshot {
+                        Some((of, snapshot)) if *of == version => snapshot.clone(),
+                        _ => text.snapshot()?,
+                    };
+                    file.snapshot = Some((version, snapshot.clone()));
+                    SavedContent::Text(snapshot)
+                }
+                Content::Binary { hash, .. } => SavedContent::Binary(*hash),
+            };
+            files.push(SavedFile {
+                id: *id,
+                path: file.path.clone(),
+                content,
+            });
+        }
+        memory.save(&Saved {
+            project: self.id,
+            root: self.root.clone(),
+            clean,
+            files,
+        })
+    }
+
+    /// To be filled by [`Self::take`].
+    fn empty(root: PathBuf) -> Self {
         Self {
+            id: ProjectId::default(),
             root,
+            memory: None,
+            offline: None,
+            is_old: false,
             is_host: false,
             files: BTreeMap::new(),
             leftovers: BTreeSet::new(),
@@ -215,6 +425,131 @@ impl SharedProject {
     /// Applies what someone else did. Other messages than those about files
     /// do nothing.
     pub fn take(&mut self, message: Message) -> Result<Taken> {
+        if let Message::Text { id, .. } | Message::Binary { id, base: None, .. } = &message
+            && let Some(mut offline) = self.offline.take()
+        {
+            let base = offline.base.get(id).filter(|_| offline.seen.insert(*id));
+            let taken = match base.cloned() {
+                Some(base) => self.take_again(message, &base, &mut offline),
+                None => self.take_new(message),
+            };
+            self.offline = Some(offline);
+            return taken;
+        }
+        self.take_new(message)
+    }
+
+    /// Takes the host's version of a file that we had in an earlier session.
+    fn take_again(
+        &mut self,
+        message: Message,
+        base: &Base,
+        offline: &mut Offline,
+    ) -> Result<Taken> {
+        let (id, path, mut taken) = match message {
+            Message::Text { id, path, snapshot } => {
+                let theirs = SharedText::from_snapshot(&snapshot)?.version();
+                let BaseContent::Text(was) = &base.content else {
+                    return Ok(Taken::default());
+                };
+                if !self.files.contains_key(&id) {
+                    if was.includes_vv(&theirs) {
+                        offline.news.push(Message::Removed { id });
+                        return Ok(Taken::default());
+                    }
+                    // Others went on with what we deleted.
+                    return self.take_text(id, path, snapshot);
+                }
+                let taken = self.take_update(id, snapshot)?;
+                if let Some(text) = self.text(id)
+                    && let Some(update) = text.news_for(&theirs)?
+                {
+                    offline.news.push(Message::Update { id, update });
+                }
+                (id, path, taken)
+            }
+            Message::Binary {
+                id, path, content, ..
+            } => {
+                let BaseContent::Binary(was) = base.content else {
+                    return Ok(Taken::default());
+                };
+                let theirs = hash_of(&content);
+                let place = self.location(id);
+                let Some(Content::Binary { hash, .. }) =
+                    self.files.get_mut(&id).map(|it| &mut it.content)
+                else {
+                    if theirs == was {
+                        offline.news.push(Message::Removed { id });
+                        return Ok(Taken::default());
+                    }
+                    return self.take_binary(id, path, None, content);
+                };
+                let ours = *hash;
+                let taken = if ours == theirs {
+                    Taken::default()
+                } else if theirs == was {
+                    offline.news.push(Message::Binary {
+                        id,
+                        path: path.clone(),
+                        base: Some(theirs),
+                        content: fs::read(place.context("no such file")?)?,
+                    });
+                    Taken::default()
+                } else {
+                    // If both changed it, this keeps ours as a new file.
+                    *hash = was;
+                    self.take_binary(id, path.clone(), None, content)?
+                };
+                (id, path, taken)
+            }
+            _ => return Ok(Taken::default()),
+        };
+        if path != base.path {
+            taken.changes.extend(self.take_move(id, &path)?.changes);
+        } else if self.files.get(&id).is_some_and(|it| it.path != path) {
+            offline.renamed.push(id);
+        }
+        Ok(taken)
+    }
+
+    /// To be called when the host has sent everything. Returns what it does not
+    /// know yet.
+    pub fn arrived(&mut self) -> Result<Vec<Message>> {
+        let mut news = Vec::new();
+        if let Some(offline) = self.offline.take() {
+            for (id, base) in &offline.base {
+                let Some(file) = self.files.get(id).filter(|_| !offline.seen.contains(id)) else {
+                    continue;
+                };
+                let is_changed = match (&file.content, &base.content) {
+                    (Content::Text { text, .. }, BaseContent::Text(was)) => text.version() != *was,
+                    (Content::Binary { hash, .. }, BaseContent::Binary(was)) => hash != was,
+                    _ => true,
+                };
+                if is_changed {
+                    // Someone deleted it, but there is work in ours. It stays
+                    // as a new file.
+                    self.files.remove(id);
+                } else {
+                    self.take_removal(*id)?;
+                }
+            }
+            news = offline.news;
+            for id in offline.renamed {
+                if let Some(file) = self.files.get(&id) {
+                    let path = file.path.clone();
+                    news.push(Message::Moved { id, path });
+                }
+            }
+        }
+        self.write_files(&BTreeSet::new())?;
+        news.extend(self.read_files(&BTreeSet::new())?);
+        self.save(false)?;
+        Ok(news)
+    }
+
+    fn take_new(&mut self, message: Message) -> Result<Taken> {
         match message {
             Message::Text { id, path, snapshot } => self.take_text(id, path, snapshot),
             Message::Binary {
@@ -236,8 +571,17 @@ impl SharedProject {
         }
         let text = SharedText::from_snapshot(&snapshot)?;
         let mut taken = Taken::default();
-        let actual = self.make_room(id, &path, &mut taken)?;
-        TextFile::missing(self.root.join(&actual)).save(&text.text())?;
+        let new = text.text();
+        let is_there = self.has_unknown(&path, |it| {
+            TextFile::open(it).is_ok_and(|(_, text)| text == new)
+        });
+        let actual = if is_there {
+            path.clone()
+        } else {
+            let actual = self.make_room(id, &path, &mut taken)?;
+            TextFile::missing(self.root.join(&actual)).save(&new)?;
+            actual
+        };
         let content = Content::Text {
             text,
             unwritten: false,
@@ -308,9 +652,15 @@ impl SharedProject {
             }
             return Ok(taken);
         }
-        let actual = self.make_room(id, &path, &mut taken)?;
+        let is_there = self.has_unknown(&path, |it| fs::read(it).is_ok_and(|it| it == content));
+        let actual = if is_there {
+            path.clone()
+        } else {
+            let actual = self.make_room(id, &path, &mut taken)?;
+            fs::write(self.root.join(&actual), &content)?;
+            actual
+        };
         let place = self.root.join(&actual);
-        fs::write(&place, &content)?;
         let stamp = stamp_of(&place);
         self.insert(id, actual.clone(), Content::Binary { hash, stamp });
         taken.changes.push(Change::Files);
@@ -399,7 +749,15 @@ impl SharedProject {
 
     fn insert(&mut self, id: FileId, path: String, content: Content) {
         self.leftovers.remove(&self.root.join(&path));
-        self.files.insert(id, File { path, content });
+        let snapshot = None;
+        self.files.insert(
+            id,
+            File {
+                path,
+                content,
+                snapshot,
+            },
+        );
     }
 
     /// Tells the sender what their new file is called. Even if nothing changed:
@@ -458,6 +816,14 @@ impl SharedProject {
             fs::rename(&place, &free)?;
         }
         Ok(path.to_string())
+    }
+
+    /// Whether a file is on disk already, but not shared. That happens when
+    /// joining was interrupted.
+    fn has_unknown(&self, path: &str, is_same: impl Fn(&Path) -> bool) -> bool {
+        self.check_folders(path).is_ok()
+            && !self.files.values().any(|it| it.path == path)
+            && is_same(&self.root.join(path))
     }
 
     /// Refuses names that lead out of the project.
@@ -613,11 +979,8 @@ impl SharedProject {
                     let Ok((_, disk)) = TextFile::open(&place) else {
                         continue;
                     };
-                    let old = text.text();
-                    let edit = TextEdit::new(0..old.len(), disk).trimmed(&old);
-                    if !edit.is_empty() {
-                        let before = text.version();
-                        text.apply_local(&[edit])?;
+                    let before = text.version();
+                    if text.replace(&disk)? {
                         messages.push(Message::Update {
                             id: *id,
                             update: text.updates_since(&before)?,
@@ -670,6 +1033,18 @@ impl SharedProject {
             self.insert(id, path, content);
         }
         Ok(messages)
+    }
+}
+
+/// Empty texts are never the same: there may be many.
+fn is_same(a: &Content, b: &Content) -> bool {
+    match (a, b) {
+        (Content::Text { text: a, .. }, Content::Text { text: b, .. }) => {
+            let a = a.text();
+            !a.is_empty() && a == b.text()
+        }
+        (Content::Binary { hash: a, .. }, Content::Binary { hash: b, .. }) => a == b,
+        _ => false,
     }
 }
 
@@ -771,7 +1146,7 @@ mod tests {
 
     fn copy(folder: &Path, is_host: bool) -> SharedProject {
         let mut copy = if is_host {
-            SharedProject::share(folder, &[]).unwrap()
+            SharedProject::share(folder, &[], None).unwrap()
         } else {
             SharedProject::empty(folder.to_path_buf())
         };
@@ -1005,6 +1380,196 @@ mod tests {
                 }
             }
             trio.settle();
+        }
+    }
+
+    /// A host and a guest who meet again and again, each with a memory.
+    struct Pair {
+        folders: [tempfile::TempDir; 2],
+        stores: [tempfile::TempDir; 2],
+    }
+
+    impl Pair {
+        fn new() -> Self {
+            let folder = || tempfile::tempdir().unwrap();
+            Self {
+                folders: [folder(), folder()],
+                stores: [folder(), folder()],
+            }
+        }
+
+        fn file(&self, who: usize, name: &str) -> PathBuf {
+            self.folders[who].path().join(name)
+        }
+
+        /// Holds a session and returns the files that both have then.
+        fn meet(&self, clean: bool) -> Vec<(String, String)> {
+            let remove = |path: &Path| fs::remove_file(path);
+            let (ours, theirs) = (self.folders[0].path(), self.folders[1].path());
+            let store = |it: usize| Some(self.stores[it].path());
+            let mut host = SharedProject::share(ours, &[], store(0)).unwrap();
+            let new_folder = || Ok(theirs.to_path_buf());
+            let mut guest = SharedProject::join(host.id(), store(1), new_folder).unwrap();
+            (host.discard, guest.discard) = (remove, remove);
+            let mut all = host.text_messages().unwrap();
+            for id in host.binaries() {
+                let content = fs::read(host.location(id).unwrap()).unwrap();
+                all.extend(host.binary_message(id, content));
+            }
+            for message in all {
+                guest.take(message).unwrap();
+            }
+            let mut to_host = guest.arrived().unwrap();
+            while !to_host.is_empty() {
+                let taken = host.take(to_host.remove(0)).unwrap();
+                for message in taken.reply {
+                    guest.take(message).unwrap();
+                }
+                to_host.extend(guest.read_files(&NONE).unwrap());
+            }
+            let state = |copy: &mut SharedProject| -> Vec<(String, String)> {
+                copy.write_files(&NONE).unwrap();
+                assert_eq!(copy.read_files(&NONE).unwrap(), []);
+                copy.save(clean).unwrap();
+                let files = copy.files_on_disk().into_iter();
+                let read = |it: PathBuf| String::from_utf8_lossy(&fs::read(it).unwrap()).into();
+                files.map(|(name, place)| (name, read(place))).collect()
+            };
+            let (ours, theirs) = (state(&mut host), state(&mut guest));
+            assert_eq!(ours, theirs);
+            ours
+        }
+    }
+
+    #[test]
+    fn changes_made_apart_are_merged() {
+        let pair = Pair::new();
+        let write = |who: usize, name: &str, text: &str| {
+            fs::write(pair.file(who, name), text).unwrap();
+        };
+        let rename = |who: usize, old: &str, new: &str| {
+            fs::rename(pair.file(who, old), pair.file(who, new)).unwrap();
+        };
+        let delete = |who: usize, name: &str| fs::remove_file(pair.file(who, name)).unwrap();
+        for name in ["both", "host", "guest", "edited", "moved", "met"] {
+            write(0, name, &format!("{name} one two"));
+        }
+        write(0, "x.png", "\0old");
+        write(0, "y.png", "\0same");
+        assert_eq!(pair.meet(true).len(), 8);
+
+        write(0, "both", "zero both one two");
+        write(1, "both", "both one two three");
+        delete(0, "host");
+        delete(1, "guest");
+        // Deleted here, but with new work there.
+        delete(0, "edited");
+        write(1, "edited", "edited one two three");
+        rename(1, "moved", "renamed");
+        write(0, "moved", "moved one two more");
+        rename(0, "met", "met by host");
+        rename(1, "met", "met by guest");
+        write(0, "new", "by host");
+        write(1, "new", "by guest");
+        write(0, "x.png", "\0host");
+        write(1, "x.png", "\0guest");
+        write(1, "y.png", "\0changed");
+        let expected = [
+            ("both", "zero both one two three"),
+            ("edited", "edited one two three"),
+            ("met by host", "met one two"),
+            ("new", "by host"),
+            ("new 2", "by guest"),
+            ("renamed", "moved one two more"),
+            ("x 2.png", "\0guest"),
+            ("x.png", "\0host"),
+            ("y.png", "\0changed"),
+        ];
+        assert_eq!(pair.meet(true), files(&expected));
+        assert_eq!(pair.meet(true), files(&expected));
+    }
+
+    #[test]
+    fn after_a_crash_both_versions_stay() {
+        let pair = Pair::new();
+        fs::write(pair.file(0, "a.tex"), "a").unwrap();
+        pair.meet(false);
+        fs::write(pair.file(1, "a.tex"), "a typed").unwrap();
+        let expected = [("a 2.tex", "a typed"), ("a.tex", "a")];
+        assert_eq!(pair.meet(true), files(&expected));
+    }
+
+    #[test]
+    fn an_interrupted_return_does_no_harm() {
+        let pair = Pair::new();
+        for name in ["a.tex", "b.tex"] {
+            fs::write(pair.file(0, name), "one two").unwrap();
+        }
+        pair.meet(true);
+        fs::write(pair.file(1, "a.tex"), "one two three").unwrap();
+        fs::write(pair.file(0, "a.tex"), "zero one two").unwrap();
+        fs::write(pair.file(0, "new.tex"), "new").unwrap();
+        fs::rename(pair.file(0, "b.tex"), pair.file(0, "c.tex")).unwrap();
+        {
+            let [ours, theirs] = [0, 1].map(|it| Some(pair.stores[it].path()));
+            let host = SharedProject::share(pair.folders[0].path(), &[], ours).unwrap();
+            let mut guest = SharedProject::join(host.id(), theirs, || unreachable!()).unwrap();
+            assert!(guest.is_old());
+            for message in host.text_messages().unwrap() {
+                guest.take(message).unwrap();
+            }
+            guest.save(true).unwrap();
+        }
+        let expected = [
+            ("a.tex", "zero one two three"),
+            ("c.tex", "one two"),
+            ("new.tex", "new"),
+        ];
+        assert_eq!(pair.meet(true), files(&expected));
+    }
+
+    #[test]
+    fn a_copy_is_in_one_session_at_a_time() {
+        let pair = Pair::new();
+        let store = Some(pair.stores[0].path());
+        let host = SharedProject::share(pair.folders[0].path(), &[], store).unwrap();
+        assert!(SharedProject::share(pair.folders[0].path(), &[], store).is_err());
+        // Someone joins their own session, with the same memory.
+        let new_folder = || Ok(pair.folders[1].path().to_path_buf());
+        let guest = SharedProject::join(host.id(), store, new_folder).unwrap();
+        assert_eq!(guest.root(), pair.folders[1].path());
+        assert!(!guest.is_old());
+    }
+
+    #[test]
+    fn random_changes_made_apart_end_the_same() {
+        const NAMES: [&str; 5] = ["a.tex", "b.tex", "c.tex", "x.png", "y.png"];
+        for seed in 1..=150u64 {
+            let mut state = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+            let mut random = |below: usize| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                (state >> 20) as usize % below
+            };
+            let pair = Pair::new();
+            for step in 0..40 {
+                let who = random(2);
+                let (name, other) = (NAMES[random(5)], NAMES[random(5)]);
+                let (file, target) = (pair.file(who, name), pair.file(who, other));
+                match random(8) {
+                    0..=2 => {
+                        let old = fs::read_to_string(&file).unwrap_or_default();
+                        let start = if name.ends_with("png") { "\0" } else { "" };
+                        fs::write(file, format!("{start}{step}{old}")).unwrap();
+                    }
+                    3 if file.exists() && !target.exists() => fs::rename(file, target).unwrap(),
+                    4 if file.exists() => fs::remove_file(file).unwrap(),
+                    5 => drop(pair.meet(random(4) > 0)),
+                    _ => {}
+                }
+            }
+            pair.meet(true);
         }
     }
 

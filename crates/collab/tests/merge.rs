@@ -148,3 +148,9 @@ fn anchors_stay_with_their_text() {
     assert_eq!(ours.offset_of(b"nonsense"), None);
     assert_eq!(SharedText::new("").unwrap().anchor(0).map(|_| ()), Some(()));
 }
+
+#[test]
+fn two_versions_of_a_text_become_one() {
+    let merged = rustex_collab::merge_texts("one two", "zero one two", "one two three");
+    assert_eq!(merged.unwrap(), "zero one two three");
+}

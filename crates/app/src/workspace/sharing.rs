@@ -118,17 +118,26 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         match event {
-            SessionEvent::Arrived(main) => {
+            SessionEvent::Arrived { main, is_old } => {
                 let Some(root) = session.read(cx).root().map(Path::to_path_buf) else {
                     return;
                 };
-                self.show_folder(root.clone(), cx);
-                if let Some(main) = main {
-                    self.choose_main_file(Some(main.clone()), window, cx);
-                    self.open_path(main, window, cx);
+                for open in &self.documents {
+                    let document = &open.document;
+                    let is_inside = document
+                        .read(cx)
+                        .path()
+                        .is_some_and(|it| it.starts_with(&root));
+                    if is_inside {
+                        document.update(cx, |it, cx| it.merge_with_disk(window, cx));
+                    }
                 }
-                window.close_all_dialogs(cx);
-                self.status = format!("Joined. Your copy is in {}", root.display()).into();
+                let (main, is_old) = (main.clone(), *is_old);
+                // New text reaches the documents after this, and must be there
+                // before they are compared with the shared ones.
+                cx.defer_in(window, move |this, window, cx| {
+                    this.show_joined(root, main, is_old, window, cx);
+                });
             }
             SessionEvent::Files => {
                 self.scan_folder(cx);
@@ -145,6 +154,7 @@ impl Workspace {
                 self.status = format!("Someone deleted {name}. It is in your trash.").into();
             }
             SessionEvent::Ended(reason) => {
+                self.save_shared(cx);
                 self.session = None;
                 self.session_problem = Some(reason.clone());
                 self.status = reason.clone();
@@ -153,8 +163,57 @@ impl Workspace {
         cx.notify();
     }
 
+    fn show_joined(
+        &mut self,
+        root: PathBuf,
+        main: Option<PathBuf>,
+        is_old: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.folder.as_ref() == Some(&root) {
+            self.scan_folder(cx);
+            self.refresh_live_previews(cx);
+        } else {
+            self.show_folder(root.clone(), window, cx);
+        }
+        self.schedule_autosaves(cx);
+        if let Some(main) = main {
+            self.choose_main_file(Some(main.clone()), window, cx);
+            self.open_path(&main, window, cx);
+        }
+        window.close_all_dialogs(cx);
+        let root = root.display();
+        self.status = if is_old {
+            format!("Joined with your copy in {root}. Changes made apart were merged.")
+        } else {
+            format!("Joined. Your copy is in {root}")
+        }
+        .into();
+        cx.notify();
+    }
+
+    /// What the others have should be on disk too when a session ends.
+    fn save_shared(&mut self, cx: &mut Context<Self>) {
+        if self.session.is_none() {
+            return;
+        }
+        for open in &self.documents {
+            open.document.update(cx, |document, cx| {
+                if document.is_dirty()
+                    && document.path().is_some()
+                    && !document.conflicts_with_disk(cx)
+                {
+                    // Otherwise it stays marked as unsaved.
+                    document.save(cx).ok();
+                }
+            });
+        }
+    }
+
     /// Stops sharing or leaves. Everyone keeps their copy.
     pub(super) fn end_session(&mut self, cx: &mut Context<Self>) {
+        self.save_shared(cx);
         if let Some(open) = self.session.take() {
             open.session.update(cx, |session, cx| {
                 session.end("The session ended".into(), cx);
@@ -344,7 +403,7 @@ impl SharingPanel {
             })
             .child(div().border_t_1().border_color(cx.theme().border))
             .child(note(format!(
-                "Or join someone. The copy goes into {}.",
+                "Or join someone. The copy goes into {}, unless you have one from before.",
                 default_folder().display()
             )))
             .child(

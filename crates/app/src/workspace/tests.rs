@@ -656,7 +656,7 @@ fn a_joined_project_is_opened(cx: &mut TestAppContext) {
     let fixture = Fixture::new(&[("mine.txt", "mine")], cx);
     let theirs = tempfile::tempdir().unwrap();
     fs::write(theirs.path().join("main.txt"), "hello").unwrap();
-    let host = SharedProject::share(theirs.path(), &[]).unwrap();
+    let host = SharedProject::share(theirs.path(), &[], None).unwrap();
     let main = host.id_of(&theirs.path().join("main.txt")).unwrap();
     let place = tempfile::tempdir().unwrap();
     let session = fixture.update(cx, |this, window, cx| {
@@ -667,6 +667,7 @@ fn a_joined_project_is_opened(cx: &mut TestAppContext) {
     let welcome = Message::Welcome {
         // Names from others must not lead elsewhere.
         project: "../Thesis".into(),
+        id: host.id(),
         you: 3,
         main: Some("main.txt".into()),
     };

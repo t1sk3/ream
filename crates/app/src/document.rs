@@ -8,7 +8,7 @@ use gpui_kit::{
     App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Subscription, Task,
     Window,
 };
-use rustex_collab::SharedText;
+use rustex_collab::{SharedText, merge_texts};
 use rustex_project::{Recovery, TextFile, Unsaved};
 
 use crate::{
@@ -212,6 +212,21 @@ impl Document {
         self.forget_backup(cx);
         cx.notify();
         Ok(())
+    }
+
+    /// Takes over the text on disk, together with what is not saved yet.
+    pub fn merge_with_disk(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.dirty {
+            return self.reload(window, cx);
+        }
+        let Some(Ok(disk)) = self.file.as_mut().map(TextFile::read) else {
+            return;
+        };
+        if let Ok(merged) = merge_texts(&self.saved, &self.text(cx), &disk) {
+            self.saved = disk;
+            self.editor
+                .update(cx, |editor, cx| editor.replace_text(&merged, window, cx));
+        }
     }
 
     /// Replaces the text in the file and then here. The change can be undone.

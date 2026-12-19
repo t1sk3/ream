@@ -4,6 +4,8 @@ use anyhow::{Context as _, Result, ensure};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
 
+use crate::ProjectId;
+
 /// Stays with a file when it is renamed. Random, so that everyone can make one.
 pub type FileId = u64;
 
@@ -38,6 +40,8 @@ pub enum Message {
     /// The first files come after this, until [`Self::Ready`].
     Welcome {
         project: String,
+        /// Tells whether the guest has a copy already.
+        id: ProjectId,
         you: u64,
         /// The file to build, if the host chose one.
         main: Option<String>,

@@ -167,6 +167,7 @@ impl Workspace {
         } else {
             self.activate(self.active, window, cx);
         }
+        self.refresh_live_previews(cx);
     }
 
     pub(super) fn delete(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
@@ -243,6 +244,7 @@ impl Workspace {
             .position(|it| Some(&it.document) == active.as_ref())
             .unwrap_or_else(|| self.active.min(self.documents.len().saturating_sub(1)));
         self.activate(active, window, cx);
+        self.refresh_live_previews(cx);
     }
 }
 

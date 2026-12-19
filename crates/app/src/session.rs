@@ -23,8 +23,13 @@ use crate::shared_editor::{Changed, PeerCaret, SharedEditor};
 const HOST: Peer = 0;
 
 pub enum SessionEvent {
-    /// A joined project is complete. Comes with the file to build.
-    Arrived(Option<PathBuf>),
+    /// A joined project is complete.
+    Arrived {
+        /// The file to build.
+        main: Option<PathBuf>,
+        /// Whether it goes on with the copy from an earlier session.
+        is_old: bool,
+    },
     /// Files on disk changed: new ones, images, or texts that are not open.
     Files,
     /// Someone renamed a file.
@@ -80,6 +85,7 @@ pub struct Session {
     /// What the others know about our caret.
     sent: Option<Place>,
     writing: Option<Task<()>>,
+    remembering: Option<Task<()>>,
     problem: Option<SharedString>,
     _events: Task<()>,
 }
@@ -94,7 +100,7 @@ impl Session {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Self> {
-        let project = SharedProject::share(root, open)?;
+        let project = SharedProject::share(root, open, Some(&store()))?;
         let (host, events) = host(Reach::Internet);
         let mut this = Self::new(Line::Host(host), root.to_path_buf());
         this._events = Self::listen(events, window, cx);
@@ -137,6 +143,7 @@ impl Session {
             active: None,
             sent: None,
             writing: None,
+            remembering: None,
             problem: None,
             _events: Task::ready(()),
         }
@@ -161,6 +168,11 @@ impl Session {
 
     pub fn is_host(&self) -> bool {
         self.invite.is_some() || matches!(self.line, Line::Host(_))
+    }
+
+    /// Whether the files on disk and those of the session belong together.
+    pub fn is_complete(&self) -> bool {
+        !matches!(self.stage, Stage::Receiving(_))
     }
 
     pub fn stage(&self) -> &Stage {
@@ -260,6 +272,9 @@ impl Session {
     pub fn end(&mut self, reason: SharedString, cx: &mut Context<Self>) {
         self.line = Line::Closed(Vec::new());
         self.write_files(cx);
+        self.remember(true, cx);
+        // Lets go of the folder, so that it can be shared again.
+        self.project = None;
         self.carets.clear();
         self.show_carets(cx);
         self.open.clear();
@@ -276,6 +291,7 @@ impl Session {
             peer,
             Message::Welcome {
                 project: name.to_string_lossy().into_owned(),
+                id: project.id(),
                 you: peer,
                 main: self.main.clone(),
             },
@@ -357,11 +373,18 @@ impl Session {
             message => message,
         };
         match message {
-            Message::Welcome { project, you, main } if self.project.is_none() => {
+            Message::Welcome {
+                project,
+                id,
+                you,
+                main,
+            } if self.project.is_none() => {
                 self.me = you;
                 self.main = main;
-                let root = new_folder(&self.destination, &project)?;
-                self.project = Some(for_tests(SharedProject::empty(root)));
+                let new_folder = || new_folder(&self.destination, &project);
+                let store = (!cfg!(test)).then(store);
+                let project = SharedProject::join(id, store.as_deref(), new_folder)?;
+                self.project = Some(for_tests(project));
                 self.stage = Stage::Receiving(0);
             }
             Message::Welcome { .. } => {}
@@ -390,10 +413,16 @@ impl Session {
                 }
             }
             Message::Ready => {
+                let Some(project) = &mut self.project else {
+                    return Ok(());
+                };
+                let news = project.arrived()?;
+                let is_old = project.is_old();
+                let main = self.main.as_ref().map(|it| project.root().join(it));
+                let main = main.filter(|it| it.is_file());
                 self.stage = Stage::Live;
-                let main = self.main.as_ref().zip(self.root());
-                let main = main.map(|(main, root)| root.join(main));
-                cx.emit(SessionEvent::Arrived(main.filter(|it| it.is_file())));
+                self.send_all(news);
+                cx.emit(SessionEvent::Arrived { main, is_old });
             }
             Message::People(people) => {
                 self.people = people;
@@ -424,9 +453,12 @@ impl Session {
                 if let Some(open) = self.open.iter().find(|it| it.id == id) {
                     open.editor
                         .update(cx, |editor, cx| editor.receive(update, window, cx))?;
-                } else {
+                    // A caret right at the change may belong behind it.
+                    self.show_carets(cx);
+                } else if is_live {
                     self.write_soon(cx);
                 }
+                self.remember_soon(cx);
             }
             Change::Files if is_live => cx.emit(SessionEvent::Files),
             Change::Moved { from, to } if is_live => cx.emit(SessionEvent::Moved { from, to }),
@@ -465,7 +497,7 @@ impl Session {
         editor: &Entity<SharedEditor>,
         cx: &mut Context<Self>,
     ) -> Result<()> {
-        let Some(project) = &self.project else {
+        let Some(project) = self.project.as_ref().filter(|_| self.is_complete()) else {
             return Ok(());
         };
         let id = project.id_of(file);
@@ -543,7 +575,11 @@ impl Session {
             return;
         };
         match project.record(open.id, editor.read(cx).document()) {
-            Ok(Some(message)) => self.send(message, None),
+            Ok(Some(message)) => {
+                self.send(message, None);
+                self.show_carets(cx);
+                self.remember_soon(cx);
+            }
             Ok(None) => {}
             Err(error) => {
                 self.problem = Some(format!("A change was not shared: {error:#}").into());
@@ -621,15 +657,38 @@ impl Session {
         }));
     }
 
+    fn remember_soon(&mut self, cx: &mut Context<Self>) {
+        if self.remembering.is_some() {
+            return;
+        }
+        self.remembering = Some(cx.spawn(async move |this, cx| {
+            let pause = cx.background_executor().timer(Duration::from_secs(10));
+            pause.await;
+            this.update(cx, |this, cx| this.remember(false, cx)).ok();
+        }));
+    }
+
+    /// Keeps what is needed to go on in a later session.
+    fn remember(&mut self, is_over: bool, cx: &mut Context<Self>) {
+        self.remembering = None;
+        if let Some(project) = &mut self.project
+            && let Err(error) = project.save(is_over)
+        {
+            self.problem = Some(format!("{error:#}").into());
+            cx.notify();
+        }
+    }
+
     /// Brings files that are not in an editor up to date on disk.
     pub fn write_files(&mut self, cx: &mut Context<Self>) {
         self.writing = None;
         let open = self.open_files();
-        let Some(project) = &mut self.project else {
+        // A copy from last time is merged as a whole.
+        let Some(project) = self.project.as_mut().filter(|_| self.stage == Stage::Live) else {
             return;
         };
         match project.write_files(&open) {
-            Ok(true) if self.stage == Stage::Live => cx.emit(SessionEvent::Files),
+            Ok(true) => cx.emit(SessionEvent::Files),
             Ok(_) => {}
             Err(error) => {
                 self.problem = Some(format!("Cannot write a file: {error:#}").into());
@@ -699,6 +758,12 @@ pub fn color_of(person: Peer) -> Hsla {
     hsla(HUES[(person % 7) as usize], 0.65, 0.42, 1.)
 }
 
+/// Where sessions are remembered.
+fn store() -> PathBuf {
+    let data = dirs::data_local_dir().unwrap_or_else(std::env::temp_dir);
+    data.join("rustex").join("sessions")
+}
+
 /// Where joined projects go.
 pub fn default_folder() -> PathBuf {
     dirs::document_dir()
@@ -712,7 +777,7 @@ impl Session {
     /// A host without a network, for tests.
     pub fn offline(root: &Path, open: &[(PathBuf, Vec<u8>)]) -> Self {
         let mut this = Self::new(Line::Closed(Vec::new()), root.to_path_buf());
-        this.project = Some(for_tests(SharedProject::share(root, open).unwrap()));
+        this.project = Some(for_tests(SharedProject::share(root, open, None).unwrap()));
         this.invite = Some("invite".into());
         this.stage = Stage::Live;
         this
