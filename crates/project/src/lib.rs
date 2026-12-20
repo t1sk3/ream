@@ -2,6 +2,7 @@
 
 mod edit;
 mod folder;
+pub mod history;
 pub mod manage;
 mod recovery;
 mod text_file;

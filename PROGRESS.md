@@ -2,14 +2,14 @@
 
 <!-- progress -->
 ```text
-Everything   ███████████████████████████░░░  90%  80 of 88 steps
+Everything   ███████████████████████████░░░  92%  81 of 88 steps
 
 0 █████████████████░░░  6/7  foundation and risk checks
 1 ████████████████████ 21/21 MVP
 2 ████████████████████  5/5  full download manager
 3 ████████████████████  7/7  AI chat over ACP
 4 ████████████████████ 11/11 serverless collaboration
-5 ████████████████░░░░  4/5  always available
+5 ████████████████████  5/5  always available
 6 ████████████████████ 26/26 complete writing environment
 7 ░░░░░░░░░░░░░░░░░░░░  0/6  packaging and 1.0
 ```
@@ -21,7 +21,7 @@ Follows the milestones in [PLAN.md](PLAN.md). Last updated 2026-12-20.
 
 ## Now
 
-Milestone 0 is done except for the items marked open. All steps of milestone 1, the MVP, are done; the user has tried it on their own machines and reports that everything works. Milestone 4, working together, is done. Milestone 6, the writing environment, is done. Milestone 5, projects that stay available, is nearly done: `rustex-node`, sealed projects on a server, sharing through a synced folder and new keys work. Next is history with named versions. Milestone 2, the download manager, is done. Milestone 3, AI chat, is done, and will be looked at again before 1.0.
+Milestone 0 is done except for the items marked open. All steps of milestone 1, the MVP, are done; the user has tried it on their own machines and reports that everything works. Milestone 4, working together, is done. Milestone 6, the writing environment, is done. Milestone 5, projects that stay available, is done. Next is milestone 7, packaging and 1.0. Milestone 2, the download manager, is done. Milestone 3, AI chat, is done, and will be looked at again before 1.0.
 
 ## Milestone 0: foundation and risk checks
 
@@ -95,7 +95,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - [x] Blind mode: "Keep it sealed" puts a project on the user's server, which keeps only encrypted changes (ChaCha20-Poly1305) and cannot read them. There is no host: file names are kept in a mergeable document too, so every copy works out the same names, whatever order changes arrive in; when two files want one name, the older keeps it. Members get in with a secret that comes from the key, which the server never learns. What is saved reaches the others within seconds; it is not live typing, and there are no carets or chat. Tested with three copies and 400 random series of changes, through the server and its restart, and tried in two windows over the internet. The container was also built and started here.
 - [x] Sharing through a folder that a sync program keeps the same everywhere (Nextcloud, Syncthing, Dropbox), with the same sealed changes. WebDAV and S3 are not spoken directly; their sync programs do that. The system's folder dialog could not be shown here, so this was only tested without a window.
 - [x] A new key shuts people out: "Change the key…" seals everything again, and on a server only the new key gets in. Those who stay need the new invite; pasting it adds the key to their copy. People are not listed in a sealed project, so there is nobody to pick: whoever does not get the new invite is out. They keep what they had.
-- [ ] History with named versions, compare and restore; backup export
+- [x] History: versions of the whole project with a name, kept in `.rustex/history` with each content stored once. Compare with now, with the changes of a text file shown; bring back one file or the whole project, after keeping how it was. A version is kept by itself when a project that changed more than a day ago is opened; 30 automatic ones are kept. "Export Backup…" writes the project and its comments into a zip file. Tried in a window: keep, change, compare, show, restore.
 
 ## Milestone 6: complete writing environment
 
@@ -181,6 +181,8 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 
 - **The random sharing test failed on GitHub** where `a.tex` and `A.tex` are the same file. The test renamed `a.tex` by calling it `A.tex`, so Rustex did not know which file was meant. The app takes names from the folder itself and was not affected. The test now does the same, and `scripts/check-ignoring-case.sh` runs these tests on such a disk on Linux. That showed that Linux ignores renames that only change case there; Rustex now goes through another name.
 - **No close button on GNOME.** GNOME leaves the title bar to each application, and the window was only ever tried under X11, where the desktop draws one. Rustex now draws its own where needed. Windows are also tried in a headless GNOME session from now on.
+- **Two versions in one millisecond had the same name**, so the second replaced the first. It only showed when the test of the history ran together with all others. Names now count up when one is taken.
+- **The history window read the workspace while the workspace was opening it**, which ends the program. A test caught it before it was tried by hand.
 - **Shortcuts died.** With no document open, or with the chat open before an agent ran, nothing had the focus and no shortcut worked, not even saving. Now the window itself takes the focus when nothing else has it.
 
 ## Known gaps

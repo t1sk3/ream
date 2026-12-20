@@ -38,6 +38,7 @@ fn menus(state: &MenuState) -> Vec<Menu> {
     let line = MenuItem::separator;
     let document = |item: MenuItem| item.disabled(!state.has_document);
     let preview = |item: MenuItem| item.disabled(!state.has_preview);
+    let folder = |item: MenuItem| item.disabled(!state.has_folder);
     let theme = |item: MenuItem, choice| item.checked(state.appearance == choice);
     let mut menus = Vec::new();
     if cfg!(target_os = "macos") {
@@ -61,6 +62,9 @@ fn menus(state: &MenuState) -> Vec<Menu> {
         preview(MenuItem::action("Export PDF…", ws::ExportPdf)),
         preview(MenuItem::action("Export Pages as PNG…", ws::ExportPng)),
         preview(MenuItem::action("Export Pages as SVG…", ws::ExportSvg)),
+        folder(MenuItem::action("Export Backup…", ws::ExportBackup)),
+        line(),
+        folder(MenuItem::action("History…", ws::ShowHistory)),
         line(),
         document(MenuItem::action("Close Tab", ws::CloseTab)),
     ];

@@ -63,6 +63,7 @@ mod fonts_offer;
 mod friends;
 mod git_panel;
 mod go_to;
+mod history;
 mod import;
 mod insert_code;
 mod insert_files;
@@ -128,6 +129,8 @@ gpui_kit::actions!(
         ShowFonts,
         ShowAgents,
         ShowSharing,
+        ShowHistory,
+        ExportBackup,
         ToggleSessionChat,
         ToggleComments,
         AddComment,
@@ -802,6 +805,7 @@ impl Workspace {
         // A session belongs to one folder.
         self.end_session(cx);
         self.show_folder(folder, window, cx);
+        self.keep_daily_version(cx);
         self.open_sealed(cx);
         self.return_to_server(window, cx);
     }
@@ -2421,6 +2425,12 @@ impl Render for Workspace {
             }))
             .on_action(after_menu(cx, |this, _: &ShowSharing, window, cx| {
                 this.open_sharing(window, cx);
+            }))
+            .on_action(after_menu(cx, |this, _: &ShowHistory, window, cx| {
+                this.open_history(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ExportBackup, window, cx| {
+                this.export_backup(window, cx);
             }))
             .on_action(after_menu(cx, |this, _: &ToggleSessionChat, window, cx| {
                 this.toggle_session_chat(window, cx);

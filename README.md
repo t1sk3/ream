@@ -143,10 +143,6 @@ In Rustex, choose *Use your own server…* under "Work Together…", paste the c
 
 Kept this way, the server can read the projects on it. *Keep it sealed* is for servers you do not want to trust: the server then keeps only encrypted changes that it cannot read, and only people with the invite can. What you save reaches the others within a few seconds, but you do not see each other type. *Change the key…* shuts out whoever does not get the new invite; they keep what they had.
 
-### Without being online together
-
-*Share through a folder…* shares a project through a folder that a sync program such as Nextcloud, Syncthing or Dropbox keeps the same on everyone's computer. Everything in it is encrypted, so the sync service cannot read it. Send the invite to the others; they paste it under "Work Together…" and choose their own copy of that folder. What you save reaches them when the folder is synced, and theirs reaches you, without anyone needing to be online at the same time.
-
 `packaging/node` has a container file and a systemd service. With a container:
 
 ```sh
@@ -156,6 +152,16 @@ podman exec rustex-node rustex-node code
 ```
 
 `rustex-node --help` lists its options: `--data` for the folder that it keeps everything in, `--relay` for your own relay and `--local` for the same network only.
+
+### Without being online together
+
+*Share through a folder…* shares a project through a folder that a sync program such as Nextcloud, Syncthing or Dropbox keeps the same on everyone's computer. Everything in it is encrypted, so the sync service cannot read it. Send the invite to the others; they paste it under "Work Together…" and choose their own copy of that folder. What you save reaches them when the folder is synced, and theirs reaches you, without anyone needing to be online at the same time.
+
+### History
+
+*File → History…* keeps versions of the whole project under a name of your choosing, such as "Sent to my supervisor". Compare one with the project as it is now, see what changed in a file, bring back one file, or go back to the version entirely; how the project was just before is kept too. Rustex also keeps a version by itself when you open a project that has changed for more than a day, and lets older automatic ones go after 30. Versions are kept inside the project, in `.rustex/history`, so they move with it. This works without Git.
+
+*File → Export Backup…* writes the whole project, with its comments, into one zip file.
 
 ### Typst packages and fonts
 

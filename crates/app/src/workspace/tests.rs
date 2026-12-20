@@ -2255,3 +2255,61 @@ fn a_sealed_project_on_a_server(cx: &mut TestAppContext) {
 fn fixture_disk_has(fixture: &Fixture, text: &str) -> bool {
     fs::read_to_string(fixture.folder.path().join("main.typ")).is_ok_and(|it| it.contains(text))
 }
+
+#[gpui_kit::test]
+fn versions_of_a_project(cx: &mut TestAppContext) {
+    use super::history::HistoryPanel;
+    let fixture = Fixture::new(&[("main.typ", "first")], cx);
+    fixture.open("main.typ", cx);
+    let panel = fixture.update(cx, |this, window, cx| {
+        let workspace = cx.entity().downgrade();
+        let folder = this.folder.clone().unwrap();
+        cx.new(|cx| HistoryPanel::new(workspace, folder, window, cx))
+    });
+    // Like clicks in the dialog, outside of the workspace.
+    let on_panel =
+        |cx: &mut TestAppContext,
+         act: &dyn Fn(&mut HistoryPanel, &mut Window, &mut Context<HistoryPanel>)| {
+            cx.update_window(fixture.window, |_, window, cx| {
+                panel.update(cx, |it, cx| act(it, window, cx));
+            })
+            .unwrap();
+            cx.run_until_parked();
+        };
+    on_panel(cx, &|it, window, cx| {
+        it.name
+            .update(cx, |it, cx| it.set_value("Draft", window, cx));
+        it.keep(window, cx);
+        assert_eq!(it.versions.len(), 1);
+        assert_eq!(it.versions[0].name, "Draft");
+    });
+    fixture.type_text("changed ", cx);
+    fixture.update(cx, |this, window, cx| {
+        this.open_history(window, cx);
+        window.close_all_dialogs(cx);
+    });
+    assert_eq!(fixture.disk("main.typ"), "changed first");
+    fs::write(fixture.folder.path().join("extra.typ"), "extra").unwrap();
+    on_panel(cx, &|it, window, cx| {
+        {
+            let draft = it.versions[0].clone();
+            it.compare(draft.clone(), cx);
+            // The first click only asks.
+            it.go_back(draft.clone(), window, cx);
+            assert_eq!(it.versions.len(), 1);
+            it.go_back(draft, window, cx);
+        }
+    });
+    cx.run_until_parked();
+    assert_eq!(fixture.disk("main.typ"), "first");
+    assert!(!fixture.folder.path().join("extra.typ").exists());
+    fixture.update(cx, |this, _, cx| {
+        let document = this.active_document().unwrap().read(cx);
+        assert_eq!(document.text(cx), "first");
+    });
+    let versions = rustex_project::history::History::new(fixture.folder.path())
+        .versions()
+        .unwrap();
+    assert_eq!(versions.len(), 2);
+    assert!(versions[0].files.contains_key("extra.typ"));
+}
