@@ -3,17 +3,18 @@ use std::{ops::Range, rc::Rc};
 use anyhow::{Context as _, Result};
 use gpui_kit::{
     App, AppContext as _, Bounds, ContentMask, Context, Entity, EventEmitter, FocusHandle,
-    Focusable, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Render,
-    SharedString, Styled as _, Subscription, TextAlign, TextRun, Window,
+    Focusable, Hsla, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent,
+    MouseMoveEvent, ParentElement as _, Pixels, Point, Render, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Subscription, TextAlign, TextRun, Window,
     base::input::{
-        Diagnostic, DiagnosticSeverity, InputEditsEvent, Position, RangeDecoration,
+        Diagnostic, DiagnosticSeverity, Enter, InputEditsEvent, Position, RangeDecoration,
         RangeDecorationCollection, RangeDecorationStyle, Redo, RopeExt as _, TextDecoration,
         TextDecorationCollection, Undo, highlight_characters,
     },
     canvas,
     component::{
         ActiveTheme as _, Theme,
-        input::{Editor, EditorState},
+        input::{Editor, EditorState, default_context_menu},
     },
     div, fill, point, px, size, white,
 };
@@ -21,10 +22,44 @@ use rustex_collab::SharedText;
 use rustex_project::TextEdit;
 use rustex_typeset::Problem;
 
-use crate::{language_server::LanguageFeatures, languages::bibtex, workspace::comment_color};
+use crate::{
+    language_server::LanguageFeatures,
+    languages::bibtex,
+    text_commands::{self, Change, Selection},
+    workspace::{AddComment, comment_color},
+};
+
+gpui_kit::actions!(
+    editor,
+    [
+        ToggleLineComment,
+        SelectNextOccurrence,
+        SelectLine,
+        DeleteLine,
+        InsertLineBelow,
+        MoveLineUp,
+        MoveLineDown,
+        DuplicateLineUp,
+        DuplicateLineDown,
+        Bold,
+        Italic,
+        Underline,
+        Formula
+    ]
+);
 
 /// The text changed, by whoever.
 pub struct Changed;
+
+/// What the mouse does above the text.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Pointed {
+    /// It is on text with these comments. They can be shown at that place.
+    Comments(Vec<u64>, Point<Pixels>),
+    Nothing,
+    /// The user types, clicks or scrolls.
+    Busy,
+}
 
 /// Where a collaborator is in the document, in bytes.
 #[derive(Debug, Clone, PartialEq)]
@@ -53,6 +88,8 @@ pub struct SharedEditor {
     /// Text with comments, by their number.
     comments: Vec<(u64, Range<usize>)>,
     comment_marks: RangeDecorationCollection,
+    /// Those under the mouse.
+    pointed: Vec<u64>,
     /// The user may only look.
     read_only: bool,
     language: &'static str,
@@ -61,6 +98,7 @@ pub struct SharedEditor {
 }
 
 impl EventEmitter<Changed> for SharedEditor {}
+impl EventEmitter<Pointed> for SharedEditor {}
 
 impl SharedEditor {
     pub fn new(
@@ -106,6 +144,7 @@ impl SharedEditor {
             peer_selections,
             comments: Vec::new(),
             comment_marks,
+            pointed: Vec::new(),
             read_only: false,
             language,
             colors,
@@ -205,6 +244,87 @@ impl SharedEditor {
             apply_edit(state, &edit, window, cx);
             state.set_selected_range(caret..caret, cx);
         });
+    }
+
+    /// Changes the text with one of the [`text_commands`]. Returns whether it
+    /// did anything.
+    fn command(
+        &mut self,
+        command: impl FnOnce(&str, &[Selection]) -> Option<Change>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let state = self.state.read(cx);
+        if self.read_only || state.is_composing() {
+            return false;
+        }
+        let text = state.text().to_string();
+        let Some(change) = command(&text, &state.selections()) else {
+            return false;
+        };
+        self.state.update(cx, |state, cx| {
+            // From the back, so that the places of the others stay right.
+            for edit in change.edits.iter().rev() {
+                apply_edit(state, edit, window, cx);
+            }
+            state.set_selections(change.selections, cx);
+        });
+        true
+    }
+
+    fn select(
+        &mut self,
+        select: impl FnOnce(&str, &[Selection]) -> Option<Vec<Selection>>,
+        cx: &mut Context<Self>,
+    ) {
+        self.state.update(cx, |state, cx| {
+            let text = state.text().to_string();
+            if let Some(selections) = select(&text, &state.selections()) {
+                state.set_selections(selections, cx);
+                cx.notify();
+            }
+        });
+    }
+
+    /// Puts code around the selection, if the language has any for that.
+    fn wrap(
+        &mut self,
+        latex: (&str, &str),
+        typst: (&str, &str),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (before, after) = match self.language {
+            "latex" => latex,
+            "typst" => typst,
+            _ => return,
+        };
+        self.command(
+            |text, selections| Some(text_commands::wrap(text, selections, before, after)),
+            window,
+            cx,
+        );
+    }
+
+    fn toggle_comment(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let sign = match self.language {
+            "latex" | "bibtex" => "%",
+            "typst" => "//",
+            _ => return,
+        };
+        self.command(
+            |text, selections| Some(text_commands::toggle_comment(text, selections, sign)),
+            window,
+            cx,
+        );
+    }
+
+    fn close_environment(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let close = |text: &str, selections: &[Selection]| match selections {
+            [(range, _)] if range.is_empty() => text_commands::close_environment(text, range.end),
+            _ => None,
+        };
+        self.language == "latex" && self.command(close, window, cx)
     }
 
     /// Puts the caret at the start of a line, counted from 1.
@@ -325,6 +445,46 @@ impl SharedEditor {
         self.comments = comments;
         self.show_comments(cx);
         cx.notify();
+    }
+
+    fn point(&mut self, place: Option<Point<Pixels>>, cx: &mut Context<Self>) {
+        let state = self.state.read(cx);
+        let mut found = Vec::new();
+        let mut below = None;
+        if let Some(place) = place
+            && !self.comments.is_empty()
+        {
+            let (offset, _) = state.index_for_mouse_position(place);
+            let here = self.comments.iter().filter(|it| it.1.contains(&offset));
+            found.extend(here.map(|it| it.0));
+            // Beside the mouse, but not on the line that is being read.
+            let line = state.range_to_bounds(&(offset..offset));
+            below = line.map(|it| point(place.x, it.bottom() + px(4.)));
+        }
+        if found != self.pointed {
+            self.pointed.clone_from(&found);
+            cx.emit(match below {
+                Some(below) if !found.is_empty() => Pointed::Comments(found, below),
+                _ => Pointed::Nothing,
+            });
+        }
+    }
+
+    fn stop_pointing(&mut self, cx: &mut Context<Self>) {
+        self.pointed.clear();
+        cx.emit(Pointed::Busy);
+    }
+
+    /// A click with the right button outside the selection moves the caret, so
+    /// that the menu is about the text under the mouse.
+    fn prepare_menu(&mut self, place: Point<Pixels>, cx: &mut Context<Self>) {
+        self.state.update(cx, |state, cx| {
+            let (offset, _) = state.index_for_mouse_position(place);
+            let range = state.selected_range();
+            if range.is_empty() || !(range.start..=range.end).contains(&offset) {
+                state.set_selected_range(offset..offset, cx);
+            }
+        });
     }
 
     fn show_comments(&self, cx: &mut Context<Self>) {
@@ -570,9 +730,28 @@ impl Render for SharedEditor {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let state = self.state.clone();
         let peers = self.peers.clone();
+        let menu_state = self.state.clone();
         div()
+            .id("shared-editor")
             .relative()
             .size_full()
+            .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
+                let is_dragging = event.pressed_button.is_some();
+                this.point((!is_dragging).then_some(event.position), cx);
+            }))
+            .on_hover(cx.listener(|this, is_over: &bool, _, cx| {
+                if !is_over {
+                    this.point(None, cx);
+                }
+            }))
+            .on_scroll(cx.listener(|this, _, _, cx| this.stop_pointing(cx)))
+            .capture_key_down(cx.listener(|this, _, _, cx| this.stop_pointing(cx)))
+            .capture_any_mouse_down(cx.listener(|this, event: &MouseDownEvent, _, cx| {
+                this.stop_pointing(cx);
+                if event.button == MouseButton::Right {
+                    this.prepare_menu(event.position, cx);
+                }
+            }))
             // The editor's own history does not know whose edit is whose.
             .capture_action(cx.listener(|this, _: &Undo, window, cx| {
                 cx.stop_propagation();
@@ -582,9 +761,71 @@ impl Render for SharedEditor {
                 cx.stop_propagation();
                 this.redo(window, cx);
             }))
+            .capture_action(cx.listener(|this, action: &Enter, window, cx| {
+                if !action.secondary && !action.shift && this.close_environment(window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .on_action(cx.listener(|this, _: &ToggleLineComment, window, cx| {
+                this.toggle_comment(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &SelectNextOccurrence, _, cx| {
+                this.select(text_commands::select_next, cx);
+            }))
+            .on_action(cx.listener(|this, _: &SelectLine, _, cx| {
+                this.select(|text, it| Some(text_commands::select_lines(text, it)), cx);
+            }))
+            .on_action(cx.listener(|this, _: &DeleteLine, window, cx| {
+                let delete = |text: &str, it: &[_]| Some(text_commands::delete_lines(text, it));
+                this.command(delete, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &InsertLineBelow, window, cx| {
+                let at = this.state.read(cx).cursor();
+                this.command(
+                    |text, _| Some(text_commands::line_below(text, at)),
+                    window,
+                    cx,
+                );
+            }))
+            .on_action(cx.listener(|this, _: &MoveLineUp, window, cx| {
+                let up = |text: &str, it: &[_]| text_commands::move_lines(text, &it[0], false);
+                this.command(up, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &MoveLineDown, window, cx| {
+                let down = |text: &str, it: &[_]| text_commands::move_lines(text, &it[0], true);
+                this.command(down, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &DuplicateLineUp, window, cx| {
+                let copy = |text: &str, it: &[_]| {
+                    Some(text_commands::duplicate_lines(text, &it[0], false))
+                };
+                this.command(copy, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &DuplicateLineDown, window, cx| {
+                let copy =
+                    |text: &str, it: &[_]| Some(text_commands::duplicate_lines(text, &it[0], true));
+                this.command(copy, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &Bold, window, cx| {
+                this.wrap(("\\textbf{", "}"), ("*", "*"), window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &Italic, window, cx| {
+                this.wrap(("\\emph{", "}"), ("_", "_"), window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &Underline, window, cx| {
+                this.wrap(("\\underline{", "}"), ("#underline[", "]"), window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &Formula, window, cx| {
+                this.wrap(("$", "$"), ("$", "$"), window, cx);
+            }))
             .child(
                 Editor::new(&self.state)
                     .readonly(self.read_only)
+                    .context_menu(move |menu, _, cx| {
+                        let state = menu_state.read(cx);
+                        let menu = menu.menu("Comment…", Box::new(AddComment)).separator();
+                        default_context_menu(menu, state.context_menu_capabilities())
+                    })
                     .bordered(false)
                     .size_full(),
             )

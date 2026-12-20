@@ -6,9 +6,9 @@ use std::{
 };
 
 use gpui_kit::{
-    App, AppContext as _, Context, Entity, Focusable as _, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _,
-    Subscription, WeakEntity, Window,
+    App, AppContext as _, Context, Div, Entity, Focusable as _, Hsla, InteractiveElement as _,
+    IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _,
+    Styled as _, Subscription, WeakEntity, Window,
     component::{
         ActiveTheme as _, Sizable as _,
         button::{Button, ButtonVariants as _},
@@ -23,16 +23,17 @@ use rustex_collab::{
     comments::{Comment, Comments, Note, State, now},
 };
 
-use super::Workspace;
+use super::{Workspace, comment_popup::CommentPopup};
 use crate::{document::Document, settings::Settings};
 
 /// The comments of the open folder.
 #[derive(Default)]
 pub(super) struct ProjectComments {
-    all: Comments,
+    pub all: Comments,
     /// Why they cannot be read. Nothing is written then.
     problem: Option<SharedString>,
     pub panel: Option<Entity<CommentPanel>>,
+    pub popup: CommentPopup,
 }
 
 /// What the user is writing.
@@ -270,6 +271,18 @@ impl Workspace {
         }
     }
 
+    /// Lets the user write an answer in the panel.
+    pub(super) fn answer_comment(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+        if self.comments.panel.is_none() {
+            self.toggle_comments(window, cx);
+        }
+        if let Some(panel) = &self.comments.panel {
+            panel.update(cx, |panel, cx| {
+                panel.write(Target::Answer(id), window, cx);
+            });
+        }
+    }
+
     pub(super) fn change_comment(&mut self, id: u64, state: State, cx: &mut Context<Self>) {
         if let Some(mut comment) = self.comments.all.get(id).cloned() {
             comment.set_state(state);
@@ -370,6 +383,24 @@ fn age(time: u64) -> String {
     format!("{count} {unit}{plural} ago")
 }
 
+/// What people wrote, with who and when.
+pub(super) fn render_notes(comment: &Comment, muted: Hsla) -> Vec<Div> {
+    let notes = comment.notes.iter().map(|note| {
+        div()
+            .child(
+                div()
+                    .flex()
+                    .gap_2()
+                    .text_xs()
+                    .text_color(muted)
+                    .child(div().min_w_0().truncate().child(note.author.clone()))
+                    .child(div().flex_none().child(age(note.time))),
+            )
+            .child(div().child(note.text.clone()))
+    });
+    notes.collect()
+}
+
 impl CommentPanel {
     fn new(workspace: &Entity<Workspace>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let input = cx.new(|cx| {
@@ -468,23 +499,7 @@ impl CommentPanel {
         let id = comment.id;
         let theme = cx.theme();
         let muted = theme.muted_foreground;
-        let notes: Vec<_> = comment
-            .notes
-            .iter()
-            .map(|note| {
-                div()
-                    .child(
-                        div()
-                            .flex()
-                            .gap_2()
-                            .text_xs()
-                            .text_color(muted)
-                            .child(div().min_w_0().truncate().child(note.author.clone()))
-                            .child(div().flex_none().child(age(note.time))),
-                    )
-                    .child(div().child(note.text.clone()))
-            })
-            .collect();
+        let notes = render_notes(comment, muted);
         let act = |id: &'static str, label: &'static str| {
             Button::new((id, comment.id)).xsmall().ghost().label(label)
         };

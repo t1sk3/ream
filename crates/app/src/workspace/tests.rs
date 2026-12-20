@@ -1152,3 +1152,97 @@ fn files_that_are_not_text_open_in_a_viewer(cx: &mut TestAppContext) {
     fixture.press(key!("s"), cx);
     assert_eq!(fixture.disk("a.typ"), "#image(\"img/logo.png\")\nText");
 }
+
+#[gpui_kit::test]
+fn shortcuts_change_the_text(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.tex", "one\ntwo"), ("b.typ", "bee")], cx);
+    fixture.open("a.tex", cx);
+    let text = |cx: &mut TestAppContext| {
+        fixture.workspace.read_with(cx, |this, cx| {
+            let document = this.active_document().unwrap().read(cx);
+            document.editor.read(cx).text()
+        })
+    };
+    fixture.press(key!("/"), cx);
+    assert_eq!(text(cx), "% one\ntwo");
+    fixture.press(key!("/"), cx);
+    fixture.press("alt-down", cx);
+    assert_eq!(text(cx), "two\none");
+    fixture.press(key!("d"), cx);
+    fixture.press(key!("b"), cx);
+    assert_eq!(text(cx), "two\n\\textbf{one}");
+    fixture.press(key!("z"), cx);
+    assert!(!text(cx).contains("textbf"));
+
+    fixture.press(key!("a"), cx);
+    fixture.type_text("\\begin{itemize}", cx);
+    fixture.press("enter", cx);
+    fixture.type_text("x", cx);
+    assert_eq!(text(cx), "\\begin{itemize}\n  \\item x\n\\end{itemize}");
+
+    fixture.open("b.typ", cx);
+    fixture.press(key!("/"), cx);
+    assert_eq!(text(cx), "// bee");
+    fixture.press("ctrl-tab", cx);
+    assert!(text(cx).starts_with("\\begin"));
+    fixture.press("ctrl-g", cx);
+    fixture.type_text("2", cx);
+    fixture.press("enter", cx);
+    let line = fixture.workspace.read_with(cx, |this, cx| {
+        let document = this.active_document().unwrap().read(cx);
+        document.editor.read(cx).caret(cx).1
+    });
+    assert_eq!(line, 2);
+}
+
+#[gpui_kit::test]
+fn completes_without_a_server(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.tex", ""), ("b.tex", "\\label{sec:bee}")], cx);
+    fixture.open("a.tex", cx);
+    fixture.type_text("\\ref{", cx);
+    fixture.type_text("b", cx);
+    cx.run_until_parked();
+    fixture.press("enter", cx);
+    let text = fixture.workspace.read_with(cx, |this, cx| {
+        let document = this.active_document().unwrap().read(cx);
+        document.editor.read(cx).text()
+    });
+    assert!(text.starts_with("\\ref{sec:bee"), "{text}");
+}
+
+#[gpui_kit::test]
+fn a_comment_floats_beside_its_text(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.txt", "one two")], cx);
+    fixture.open("a.txt", cx);
+    comment(&fixture, "Why?", cx);
+    let ids = vec![fixture.update(cx, |this, _, _| this.comments.all.all()[0].id)];
+    let mut after = |pointed: Pointed, milliseconds| {
+        fixture.update(cx, |this, _, cx| this.on_pointed(&pointed, cx));
+        cx.executor()
+            .advance_clock(Duration::from_millis(milliseconds));
+        cx.run_until_parked();
+        fixture.update(cx, |this, _, _| this.popup_shows())
+    };
+    let here = || Pointed::Comments(ids.clone(), Default::default());
+    assert_eq!(after(here(), 100), None);
+    assert_eq!(after(Pointed::Nothing, 1000), None);
+    assert_eq!(after(here(), 1000), Some(1));
+    assert_eq!(after(Pointed::Nothing, 100), Some(1));
+    assert_eq!(after(here(), 1000), Some(1));
+    assert_eq!(after(Pointed::Busy, 0), None);
+}
+
+#[gpui_kit::test]
+fn the_start_page_leads_to_a_document(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[], cx);
+    fixture.update(cx, |this, window, cx| {
+        this.folder = None;
+        assert!(this.is_start_page());
+        this.new_document(window, cx);
+        assert!(!this.is_start_page());
+        let text = |this: &Workspace, cx: &App| this.active_document().unwrap().read(cx).text(cx);
+        assert_eq!(text(this, cx), WELCOME);
+        this.new_document(window, cx);
+        assert_eq!(text(this, cx), "");
+    });
+}

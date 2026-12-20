@@ -25,7 +25,7 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     px, uniform_list,
 };
-use rustex_language::Server;
+use rustex_language::{Builtin, Server};
 use rustex_project::{Entry, TextFile, Unsaved, scan};
 use rustex_toolchain::{Tool, Versions};
 use rustex_typeset::{
@@ -42,15 +42,17 @@ use crate::{
     menus::{MenuState, set_menus},
     preview::{OpenSource, Preview, can_compile},
     settings::{Appearance, Settings, apply_appearance, set_appearance, toggle_appearance},
-    shared_editor::Changed,
+    shared_editor::{Changed, Pointed},
     tools::{self, Tools, ToolsChanged},
     viewer::Kind,
 };
 
 mod agent;
+mod comment_popup;
 mod comments;
 mod files;
 mod friends;
+mod go_to;
 mod library;
 mod session_chat;
 mod sharing;
@@ -93,7 +95,12 @@ gpui_kit::actions!(
         ShowSharing,
         ToggleSessionChat,
         ToggleComments,
-        AddComment
+        AddComment,
+        GoToLine,
+        NextTab,
+        PreviousTab,
+        NextProblem,
+        PreviousProblem
     ]
 );
 
@@ -103,7 +110,7 @@ const WELCOME: &str =
 struct OpenDocument {
     document: Entity<Document>,
     autosave: Task<()>,
-    _subscriptions: [Subscription; 2],
+    _subscriptions: [Subscription; 3],
 }
 
 struct OpenPreview {
@@ -220,15 +227,8 @@ impl Workspace {
             let document = cx.new(|cx| Document::restore(id, unsaved, window, cx));
             this.add(document, window, cx);
         }
-        match start {
-            Start::Welcome if restored == 0 => {
-                let document = cx.new(|cx| Document::untitled(WELCOME, window, cx));
-                this.add(document, window, cx);
-            }
-            Start::File(path) => {
-                this.open_path(&path, window, cx);
-            }
-            _ => {}
+        if let Start::File(path) = start {
+            this.open_path(&path, window, cx);
         }
         if restored > 0 {
             this.restored = Some(restored);
@@ -245,6 +245,7 @@ impl Workspace {
     }
 
     fn add(&mut self, document: Entity<Document>, window: &mut Window, cx: &mut Context<Self>) {
+        let editor = document.read(cx).editor.clone();
         let subscriptions = [
             cx.observe(&document, |this, document, cx| {
                 this.keep_comment_places(&document, cx);
@@ -254,6 +255,9 @@ impl Workspace {
                 this.status = "".into();
                 this.refresh_preview_of(document, false, cx);
                 this.schedule_autosave(document, cx);
+            }),
+            cx.subscribe(&editor, |this, _, pointed: &Pointed, cx| {
+                this.on_pointed(pointed, cx);
             }),
         ];
         if document.read(cx).path().is_none() {
@@ -282,13 +286,15 @@ impl Workspace {
             return;
         };
         let language = language_of(&file);
-        let features = self
-            .server_for(language, &file, cx)
-            .map(|server| LanguageFeatures {
-                server,
+        let project = self.folder.clone().filter(|it| file.starts_with(it));
+        let features = (language != "text").then(|| LanguageFeatures {
+            server: self.server_for(language, &file, cx),
+            builtin: Builtin {
+                project,
                 file,
                 language,
-            });
+            },
+        });
         let editor = document.read(cx).editor.clone();
         editor.update(cx, |editor, cx| editor.set_language_features(features, cx));
     }
@@ -920,9 +926,16 @@ impl Workspace {
         })
     }
 
+    /// Nothing is open at all.
+    fn is_start_page(&self) -> bool {
+        self.folder.is_none() && self.tab_count() == 0
+    }
+
     fn new_document(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // The first one shows what Rustex does.
+        let text = if self.is_start_page() { WELCOME } else { "" };
         self.close_untouched_welcome(cx);
-        let document = cx.new(|cx| Document::untitled("", window, cx));
+        let document = cx.new(|cx| Document::untitled(text, window, cx));
         self.add(document, window, cx);
     }
 
@@ -1799,8 +1812,21 @@ impl Render for Workspace {
             .flex_col()
             .gap_4()
             .text_color(cx.theme().muted_foreground)
-            .child(logo(Mood::Calm, px(72.), cx))
-            .child("Open a file to start writing.");
+            .map(|page| {
+                if self.is_start_page() {
+                    page.gap_8().child(logo(Mood::Calm, px(128.), cx)).child(
+                        Button::new("start")
+                            .primary()
+                            .label("New document")
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.new_document(window, cx);
+                            })),
+                    )
+                } else {
+                    page.child(logo(Mood::Calm, px(72.), cx))
+                        .child("Open a file to start writing.")
+                }
+            });
         // Nested, so that the files keep their width when a preview comes or
         // goes.
         let panes = h_resizable(if files.is_some() {
@@ -1928,6 +1954,21 @@ impl Render for Workspace {
             .on_action(after_menu(cx, |this, _: &AddComment, window, cx| {
                 this.start_comment(window, cx);
             }))
+            .on_action(after_menu(cx, |this, _: &GoToLine, window, cx| {
+                this.ask_for_line(window, cx);
+            }))
+            .on_action(after_menu(cx, |this, _: &NextTab, window, cx| {
+                this.switch_tab(true, window, cx);
+            }))
+            .on_action(after_menu(cx, |this, _: &PreviousTab, window, cx| {
+                this.switch_tab(false, window, cx);
+            }))
+            .on_action(after_menu(cx, |this, _: &NextProblem, window, cx| {
+                this.go_to_problem(true, window, cx);
+            }))
+            .on_action(after_menu(cx, |this, _: &PreviousProblem, window, cx| {
+                this.go_to_problem(false, window, cx);
+            }))
             .on_action(after_menu(cx, |this, _: &ShowPackages, window, cx| {
                 this.open_packages(window, cx);
             }))
@@ -1976,6 +2017,7 @@ impl Render for Workspace {
                 ),
             )
             .children(problems)
+            .children(self.render_comment_popup(cx))
             .children(log)
             .child(
                 div()

@@ -1,10 +1,6 @@
 //! Connects the editor to the language servers.
 
-use std::{
-    path::{Path, PathBuf},
-    rc::Rc,
-    sync::Arc,
-};
+use std::{path::Path, rc::Rc, sync::Arc};
 
 use anyhow::Result;
 use gpui_kit::{
@@ -12,7 +8,7 @@ use gpui_kit::{
     base::input::{CompletionProvider, HoverProvider, Rope},
 };
 use lsp_types::{CompletionContext, CompletionResponse, Hover};
-use rustex_language::Server;
+use rustex_language::{Builtin, Server};
 use rustex_toolchain::{Tool, Versions};
 
 use crate::tools::Tools;
@@ -38,14 +34,19 @@ pub fn start(language: &str, root: &Path, versions: &Versions, cx: &App) -> Opti
 /// What a server offers for one file.
 #[derive(Clone)]
 pub struct LanguageFeatures {
-    pub server: Arc<Server>,
-    pub file: PathBuf,
-    pub language: &'static str,
+    /// Without one, only common commands and names in the project are known.
+    pub server: Option<Arc<Server>>,
+    pub builtin: Builtin,
 }
 
 impl LanguageFeatures {
-    fn sync(&self, text: &str) -> Result<()> {
-        self.server.sync(&self.file, self.language, text)
+    /// The server, once it knows the text.
+    fn synced(&self, text: &str) -> Result<Option<&Server>> {
+        let Some(server) = self.server.as_deref() else {
+            return Ok(None);
+        };
+        server.sync(&self.builtin.file, self.builtin.language, text)?;
+        Ok(Some(server))
     }
 
     pub fn providers(self) -> (Rc<dyn CompletionProvider>, Rc<dyn HoverProvider>) {
@@ -64,11 +65,19 @@ impl CompletionProvider for LanguageFeatures {
         cx: &mut App,
     ) -> Task<Result<CompletionResponse>> {
         let text = text.to_string();
-        if let Err(error) = self.sync(&text) {
-            return Task::ready(Err(error));
-        }
-        let items = self.server.completions(&self.file, &text, offset);
-        cx.background_spawn(async move { Ok(CompletionResponse::Array(items.await?)) })
+        let answer = self.synced(&text).ok().flatten();
+        let answer = answer.map(|it| it.completions(&self.builtin.file, &text, offset));
+        let builtin = self.builtin.clone();
+        cx.background_spawn(async move {
+            let mut items = match answer {
+                Some(answer) => answer.await.unwrap_or_default(),
+                None => Vec::new(),
+            };
+            if items.is_empty() {
+                items = builtin.completions(&text, offset);
+            }
+            Ok(CompletionResponse::Array(items))
+        })
     }
 
     fn is_completion_trigger(&self, _: usize, new_text: &str, _: &mut App) -> bool {
@@ -76,7 +85,7 @@ impl CompletionProvider for LanguageFeatures {
         let (Some(char), None) = (typed.next(), typed.next()) else {
             return false; // pasted or deleted
         };
-        let special = match self.language {
+        let special = match self.builtin.language {
             "typst" => "#.@:/<",
             _ => "\\{,@",
         };
@@ -93,9 +102,12 @@ impl HoverProvider for LanguageFeatures {
         cx: &mut App,
     ) -> Task<Result<Option<Hover>>> {
         let text = text.to_string();
-        if let Err(error) = self.sync(&text) {
-            return Task::ready(Err(error));
+        match self.synced(&text) {
+            Ok(Some(server)) => {
+                cx.background_spawn(server.hover(&self.builtin.file, &text, offset))
+            }
+            Ok(None) => Task::ready(Ok(None)),
+            Err(error) => Task::ready(Err(error)),
         }
-        cx.background_spawn(self.server.hover(&self.file, &text, offset))
     }
 }

@@ -2,7 +2,7 @@
 
 <!-- progress -->
 ```text
-Everything   ██████████████████████░░░░░░░░  74%  52 of 70 steps
+Everything   █████████████████████░░░░░░░░░  72%  56 of 77 steps
 
 0 █████████████████░░░  6/7  foundation and risk checks
 1 ████████████████████ 21/21 MVP
@@ -10,8 +10,8 @@ Everything   ██████████████████████�
 3 ████████████████████  7/7  AI chat over ACP
 4 ████████████████████ 11/11 serverless collaboration
 5 ░░░░░░░░░░░░░░░░░░░░  0/5  always available
-6 ████░░░░░░░░░░░░░░░░  2/10 complete writing environment
-7 ░░░░░░░░░░░░░░░░░░░░  0/4  packaging and 1.0
+6 ████████░░░░░░░░░░░░  6/15 complete writing environment
+7 ░░░░░░░░░░░░░░░░░░░░  0/6  packaging and 1.0
 ```
 <!-- /progress -->
 
@@ -93,6 +93,11 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 
 - [x] Viewers for images (PNG, JPEG, GIF, WebP, SVG, BMP, TIFF) and PDF figures, with zoom, size and reloading when the file changes. For other files their kind and size, and a button for the system's program. Tried in the app with SVG, PDF and a video file.
 - [x] Insert a picture from its viewer into the document, with the right code and path for Typst or LaTeX. Tried in the app with Typst.
+- [x] Shortcuts for comments (Ctrl+/), lines, several carets, bold, italic, underline, formulas, tabs, going to a line and to problems. Enter after `\begin{…}` adds the `\end{…}`. Ctrl+/ was also tried in the app with a Belgian keyboard, where `/` needs Shift; not on macOS and Windows.
+- [x] Completion without a language server: commands, environments, packages, labels, sources and files of the project
+- [x] Comments float beside their text when the mouse is on it, with buttons to answer and resolve, and are in the right-click menu. The panel stays. Tried in the app.
+- [x] A start page with the logo and a button for a new document
+- [ ] Completion that puts the caret where something has to be filled in, with Tab to the next place; offer the language server when it is missing
 - [ ] Viewers for tables (CSV, TSV), fonts and EPS
 - [ ] Video and sound: a still picture and the length
 - [ ] Insert files by dragging them in, copy those from outside, convert what the compiler cannot read

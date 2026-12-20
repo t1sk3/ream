@@ -55,6 +55,18 @@ Opening a `.tex` file builds it. Rustex chooses between pdfLaTeX, XeLaTeX and Lu
 | Ctrl+Shift+J | Show the text at the caret in the preview |
 | Double-click in the preview | Go to the source, or follow a link |
 | Ctrl+Space | Show completions |
+| Ctrl+/ | Make the selected lines comments, or text again |
+| Ctrl+B, Ctrl+I, Ctrl+U | Bold, italic, underline |
+| Ctrl+Shift+M | Formula |
+| Ctrl+D | Select the word, then its next occurrence as well |
+| Ctrl+L, Ctrl+Shift+K | Select the line, delete it |
+| Ctrl+Enter | Start a line below |
+| Alt+Up, Alt+Down | Move the line |
+| Ctrl+Shift+Alt+Up, Ctrl+Shift+Alt+Down | Duplicate the line (Shift+Alt on macOS and Windows) |
+| Ctrl+], Ctrl+[ | Indent, outdent |
+| Ctrl+G | Go to a line |
+| F8, Shift+F8 | Go to the next or previous problem |
+| Ctrl+Tab, Ctrl+Shift+Tab | Next or previous tab |
 | Ctrl+E | Export the preview as PDF |
 | Ctrl+N | New file |
 | Ctrl+Shift+S | Save as |
@@ -72,7 +84,7 @@ The buttons above the file tree create files and folders; right-click an entry t
 
 Settings are in `rustex/settings.json` in your configuration folder (`~/.config` on Linux).
 
-Completion and help on hover come from [tinymist](https://github.com/Myriad-Dreamin/tinymist) (Typst) and [texlab](https://github.com/latex-lsp/texlab) (LaTeX). Download them under "Programs…" in the Tools menu, along with [Tectonic](https://tectonic-typesetting.github.io), which builds LaTeX if you have no LaTeX installed, and the Biber that Tectonic needs for `biblatex` (not for Linux or Windows on ARM; Fedora, RHEL and Arch Linux also need their package `libxcrypt-compat`). Rustex also finds them on your `PATH`.
+Rustex completes common commands, and the labels, sources and files of your project, by itself. Better completion and help on hover come from [tinymist](https://github.com/Myriad-Dreamin/tinymist) (Typst) and [texlab](https://github.com/latex-lsp/texlab) (LaTeX). Download them under "Programs…" in the Tools menu, along with [Tectonic](https://tectonic-typesetting.github.io), which builds LaTeX if you have no LaTeX installed, and the Biber that Tectonic needs for `biblatex` (not for Linux or Windows on ARM; Fedora, RHEL and Arch Linux also need their package `libxcrypt-compat`). Rustex also finds them on your `PATH`.
 
 "Look for updates" there finds newer versions. "Versions for This Project…" in the Tools menu binds a project to certain versions of Typst, Tectonic and the two helpers. They are kept in `rustex.toml` in the project's folder, so that everyone who works on it gets the same result:
 
@@ -93,7 +105,7 @@ Open a folder and choose "Work Together…" in the Tools menu, or the button wit
 
 When someone asks to join, you can also let them in only to view. They see everything and can chat, but change nothing; you can change this during the session. "Follow" takes you wherever someone goes, until you type, click or scroll in the text yourself. "Chat" in the status bar is for writing to everyone in the session; it is not saved. Everyone in a session needs the same version of Rustex.
 
-Select some text and choose *Edit > Comment on Selection* to comment on it, also without a session. Comments are kept in the project, in `.rustex/comments.json`. In a session everyone sees them at once, and people who only view can comment as well.
+Select some text, right-click it and choose *Comment…* to comment on it, also without a session. The comment appears when the mouse is on the text, and the Comments panel lists all of them. Comments are kept in the project, in `.rustex/comments.json`. In a session everyone sees them at once, and people who only view can comment as well.
 
 There is no server: guests connect to your computer, directly or through a public relay that cannot read along. If you run an [iroh relay](https://docs.iroh.computer/concepts/relays) yourself, choose *Use your own relay…* before sharing; the invite then tells your guests to use it as well. People you work with often can become *friends*: once you have added each other during a session, you can ask to join while the other one shares, without an invite. For this, Rustex keeps a secret key on your computer. While you share, anyone who knows your public key, such as people you have worked with, can look up how to reach you; they still need your approval. The session lasts until you stop sharing, and guests keep their copy of the project. Everyone can go on alone; share the folder again, and those who join with the new invite have their changes merged into their old copy and yours. The invite contains your network address, so do not post it in public. While a session runs, files are saved automatically.
 

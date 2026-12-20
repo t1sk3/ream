@@ -83,6 +83,8 @@ As you work you should make logical commits at logical snapshots of the project.
 - **Insert from the viewer or by dragging a file in:** writes the right LaTeX or Typst code with a relative path, copies files from outside into the project, and offers to convert what the compiler cannot read, such as SVG or WebP for LaTeX.
 - Templates for papers, theses, slides and letters; multi-file projects with a main-file setting.
 - Git status, diff, commit and push; export to PDF and, for Typst, PNG and SVG.
+- **Code completion, part of 1.0:** without any download for common commands, environments, labels, sources and files; better with tinymist and texlab, which Rustex offers when they are missing. After a suggestion is taken, the caret goes to the first place to fill in and Tab to the next.
+- **Shortcuts as in other editors, part of 1.0:** comments, moving, copying and deleting lines, several carets, bold, italic and formulas, tabs, lines and problems. They are in the menus, and work on keyboards where `/` needs Shift.
 - Settings, more colour themes beyond light and dark, rebindable keys, command palette, optional Vim mode, keyboard and screen-reader review.
 
 ## Milestone 7: packaging and 1.0
@@ -90,6 +92,11 @@ As you work you should make logical commits at logical snapshots of the project.
 - Build against RHEL 9's older system libraries so one build also runs on newer distributions. Test Wayland, X11 and software rendering.
 - macOS: signed and notarized `.dmg` for Apple silicon and Intel. Windows: signed installer and winget.
 - Signed auto-updates where no package manager handles them; opt-in crash reports; user guide.
+- Before going public, rewrite the README for visitors. It says openly that:
+  - the project is made with Claude Code;
+  - it was made because its author wants and needs it, and anyone is free to use it;
+  - it is meant for students who write papers or a thesis and cannot pay for services such as Overleaf, and for everyone who just wants a LaTeX and Typst editor that works on their own computer.
+- Take `PLAN.md` and `PROGRESS.md` out of the repository but keep them on the author's computer: `git rm --cached`, and list them in `.git/info/exclude`. Fix what refers to them, such as the README and `scripts/progress.sh`. Earlier commits still contain both files, so decide before going public whether the history may show them.
 - **Done when:** all install paths pass on clean machines, a thesis-size project stays responsive, and an external security review of `collab` has no open serious findings.
 
 ## After 1.0: creators

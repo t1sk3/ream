@@ -6,7 +6,7 @@ use gpui_kit::{
     component::GlobalState,
 };
 
-use crate::{settings::Appearance, workspace as ws};
+use crate::{settings::Appearance, shared_editor as ed, workspace as ws};
 
 /// What decides which items are available and checked.
 #[derive(Debug, Clone, PartialEq)]
@@ -76,6 +76,25 @@ fn menus(state: &MenuState) -> Vec<Menu> {
             document(MenuItem::action("Find…", Search)),
             document(MenuItem::action("Replace…", Replace)),
             line(),
+            document(MenuItem::action(
+                "Make a Comment in the Code",
+                ed::ToggleLineComment,
+            )),
+            document(MenuItem::action("Bold", ed::Bold)),
+            document(MenuItem::action("Italic", ed::Italic)),
+            document(MenuItem::action("Underline", ed::Underline)),
+            document(MenuItem::action("Formula", ed::Formula)),
+            line(),
+            document(MenuItem::action(
+                "Select Next Occurrence",
+                ed::SelectNextOccurrence,
+            )),
+            document(MenuItem::action("Select Line", ed::SelectLine)),
+            document(MenuItem::action("Move Line Up", ed::MoveLineUp)),
+            document(MenuItem::action("Move Line Down", ed::MoveLineDown)),
+            document(MenuItem::action("Duplicate Line", ed::DuplicateLineDown)),
+            document(MenuItem::action("Delete Line", ed::DeleteLine)),
+            line(),
             document(MenuItem::action("Comment on Selection", ws::AddComment))
                 .disabled(!state.has_document || !state.has_folder),
         ]),
@@ -108,6 +127,13 @@ fn menus(state: &MenuState) -> Vec<Menu> {
         Menu::new("Document").items([
             preview(MenuItem::action("Build Now", ws::BuildNow)),
             preview(MenuItem::action("Show in Preview", ws::ShowInPreview)),
+            line(),
+            document(MenuItem::action("Go to Line…", ws::GoToLine)),
+            preview(MenuItem::action("Next Problem", ws::NextProblem)),
+            preview(MenuItem::action("Previous Problem", ws::PreviousProblem)),
+            line(),
+            MenuItem::action("Next Tab", ws::NextTab),
+            MenuItem::action("Previous Tab", ws::PreviousTab),
         ]),
         Menu::new("Tools").items([
             MenuItem::action("Work Together…", ws::ShowSharing),

@@ -13,6 +13,7 @@ mod prompt;
 mod session;
 mod settings;
 mod shared_editor;
+mod text_commands;
 mod tools;
 mod viewer;
 mod workspace;
@@ -21,7 +22,7 @@ use std::{env, io, path::PathBuf, process::ExitCode, sync::Arc};
 
 use gpui_kit::{
     App, AppContext as _, KeyBinding, TaskExt as _, TitlebarOptions, WindowOptions,
-    base::input::ShowCompletions,
+    base::input::{Redo, ShowCompletions},
 };
 use rustex_agents::tools::{ARGUMENT, connect};
 use rustex_project::{Recovery, TextFile, Unsaved};
@@ -29,11 +30,15 @@ use rustex_project::{Recovery, TextFile, Unsaved};
 use crate::{
     document::Backups,
     settings::Settings,
+    shared_editor::{
+        Bold, DeleteLine, DuplicateLineDown, DuplicateLineUp, Formula, InsertLineBelow, Italic,
+        MoveLineDown, MoveLineUp, SelectLine, SelectNextOccurrence, ToggleLineComment, Underline,
+    },
     tools::Tools,
     workspace::{
-        AddComment, BuildNow, CloseTab, ExportPdf, FitPreview, NewDocument, OpenFile, OpenFolder,
-        Quit, Save, SaveAs, ShowInPreview, Start, ToggleAppearance, ToggleChat, Workspace, ZoomIn,
-        ZoomOut,
+        AddComment, BuildNow, CloseTab, ExportPdf, FitPreview, GoToLine, NewDocument, NextProblem,
+        NextTab, OpenFile, OpenFolder, PreviousProblem, PreviousTab, Quit, Save, SaveAs,
+        ShowInPreview, Start, ToggleAppearance, ToggleChat, Workspace, ZoomIn, ZoomOut,
     },
 };
 
@@ -122,6 +127,19 @@ macro_rules! key {
 #[cfg(test)]
 use key;
 
+const EDITOR: Option<&str> = Some("Input && mode == editor");
+// On Linux, the shorter one adds a caret.
+const DUPLICATE_UP: &str = if cfg!(target_os = "linux") {
+    "ctrl-shift-alt-up"
+} else {
+    "shift-alt-up"
+};
+const DUPLICATE_DOWN: &str = if cfg!(target_os = "linux") {
+    "ctrl-shift-alt-down"
+} else {
+    "shift-alt-down"
+};
+
 fn init(settings: Settings, cx: &mut App) {
     gpui_kit::init(cx);
     languages::register();
@@ -140,11 +158,28 @@ fn init(settings: Settings, cx: &mut App) {
         KeyBinding::new(key!("w"), CloseTab, None),
         KeyBinding::new(key!("q"), Quit, None),
         // Command-space belongs to macOS itself.
-        KeyBinding::new(
-            "ctrl-space",
-            ShowCompletions,
-            Some("Input && mode == editor"),
-        ),
+        KeyBinding::new("ctrl-space", ShowCompletions, EDITOR),
+        KeyBinding::new(key!("/"), ToggleLineComment, EDITOR),
+        KeyBinding::new(key!("d"), SelectNextOccurrence, EDITOR),
+        KeyBinding::new(key!("l"), SelectLine, EDITOR),
+        KeyBinding::new(key!("shift-k"), DeleteLine, EDITOR),
+        KeyBinding::new(key!("enter"), InsertLineBelow, EDITOR),
+        KeyBinding::new("alt-up", MoveLineUp, EDITOR),
+        KeyBinding::new("alt-down", MoveLineDown, EDITOR),
+        KeyBinding::new(DUPLICATE_UP, DuplicateLineUp, EDITOR),
+        KeyBinding::new(DUPLICATE_DOWN, DuplicateLineDown, EDITOR),
+        KeyBinding::new(key!("b"), Bold, EDITOR),
+        KeyBinding::new(key!("i"), Italic, EDITOR),
+        KeyBinding::new(key!("u"), Underline, EDITOR),
+        KeyBinding::new(key!("shift-m"), Formula, EDITOR),
+        KeyBinding::new(key!("shift-z"), Redo, EDITOR),
+        KeyBinding::new("ctrl-g", GoToLine, None),
+        KeyBinding::new("ctrl-pagedown", NextTab, None),
+        KeyBinding::new("ctrl-pageup", PreviousTab, None),
+        KeyBinding::new("ctrl-tab", NextTab, None),
+        KeyBinding::new("ctrl-shift-tab", PreviousTab, None),
+        KeyBinding::new("f8", NextProblem, None),
+        KeyBinding::new("shift-f8", PreviousProblem, None),
         KeyBinding::new(key!("shift-d"), ToggleAppearance, None),
         KeyBinding::new(key!("shift-a"), ToggleChat, None),
         KeyBinding::new(key!("alt-m"), AddComment, None),

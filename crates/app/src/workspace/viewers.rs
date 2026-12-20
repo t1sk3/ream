@@ -75,6 +75,10 @@ impl Workspace {
         }
     }
 
+    pub(super) fn tab_count(&self) -> usize {
+        self.documents.len() + self.viewers.all.len()
+    }
+
     pub(super) fn activate_tab(&mut self, tab: usize, window: &mut Window, cx: &mut Context<Self>) {
         match tab.checked_sub(self.documents.len()) {
             Some(index) => self.show_viewer(index, window, cx),

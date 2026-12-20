@@ -1,5 +1,6 @@
 //! A client for language servers such as tinymist and texlab.
 
+mod builtin;
 mod text;
 
 use std::{
@@ -24,6 +25,8 @@ use lsp_types::{
 };
 use serde_json::{Value, json};
 use url::Url;
+
+pub use builtin::Builtin;
 
 /// No honest answer is this large.
 const MAX_MESSAGE: usize = 64 * 1024 * 1024;
