@@ -10,7 +10,16 @@ use crate::logo;
 // Icons we use that the toolkit does not embed by default.
 icon_assets!(
     ExtraIcons,
-    [ClockArrowLeft, FileDown, FilePlus, FolderPlus, Users, X]
+    [
+        ClockArrowLeft,
+        FileDown,
+        FilePlus,
+        FolderPlus,
+        Hammer,
+        MessageSquareText,
+        Users,
+        X
+    ]
 );
 
 pub struct AppAssets;
@@ -56,6 +65,8 @@ mod tests {
             IconName::Folder,
             IconName::FolderOpen,
             IconName::FolderPlus,
+            IconName::Hammer,
+            IconName::MessageSquareText,
             IconName::Moon,
             IconName::Plus,
             IconName::Star,

@@ -2,13 +2,13 @@
 
 <!-- progress -->
 ```text
-Everything   █████████████████████░░░░░░░░░  72%  49 of 68 steps
+Everything   ██████████████████████░░░░░░░░  73%  50 of 68 steps
 
 0 █████████████████░░░  6/7  foundation and risk checks
 1 ████████████████████ 21/21 MVP
 2 ████████████████████  5/5  full download manager
 3 ████████████████████  7/7  AI chat over ACP
-4 ██████████████████░░ 10/11 serverless collaboration
+4 ████████████████████ 11/11 serverless collaboration
 5 ░░░░░░░░░░░░░░░░░░░░  0/5  always available
 6 ░░░░░░░░░░░░░░░░░░░░  0/8  complete writing environment
 7 ░░░░░░░░░░░░░░░░░░░░  0/4  packaging and 1.0
@@ -21,7 +21,7 @@ Follows the milestones in [PLAN.md](PLAN.md). Last updated 2026-12-19.
 
 ## Now
 
-Milestone 0 is done except for the items marked open. All steps of milestone 1, the MVP, are done; the user has tried it on their own machines and reports that everything works. Milestone 4, working together, has begun: live editing, shared files and rejoining work. Milestone 2, the download manager, is done. Milestone 3, AI chat, is done, and will be looked at again before 1.0.
+Milestone 0 is done except for the items marked open. All steps of milestone 1, the MVP, are done; the user has tried it on their own machines and reports that everything works. Milestone 4, working together, is done. Next is milestone 6, the writing environment. Milestone 2, the download manager, is done. Milestone 3, AI chat, is done, and will be looked at again before 1.0.
 
 ## Milestone 0: foundation and risk checks
 
@@ -86,7 +86,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - [x] Follow someone through the files, until the user types, clicks or scrolls in the text. Tried in the app.
 - [x] Session chat, with a mark for new messages. It is not saved. Tried in the app.
 - [x] Friends list: people who added each other can ask to join without an invite, and the host sees that it is really them. Tried in the app. It does not show which friends are sharing right now, and only the host and a guest can add each other, not two guests.
-- [ ] Comments in the text
+- [x] Comments in the text, with answers, resolving and deleting. They are kept in `.rustex/comments.json` in the project, so they can be read without a session, and they follow their text. People who only view can comment too. Tried in the app.
 - [x] A setting for an own relay, in the dialog for working together. Guests take it over from the invite, and no public service is asked. Tested with a real iroh relay on this computer, not with one on a server.
 
 ## Findings

@@ -1,4 +1,4 @@
-use std::rc::Rc;
+use std::{ops::Range, rc::Rc};
 
 use anyhow::{Context as _, Result};
 use gpui_kit::{
@@ -21,7 +21,7 @@ use rustex_collab::SharedText;
 use rustex_project::TextEdit;
 use rustex_typeset::Problem;
 
-use crate::{language_server::LanguageFeatures, languages::bibtex};
+use crate::{language_server::LanguageFeatures, languages::bibtex, workspace::comment_color};
 
 /// The text changed, by whoever.
 pub struct Changed;
@@ -50,6 +50,9 @@ pub struct SharedEditor {
     waiting: Vec<Vec<u8>>,
     peers: Vec<PeerCaret>,
     peer_selections: RangeDecorationCollection,
+    /// Text with comments, by their number.
+    comments: Vec<(u64, Range<usize>)>,
+    comment_marks: RangeDecorationCollection,
     /// The user may only look.
     read_only: bool,
     language: &'static str,
@@ -76,6 +79,9 @@ impl SharedEditor {
         let peer_selections = state.update(cx, |state, cx| {
             state.create_range_decorations_collection(Vec::new(), cx)
         });
+        let comment_marks = state.update(cx, |state, cx| {
+            state.create_range_decorations_collection(Vec::new(), cx)
+        });
         let colors = state.update(cx, |state, cx| {
             state.create_decorations_collection(Vec::new(), cx)
         });
@@ -98,6 +104,8 @@ impl SharedEditor {
             waiting: Vec::new(),
             peers: Vec::new(),
             peer_selections,
+            comments: Vec::new(),
+            comment_marks,
             read_only: false,
             language,
             colors,
@@ -296,6 +304,26 @@ impl SharedEditor {
         cx.notify();
     }
 
+    pub fn comments(&self) -> &[(u64, Range<usize>)] {
+        &self.comments
+    }
+
+    pub fn set_comments(&mut self, comments: Vec<(u64, Range<usize>)>, cx: &mut Context<Self>) {
+        self.comments = comments;
+        self.show_comments(cx);
+        cx.notify();
+    }
+
+    fn show_comments(&self, cx: &mut Context<Self>) {
+        let marks = self.comments.iter().filter(|it| !it.1.is_empty());
+        let marks = marks.map(|(_, range)| {
+            RangeDecoration::new(range.clone())
+                .with_style(RangeDecorationStyle::Fill)
+                .with_color(comment_color().opacity(0.25))
+        });
+        self.comment_marks.set(marks.collect(), cx);
+    }
+
     fn receive_waiting(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.state.read(cx).is_composing() {
             return;
@@ -331,6 +359,9 @@ impl SharedEditor {
             }
         }
         self.show_peer_selections(cx);
+        if !self.comments.is_empty() {
+            self.show_comments(cx);
+        }
         self.color_bibliography(cx);
         cx.emit(Changed);
         cx.notify();
@@ -357,6 +388,20 @@ impl SharedEditor {
         for peer in &mut self.peers {
             peer.anchor = edit.map_offset(peer.anchor);
             peer.head = edit.map_offset(peer.head);
+        }
+        for (_, range) in &mut self.comments {
+            // Text typed right before or after it does not belong to it.
+            let start = if edit.range.end <= range.start {
+                range.start - edit.range.len() + edit.new_text.len()
+            } else {
+                edit.map_offset(range.start)
+            };
+            let end = if edit.range.start >= range.end {
+                range.end
+            } else {
+                edit.map_offset(range.end)
+            };
+            *range = start..end.max(start);
         }
     }
 
@@ -422,6 +467,9 @@ impl SharedEditor {
             self.move_peers(edit);
         }
         self.show_peer_selections(cx);
+        if !self.comments.is_empty() {
+            self.show_comments(cx);
+        }
         self.color_bibliography(cx);
         cx.emit(Changed);
     }

@@ -14,7 +14,8 @@ use gpui_kit::{
 };
 use rustex_collab::{
     Caret, Change, Event, Events, FileId, Friend, Host, Link, Message, Peer, Person, PersonKey,
-    Place, Reach, RelayUrl, Remark, Role, SharedProject, SharedText, host, join, join_friend,
+    Place, Reach, RelayUrl, Remark, Role, SharedProject, SharedText, comments::Comment, host, join,
+    join_friend,
 };
 
 use crate::settings::Settings;
@@ -42,6 +43,10 @@ pub enum SessionEvent {
     Moved { from: PathBuf, to: PathBuf },
     /// Someone deleted a file.
     Removed(PathBuf),
+    /// Someone new has all files.
+    Welcomed(Peer),
+    /// Comments from someone, to be checked and passed on.
+    Comments { from: Peer, comments: Vec<Comment> },
     /// Why it is over. Nothing is sent afterwards.
     Ended(SharedString),
 }
@@ -494,8 +499,9 @@ impl Session {
                     }
                 }
             }
-            this.update(cx, |this, _| {
+            this.update(cx, |this, cx| {
                 this.send_to(peer, Message::Ready);
+                cx.emit(SessionEvent::Welcomed(peer));
                 this.send(Message::People(this.people.clone()), None);
                 for (person, place) in &this.carets.clone() {
                     let caret = Caret {
@@ -519,6 +525,14 @@ impl Session {
         Ok(())
     }
 
+    pub fn send_comments(&mut self, comments: Vec<Comment>, to: Option<Peer>) {
+        let message = Message::Comments(comments);
+        match to {
+            Some(peer) => self.send_to(peer, message),
+            None => self.send(message, None),
+        }
+    }
+
     fn send_to(&mut self, peer: Peer, message: Message) {
         match &mut self.line {
             Line::Host(host) => host.send(peer, message),
@@ -536,6 +550,10 @@ impl Session {
     ) -> Result<()> {
         // Guests may only change files, move their own caret and talk.
         let message = match message {
+            Message::Comments(comments) => {
+                cx.emit(SessionEvent::Comments { from, comments });
+                return Ok(());
+            }
             Message::Remark(remark) if self.is_host() => {
                 if let Some(person) = self.people.iter().find(|it| it.id == from) {
                     self.pass_on(Remark {
@@ -634,6 +652,7 @@ impl Session {
                 self.use_role(cx);
                 self.send(Message::Role(role), None);
             }
+            Message::Comments(_) => {}
             Message::Remark(remark) => self.hear(remark),
             Message::Remarks(remarks) => {
                 for remark in remarks {

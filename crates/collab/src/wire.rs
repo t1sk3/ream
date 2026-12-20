@@ -4,7 +4,7 @@ use anyhow::{Context as _, Result, ensure};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
 
-use crate::ProjectId;
+use crate::{ProjectId, comments::Comment};
 
 /// Stays with a file when it is renamed. Random, so that everyone can make one.
 pub type FileId = u64;
@@ -103,6 +103,8 @@ pub enum Message {
     Remark(Remark),
     /// What was said before a guest came.
     Remarks(Vec<Remark>),
+    /// Comments that are new or have changed.
+    Comments(Vec<Comment>),
 }
 
 pub(crate) async fn write<T: Serialize>(

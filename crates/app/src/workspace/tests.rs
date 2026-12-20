@@ -7,6 +7,7 @@ use gpui_kit::{
 use super::*;
 use crate::session::{Session, Stage};
 use crate::{document::Backups, key};
+use rustex_collab::comments::State;
 use rustex_collab::{
     Caret, Event, FileId, Message, Person, Remark, Role, SharedProject, SharedText,
 };
@@ -1000,4 +1001,109 @@ fn friends_are_kept_and_recognized(cx: &mut TestAppContext) {
         });
     });
     cx.update(|cx| assert_eq!(cx.global::<Settings>().friends[0].relay, relay));
+}
+
+/// Comments on the text that is selected.
+fn comment(fixture: &Fixture, text: &str, cx: &mut TestAppContext) {
+    fixture.press(key!("alt-m"), cx);
+    cx.update_window(fixture.window, |_, window, cx| window.render_frame(cx))
+        .unwrap();
+    fixture.type_text(text, cx);
+    let panel = fixture.update(cx, |this, _, _| this.comments.panel.clone().unwrap());
+    cx.update_window(fixture.window, |_, window, cx| {
+        panel.update(cx, |it, cx| it.submit(window, cx));
+    })
+    .unwrap();
+    fixture.update(cx, |this, window, cx| {
+        let editor = this.active_document().unwrap().read(cx).editor.clone();
+        window.focus(&editor.focus_handle(cx), cx);
+    });
+}
+
+/// The commented text in the open file.
+fn marked(fixture: &Fixture, cx: &mut TestAppContext) -> Vec<String> {
+    fixture.workspace.read_with(cx, |this, cx| {
+        let editor = this.active_document().unwrap().read(cx).editor.read(cx);
+        let text = editor.text();
+        let marks = editor.comments().iter();
+        marks.map(|it| text[it.1.clone()].to_string()).collect()
+    })
+}
+
+#[gpui_kit::test]
+fn comments_stay_with_their_text(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.txt", "one\ntwo\n"), ("b.txt", "bee")], cx);
+    fixture.open("a.txt", cx);
+    comment(&fixture, "Why one?", cx);
+    assert_eq!(marked(&fixture, cx), ["one"]);
+    let saved = || rustex_collab::comments::Comments::load(fixture.folder.path()).unwrap();
+    assert_eq!(saved().all()[0].notes[0].text, "Why one?");
+
+    // Typing in front of it, then saving, opening again and renaming.
+    fixture.press("home", cx);
+    fixture.type_text("number ", cx);
+    assert_eq!(marked(&fixture, cx), ["one"]);
+    assert_eq!(saved().all()[0].start, 0);
+    fixture.press(key!("s"), cx);
+    assert_eq!(saved().all()[0].start, 7);
+    fixture.press(key!("w"), cx);
+    let path = |name: &str| fixture.folder.path().canonicalize().unwrap().join(name);
+    fs::rename(path("a.txt"), path("c.txt")).unwrap();
+    fixture.update(cx, |this, window, cx| {
+        this.follow_rename(&path("a.txt"), &path("c.txt"), window, cx);
+    });
+    fixture.open("b.txt", cx);
+    assert!(marked(&fixture, cx).is_empty());
+    fixture.open("c.txt", cx);
+    assert_eq!(marked(&fixture, cx), ["one"]);
+
+    // Its text can be deleted and come back.
+    fixture.press(key!("a"), cx);
+    fixture.press("backspace", cx);
+    fixture.press(key!("s"), cx);
+    assert_eq!(marked(&fixture, cx), [""]);
+    fixture.press(key!("z"), cx);
+    fixture.press(key!("s"), cx);
+    assert_eq!(marked(&fixture, cx), ["one"]);
+
+    let id = saved().all()[0].id;
+    fixture.update(cx, |this, _, cx| {
+        this.change_comment(id, State::Resolved, cx);
+    });
+    assert!(marked(&fixture, cx).is_empty());
+    assert_eq!(saved().all()[0].state, State::Resolved);
+}
+
+#[gpui_kit::test]
+fn comments_reach_everyone(cx: &mut TestAppContext) {
+    use rustex_collab::comments::{Comment, Note};
+
+    let fixture = Fixture::new(&[("a.txt", "one two")], cx);
+    let session = share(&fixture, cx);
+    fixture.open("a.txt", cx);
+    session.update(cx, |it, _| it.sent());
+    comment(&fixture, "Ours", cx);
+    let comments = |messages: Vec<Message>| -> Vec<Comment> {
+        let comments = messages.into_iter().filter_map(|it| match it {
+            Message::Comments(comments) => Some(comments),
+            _ => None,
+        });
+        comments.flatten().collect()
+    };
+    let sent = comments(session.update(cx, |it, _| it.sent()));
+    assert_eq!(sent[0].notes[0].text, "Ours");
+
+    // Someone who can only view may comment, in their own name.
+    session.update(cx, |it, cx| it.set_role(1, Role::Viewer, cx));
+    let note = Note::new("Host", "Theirs").unwrap();
+    let theirs = Comment::new("a.txt".into(), 4, "two", note);
+    deliver(&fixture, &session, Message::Comments(vec![theirs]), cx);
+    assert_eq!(marked(&fixture, cx), ["one two", "two"]);
+    let sent = comments(session.update(cx, |it, _| it.sent()));
+    assert_eq!(sent[0].notes[0].author, "Guest");
+    let mut removed = sent[0].clone();
+    removed.set_state(State::Removed);
+    deliver(&fixture, &session, Message::Comments(vec![removed]), cx);
+    assert_eq!(marked(&fixture, cx).len(), 2);
+    assert!(comments(session.update(cx, |it, _| it.sent())).is_empty());
 }

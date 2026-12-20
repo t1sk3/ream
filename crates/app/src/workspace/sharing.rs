@@ -171,6 +171,10 @@ impl Workspace {
                 let name = path.file_name().unwrap_or_default().to_string_lossy();
                 self.status = format!("Someone deleted {name}. It is in your trash.").into();
             }
+            SessionEvent::Welcomed(peer) => self.send_all_comments(Some(*peer), cx),
+            SessionEvent::Comments { from, comments } => {
+                self.receive_comments(*from, comments.clone(), cx);
+            }
             SessionEvent::Ended(reason) => {
                 self.save_shared(cx);
                 self.session = None;
@@ -201,6 +205,10 @@ impl Workspace {
             self.open_path(&main, window, cx);
         }
         window.close_all_dialogs(cx);
+        if is_old {
+            // Those that were written apart.
+            self.send_all_comments(None, cx);
+        }
         let root = root.display();
         self.status = if is_old {
             format!("Joined with your copy in {root}. Changes made apart were merged.")

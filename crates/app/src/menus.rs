@@ -18,6 +18,7 @@ pub struct MenuState {
     pub shows_chat: bool,
     pub has_session: bool,
     pub shows_session_chat: bool,
+    pub shows_comments: bool,
     pub shows_log: bool,
     pub fits: bool,
     pub autosave: bool,
@@ -74,6 +75,9 @@ fn menus(state: &MenuState) -> Vec<Menu> {
             line(),
             document(MenuItem::action("Find…", Search)),
             document(MenuItem::action("Replace…", Replace)),
+            line(),
+            document(MenuItem::action("Comment on Selection", ws::AddComment))
+                .disabled(!state.has_document || !state.has_folder),
         ]),
         Menu::new("View").items([
             MenuItem::action("AI Chat", ws::ToggleChat)
@@ -82,6 +86,9 @@ fn menus(state: &MenuState) -> Vec<Menu> {
             MenuItem::action("Session Chat", ws::ToggleSessionChat)
                 .checked(state.shows_session_chat)
                 .disabled(!state.has_session),
+            MenuItem::action("Comments", ws::ToggleComments)
+                .checked(state.shows_comments)
+                .disabled(!state.has_folder),
             MenuItem::action("LaTeX Log", ws::ToggleLog)
                 .checked(state.shows_log)
                 .disabled(!state.has_log),

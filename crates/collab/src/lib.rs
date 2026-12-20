@@ -1,6 +1,7 @@
 //! Shared projects: documents that merge, and the peer-to-peer connection that
 //! carries their changes. No server stores anything.
 
+pub mod comments;
 mod identity;
 mod memory;
 mod network;

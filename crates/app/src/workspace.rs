@@ -8,7 +8,7 @@ use std::{
 
 use gpui_kit::{
     AnyElement, App, AppContext as _, Context, Decorations, Entity, FocusHandle, Focusable as _,
-    InteractiveElement as _, IntoElement, ParentElement as _, PathPromptOptions, PromptLevel,
+    Hsla, InteractiveElement as _, IntoElement, ParentElement as _, PathPromptOptions, PromptLevel,
     Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
     assets::IconName,
     component::{
@@ -21,7 +21,7 @@ use gpui_kit::{
         tooltip::Tooltip,
         tree::{TreeEntry, TreeItem, TreeState, tree},
     },
-    div,
+    div, hsla,
     prelude::FluentBuilder as _,
     px, uniform_list,
 };
@@ -47,12 +47,14 @@ use crate::{
 };
 
 mod agent;
+mod comments;
 mod files;
 mod friends;
 mod library;
 mod session_chat;
 mod sharing;
 
+use comments::ProjectComments;
 use files::Naming;
 use sharing::OpenSession;
 
@@ -86,7 +88,9 @@ gpui_kit::actions!(
         ShowFonts,
         ShowAgents,
         ShowSharing,
-        ToggleSessionChat
+        ToggleSessionChat,
+        ToggleComments,
+        AddComment
     ]
 );
 
@@ -122,6 +126,7 @@ pub struct Workspace {
     chats: Option<Entity<Chats>>,
     chat_is_shown: bool,
     session: Option<OpenSession>,
+    comments: ProjectComments,
     /// Why the last session ended.
     session_problem: Option<SharedString>,
     title: SharedString,
@@ -189,6 +194,7 @@ impl Workspace {
             chats: None,
             chat_is_shown: false,
             session: None,
+            comments: ProjectComments::default(),
             session_problem: None,
             title: "".into(),
             status: "".into(),
@@ -231,7 +237,10 @@ impl Workspace {
 
     fn add(&mut self, document: Entity<Document>, window: &mut Window, cx: &mut Context<Self>) {
         let subscriptions = [
-            cx.observe(&document, |_, _, cx| cx.notify()),
+            cx.observe(&document, |this, document, cx| {
+                this.keep_comment_places(&document, cx);
+                cx.notify();
+            }),
             cx.subscribe_in(&document, window, |this, document, _: &Changed, _, cx| {
                 this.status = "".into();
                 this.refresh_preview_of(document, false, cx);
@@ -250,6 +259,7 @@ impl Workspace {
             document.update(cx, |document, _| document.number = free);
         }
         self.attach_language_server(&document, cx);
+        self.mark_comments(&document, cx);
         self.documents.push(OpenDocument {
             document,
             autosave: Task::ready(()),
@@ -523,6 +533,8 @@ impl Workspace {
         self.active = 0;
         self.folder = Some(folder);
         self.read_versions();
+        self.comments = ProjectComments::default();
+        self.load_comments(cx);
         // Typst files may now refer to the whole folder.
         self.previews.clear();
         self.agent_preview = None;
@@ -565,6 +577,7 @@ impl Workspace {
     /// Other programs may have changed files while we were in the background.
     fn look_for_outside_changes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.scan_folder(cx);
+        self.load_comments(cx);
         for open in &self.documents {
             open.document
                 .update(cx, |document, cx| document.reload(window, cx));
@@ -905,6 +918,10 @@ impl Workspace {
             self.save(document, window, cx).detach();
         } else {
             self.refresh_preview_of(&document, true, cx);
+            if is_live {
+                self.status = "Built. Rustex also does this by itself while you type.".into();
+                cx.notify();
+            }
         }
     }
 
@@ -1386,6 +1403,7 @@ impl Workspace {
             shows_chat: self.chat_is_shown,
             has_session: self.session.is_some(),
             shows_session_chat: self.session.as_ref().is_some_and(|it| it.chat_is_shown),
+            shows_comments: self.comments.panel.is_some(),
             shows_log: self.show_log,
             fits: preview.is_some_and(Preview::fits),
             autosave: settings.autosave,
@@ -1458,6 +1476,20 @@ impl Workspace {
                         this.ask_for_path(true, window, cx);
                     })),
             )
+            .children(self.active_preview(cx).map(|preview| {
+                let hint = if preview.read(cx).is_live() {
+                    "Build now. Not needed: the preview follows while you type."
+                } else {
+                    "Save and build now. Not needed: every save builds."
+                };
+                Button::new("build")
+                    .ghost()
+                    .small()
+                    .icon(Icon::new(IconName::Hammer))
+                    .tooltip(hint)
+                    .accessibility_label("Build now")
+                    .on_click(cx.listener(|this, _, window, cx| this.build_now(window, cx)))
+            }))
             .child(
                 Button::new("export")
                     .ghost()
@@ -1476,6 +1508,16 @@ impl Workspace {
                     .tooltip("AI chat")
                     .accessibility_label("AI chat")
                     .on_click(cx.listener(|this, _, window, cx| this.toggle_chat(window, cx))),
+            )
+            .child(
+                Button::new("comments")
+                    .ghost()
+                    .small()
+                    .selected(self.comments.panel.is_some())
+                    .icon(Icon::new(IconName::MessageSquareText))
+                    .tooltip("Comments")
+                    .accessibility_label("Comments")
+                    .on_click(cx.listener(|this, _, window, cx| this.toggle_comments(window, cx))),
             )
             .child(
                 Button::new("sharing")
@@ -1781,6 +1823,7 @@ impl Render for Workspace {
         let chat = self.chats.clone().filter(|_| self.chat_is_shown);
         let session = self.session.as_ref().filter(|it| it.chat_is_shown);
         let session_chat = session.map(|it| it.chat.clone());
+        let comments = self.comments.panel.clone();
         let theme = cx.theme();
         let border = theme.border;
         div()
@@ -1848,6 +1891,12 @@ impl Render for Workspace {
             .on_action(after_menu(cx, |this, _: &ToggleSessionChat, window, cx| {
                 this.toggle_session_chat(window, cx);
             }))
+            .on_action(after_menu(cx, |this, _: &ToggleComments, window, cx| {
+                this.toggle_comments(window, cx);
+            }))
+            .on_action(after_menu(cx, |this, _: &AddComment, window, cx| {
+                this.start_comment(window, cx);
+            }))
             .on_action(after_menu(cx, |this, _: &ShowPackages, window, cx| {
                 this.open_packages(window, cx);
             }))
@@ -1876,13 +1925,17 @@ impl Render for Workspace {
             .child(self.render_tabs(cx))
             .child(
                 div().flex_1().min_h_0().child(
-                    h_resizable(match (&chat, &session_chat) {
-                        (Some(_), Some(_)) => "window-and-chats",
-                        (Some(_), None) => "window-and-chat",
-                        (None, Some(_)) => "window-and-session-chat",
-                        (None, None) => "window",
-                    })
+                    // A name for each set of panels, which have their own sizes.
+                    h_resizable(SharedString::from(format!(
+                        "window-{}-{}-{}",
+                        comments.is_some(),
+                        chat.is_some(),
+                        session_chat.is_some()
+                    )))
                     .child(resizable_panel().child(panes))
+                    .when_some(comments, |window, comments| {
+                        window.child(resizable_panel().size(px(300.)).child(comments))
+                    })
                     .when_some(chat, |window, chat| {
                         window.child(resizable_panel().size(px(380.)).child(chat))
                     })
@@ -1919,6 +1972,11 @@ impl Render for Workspace {
                     .children(zoom),
             )
     }
+}
+
+/// The same in the text and beside it, in both modes.
+pub fn comment_color() -> Hsla {
+    hsla(0.12, 0.9, 0.5, 1.)
 }
 
 /// How much a press of a button enlarges the preview.

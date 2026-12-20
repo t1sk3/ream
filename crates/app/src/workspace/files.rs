@@ -170,6 +170,7 @@ impl Workspace {
         } else {
             self.activate(self.active, window, cx);
         }
+        self.rename_comments(old, new);
         self.refresh_live_previews(cx);
     }
 

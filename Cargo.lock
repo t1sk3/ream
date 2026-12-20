@@ -9116,6 +9116,7 @@ dependencies = [
  "postcard",
  "rustex-project",
  "serde",
+ "serde_json",
  "sha2",
  "tempfile",
  "tokio",

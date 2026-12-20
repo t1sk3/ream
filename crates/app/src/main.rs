@@ -30,8 +30,9 @@ use crate::{
     settings::Settings,
     tools::Tools,
     workspace::{
-        BuildNow, CloseTab, ExportPdf, FitPreview, NewDocument, OpenFile, OpenFolder, Quit, Save,
-        SaveAs, ShowInPreview, Start, ToggleAppearance, ToggleChat, Workspace, ZoomIn, ZoomOut,
+        AddComment, BuildNow, CloseTab, ExportPdf, FitPreview, NewDocument, OpenFile, OpenFolder,
+        Quit, Save, SaveAs, ShowInPreview, Start, ToggleAppearance, ToggleChat, Workspace, ZoomIn,
+        ZoomOut,
     },
 };
 
@@ -145,6 +146,7 @@ fn init(settings: Settings, cx: &mut App) {
         ),
         KeyBinding::new(key!("shift-d"), ToggleAppearance, None),
         KeyBinding::new(key!("shift-a"), ToggleChat, None),
+        KeyBinding::new(key!("alt-m"), AddComment, None),
         KeyBinding::new(key!("="), ZoomIn, None),
         // Where the plus sign is depends on the keyboard. Menus show the last.
         KeyBinding::new(key!("shift-="), ZoomIn, None),
