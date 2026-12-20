@@ -1,5 +1,6 @@
 use std::fs;
 
+use gpui_kit::component::WindowExt;
 use gpui_kit::{
     AnyWindowHandle, TestAppContext, VisualTestContext, base::Root, size, test::TestWindowExt as _,
 };
@@ -1879,4 +1880,150 @@ fn all_commands_can_be_searched(cx: &mut TestAppContext) {
     fixture.type_text("switch between", cx);
     fixture.press("enter", cx);
     cx.update(|cx| assert_ne!(cx.global::<Settings>().appearance, Appearance::System));
+}
+
+/// What a screen reader gets to know about the window.
+fn nodes(fixture: &Fixture, cx: &mut TestAppContext) -> Vec<serde_json::Value> {
+    let mut cx = gpui_kit::VisualTestContext::from_window(fixture.window, cx);
+    cx.simulate_accessibility_activation();
+    let json = cx.update(|window, cx| {
+        window.render_frame(cx);
+        window.debug_a11y_tree_json()
+    });
+    let json: serde_json::Value = serde_json::from_str(&json.unwrap()).unwrap();
+    let nodes = json["nodes"].as_object().unwrap().values().cloned();
+    nodes.collect()
+}
+
+/// Things without a name, or that can only be clicked.
+fn unreachable(fixture: &Fixture, cx: &mut TestAppContext) -> Vec<String> {
+    let mut found = Vec::new();
+    for node in nodes(fixture, cx) {
+        let aria = &node["aria"];
+        let can = |action: &str| {
+            let actions = aria["on_action"].as_array();
+            actions.is_some_and(|it| it.iter().any(|it| it == action))
+        };
+        let role = aria["role"].as_str().unwrap();
+        let is_named = ["label", "placeholder"]
+            .iter()
+            .any(|it| aria[it].as_str().is_some_and(|it| !it.is_empty()));
+        // The focus is on what is around these.
+        let is_part = ["TreeItem", "ListBoxOption", "MenuItem"].contains(&role);
+        // These come from the library. Folding only shows with the mouse, and
+        // a number gets its name from the box around it, where the arrow keys
+        // do the same as the buttons.
+        let id = node["element_id"].as_str().unwrap_or_default();
+        let is_number = || {
+            aria["value"]
+                .as_str()
+                .is_some_and(|it| it.parse::<f64>().is_ok())
+        };
+        let known = ["fold-icon", "increment", "decrement"];
+        if known.iter().any(|it| id.contains(it)) || role == "TextInput" && is_number() {
+            continue;
+        }
+        if (can("Click") || can("Focus") && role != "Tree") && !is_named
+            || can("Click") && !can("Focus") && !is_part
+        {
+            found.push(format!("{role} {id} {} {aria}", node["source_location"]));
+        }
+    }
+    found
+}
+
+#[gpui_kit::test]
+fn everything_has_a_name_and_can_be_reached(cx: &mut TestAppContext) {
+    let files = [("a.typ", "= One\n\ntext #nope"), ("b.csv", "a,b\n1,2\n")];
+    let fixture = Fixture::new(&files, cx);
+    let mut found = unreachable(&fixture, cx);
+    fixture.open("a.typ", cx);
+    fixture.finish_build(cx);
+    found.extend(unreachable(&fixture, cx));
+    let labels: Vec<_> = nodes(&fixture, cx)
+        .iter()
+        .filter_map(|it| Some(it["aria"]["label"].as_str()?.to_string()))
+        .collect();
+    assert!(labels.iter().any(|it| it == "One"), "{labels:?}");
+    assert!(
+        labels
+            .iter()
+            .any(|it| it.starts_with("Error: unknown variable: nope, a.typ:3"))
+    );
+    let show: [fn(&mut Workspace, &mut Window, &mut Context<Workspace>); 10] = [
+        Workspace::toggle_chat,
+        Workspace::toggle_comments,
+        Workspace::start_comment,
+        Workspace::toggle_git,
+        Workspace::pick_command,
+        Workspace::open_preferences,
+        Workspace::open_sharing,
+        Workspace::pick_template,
+        Workspace::ask_for_line,
+        |_, window, cx| tools::open_dialog(window, cx),
+    ];
+    for show in show {
+        fixture.update(cx, show);
+        cx.run_until_parked();
+        found.extend(unreachable(&fixture, cx));
+        fixture.update(cx, |_, window, cx| WindowExt::close_all_dialogs(window, cx));
+    }
+    fixture.open("b.csv", cx);
+    found.extend(unreachable(&fixture, cx));
+    found.sort();
+    found.dedup();
+    assert!(found.is_empty(), "{found:#?}");
+}
+
+#[gpui_kit::test]
+fn the_keyboard_goes_around_the_window(cx: &mut TestAppContext) {
+    let files = [("a.typ", "= One\n"), ("b.typ", "= Two\n")];
+    let fixture = Fixture::new(&files, cx);
+    fixture.open("a.typ", cx);
+    fixture.finish_build(cx);
+    let mut seen = Vec::new();
+    for _ in 0..6 {
+        fixture.press("f6", cx);
+        seen.push(fixture.update(cx, |it, window, cx| it.panes.focused(window, cx).unwrap()));
+    }
+    use super::Pane::{Files, Menus, Outline, Preview, Tabs, Text};
+    assert_eq!(seen, [Preview, Tabs, Menus, Files, Outline, Text]);
+    fixture.press("shift-f6", cx);
+    fixture.press("shift-f6", cx);
+    // The list of files: down to the second one, and open it.
+    fixture.press("down", cx);
+    fixture.press("enter", cx);
+    cx.run_until_parked();
+    let title = fixture.update(cx, |it, _, cx| {
+        it.active_document().unwrap().read(cx).title()
+    });
+    assert_eq!(title, "b.typ");
+}
+
+#[gpui_kit::test]
+fn vim_saves_and_closes(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let fixture = Fixture::new(&[("a.typ", "one")], cx);
+    cx.update(|cx| cx.global_mut::<Settings>().vim = true);
+    fixture.open("a.typ", cx);
+    let status = |cx: &mut TestAppContext| {
+        fixture.update(cx, |it, _, cx| {
+            let editor = it.active_document()?.read(cx).editor.clone();
+            editor.read(cx).vim_status(cx)
+        })
+    };
+    assert_eq!(status(cx).as_deref(), Some("NORMAL"));
+    for key in ["x", "d"] {
+        fixture.press(key, cx);
+    }
+    assert_eq!(status(cx).as_deref(), Some("NORMAL d"));
+    for key in ["escape", ":", "w", "enter"] {
+        fixture.press(key, cx);
+    }
+    assert_eq!(fixture.disk("a.typ"), "ne");
+    for key in ["x", ":", "w", "q", "enter"] {
+        fixture.press(key, cx);
+    }
+    assert_eq!(fixture.disk("a.typ"), "e");
+    assert!(fixture.update(cx, |it, _, _| it.active_document().is_none()));
 }

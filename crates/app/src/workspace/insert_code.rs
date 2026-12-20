@@ -2,8 +2,9 @@
 
 use gpui_kit::{
     AppContext as _, Context, FocusHandle, InteractiveElement as _, IntoElement, KeyDownEvent,
-    ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, WeakEntity, Window,
-    component::{ActiveTheme as _, WindowExt as _},
+    ParentElement as _, Render, Role, StatefulInteractiveElement as _, Styled as _, WeakEntity,
+    Window,
+    component::{ActiveTheme as _, WindowExt as _, live_region::LiveRegion},
     div, px,
 };
 use rustex_language::formulas::{self, Symbol, symbols};
@@ -219,15 +220,25 @@ impl Render for TableGrid {
         });
         let rows: Vec<_> = rows.collect();
         div()
+            .id("table-size")
+            .role(Role::Group)
+            .aria_label("Size of the table. Change it with the arrow keys.")
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key))
             .flex()
             .flex_col()
             .gap_2()
             .child(div().flex().flex_col().children(rows))
-            .child(div().text_sm().text_color(muted).child(format!(
-                "{} rows, {} columns. The first row is the heading.",
-                self.rows, self.columns
-            )))
+            .child(
+                LiveRegion::new(
+                    "size",
+                    format!(
+                        "{} rows, {} columns. The first row is the heading.",
+                        self.rows, self.columns
+                    ),
+                )
+                .text_sm()
+                .text_color(muted),
+            )
     }
 }

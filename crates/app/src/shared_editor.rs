@@ -26,6 +26,7 @@ use rustex_project::TextEdit;
 use rustex_typeset::Problem;
 use similar::{DiffTag, TextDiff};
 
+use crate::vim::Vim;
 use crate::{
     language_server::{LanguageFeatures, Offered},
     languages::bibtex,
@@ -118,6 +119,8 @@ pub struct PeerCaret {
 pub struct SharedEditor {
     state: Entity<EditorState>,
     doc: SharedText,
+    /// What screen readers call it.
+    pub name: SharedString,
     /// Replayed edits whose editor events have not come back yet. The editor
     /// sends one event for each.
     replayed: usize,
@@ -141,8 +144,13 @@ pub struct SharedEditor {
     offered: Offered,
     builtin: Option<Builtin>,
     mistakes: Mistakes,
+    vim: Vim,
+    _keys: Subscription,
     _subscriptions: [Subscription; 3],
 }
+
+/// Undoes or redoes something.
+type Step = fn(&mut SharedText) -> Result<Vec<TextEdit>>;
 
 impl EventEmitter<Changed> for SharedEditor {}
 impl EventEmitter<Pointed> for SharedEditor {}
@@ -189,6 +197,7 @@ impl SharedEditor {
         let mut this = Self {
             state,
             doc,
+            name: "Text".into(),
             replayed: 0,
             waiting: Vec::new(),
             peers: Vec::new(),
@@ -204,6 +213,8 @@ impl SharedEditor {
             offered: Offered::default(),
             builtin: None,
             mistakes,
+            vim: Vim::default(),
+            _keys: Self::listen_for_vim(window, cx),
             _subscriptions: subscriptions,
         };
         this.color_bibliography(cx);
@@ -828,19 +839,27 @@ impl SharedEditor {
         self.step_history(SharedText::redo, window, cx);
     }
 
+    /// Returns where the last change starts.
     fn step_history(
         &mut self,
-        step: fn(&mut SharedText) -> Result<Vec<TextEdit>>,
+        step: Step,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> Option<usize> {
         if self.read_only || self.state.read(cx).is_composing() {
-            return;
+            return None;
         }
         self.stops.clear();
         match step(&mut self.doc) {
-            Ok(edits) => self.replay(edits, true, window, cx),
-            Err(error) => eprintln!("rustex: undo failed: {error:#}"),
+            Ok(edits) => {
+                let start = edits.last().map(|it| it.range.start);
+                self.replay(edits, true, window, cx);
+                start
+            }
+            Err(error) => {
+                eprintln!("rustex: undo failed: {error:#}");
+                None
+            }
         }
     }
 
@@ -1009,11 +1028,12 @@ impl Focusable for SharedEditor {
 }
 
 impl Render for SharedEditor {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let state = self.state.clone();
         let peers = self.peers.clone();
         let (drop_at, drop_color) = (self.drop_at, cx.theme().primary);
         let menu_state = self.state.clone();
+        let block = self.block_caret(window, cx);
         let this = cx.weak_entity();
         div()
             .id("shared-editor")
@@ -1145,7 +1165,9 @@ impl Render for SharedEditor {
             }))
             .child(
                 Editor::new(&self.state)
-                    .readonly(self.read_only)
+                    // Vim has its own ways to change text.
+                    .readonly(self.read_only || self.commands_text(cx))
+                    .aria_label(self.name.clone())
                     .context_menu(move |menu, _, cx| {
                         let state = menu_state.read(cx);
                         // As they are after the click that opened the menu.
@@ -1174,7 +1196,15 @@ impl Render for SharedEditor {
                         // The drag may have ended elsewhere.
                         let drop = drop_at.filter(|_| cx.has_active_drag());
                         let drop = drop.and_then(|at| state.range_to_bounds(&(at..at)));
+                        let letter = block.and_then(|(range, color)| {
+                            Some((state.range_to_bounds(&range)?, color))
+                        });
                         window.with_content_mask(Some(ContentMask { bounds }), |window| {
+                            if let Some((mut place, color)) = letter {
+                                // Such as in an empty line.
+                                place.size.width = place.size.width.max(place.size.height * 0.4);
+                                window.paint_quad(fill(place, color));
+                            }
                             if let Some(mut place) = drop {
                                 place.size = size(px(2.), place.size.height);
                                 window.paint_quad(fill(place, drop_color));
@@ -1197,3 +1227,4 @@ mod mistakes;
 mod stops;
 #[cfg(test)]
 mod tests;
+mod vim_keys;

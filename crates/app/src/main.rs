@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod access;
 mod assets;
 mod chat;
 mod chats;
@@ -22,6 +23,7 @@ mod text_commands;
 mod themes;
 mod tools;
 mod viewer;
+mod vim;
 mod workspace;
 
 use std::{env, io, path::PathBuf, process::ExitCode, sync::Arc};
@@ -45,9 +47,10 @@ use crate::{
     workspace::{
         AddComment, BuildNow, CloseTab, ExportPdf, FitPreview, Format, GoToHeading, GoToLine,
         InsertCitation, InsertEquation, InsertReference, InsertSymbol, InsertTable, NewDocument,
-        NewFromTemplate, NextMistake, NextProblem, NextTab, OpenFile, OpenFolder, PreviousProblem,
-        PreviousTab, Quit, Rename, Save, SaveAs, ShowCommands, ShowInPreview, ShowSettings, Start,
-        ToggleAppearance, ToggleChat, ToggleGit, Workspace, ZoomIn, ZoomOut,
+        NewFromTemplate, NextMistake, NextPart, NextProblem, NextTab, OpenFile, OpenFolder,
+        PreviousPart, PreviousProblem, PreviousTab, Quit, Rename, Save, SaveAs, ShowCommands,
+        ShowInPreview, ShowSettings, Start, ToggleAppearance, ToggleChat, ToggleGit, Workspace,
+        ZoomIn, ZoomOut,
     },
 };
 
@@ -203,6 +206,8 @@ fn usual_keys() -> Vec<KeyBinding> {
         KeyBinding::new("ctrl-pageup", PreviousTab, None),
         KeyBinding::new("ctrl-tab", NextTab, None),
         KeyBinding::new("ctrl-shift-tab", PreviousTab, None),
+        KeyBinding::new("f6", NextPart, None),
+        KeyBinding::new("shift-f6", PreviousPart, None),
         KeyBinding::new("f2", Rename, None),
         KeyBinding::new("shift-alt-f", Format, None),
         KeyBinding::new("f7", NextMistake, None),

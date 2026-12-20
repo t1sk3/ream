@@ -232,3 +232,49 @@ fn changed_lines_become_small_edits() {
     check("a\n\n\nb", "", 1);
     check("é\n", "é\n", 0);
 }
+
+#[gpui_kit::test]
+fn vim_keys_edit_the_text(cx: &mut TestAppContext) {
+    let session = Session::start("one two\nthree", cx);
+    cx.update(|cx| cx.global_mut::<crate::settings::Settings>().vim = true);
+    let press = |keys: &str, cx: &mut TestAppContext| {
+        cx.simulate_keystrokes(session.window.into(), keys);
+        cx.run_until_parked();
+    };
+    let state = |cx: &mut TestAppContext| {
+        session.with_window(cx, |editor, _, cx| {
+            let editor = editor.read(cx);
+            let text = editor.state.read(cx).text().to_string();
+            assert_eq!(text, editor.doc.text());
+            (text, editor.state.read(cx).cursor())
+        })
+    };
+    session.caret(0, cx);
+    press("w x", cx);
+    assert_eq!(state(cx), ("one wo\nthree".into(), 4));
+    // Each command is undone alone, however fast they come.
+    press("d d p", cx);
+    assert_eq!(state(cx), ("three\none wo".into(), 6));
+    press("u", cx);
+    assert_eq!(state(cx).0, "three");
+    press("u", cx);
+    assert_eq!(state(cx).0, "one wo\nthree");
+    press("ctrl-r u u", cx);
+    assert_eq!(state(cx), ("one two\nthree".into(), 4));
+    // What is typed goes the usual way.
+    press("c w", cx);
+    cx.simulate_input(session.window.into(), "new ");
+    press("escape", cx);
+    assert_eq!(state(cx), ("one new \nthree".into(), 7));
+    press("j 0 .", cx);
+    assert_eq!(state(cx).0, "one new \nnew ");
+    press("\" + y y", cx);
+    let copied = cx.read_from_clipboard().and_then(|it| it.text());
+    assert_eq!(copied.as_deref(), Some("new \n"));
+    // Without Vim, letters are letters again.
+    cx.update(|cx| cx.global_mut::<crate::settings::Settings>().vim = false);
+    session.with_window(cx, |_, window, _| window.refresh());
+    session.caret(0, cx);
+    cx.simulate_input(session.window.into(), "x");
+    assert_eq!(state(cx).0, "xone new \nnew ");
+}

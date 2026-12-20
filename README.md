@@ -76,6 +76,7 @@ Opening a `.tex` file builds it. Rustex chooses between pdfLaTeX, XeLaTeX and Lu
 | Ctrl+Shift+Y | Insert a symbol or a part of a formula |
 | Ctrl+Shift+E, Ctrl+Shift+T | Insert a numbered equation, insert a table |
 | F8, Shift+F8 | Go to the next or previous problem |
+| F6, Shift+F6 | Next or previous part of the window, such as from the text to the preview. Tab goes on from there |
 | Ctrl+Tab, Ctrl+Shift+Tab | Next or previous tab |
 | Ctrl+E | Export the preview as PDF |
 | Ctrl+Alt+G | Show what changed, and commit it with Git |
@@ -94,6 +95,10 @@ Opening a `.tex` file builds it. Rustex chooses between pdfLaTeX, XeLaTeX and Lu
 "Versions with Git" in the View menu shows what changed since the last commit, and commits, pushes and pulls. It uses the Git that is installed, with your keys and settings. The File menu also exports the pages as PNG or SVG.
 
 The menu bar holds all commands. Settings are in its View and File menus, such as following the system theme and saving automatically. Spelling is checked in the language that the document states, with `#set text(lang: "nl")` in Typst or babel and polyglossia in LaTeX. Rustex offers to download the dictionary; "Spelling and Grammar…" in the Tools menu has all languages and sets the one for documents that state none. Right-click a marked word for suggestions. In English, the grammar is checked too, on your own computer; point at a green line to read what may be wrong. The status bar counts the words, without formulas, code and comments.
+
+"Vim keys" in the settings, under Writing, edits the text as in Vim. Normal mode takes Ctrl+D, U, F, B and R for itself; in insert mode all shortcuts work as usual. `"+y` and `"+p` use the clipboard. Macros, marks and block selection are missing.
+
+Everything works without a mouse: F6 goes around the parts of the window, Tab to the next thing in it, and Enter or Space presses it. Screen readers get names for all of it, but none has been tried with Rustex yet.
 
 "Citation from Zotero…" in the Insert menu needs a running Zotero with "Allow other applications on this computer to communicate with Zotero" turned on, in its settings under Advanced. The source is copied into the project's bibliography, so others do not need Zotero.
 

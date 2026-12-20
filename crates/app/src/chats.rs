@@ -3,9 +3,10 @@
 
 use std::path::PathBuf;
 
+use crate::access::Reachable as _;
 use gpui_kit::{
     App, AppContext as _, Context, Entity, FocusHandle, Focusable, InteractiveElement as _,
-    IntoElement, ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _,
+    IntoElement, ParentElement as _, Render, Role, StatefulInteractiveElement as _, Styled as _,
     Subscription, WeakEntity, Window, component::ActiveTheme as _, div,
     prelude::FluentBuilder as _, px,
 };
@@ -159,6 +160,8 @@ impl Chats {
                     .py_1()
                     .rounded(theme.radius)
                     .cursor_pointer()
+                    .reachable(Role::Tab, chat.title(), cx)
+                    .aria_selected(is_active)
                     .text_color(theme.muted_foreground)
                     .when(is_active, |tab| {
                         tab.bg(theme.muted).text_color(theme.foreground)

@@ -11117,6 +11117,7 @@ dependencies = [
  "gpui-kit",
  "image",
  "lsp-types",
+ "regex",
  "rustex-agents",
  "rustex-collab",
  "rustex-language",

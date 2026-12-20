@@ -241,10 +241,14 @@ pub fn commands(state: &MenuState) -> Vec<Command> {
                 ("New Line Below", Box::new(ed::InsertLineBelow)),
                 ("Show Suggestions", Box::new(ShowCompletions)),
             ],
-            "View" => vec![(
-                "Switch Between Light and Dark",
-                Box::new(ws::ToggleAppearance),
-            )],
+            "View" => vec![
+                (
+                    "Switch Between Light and Dark",
+                    Box::new(ws::ToggleAppearance),
+                ),
+                ("Next Part of the Window", Box::new(ws::NextPart)),
+                ("Previous Part of the Window", Box::new(ws::PreviousPart)),
+            ],
             _ => Vec::new(),
         };
         commands.extend(more.into_iter().map(|(title, action)| Command {

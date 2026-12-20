@@ -385,6 +385,11 @@ impl Preferences {
                     )
                     .description("Shortly after every change."),
                     SettingItem::new(
+                        "Vim keys",
+                        switch(|it| &mut it.vim, false, |cx| cx.refresh_windows()),
+                    )
+                    .description("Edit text as in Vim, with normal, insert and visual mode."),
+                    SettingItem::new(
                         "Show the outline",
                         switch(|it| &mut it.hide_outline, true, |cx| cx.refresh_windows()),
                     ),

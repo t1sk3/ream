@@ -7,16 +7,19 @@ use std::{
     time::Duration,
 };
 
+use crate::access::Reachable as _;
 use gpui_kit::{
     AnyElement, App, AppContext as _, Context, Decorations, Entity, ExternalPaths, FocusHandle,
-    Focusable as _, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
-    PathPromptOptions, PromptLevel, Render, SharedString, StatefulInteractiveElement as _,
+    Focusable as _, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
+    PathPromptOptions, PromptLevel, Render, Role, SharedString, StatefulInteractiveElement as _,
     Styled as _, Subscription, Task, Window,
     assets::IconName,
+    base::actions::Confirm,
     component::{
         ActiveTheme as _, Disableable as _, Icon, Selectable as _, Sizable as _, TitleBar,
         button::{Button, ButtonVariants as _},
         list::ListItem,
+        live_region::LiveRegion,
         menu::{AppMenuBar, PopupMenuItem},
         resizable::{h_resizable, resizable_panel, v_resizable},
         tab::{Tab, TabBar},
@@ -27,6 +30,7 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     px, uniform_list,
 };
+use panes::{Pane, Panes};
 use rustex_language::{Builtin, Server, structure};
 use rustex_project::{Entry, TextFile, Unsaved, scan};
 use rustex_toolchain::{Tool, Versions};
@@ -65,6 +69,7 @@ mod insert_files;
 mod library;
 mod new_project;
 mod outline;
+mod panes;
 mod picker;
 mod preferences;
 mod recent;
@@ -91,10 +96,13 @@ gpui_kit::actions!(
         ExportPng,
         ExportSvg,
         ToggleGit,
+        NextPart,
+        PreviousPart,
         ShowCommands,
         ShowSettings,
         ShowInPreview,
         CloseTab,
+        SaveAndClose,
         Quit,
         ToggleAppearance,
         ToggleChat,
@@ -200,6 +208,7 @@ pub struct Workspace {
     asking: bool,
     /// Has the focus when nothing else does, because shortcuts need one.
     focus: FocusHandle,
+    panes: Panes,
     _subscriptions: [Subscription; 6],
 }
 
@@ -274,6 +283,7 @@ impl Workspace {
             scanning: Task::ready(()),
             asking: false,
             focus,
+            panes: Panes::new(cx),
             _subscriptions: subscriptions,
         };
         if let Start::Folder(folder) = &start {
@@ -582,6 +592,39 @@ impl Workspace {
         Some(row.when(!is_busy, |row| row.child(hide)))
     }
 
+    /// For `:wq`
+    fn save_and_close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(document) = self.active_document().cloned() else {
+            return;
+        };
+        let saving = self.save(document.clone(), window, cx);
+        cx.spawn_in(window, async move |this, cx| {
+            saving.await;
+            this.update_in(cx, |this, window, cx| {
+                let index = this.documents.iter().position(|it| it.document == document);
+                // It stays open if saving did not work.
+                if let Some(index) = index.filter(|_| !document.read(cx).is_dirty()) {
+                    this.close_tab(index, window, cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// The mode of Vim, and what is typed for it.
+    fn render_vim(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
+        let document = self
+            .active_document()
+            .filter(|_| self.shown_viewer().is_none())?;
+        let status = document.read(cx).editor.read(cx).vim_status(cx)?;
+        Some(
+            LiveRegion::new("vim", status)
+                .flex_none()
+                .font_family(cx.theme().mono_font_family.clone()),
+        )
+    }
+
     fn render_count(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
         let document = self.active_document()?.read(cx);
         if !matches!(language_of(&document.place()), "latex" | "typst") {
@@ -599,6 +642,8 @@ impl Workspace {
         Some(
             div()
                 .id("word-count")
+                .role(Role::Label)
+                .aria_label(format!("{label}. {about}"))
                 .flex_none()
                 .child(label)
                 .tooltip(move |window, cx| Tooltip::new(about.clone()).build(window, cx)),
@@ -1547,6 +1592,19 @@ impl Workspace {
                 .py_0p5()
                 .child(
                     div()
+                        .id("name")
+                        // Screen readers read the chosen row, although the
+                        // focus is on the whole tree.
+                        .when(selected, |row| {
+                            row.role(Role::TreeItem)
+                                .aria_label(entry.item().label.clone())
+                                .aria_selected(true)
+                                .aria_level(entry.depth() + 1)
+                                .when(entry.is_folder(), |row| {
+                                    row.aria_expanded(entry.is_expanded())
+                                })
+                                .aria_active_descendant()
+                        })
                         .flex()
                         .items_center()
                         .gap_2()
@@ -1692,7 +1750,8 @@ impl Workspace {
     /// to the application. Everyone else draws one around the window.
     fn render_title_bar(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         // As wide as its menus.
-        let menus = div().flex().flex_none().child(self.menu_bar.clone());
+        let menus = self.panes.wrap(Pane::Menus, self.menu_bar.clone());
+        let menus = menus.flex().flex_none();
         if cfg!(target_os = "macos") {
             return None;
         }
@@ -1936,6 +1995,12 @@ impl Workspace {
                     } else {
                         (IconName::TriangleAlert, cx.theme().warning)
                     };
+                    let kind = if problem.is_error { "Error" } else { "Warning" };
+                    let label = format!("{kind}: {}{hints}", problem.message);
+                    let label = match &place {
+                        Some(place) => format!("{label}, {place}"),
+                        None => label,
+                    };
                     div()
                         .id(("problem", index))
                         .flex()
@@ -1955,6 +2020,7 @@ impl Workspace {
                         .when_some(target, |row, (path, place)| {
                             row.cursor_pointer()
                                 .hover(|row| row.bg(cx.theme().muted))
+                                .reachable(Role::Button, label, cx)
                                 .on_click(cx.listener(move |this, _, window, cx| {
                                     this.open_place(&path, &place, window, cx);
                                 }))
@@ -2123,6 +2189,23 @@ impl Render for Workspace {
             let target = folder.clone();
             div()
                 .id("files")
+                .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                    let keys = &event.keystroke;
+                    if keys.key != "enter" || keys.modifiers.modified() {
+                        return;
+                    }
+                    let files = this.files.read(cx);
+                    let chosen = files.selected_entry();
+                    let file = chosen.filter(|it| !it.is_folder()).map(path_of);
+                    cx.stop_propagation();
+                    if let Some(path) = file {
+                        this.follow(None, window, cx);
+                        this.open_path(&path, window, cx);
+                    } else {
+                        // The tree folds and unfolds with this.
+                        window.dispatch_action(Box::new(Confirm { secondary: false }), cx);
+                    }
+                }))
                 .drag_over::<ExternalPaths>(|style, _, _, cx| style.bg(cx.theme().muted))
                 .on_drop(cx.listener(move |this, files: &ExternalPaths, _, cx| {
                     cx.stop_propagation();
@@ -2135,13 +2218,17 @@ impl Render for Workspace {
                 .child(div().flex_1().min_h_0().child(self.render_files(cx)))
         });
         let has_outline = !self.documents.is_empty() && !cx.global::<Settings>().hide_outline;
+        let part = |pane, content: AnyElement| self.panes.wrap(pane, content).size_full();
+        let outline = self.panes.wrap(Pane::Outline, self.outline.clone());
+        let outline = outline.size_full();
         let files = files.map(|files| {
+            let files = self.panes.wrap(Pane::Files, files).size_full();
             if !has_outline {
                 return files.into_any_element();
             }
             v_resizable("files-and-outline")
                 .child(resizable_panel().child(files))
-                .child(resizable_panel().child(self.outline.clone()))
+                .child(resizable_panel().child(outline))
                 .into_any_element()
         });
         let empty = div()
@@ -2189,29 +2276,34 @@ impl Render for Workspace {
                     "text"
                 })
                 .child(
-                    resizable_panel().child(match editor {
-                        Some(editor) => div()
-                            .size_full()
-                            // Whoever does something here wants to stay here.
-                            .capture_key_down(cx.listener(|this, _, window, cx| {
-                                this.follow(None, window, cx);
-                            }))
-                            .capture_any_mouse_down(cx.listener(|this, _, window, cx| {
-                                this.follow(None, window, cx);
-                            }))
-                            .on_scroll(cx.listener(|this, _, window, cx| {
-                                this.follow(None, window, cx);
-                            }))
-                            .child(editor)
-                            .into_any_element(),
-                        None => match viewer {
-                            Some(viewer) => viewer.into_any_element(),
-                            None => empty.into_any_element(),
+                    resizable_panel().child(part(
+                        Pane::Text,
+                        match editor {
+                            Some(editor) => div()
+                                .size_full()
+                                // Whoever does something here wants to stay here.
+                                .capture_key_down(cx.listener(|this, _, window, cx| {
+                                    this.follow(None, window, cx);
+                                }))
+                                .capture_any_mouse_down(cx.listener(|this, _, window, cx| {
+                                    this.follow(None, window, cx);
+                                }))
+                                .on_scroll(cx.listener(|this, _, window, cx| {
+                                    this.follow(None, window, cx);
+                                }))
+                                .child(editor)
+                                .into_any_element(),
+                            None => match viewer {
+                                Some(viewer) => viewer.into_any_element(),
+                                None => empty.into_any_element(),
+                            },
                         },
-                    }),
+                    )),
                 )
                 .when_some(preview, |panes, preview| {
-                    panes.child(resizable_panel().child(preview))
+                    panes.child(
+                        resizable_panel().child(part(Pane::Preview, preview.into_any_element())),
+                    )
                 }),
             ),
         );
@@ -2246,6 +2338,12 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &OpenFolder, window, cx| {
                 this.ask_for_path(true, window, cx);
             }))
+            .on_action(after_menu(cx, |this, _: &NextPart, window, cx| {
+                this.go_to_pane(false, window, cx);
+            }))
+            .on_action(after_menu(cx, |this, _: &PreviousPart, window, cx| {
+                this.go_to_pane(true, window, cx);
+            }))
             .on_action(after_menu(cx, |this, _: &ShowCommands, window, cx| {
                 this.pick_command(window, cx);
             }))
@@ -2265,6 +2363,9 @@ impl Render for Workspace {
                 this.export_pdf(window, cx);
             }))
             .on_action(cx.listener(|this, _: &ShowInPreview, _, cx| this.show_in_preview(cx)))
+            .on_action(after_menu(cx, |this, _: &SaveAndClose, window, cx| {
+                this.save_and_close(window, cx);
+            }))
             .on_action(after_menu(cx, |this, _: &CloseTab, window, cx| {
                 if !this.close_shown_viewer(window, cx) {
                     this.close_tab(this.active, window, cx);
@@ -2402,7 +2503,7 @@ impl Render for Workspace {
                 this.toggle_chat(window, cx);
             }))
             .children(self.render_title_bar(window, cx))
-            .child(self.render_tabs(cx))
+            .child(self.panes.wrap(Pane::Tabs, self.render_tabs(cx)))
             .child(
                 div().flex_1().min_h_0().child(
                     // A name for each set of panels, which have their own sizes.
@@ -2415,20 +2516,36 @@ impl Render for Workspace {
                     )))
                     .child(resizable_panel().child(panes))
                     .when_some(comments, |window, comments| {
-                        window.child(resizable_panel().size(px(300.)).child(comments))
+                        window.child(
+                            resizable_panel()
+                                .size(px(300.))
+                                .child(part(Pane::Comments, comments.into_any_element())),
+                        )
                     })
                     .when_some(git, |window, git| {
-                        window.child(resizable_panel().size(px(300.)).child(git))
+                        window.child(
+                            resizable_panel()
+                                .size(px(300.))
+                                .child(part(Pane::Git, git.into_any_element())),
+                        )
                     })
                     .when_some(chat, |window, chat| {
-                        window.child(resizable_panel().size(px(380.)).child(chat))
+                        window.child(
+                            resizable_panel()
+                                .size(px(380.))
+                                .child(part(Pane::Chat, chat.into_any_element())),
+                        )
                     })
                     .when_some(session_chat, |window, chat| {
-                        window.child(resizable_panel().size(px(280.)).child(chat))
+                        window.child(
+                            resizable_panel()
+                                .size(px(280.))
+                                .child(part(Pane::SessionChat, chat.into_any_element())),
+                        )
                     }),
                 ),
             )
-            .children(problems)
+            .children(problems.map(|it| self.panes.wrap(Pane::Problems, it)))
             .children(self.render_comment_popup(cx))
             .children(log)
             .child(
@@ -2447,7 +2564,13 @@ impl Render for Workspace {
                             move |window, cx| Tooltip::new(mood.describe()).build(window, cx),
                         ),
                     )
-                    .child(div().flex_1().min_w_0().truncate().child(status))
+                    .child(
+                        LiveRegion::new("status", status)
+                            .flex_1()
+                            .min_w_0()
+                            .truncate(),
+                    )
+                    .children(self.render_vim(cx))
                     .children(self.render_insert(cx))
                     .children(self.render_version_offer(cx))
                     .children(self.render_latex_offer(cx))

@@ -5,14 +5,16 @@ use std::{
     time::{Duration, Instant},
 };
 
+use crate::access::Reachable as _;
 use anyhow::{Result, bail};
 use futures_channel::oneshot;
 use futures_util::future::{Either, select};
 use gpui_kit::{
-    App, AppContext as _, Context, EventEmitter, InteractiveElement as _, IntoElement, MouseButton,
-    MouseDownEvent, ParentElement as _, PinchEvent, Pixels, Point, Render, RenderImage,
-    ScrollEvent, ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _, Task,
-    Window, black, canvas, component::ActiveTheme as _, div, img, px, rgba, white,
+    App, AppContext as _, Context, EventEmitter, InteractiveElement as _, IntoElement,
+    KeyDownEvent, MouseButton, MouseDownEvent, ParentElement as _, PinchEvent, Pixels, Point,
+    Render, RenderImage, Role, ScrollEvent, ScrollHandle, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Task, Window, black, canvas,
+    component::ActiveTheme as _, div, img, px, rgba, white,
 };
 use rustex_toolchain::{Tool, Version, Versions};
 use rustex_typeset::{
@@ -404,6 +406,30 @@ impl Preview {
         }));
     }
 
+    fn on_key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let keys = &event.keystroke;
+        if keys.modifiers.modified() {
+            return;
+        }
+        let page = f32::from(self.scroll.bounds().size.height) * 0.9;
+        let end = f32::from(self.scroll.max_offset().y).max(0.);
+        let top = -f32::from(self.scroll.offset().y);
+        let top = match keys.key.as_str() {
+            "up" => top - 60.,
+            "down" => top + 60.,
+            "pageup" => top - page,
+            "pagedown" | "space" => top + page,
+            "home" => 0.,
+            "end" => end,
+            _ => return,
+        };
+        cx.stop_propagation();
+        let top = px(-top.clamp(0., end));
+        self.scroll
+            .set_offset(Point::new(self.scroll.offset().x, top));
+        cx.notify();
+    }
+
     pub fn show(&mut self, spot: Spot, cx: &mut Context<Self>) {
         let third = f32::from(self.scroll.bounds().size.height) / 3.;
         let y = self.layout.position_of(spot.page, (0., spot.y)).1 - third;
@@ -618,6 +644,9 @@ impl Render for Preview {
             let (width, height) = (px(width * zoom), px(height * zoom));
             let image = page.image.clone();
             div()
+                .id(("page", index))
+                .role(Role::Image)
+                .aria_label(format!("Page {}", index + 1))
                 .absolute()
                 .left(px(layout.left_of(index)))
                 .top(px(layout.top_of(index)))
@@ -649,6 +678,7 @@ impl Render for Preview {
                         .bg(rgba(0xffc80055))
                 }))
         });
+        let count = self.pages.len();
         // Covers everything, to get zoom gestures before they scroll.
         let content = div()
             .relative()
@@ -692,6 +722,8 @@ impl Render for Preview {
                     .size_full()
                     .overflow_scroll()
                     .track_scroll(&self.scroll)
+                    .reachable(Role::Document, format!("Preview, pages: {count}"), cx)
+                    .on_key_down(cx.listener(Self::on_key))
                     .child(content),
             )
     }

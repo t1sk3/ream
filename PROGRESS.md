@@ -2,7 +2,7 @@
 
 <!-- progress -->
 ```text
-Everything   █████████████████████████░░░░░  84%  74 of 88 steps
+Everything   █████████████████████████░░░░░  86%  76 of 88 steps
 
 0 █████████████████░░░  6/7  foundation and risk checks
 1 ████████████████████ 21/21 MVP
@@ -10,7 +10,7 @@ Everything   ██████████████████████�
 3 ████████████████████  7/7  AI chat over ACP
 4 ████████████████████ 11/11 serverless collaboration
 5 ░░░░░░░░░░░░░░░░░░░░  0/5  always available
-6 ██████████████████░░ 24/26 complete writing environment
+6 ████████████████████ 26/26 complete writing environment
 7 ░░░░░░░░░░░░░░░░░░░░  0/6  packaging and 1.0
 ```
 <!-- /progress -->
@@ -21,7 +21,7 @@ Follows the milestones in [PLAN.md](PLAN.md). Last updated 2026-12-20.
 
 ## Now
 
-Milestone 0 is done except for the items marked open. All steps of milestone 1, the MVP, are done; the user has tried it on their own machines and reports that everything works. Milestone 4, working together, is done. Next is milestone 6, the writing environment. Milestone 2, the download manager, is done. Milestone 3, AI chat, is done, and will be looked at again before 1.0.
+Milestone 0 is done except for the items marked open. All steps of milestone 1, the MVP, are done; the user has tried it on their own machines and reports that everything works. Milestone 4, working together, is done. Milestone 6, the writing environment, is done. Next is milestone 5, projects that stay available. Milestone 2, the download manager, is done. Milestone 3, AI chat, is done, and will be looked at again before 1.0.
 
 ## Milestone 0: foundation and risk checks
 
@@ -115,8 +115,8 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - [x] Git: a panel with the changed files and their differences, commit, push and pull, through the installed `git`. Conflicts are solved in the editor by hand. Tried in a window on Linux with a repository on the same computer, not with GitHub or a password
 - [x] Export the pages as PNG and SVG, for both Typst and LaTeX. Choosing the place in the system's own dialog is untried
 - [x] Settings window with nine more colour themes (two of them with high contrast), sizes and the font of the text, and own shortcuts. A list of all commands to search in, with Ctrl+Shift+P
-- [ ] Vim mode
-- [ ] Accessibility: keyboard and screen reader
+- [x] Vim mode, as a setting: normal, insert and visual mode, counts, motions, text objects (also for formulas and environments), registers, repeating with `.`, searching, and commands such as `:w`, `:wq` and `:%s/a/b/g`
+- [x] Accessibility: everything can be reached with the keyboard, F6 goes around the parts of the window, and everything has a name for screen readers, which also hear the status. A test looks for things without a name. Not tried with a real screen reader
 
 ## Findings
 
@@ -190,6 +190,8 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - Tectonic cannot run LuaLaTeX; Rustex warns and it uses XeLaTeX. Its biblatex 3.17 refuses the Biber of current systems (tried with 2.22). There is no Biber 2.17 for Linux and Windows on ARM. Tectonic cannot use Biber if the name of the main file has spaces, which Rustex says.
 - Tectonic's own package downloads show no progress, only a note that the first build takes long.
 - A shortcut is one key with Ctrl, Alt and the like, or a function key; not several after each other. Themes of the user's own cannot be loaded.
+- Vim mode has no macros, marks, block selection or replace mode, and reads no vimrc. A search is for plain text, not a pattern.
+- Screen readers get the source text and everything around it. The preview is a picture to them; its pages are only counted. No real screen reader has been tried, on any system.
 - Git has no history view, branches or undo in Rustex. Documents have to be saved before their changes show in the panel.
 - An edit that was accepted without asking can be undone only in an open document.
 - Extra edits of a chosen completion, such as added imports, are dropped.
@@ -209,7 +211,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - A LaTeX build that never ends keeps running if Rustex is closed meanwhile, and the temporary build folder may stay behind.
 - LaTeX builds are tested on Linux only. The Windows code for stopping a build compiles, but has never run in a test.
 
-## Waiting for a decision
+## Decisions
 
-- Which open-source licence. All main dependencies so far are MIT or Apache-2.0, so any common one is possible.
-- Paid signing for macOS and Windows.
+- The licence is GPL-3.0-or-later.
+- No paid signing for macOS and Windows for now. These systems warn when Rustex is opened for the first time.

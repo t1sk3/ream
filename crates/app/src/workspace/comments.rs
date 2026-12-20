@@ -5,6 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use crate::access::Reachable as _;
 use gpui_kit::{
     App, AppContext as _, Context, Div, Entity, Focusable as _, Hsla, InteractiveElement as _,
     IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _,
@@ -543,6 +544,7 @@ impl CommentPanel {
             .border_color(theme.border)
             .when(!is_open, |card| card.opacity(0.6))
             .hover(|card| card.bg(theme.muted))
+            .reachable(gpui_kit::Role::Button, format!("Comment on “{quote}”"), cx)
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.workspace
                     .update(cx, |it, cx| it.show_comment(id, window, cx))

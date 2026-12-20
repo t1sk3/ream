@@ -7,19 +7,21 @@ use std::{
     sync::Arc,
 };
 
+use crate::access::Reachable as _;
 use anyhow::Result;
 use futures_util::StreamExt as _;
 use gpui_kit::{
     AnyElement, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, Image,
-    ImageSource, InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString,
-    StatefulInteractiveElement as _, StyleRefinement, Styled as _, Subscription, Task, WeakEntity,
-    Window,
+    ImageSource, InteractiveElement as _, IntoElement, ParentElement as _, Render, Role,
+    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled as _, Subscription,
+    Task, WeakEntity, Window,
     assets::IconName,
     component::{
         ActiveTheme as _, Icon, Selectable as _, Sizable as _,
         button::{Button, ButtonVariants as _},
         checkbox::Checkbox,
         input::{InputEvent, Textarea, TextareaState},
+        live_region::LiveRegion,
         message_scroller::{MessageScroller, MessageScrollerState},
         text::TextView,
     },
@@ -1075,6 +1077,7 @@ impl Chat {
                 .py_1()
                 .rounded(radius)
                 .cursor_pointer()
+                .reachable(Role::Button, title.clone(), cx)
                 .hover(|row| row.bg(hover))
                 .child(div().flex_1().min_w_0().truncate().child(title))
                 .children(day.map(|day| div().text_color(muted).child(day.to_string())))
@@ -1187,7 +1190,10 @@ impl Chat {
                             .child(call.title.clone()),
                     )
                     .when(has_changes, |row| {
+                        let label = format!("Changes: {}", call.title);
                         row.cursor_pointer()
+                            .reachable(Role::Button, label, cx)
+                            .aria_expanded(changes.is_some())
                             .child(if changes.is_some() { "Hide" } else { "Changes" })
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.toggle_changes(index, cx);
@@ -1371,6 +1377,19 @@ impl Chat {
             .border_t_1()
             .border_color(cx.theme().border)
             .p_3()
+            .child(
+                LiveRegion::new(
+                    "state",
+                    match (self.working, self.conversation.entries.is_empty()) {
+                        (true, _) => "The agent is working",
+                        (false, true) => "",
+                        (false, false) => "The agent has finished",
+                    },
+                )
+                .absolute()
+                .size_0()
+                .overflow_hidden(),
+            )
             .child(Textarea::new(&self.input))
             .child(
                 div()

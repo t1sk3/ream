@@ -10,6 +10,9 @@ use rustex_project::TextEdit;
 
 const CONTENT: &str = "content";
 
+/// Changes that follow this fast are undone together, in milliseconds.
+const MERGE_INTERVAL: i64 = 600;
+
 /// A text document that merges concurrent edits from several peers.
 ///
 /// It also owns undo. The editor's own history would undo whatever came last,
@@ -18,6 +21,8 @@ pub struct SharedText {
     doc: LoroDoc,
     text: LoroText,
     undo: UndoManager,
+    /// Whether the next change is a step of its own for undoing.
+    starts_step: bool,
     deltas: Arc<Mutex<Vec<Vec<TextDelta>>>>,
     _subscription: Subscription,
 }
@@ -42,7 +47,7 @@ impl SharedText {
     fn attach(doc: LoroDoc) -> Result<Self> {
         let text = doc.get_text(CONTENT);
         let mut undo = UndoManager::new(&doc);
-        undo.set_merge_interval(600);
+        undo.set_merge_interval(MERGE_INTERVAL);
         undo.set_max_undo_steps(1000);
         let deltas = Arc::new(Mutex::new(Vec::new()));
         let sink = deltas.clone();
@@ -57,6 +62,7 @@ impl SharedText {
             doc,
             text,
             undo,
+            starts_step: false,
             deltas,
             _subscription: subscription,
         })
@@ -64,6 +70,12 @@ impl SharedText {
 
     pub fn text(&self) -> String {
         self.text.to_string()
+    }
+
+    /// Undoing the next change leaves the ones before it alone, however fast it
+    /// follows them.
+    pub fn start_undo_step(&mut self) {
+        self.starts_step = true;
     }
 
     /// Records edits the local user already made in the editor.
@@ -79,7 +91,13 @@ impl SharedText {
                 self.text.insert_utf8(range.start, new_text)?;
             }
         }
+        if self.starts_step {
+            self.undo.set_merge_interval(0);
+        }
         self.doc.commit();
+        if std::mem::take(&mut self.starts_step) {
+            self.undo.set_merge_interval(MERGE_INTERVAL);
+        }
         self.deltas.lock().expect("delta lock").clear();
         Ok(())
     }

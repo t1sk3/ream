@@ -2,10 +2,11 @@
 
 use std::{collections::BTreeSet, path::PathBuf};
 
+use crate::access::Reachable as _;
 use anyhow::Result;
 use gpui_kit::{
     App, AppContext as _, Context, Entity, Focusable as _, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _,
+    ParentElement as _, Render, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
     Subscription, Task, WeakEntity, Window,
     component::{
         ActiveTheme as _, Disableable as _, Sizable as _, WindowExt as _,
@@ -387,6 +388,7 @@ impl GitPanel {
                     .px_1()
                     .rounded_sm()
                     .cursor_pointer()
+                    .reachable(Role::Button, format!("{name}, {label}"), cx)
                     .hover(|row| row.bg(theme.muted))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.show(&shown, window, cx);

@@ -2,12 +2,14 @@
 
 use gpui_kit::{
     AppContext as _, Context, Entity, Focusable as _, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, ScrollStrategy, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Subscription, UniformListScrollHandle, WeakEntity, Window,
+    ParentElement as _, Render, Role, ScrollStrategy, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Subscription, UniformListScrollHandle,
+    WeakEntity, Window,
     base::input::{MoveDown, MoveUp},
     component::{
         ActiveTheme as _, WindowExt as _,
         input::{Input, InputEvent, InputState},
+        live_region::LiveRegion,
     },
     div,
     prelude::FluentBuilder as _,
@@ -354,6 +356,15 @@ impl Render for PickList {
             Some(_) => None,
         };
         let selected = self.selected;
+        // The focus stays in the input.
+        let count = found.len();
+        let spoken = match (&message, found.get(selected)) {
+            (None, Some(it)) => {
+                format!("{}, {}, {} of {count}", it.title, it.detail, selected + 1).into()
+            }
+            (message, _) => message.clone().unwrap_or_default(),
+        };
+        let spoken = LiveRegion::new("chosen", spoken);
         let this = cx.weak_entity();
         let rows = uniform_list("choices", found.len(), move |range, _, _| {
             let row = |index: usize| {
@@ -361,6 +372,9 @@ impl Render for PickList {
                 let this = this.clone();
                 div()
                     .id(index)
+                    .role(Role::ListBoxOption)
+                    .aria_label(format!("{}, {}", choice.title, choice.detail))
+                    .aria_selected(index == selected)
                     .w_full()
                     .h(px(44.))
                     .px_2()
@@ -404,6 +418,7 @@ impl Render for PickList {
                 this.select(this.selected + 1, cx);
             }))
             .child(Input::new(&self.input))
+            .child(spoken.absolute().size_0().overflow_hidden())
             .child(
                 div()
                     .h(px(400.))

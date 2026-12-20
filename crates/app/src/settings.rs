@@ -39,6 +39,8 @@ pub struct Settings {
     pub shortcuts: BTreeMap<String, String>,
     /// Darken preview pages in dark mode.
     pub dim_pages: bool,
+    /// Edit text with the keys of Vim.
+    pub vim: bool,
     /// Save shortly after each change.
     pub autosave: bool,
     pub hide_outline: bool,

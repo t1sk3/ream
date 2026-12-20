@@ -7,10 +7,11 @@ use std::{
     time::Duration,
 };
 
+use crate::access::Reachable as _;
 use gpui_kit::{
     App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Subscription, Task,
-    WeakEntity, Window, component::ActiveTheme as _, div, prelude::FluentBuilder as _, px,
+    ParentElement as _, Render, Role, StatefulInteractiveElement as _, Styled as _, Subscription,
+    Task, WeakEntity, Window, component::ActiveTheme as _, div, prelude::FluentBuilder as _, px,
     uniform_list,
 };
 use rustex_language::{
@@ -296,7 +297,7 @@ impl Render for Outline {
         let depths = depths(&headings);
         let current = self.current;
         let workspace = self.workspace.clone();
-        let rows = uniform_list("headings", headings.len(), move |range, _, _| {
+        let rows = uniform_list("headings", headings.len(), move |range, _, cx| {
             let row = |index: usize| {
                 let heading = headings[index].clone();
                 let workspace = workspace.clone();
@@ -314,6 +315,8 @@ impl Render for Outline {
                     .text_sm()
                     .truncate()
                     .cursor_pointer()
+                    .reachable(Role::Link, title.clone(), cx)
+                    .aria_level(depths[index] + 1)
                     .hover(|it| it.bg(hover))
                     .when(current == Some(index), |it| it.bg(active))
                     .child(title)

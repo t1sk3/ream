@@ -20,7 +20,7 @@ fn caret(at: usize) -> Selection {
 }
 
 /// The line around an offset, without its end.
-fn line_at(text: &str, offset: usize) -> Range<usize> {
+pub fn line_at(text: &str, offset: usize) -> Range<usize> {
     let start = text[..offset].rfind('\n').map_or(0, |it| it + 1);
     let end = text[offset..]
         .find('\n')

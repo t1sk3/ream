@@ -65,7 +65,7 @@ impl Document {
             cx.emit(Changed);
             cx.notify();
         });
-        Self {
+        let this = Self {
             file,
             number: 1,
             saved: text,
@@ -74,7 +74,9 @@ impl Document {
             backup: None,
             editor,
             _subscription: subscription,
-        }
+        };
+        this.name_editor(cx);
+        this
     }
 
     /// Brings back unsaved text after a crash. Undoing leads to the file as it
@@ -152,6 +154,12 @@ impl Document {
         }
     }
 
+    /// The editor is called after the file.
+    fn name_editor(&self, cx: &mut Context<Self>) {
+        let title = self.title();
+        self.editor.update(cx, |editor, _| editor.name = title);
+    }
+
     pub fn title(&self) -> SharedString {
         match self.path().and_then(Path::file_name) {
             Some(name) => name.to_string_lossy().into_owned().into(),
@@ -173,6 +181,7 @@ impl Document {
         self.file = Some(file);
         self.saved = String::new();
         self.dirty = true;
+        self.name_editor(cx);
         self.editor
             .update(cx, |editor, cx| editor.set_language(language, cx));
         cx.notify();
@@ -184,6 +193,7 @@ impl Document {
         if let Some(file) = &mut self.file {
             file.set_path(path);
         }
+        self.name_editor(cx);
         self.editor
             .update(cx, |editor, cx| editor.set_language(language, cx));
         if self.dirty {

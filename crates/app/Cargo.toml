@@ -15,6 +15,7 @@ futures-util.workspace = true
 gpui-kit.workspace = true
 image.workspace = true
 lsp-types.workspace = true
+regex.workspace = true
 rustex-agents.workspace = true
 rustex-collab.workspace = true
 rustex-language.workspace = true
