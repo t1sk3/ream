@@ -2,6 +2,7 @@
 
 mod agents;
 mod downloads;
+pub mod fonts;
 mod texlive;
 mod versions;
 

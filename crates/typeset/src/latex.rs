@@ -564,6 +564,14 @@ fn parse_log(log: &str) -> Vec<Problem> {
         } else {
             continue;
         };
+        let mut problem = problem;
+        if let Some(rest) = continuation(&problem.message, &mut lines) {
+            problem.message = format!("{} {rest}", problem.message.trim_end());
+            if let Some(font) = crate::missing_font(&problem.message) {
+                // The rest is about possible reasons.
+                problem.message = format!("The font \"{font}\" cannot be found");
+            }
+        }
         if !problems.contains(&problem) {
             problems.push(problem);
         }
@@ -575,6 +583,20 @@ fn parse_log(log: &str) -> Vec<Problem> {
     }
     problems.sort_by_key(|problem| !problem.is_error);
     problems
+}
+
+/// The rest of a message of a package. Its lines start with `(name)`.
+fn continuation<'a>(
+    message: &str,
+    lines: &mut std::iter::Peekable<impl Iterator<Item = &'a str>>,
+) -> Option<String> {
+    let (_, rest) = message.split_once("Package ")?;
+    let start = format!("({})", rest.split_whitespace().next()?);
+    let mut words = Vec::new();
+    while let Some(line) = lines.next_if(|it| it.starts_with(&start)) {
+        words.extend(line[start.len()..].split_whitespace());
+    }
+    (!words.is_empty()).then(|| words.join(" "))
 }
 
 /// The file of a package that is not installed, such as `multirow.sty`, if that
@@ -778,5 +800,26 @@ C:/work/b.tex:3: LaTeX Error: Missing \\begin{document}.
                 (None, "Reference `a' on page 1 undefined on input line 4."),
             ]
         );
+    }
+
+    #[test]
+    fn missing_fonts_are_recognised() {
+        let log = "./a.tex:3: Package fontspec Error: \n\
+            (fontspec)                The font \"Roboto Slab\" cannot be found; this may\n\
+            (fontspec)                be but usually is not a fontspec bug.\nFor immediate help";
+        let problems = parse_log(log);
+        assert_eq!(problems.len(), 1);
+        assert_eq!(
+            problems[0].message,
+            "The font \"Roboto Slab\" cannot be found"
+        );
+        assert_eq!(problems[0].place.as_ref().unwrap().line, 3);
+        let font = crate::missing_font;
+        assert_eq!(font(&problems[0].message), Some("Roboto Slab"));
+        assert_eq!(
+            font("unknown font family: roboto slab"),
+            Some("roboto slab")
+        );
+        assert_eq!(font("The font \"My.otf\" cannot be found"), None);
     }
 }

@@ -9,6 +9,21 @@ pub struct Problem {
     pub place: Option<Place>,
 }
 
+/// The font that a message says is missing. Typst writes it in small letters.
+pub fn missing_font(message: &str) -> Option<&str> {
+    let font = if let Some((_, font)) = message.split_once("unknown font family: ") {
+        font
+    } else {
+        let (_, rest) = message.split_once("The font \"")?;
+        rest.split_once("\" cannot be found")?.0
+    };
+    // Those with an ending are files of the project.
+    let is_file = [".ttf", ".otf", ".ttc"]
+        .iter()
+        .any(|it| font.to_lowercase().ends_with(it));
+    (!is_file && !font.is_empty() && font.len() < 100).then(|| font.trim())
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Place {
     /// Below the project root, or absolute for files elsewhere.

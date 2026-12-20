@@ -12,4 +12,4 @@ pub mod typst;
 pub mod typst_program;
 
 pub use packages::downloading;
-pub use problem::{Output, Place, Problem, Spot, Target};
+pub use problem::{Output, Place, Problem, Spot, Target, missing_font};

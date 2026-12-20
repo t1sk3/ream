@@ -31,6 +31,7 @@ use rustex_toolchain::{Tool, Versions};
 use rustex_typeset::{
     Place, Problem,
     latex::{missing_file, needs_biber, root_comment},
+    missing_font,
 };
 
 use crate::{
@@ -51,6 +52,7 @@ mod agent;
 mod comment_popup;
 mod comments;
 mod files;
+mod fonts_offer;
 mod friends;
 mod go_to;
 mod library;
@@ -60,6 +62,7 @@ mod viewers;
 
 use comments::ProjectComments;
 use files::Naming;
+use fonts_offer::FontDownloads;
 use sharing::OpenSession;
 use viewers::Viewers;
 
@@ -127,6 +130,8 @@ pub struct Workspace {
     documents: Vec<OpenDocument>,
     active: usize,
     viewers: Viewers,
+    /// Downloads of fonts by name, and why they failed.
+    fonts: FontDownloads,
     /// By main file. Several documents may share one.
     previews: HashMap<PathBuf, OpenPreview>,
     /// Of a document that is not open here, for an agent.
@@ -200,6 +205,7 @@ impl Workspace {
             documents: Vec::new(),
             active: 0,
             viewers: Viewers::default(),
+            fonts: FontDownloads::default(),
             previews: HashMap::new(),
             agent_preview: None,
             servers: HashMap::new(),
@@ -1612,6 +1618,8 @@ impl Workspace {
                     let hints: String = problem.hints.iter().map(|it| format!(" ({it})")).collect();
                     let missing = missing_file(&problem.message).filter(|_| has_packages);
                     let install = missing.map(|file| render_install(file, cx));
+                    let font = missing_font(&problem.message)
+                        .and_then(|font| self.render_font_offer(index, font, target.as_ref(), cx));
                     let biber = needs_biber(&problem.message).then(|| render_biber_offer(cx));
                     let (icon, color) = if problem.is_error {
                         (IconName::CircleX, cx.theme().danger)
@@ -1632,6 +1640,7 @@ impl Workspace {
                             div().text_color(cx.theme().muted_foreground).child(place)
                         }))
                         .children(install)
+                        .children(font)
                         .children(biber.flatten())
                         .when_some(target, |row, (path, place)| {
                             row.cursor_pointer()

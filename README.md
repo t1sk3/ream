@@ -115,6 +115,8 @@ There is no server: guests connect to your computer, directly or through a publi
 
 "Fonts…" lists the fonts that Typst documents can use. Font files in a folder named `fonts` in your project are used without installing them, also by the people you work with. This also works in LaTeX documents built with XeLaTeX or LuaLaTeX, where `\setmainfont{MyFont.otf}` works on every system. By their name, XeLaTeX finds them only on Linux.
 
+If a document asks for a font that you do not have, the message has a button that downloads it from [Google Fonts](https://fonts.google.com) into that folder; nothing is installed on your system. For Times New Roman, Arial, Courier New, Calibri, Cambria and Georgia, which are not free, it offers a free font whose letters are as wide, and changes the name in the document. Google sees the name of the font and your network address, but only when you click.
+
 ### AI chat
 
 Open a folder, then the robot button at the top right. "Get agents…" there, or "AI Agents…" in the Tools menu, installs agents such as Claude, Devin and Codex from the [public registry](https://agentclientprotocol.com) of the protocol. Some need Node; Rustex downloads its own copy if you have none. Agents on your `PATH` are listed as well. Each agent uses its own login. Add others in the settings file:
