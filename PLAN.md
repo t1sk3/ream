@@ -101,7 +101,11 @@ Visual editors that write Typst or LaTeX code, for things that are tedious to ty
 - If someone changed the code by hand, the creator says so and never overwrites it without asking.
 - A simple version comes first in each: a few choices and a live preview. The advanced version is a switch in the same window, with every option and the code next to it.
 - One model behind both languages, so that a table or diagram can be written as Typst or as LaTeX. What one of them cannot do is shown, not dropped silently.
-- Packages that the code needs are added to the document after asking, and come through the download manager.
+- Imports are kept in one place, so that several created files never load the same package twice:
+  - LaTeX: `\usepackage` and settings such as `\usetikzlibrary` go into the preamble of the main file, never into the created file. The creator first reads what the preamble and the files it loads already have, adds only what is missing, and merges options. It warns if a package is there with options that clash.
+  - Typst: a file does not see the imports of the main file, so created files import one shared file, such as `figures/packages.typ`. Only that names each package and its version. If the project already imports a package, its version is used.
+  - Each created file lists what it needs in its comment. When one is deleted, Rustex offers to remove imports that it had added and nothing else uses.
+  - The change to the main file is shown before it is made, and can be undone. The packages themselves come through the download manager.
 - They work in shared projects, and the AI agent can be asked to make a first version to edit on.
 
 **In this order**
