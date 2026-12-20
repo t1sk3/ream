@@ -1,10 +1,10 @@
-use std::{ops::Range, rc::Rc};
+use std::{ops::Range, path::PathBuf, rc::Rc};
 
 use anyhow::{Context as _, Result};
 use gpui_kit::{
-    App, AppContext as _, Bounds, ContentMask, Context, Entity, EventEmitter, FocusHandle,
-    Focusable, Hsla, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent,
-    MouseMoveEvent, ParentElement as _, Pixels, Point, Render, SharedString,
+    App, AppContext as _, Bounds, ContentMask, Context, DragMoveEvent, Entity, EventEmitter,
+    ExternalPaths, FocusHandle, Focusable, Hsla, InteractiveElement as _, IntoElement, MouseButton,
+    MouseDownEvent, MouseMoveEvent, ParentElement as _, Pixels, Point, Render, SharedString,
     StatefulInteractiveElement as _, Styled as _, Subscription, TextAlign, TextRun, Window,
     base::input::{
         Diagnostic, DiagnosticSeverity, Enter, Escape, IndentInline, InputEditsEvent,
@@ -64,6 +64,29 @@ pub enum Pointed {
     Busy,
 }
 
+/// Files were dropped at the caret.
+pub struct Dropped(pub Vec<PathBuf>);
+
+/// A file of the project that the mouse carries.
+#[derive(Clone)]
+pub struct DraggedFile(pub PathBuf);
+
+impl Render for DraggedFile {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let name = self.0.file_name().unwrap_or_default().to_string_lossy();
+        div()
+            .px_2()
+            .py_0p5()
+            .rounded_md()
+            .text_sm()
+            .bg(cx.theme().popover)
+            .text_color(cx.theme().popover_foreground)
+            .border_1()
+            .border_color(cx.theme().border)
+            .child(name.into_owned())
+    }
+}
+
 /// Where a collaborator is in the document, in bytes.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PeerCaret {
@@ -97,6 +120,8 @@ pub struct SharedEditor {
     read_only: bool,
     language: &'static str,
     colors: TextDecorationCollection,
+    /// Where the files that the mouse carries would go.
+    drop_at: Option<usize>,
     /// What suggestions left to fill in.
     stops: Stops,
     offered: Offered,
@@ -106,6 +131,7 @@ pub struct SharedEditor {
 
 impl EventEmitter<Changed> for SharedEditor {}
 impl EventEmitter<Pointed> for SharedEditor {}
+impl EventEmitter<Dropped> for SharedEditor {}
 
 impl SharedEditor {
     pub fn new(
@@ -155,6 +181,7 @@ impl SharedEditor {
             read_only: false,
             language,
             colors,
+            drop_at: None,
             stops: Stops::default(),
             offered: Offered::default(),
             builtin: None,
@@ -182,6 +209,11 @@ impl SharedEditor {
     pub fn marks(&self, cx: &App) -> usize {
         let marks = self.state.read(cx).diagnostics();
         marks.map_or(0, |marks| marks.iter().count())
+    }
+
+    #[cfg(test)]
+    pub fn bounds(&self, cx: &App) -> Bounds<Pixels> {
+        self.state.read(cx).input_bounds()
     }
 
     #[cfg(test)]
@@ -483,6 +515,32 @@ impl SharedEditor {
                 _ => Pointed::Nothing,
             });
         }
+    }
+
+    fn drag_over<T: 'static>(&mut self, event: &DragMoveEvent<T>, cx: &mut Context<Self>) {
+        let place = event.event.position;
+        let is_here = event.bounds.contains(&place) && !self.read_only;
+        let at = is_here.then(|| self.state.read(cx).index_for_mouse_position(place).0);
+        if self.drop_at != at {
+            self.drop_at = at;
+            cx.notify();
+        }
+    }
+
+    fn drop_files(&mut self, files: Vec<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
+        cx.stop_propagation();
+        self.drop_at = None;
+        if self.read_only || files.is_empty() {
+            return;
+        }
+        let place = window.mouse_position();
+        self.state.update(cx, |state, cx| {
+            let (at, _) = state.index_for_mouse_position(place);
+            state.set_selected_range(at..at, cx);
+            state.focus(window, cx);
+        });
+        cx.emit(Dropped(files));
+        cx.notify();
     }
 
     fn stop_pointing(&mut self, cx: &mut Context<Self>) {
@@ -810,6 +868,7 @@ impl Render for SharedEditor {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let state = self.state.clone();
         let peers = self.peers.clone();
+        let (drop_at, drop_color) = (self.drop_at, cx.theme().primary);
         let menu_state = self.state.clone();
         div()
             .id("shared-editor")
@@ -831,6 +890,22 @@ impl Render for SharedEditor {
                 if event.button == MouseButton::Right {
                     this.prepare_menu(event.position, cx);
                 }
+            }))
+            .on_drag_move(
+                cx.listener(|this, event: &DragMoveEvent<ExternalPaths>, _, cx| {
+                    this.drag_over(event, cx);
+                }),
+            )
+            .on_drag_move(
+                cx.listener(|this, event: &DragMoveEvent<DraggedFile>, _, cx| {
+                    this.drag_over(event, cx);
+                }),
+            )
+            .on_drop(cx.listener(|this, files: &ExternalPaths, window, cx| {
+                this.drop_files(files.paths().to_vec(), window, cx);
+            }))
+            .on_drop(cx.listener(|this, file: &DraggedFile, window, cx| {
+                this.drop_files(vec![file.0.clone()], window, cx);
             }))
             // The editor's own history does not know whose edit is whose.
             .capture_action(cx.listener(|this, _: &Undo, window, cx| {
@@ -939,7 +1014,14 @@ impl Render for SharedEditor {
                             })
                             .collect();
                         let bounds = state.input_bounds();
+                        // The drag may have ended elsewhere.
+                        let drop = drop_at.filter(|_| cx.has_active_drag());
+                        let drop = drop.and_then(|at| state.range_to_bounds(&(at..at)));
                         window.with_content_mask(Some(ContentMask { bounds }), |window| {
+                            if let Some(mut place) = drop {
+                                place.size = size(px(2.), place.size.height);
+                                window.paint_quad(fill(place, drop_color));
+                            }
                             for (mut place, color, name) in carets {
                                 place.size = size(px(2.), place.size.height);
                                 window.paint_quad(fill(place, color));

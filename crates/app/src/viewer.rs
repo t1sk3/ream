@@ -23,9 +23,10 @@ use gpui_kit::{
     px, white,
 };
 use rustex_toolchain::on_path;
-use rustex_typeset::{eps, fonts, pdf::Document};
+use rustex_typeset::{eps, fonts, media, pdf::Document};
 
 use crate::{
+    insert::conversion,
     preview::to_image,
     table::{self, Table, is_table},
 };
@@ -46,6 +47,8 @@ pub enum Kind {
     Eps,
     Font,
     Table,
+    Video,
+    Sound,
     /// What to call it, for files that the system can open without running
     /// anything.
     Known(&'static str),
@@ -67,8 +70,8 @@ impl Kind {
             "eps" => Self::Eps,
             "otf" | "ttf" | "ttc" | "otc" => Self::Font,
             _ if is_table(path) => Self::Table,
-            "mp4" | "mkv" | "webm" | "mov" | "avi" | "m4v" => Self::Known("Video"),
-            "mp3" | "ogg" | "opus" | "wav" | "flac" | "m4a" => Self::Known("Sound"),
+            "mp4" | "mkv" | "webm" | "mov" | "avi" | "m4v" => Self::Video,
+            "mp3" | "ogg" | "opus" | "wav" | "flac" | "m4a" => Self::Sound,
             "woff" | "woff2" => Self::Known("Font"),
             "xlsx" | "ods" => Self::Known("Spreadsheet"),
             "docx" | "odt" => Self::Known("Text document"),
@@ -124,6 +127,8 @@ struct Pages {
     /// How many there are.
     count: usize,
     info: String,
+    /// What to say below or instead of the pictures.
+    note: Option<String>,
 }
 
 /// The user wants to change the file in the editor.
@@ -311,7 +316,8 @@ impl Viewer {
         };
         let path = self.path.clone();
         let folder_path = self.path.clone();
-        let is_picture = self.pages.is_some();
+        let is_picture = self.pages.as_ref().is_some_and(|it| !it.shown.is_empty());
+        let is_media = matches!(self.kind, Kind::Video | Kind::Sound);
         // Anything else could be a program.
         let can_open = self.kind != Kind::Unknown;
         div()
@@ -338,7 +344,11 @@ impl Viewer {
                     Button::new("open-outside")
                         .ghost()
                         .xsmall()
-                        .label("Open in another program")
+                        .label(if is_media {
+                            "Play"
+                        } else {
+                            "Open in another program"
+                        })
                         .on_click(move |_, _, cx| cx.open_with_system(&path)),
                 )
             })
@@ -389,7 +399,11 @@ impl Render for Viewer {
             (Some(problem), _) => Some(problem.clone()),
             (None, Kind::Known(_)) => Some("Rustex cannot show this kind of file itself.".into()),
             (None, Kind::Unknown) => Some("This file is not text.".into()),
-            _ => None,
+            _ => self
+                .pages
+                .as_ref()
+                .and_then(|it| it.note.clone())
+                .map(SharedString::from),
         };
         let pages = self.pages.iter().flat_map(|it| &it.shown).map(|page| {
             let (width, height) = (px(page.width * zoom), px(page.height * zoom));
@@ -472,9 +486,51 @@ fn read(path: &Path, kind: Kind, scale: f32, svg: &SvgRenderer) -> Result<Conten
             pages.info = pages.info.replacen("PDF, 1 page", "EPS", 1);
             pages
         }
+        Kind::Video | Kind::Sound => read_media(path, kind, svg)?,
         _ => read_picture(path, kind, scale, svg)?,
     };
     Ok(Content::Pages(pages))
+}
+
+fn read_media(path: &Path, kind: Kind, svg: &SvgRenderer) -> Result<Pages> {
+    let is_video = kind == Kind::Video;
+    let info = if is_video {
+        media::video_info(path)
+    } else {
+        media::Info {
+            length: media::sound_length(path),
+            size: None,
+        }
+    };
+    let name = if is_video { "Video" } else { "Sound" };
+    let length = info.length.map(media::clock);
+    let size = info.size.map(|it| format!("{} × {} pixels", it.0, it.1));
+    let parts = [Some(name.to_string()), length, size];
+    let parts: Vec<_> = parts.into_iter().flatten().collect();
+    let mut pages = Pages {
+        shown: Vec::new(),
+        count: 0,
+        info: parts.join(", "),
+        note: None,
+    };
+    if !is_video {
+        pages.note = Some("\"Play\" opens the sound in another program.".into());
+        return Ok(pages);
+    }
+    match media::still(path, info.length) {
+        Ok(still) => {
+            let image = Image::from_bytes(ImageFormat::Png, still).to_image_data(svg.clone())?;
+            let size = image.size(0);
+            pages.shown.push(Page {
+                image,
+                width: size.width.0 as f32,
+                height: size.height.0 as f32,
+            });
+            pages.count = 1;
+        }
+        Err(error) => pages.note = Some(format!("No still picture: {error:#}.")),
+    }
+    Ok(pages)
 }
 
 fn read_picture(path: &Path, kind: Kind, scale: f32, svg: &SvgRenderer) -> Result<Pages> {
@@ -495,6 +551,7 @@ fn read_picture(path: &Path, kind: Kind, scale: f32, svg: &SvgRenderer) -> Resul
                     height,
                 }],
                 count: 1,
+                note: None,
                 info: format!("Vector image, {width:.0} × {height:.0}"),
             })
         }
@@ -509,6 +566,7 @@ fn read_picture(path: &Path, kind: Kind, scale: f32, svg: &SvgRenderer) -> Resul
                     height: height as f32,
                 }],
                 count: 1,
+                note: None,
                 info: format!("{width} × {height} pixels"),
             })
         }
@@ -537,6 +595,7 @@ fn read_pdf(bytes: Vec<u8>, scale: f32) -> Result<Pages> {
     Ok(Pages {
         shown: shown.collect(),
         count,
+        note: None,
         info: format!("PDF, {count} page{plural}, {width:.0} × {height:.0} mm"),
     })
 }
@@ -553,42 +612,27 @@ fn size_of(bytes: u64) -> String {
     }
 }
 
-/// How to write the path of `file` in a document in `folder`.
-pub fn relative(file: &Path, folder: &Path) -> String {
-    let shared = file.iter().zip(folder.iter()).take_while(|it| it.0 == it.1);
-    let shared = shared.count();
-    let up = folder.iter().skip(shared).map(|_| "..".to_string());
-    let down = file.iter().skip(shared);
-    let down = down.map(|it| it.to_string_lossy().into_owned());
-    up.chain(down).collect::<Vec<_>>().join("/")
-}
-
 impl Viewer {
-    /// What puts the file into a document, or why that does not work. `None`
-    /// for files that nobody would put there.
-    pub fn code_for(&self, path: &str, language: &str) -> Option<Result<String, &'static str>> {
+    /// Whether the file can go into a document, or why not. `None` for files
+    /// that nobody would put there.
+    pub fn fits_into(&self, language: &str) -> Option<Result<(), &'static str>> {
         if let Some(table) = &self.table {
-            return Some(table.code_for(path, language));
+            return Some(table.code_for("", language).map(|_| ()));
         }
-        if !self.kind.is_shown() || matches!(self.kind, Kind::Font | Kind::Table) {
-            return None;
-        }
-        let code = code_for(self.kind, path, language);
-        Some(code.ok_or("The compiler cannot read this format"))
+        matches!(
+            self.kind,
+            Kind::Image(_) | Kind::Pdf | Kind::Eps | Kind::Video
+        )
+        .then(|| {
+            let fits = self.kind.fits_into(language) || conversion(self.kind, language).is_some();
+            fits.then_some(())
+                .ok_or("The compiler cannot read this format")
+        })
     }
-}
 
-/// What puts a picture into a document, if its language can.
-fn code_for(kind: Kind, path: &str, language: &str) -> Option<String> {
-    if !kind.fits_into(language) {
-        return None;
+    pub fn kind(&self) -> Kind {
+        self.kind
     }
-    Some(if language == "typst" {
-        let path = path.replace('\\', "\\\\").replace('"', "\\\"");
-        format!("#image(\"{path}\")")
-    } else {
-        format!("\\includegraphics[width=\\linewidth]{{{path}}}")
-    })
 }
 
 #[cfg(test)]
@@ -603,30 +647,5 @@ impl Viewer {
         let first = pages.and_then(|it| it.shown.first());
         let size = first.map(|it| (it.width, it.height));
         (size, pages.map_or(0, |it| it.count), self.problem.clone())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn pictures_are_written_as_code() {
-        let at = |file: &str, folder: &str| relative(Path::new(file), Path::new(folder));
-        assert_eq!(at("/p/img/a b.png", "/p"), "img/a b.png");
-        assert_eq!(at("/p/img/a.png", "/p/parts/one"), "../../img/a.png");
-        let png = Kind::of(Path::new("a.PNG"));
-        assert_eq!(
-            code_for(png, "a\"b.png", "typst").unwrap(),
-            "#image(\"a\\\"b.png\")"
-        );
-        assert_eq!(
-            code_for(png, "a.png", "latex").unwrap(),
-            "\\includegraphics[width=\\linewidth]{a.png}"
-        );
-        let svg = Kind::of(Path::new("a.svg"));
-        assert!(code_for(svg, "a.svg", "typst").is_some());
-        assert!(code_for(svg, "a.svg", "latex").is_none());
-        assert!(code_for(Kind::Unknown, "a", "typst").is_none());
     }
 }

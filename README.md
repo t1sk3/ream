@@ -138,7 +138,9 @@ Rustex also offers agents two tools of its own: one builds the open document and
 
 The start page lists the folders that you had open before.
 
-Click an image or a PDF figure in the file list to look at it, with the same zoom keys as the preview. "Insert into …" at the bottom puts it at the caret of the document that was open before. Videos and other files show what they are and can be opened in another program.
+Click an image or a PDF figure in the file list to look at it, with the same zoom keys as the preview. "Insert into …" at the bottom puts it at the caret of the document that was open before. Videos show their length and a still picture, which needs [ffmpeg](https://ffmpeg.org) except on macOS. Sounds show their length. "Play" opens either in another program, as you can with other files.
+
+You can also drag files from the list, or from outside Rustex, into the text. Files from outside are copied into the project, into a folder such as `figures` or `images` if there is one. What the compiler cannot read is converted beside the original: SVG to PDF for LaTeX, for example. Files dropped on the file list are only copied.
 
 CSV and TSV files open as a table; "Edit as text" opens them in the editor. Inserted into Typst, the table reads the file, so it follows changes. For LaTeX, the cells are copied into the document, up to 200 rows. Fonts show a sample of their letters. EPS figures are shown if [Ghostscript](https://www.ghostscript.com) is installed.
 

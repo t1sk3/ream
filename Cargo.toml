@@ -59,9 +59,10 @@ gpui-kit = { version = "=1.0.0", features = ["tree-sitter"] }
 hayro = "0.10"
 iroh = "1.7"
 iroh-relay = "1.7"
+lofty = "0.26"
 loro = "1.21"
 lsp-types = "0.97"
-image = { version = "0.25", default-features = false, features = ["png"] }
+image = { version = "0.25", default-features = false, features = ["png", "bmp", "gif", "tiff", "webp"] }
 # One Typst release across all of its crates.
 typst = "=0.15.1"
 typst-ide = "=0.15.1"

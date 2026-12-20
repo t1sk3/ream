@@ -2,7 +2,7 @@
 
 <!-- progress -->
 ```text
-Everything   ██████████████████████░░░░░░░░  75%  59 of 78 steps
+Everything   ███████████████████████░░░░░░░  78%  61 of 78 steps
 
 0 █████████████████░░░  6/7  foundation and risk checks
 1 ████████████████████ 21/21 MVP
@@ -10,7 +10,7 @@ Everything   ██████████████████████�
 3 ████████████████████  7/7  AI chat over ACP
 4 ████████████████████ 11/11 serverless collaboration
 5 ░░░░░░░░░░░░░░░░░░░░  0/5  always available
-6 ███████████░░░░░░░░░  9/16 complete writing environment
+6 █████████████░░░░░░░ 11/16 complete writing environment
 7 ░░░░░░░░░░░░░░░░░░░░  0/6  packaging and 1.0
 ```
 <!-- /progress -->
@@ -100,8 +100,8 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - [x] Missing fonts: a button at the message downloads them from Google Fonts into the project's `fonts` folder, or a free one like it. Tried in the app with Typst and XeLaTeX on Linux; on macOS and Windows XeLaTeX does not find them by name, so a hint says what to do.
 - [x] Completion that puts the caret where something has to be filled in, with Tab to the next place and Shift+Tab back; a button that offers the language server when it is missing. Suggestions were tried in the app with and without texlab and tinymist; the download button was seen but not clicked
 - [x] Viewers for tables (CSV, TSV), fonts and EPS figures. Tables can be put into the document and edited as text. EPS needs Ghostscript on the computer; Rustex does not download it. Tried in the app on Linux, inserting a table with Typst only
-- [ ] Video and sound: a still picture and the length
-- [ ] Insert files by dragging them in, copy those from outside, convert what the compiler cannot read
+- [x] Video and sound: the length, and a still picture of videos. The picture needs ffmpeg, except on macOS, where the system should make it; that was not tried. Playing happens in the system's program.
+- [x] Insert files by dragging them in, copy those from outside, convert what the compiler cannot read (SVG and EPS to PDF, others to PNG, videos to a still picture with a link). Dragging from the file list was tried in the app on Linux; dragging from another program only in a test
 - [ ] Outline, citation and label pickers, Zotero and BibTeX import, renaming across files, formatting
 - [ ] Spelling and grammar, word count, symbols, table and equation helpers, pasting images
 - [ ] Templates for papers, theses, slides and letters

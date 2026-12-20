@@ -7,9 +7,10 @@ use std::{
 };
 
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, Decorations, Entity, FocusHandle, Focusable as _,
-    Hsla, InteractiveElement as _, IntoElement, ParentElement as _, PathPromptOptions, PromptLevel,
-    Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
+    AnyElement, App, AppContext as _, Context, Decorations, Entity, ExternalPaths, FocusHandle,
+    Focusable as _, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
+    PathPromptOptions, PromptLevel, Render, SharedString, StatefulInteractiveElement as _,
+    Styled as _, Subscription, Task, Window,
     assets::IconName,
     component::{
         ActiveTheme as _, Disableable as _, Icon, Selectable as _, Sizable as _, TitleBar,
@@ -43,7 +44,7 @@ use crate::{
     menus::{MenuState, set_menus},
     preview::{OpenSource, Preview, can_compile},
     settings::{Appearance, Settings, apply_appearance, set_appearance, toggle_appearance},
-    shared_editor::{Changed, Pointed},
+    shared_editor::{Changed, DraggedFile, Dropped, Pointed},
     tools::{self, Tools, ToolsChanged},
     viewer::Kind,
 };
@@ -55,6 +56,7 @@ mod files;
 mod fonts_offer;
 mod friends;
 mod go_to;
+mod insert_files;
 mod library;
 mod recent;
 mod session_chat;
@@ -114,7 +116,7 @@ const WELCOME: &str =
 struct OpenDocument {
     document: Entity<Document>,
     autosave: Task<()>,
-    _subscriptions: [Subscription; 3],
+    _subscriptions: [Subscription; 4],
 }
 
 struct OpenPreview {
@@ -265,6 +267,14 @@ impl Workspace {
                 this.status = "".into();
                 this.refresh_preview_of(document, false, cx);
                 this.schedule_autosave(document, cx);
+            }),
+            cx.subscribe_in(&editor, window, {
+                let document = document.downgrade();
+                move |this, _, dropped: &Dropped, window, cx| {
+                    if let Some(document) = document.upgrade() {
+                        this.insert_files(&document, dropped.0.clone(), window, cx);
+                    }
+                }
             }),
             cx.subscribe(&editor, |this, _, pointed: &Pointed, cx| {
                 this.on_pointed(pointed, cx);
@@ -1332,10 +1342,19 @@ impl Workspace {
                         .child(entry.item().label.clone())
                         .when(is_main, |row| row.child(Icon::new(IconName::Star).xsmall())),
                 );
-            if entry.is_folder() {
-                return item;
-            }
             let this = this.clone();
+            if entry.is_folder() {
+                return item
+                    .drag_over::<ExternalPaths>(|style, _, _, cx| style.bg(cx.theme().accent))
+                    .on_drop(move |files: &ExternalPaths, _, cx| {
+                        cx.stop_propagation();
+                        this.update(cx, |this, cx| this.copy_files(files, path.clone(), cx))
+                            .ok();
+                    });
+            }
+            let item = item.on_drag(DraggedFile(path.clone()), |file, _, _, cx| {
+                cx.new(|_| file.clone())
+            });
             item.on_click(move |_, window, cx| {
                 this.update(cx, |this, cx| {
                     this.follow(None, window, cx);
@@ -1872,7 +1891,14 @@ impl Render for Workspace {
         let mood = self.mood(cx);
         let zoom = preview.as_ref().map(|it| render_zoom(it, cx));
         let files = self.folder.clone().map(|folder| {
+            let target = folder.clone();
             div()
+                .id("files")
+                .drag_over::<ExternalPaths>(|style, _, _, cx| style.bg(cx.theme().muted))
+                .on_drop(cx.listener(move |this, files: &ExternalPaths, _, cx| {
+                    cx.stop_propagation();
+                    this.copy_files(files, target.clone(), cx);
+                }))
                 .size_full()
                 .flex()
                 .flex_col()
@@ -1959,6 +1985,9 @@ impl Render for Workspace {
         div()
             .key_context("Workspace")
             .track_focus(&self.focus)
+            .on_drop(cx.listener(|this, files: &ExternalPaths, window, cx| {
+                this.open_dropped(files, window, cx);
+            }))
             // A click beside the text does not stop the user from typing.
             .on_any_mouse_down(|_, window, _| window.prevent_default())
             .size_full()

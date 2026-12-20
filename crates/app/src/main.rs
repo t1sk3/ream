@@ -4,6 +4,7 @@ mod assets;
 mod chat;
 mod chats;
 mod document;
+mod insert;
 mod language_server;
 mod languages;
 mod logo;

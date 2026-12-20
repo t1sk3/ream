@@ -1147,7 +1147,7 @@ fn files_that_are_not_text_open_in_a_viewer(cx: &mut TestAppContext) {
         fixture.press(key!("w"), cx);
     }
     assert_eq!(state(cx).unwrap().0, Some((256., 256.)));
-    fixture.update(cx, Workspace::insert_picture);
+    fixture.update(cx, Workspace::insert_shown);
     assert_eq!(state(cx), None);
     fixture.press(key!("s"), cx);
     assert_eq!(fixture.disk("a.typ"), "#image(\"img/logo.png\")\nText");
@@ -1281,7 +1281,7 @@ fn tables_and_fonts_have_viewers(cx: &mut TestAppContext) {
         this.shown_viewer().unwrap().read(cx).table_size()
     });
     assert_eq!(size, Some((3, 2)));
-    fixture.update(cx, Workspace::insert_picture);
+    fixture.update(cx, Workspace::insert_shown);
     fixture.press(key!("s"), cx);
     assert!(fixture.disk("a.typ").contains("csv(\"t.csv\")"));
 
@@ -1338,4 +1338,39 @@ fn suggestions_leave_places_to_fill_in(cx: &mut TestAppContext) {
     fixture.press("enter", cx);
     fixture.press("enter", cx);
     assert!(text(cx).ends_with("\\ref{one}"), "{}", text(cx));
+}
+
+#[gpui_kit::test]
+fn files_are_dropped_into_documents(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.tex", "one\n"), ("p.eps", "x")], cx);
+    let outside = tempfile::tempdir().unwrap();
+    let picture = outside.path().join("new.png");
+    fs::write(&picture, "x").unwrap();
+    fixture.open("a.tex", cx);
+    let drop = |position: gpui_kit::Point<gpui_kit::Pixels>, cx: &mut TestAppContext| {
+        let paths = gpui_kit::ExternalPaths([picture.clone()].into_iter().collect());
+        for event in [
+            gpui_kit::FileDropEvent::Entered { position, paths },
+            gpui_kit::FileDropEvent::Pending { position },
+            gpui_kit::FileDropEvent::Submit { position },
+        ] {
+            cx.update_window(fixture.window, |_, window, cx| {
+                window.dispatch_event(gpui_kit::PlatformInput::FileDrop(event), cx);
+                window.render_frame(cx);
+            })
+            .unwrap();
+        }
+        cx.run_until_parked();
+    };
+    let editor = fixture.workspace.read_with(cx, |this, cx| {
+        this.active_document().unwrap().read(cx).editor.clone()
+    });
+    let bounds = editor.read_with(cx, |it, cx| it.bounds(cx));
+    drop(bounds.center(), cx);
+    fixture.press(key!("s"), cx);
+    assert_eq!(
+        fixture.disk("a.tex"),
+        "one\n\\includegraphics[width=\\linewidth]{new.png}"
+    );
+    assert_eq!(fixture.disk("new.png"), "x");
 }

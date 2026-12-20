@@ -472,7 +472,11 @@ fn unpack(archive: &mut File, url: &str, name: &str, target: &Path) -> Result<()
 /// Finds an installed program by its name without an ending.
 pub fn on_path(name: &str) -> Option<PathBuf> {
     let name = format!("{name}{}", consts::EXE_SUFFIX);
+    // Where Homebrew puts programs. Those started from the Dock do not know it.
+    let more = ["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from);
+    let more = more.into_iter().filter(|_| cfg!(target_os = "macos"));
     env::split_paths(&env::var_os("PATH")?)
+        .chain(more)
         // A relative entry could start a program from the project.
         .filter(|folder| folder.is_absolute())
         .map(|folder| folder.join(&name))

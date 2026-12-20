@@ -10,6 +10,7 @@ publish.workspace = true
 anyhow.workspace = true
 flate2.workspace = true
 hayro.workspace = true
+lofty.workspace = true
 rustex-toolchain.workspace = true
 serde.workspace = true
 serde_json.workspace = true
