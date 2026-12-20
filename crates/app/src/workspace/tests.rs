@@ -1248,6 +1248,25 @@ fn the_start_page_leads_to_a_document(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn recent_projects_are_remembered(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[], cx);
+    let first = fixture.folder.path().canonicalize().unwrap();
+    let other = tempfile::tempdir().unwrap();
+    let second = other.path().canonicalize().unwrap();
+    let open = |folder: &Path, cx: &mut TestAppContext| {
+        let folder = folder.to_path_buf();
+        fixture.update(cx, |this, window, cx| this.open_folder(folder, window, cx));
+    };
+    let recent = |cx: &mut TestAppContext| cx.update(|cx| recent::existing(cx));
+    open(&second, cx);
+    assert_eq!(recent(cx), [second.clone(), first.clone()]);
+    open(&first, cx);
+    assert_eq!(recent(cx), [first.clone(), second]);
+    other.close().unwrap();
+    assert_eq!(recent(cx), [first]);
+}
+
+#[gpui_kit::test]
 fn tables_and_fonts_have_viewers(cx: &mut TestAppContext) {
     let files = [
         ("a.typ", "x"),

@@ -135,6 +135,8 @@ Rustex also offers agents two tools of its own: one builds the open document and
 
 ### Images and other files
 
+The start page lists the folders that you had open before.
+
 Click an image or a PDF figure in the file list to look at it, with the same zoom keys as the preview. "Insert into …" at the bottom puts it at the caret of the document that was open before. Videos and other files show what they are and can be opened in another program.
 
 CSV and TSV files open as a table; "Edit as text" opens them in the editor. Inserted into Typst, the table reads the file, so it follows changes. For LaTeX, the cells are copied into the document, up to 200 rows. Fonts show a sample of their letters. EPS figures are shown if [Ghostscript](https://www.ghostscript.com) is installed.

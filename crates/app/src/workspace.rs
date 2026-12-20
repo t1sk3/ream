@@ -56,6 +56,7 @@ mod fonts_offer;
 mod friends;
 mod go_to;
 mod library;
+mod recent;
 mod session_chat;
 mod sharing;
 mod viewers;
@@ -124,6 +125,8 @@ struct OpenPreview {
 /// The window: a project folder, open documents and the preview.
 pub struct Workspace {
     folder: Option<PathBuf>,
+    /// For the start page.
+    recent: Vec<PathBuf>,
     /// What the project in the folder asks for.
     versions: Versions,
     files: Entity<TreeState>,
@@ -200,6 +203,7 @@ impl Workspace {
         window.focus(&focus, cx);
         let mut this = Self {
             folder: None,
+            recent: recent::existing(cx),
             versions: Versions::default(),
             files: cx.new(|cx| TreeState::new(cx)),
             documents: Vec::new(),
@@ -572,6 +576,7 @@ impl Workspace {
         let folder = folder.canonicalize().unwrap_or(folder);
         self.close_untouched_welcome(cx);
         self.active = 0;
+        recent::remember(&folder, cx);
         self.folder = Some(folder);
         self.read_versions();
         self.comments = ProjectComments::default();
@@ -1835,7 +1840,8 @@ impl Render for Workspace {
             .text_color(cx.theme().muted_foreground)
             .map(|page| {
                 if self.is_start_page() {
-                    page.gap_8().child(logo(Mood::Calm, px(128.), cx)).child(
+                    let page = page.gap_8().child(logo(Mood::Calm, px(128.), cx));
+                    page.child(
                         Button::new("start")
                             .primary()
                             .label("New document")
@@ -1843,6 +1849,7 @@ impl Render for Workspace {
                                 this.new_document(window, cx);
                             })),
                     )
+                    .children(self.render_recent(cx))
                 } else {
                     page.child(logo(Mood::Calm, px(72.), cx))
                         .child("Open a file to start writing.")

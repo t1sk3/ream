@@ -96,7 +96,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - [x] Shortcuts for comments (Ctrl+/), lines, several carets, bold, italic, underline, formulas, tabs, going to a line and to problems. Enter after `\begin{…}` adds the `\end{…}`. Ctrl+/ was also tried in the app with a Belgian keyboard, where `/` needs Shift; not on macOS and Windows.
 - [x] Completion without a language server: commands, environments, packages, labels, sources and files of the project
 - [x] Comments float beside their text when the mouse is on it, with buttons to answer and resolve, and are in the right-click menu. The panel stays. Tried in the app.
-- [x] A start page with the logo and a button for a new document
+- [x] A start page with the logo, a button for a new document and the recent projects
 - [x] Missing fonts: a button at the message downloads them from Google Fonts into the project's `fonts` folder, or a free one like it. Tried in the app with Typst and XeLaTeX on Linux; on macOS and Windows XeLaTeX does not find them by name, so a hint says what to do.
 - [ ] Completion that puts the caret where something has to be filled in, with Tab to the next place; offer the language server when it is missing
 - [x] Viewers for tables (CSV, TSV), fonts and EPS figures. Tables can be put into the document and edited as text. EPS needs Ghostscript on the computer; Rustex does not download it. Tried in the app on Linux, inserting a table with Typst only

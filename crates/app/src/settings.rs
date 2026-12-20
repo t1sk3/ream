@@ -28,6 +28,8 @@ pub struct Settings {
     pub dim_pages: bool,
     /// Save shortly after each change.
     pub autosave: bool,
+    /// Folders that were open before, the last one first.
+    pub recent_folders: Vec<PathBuf>,
     /// The chosen main file of each project folder.
     pub main_files: BTreeMap<PathBuf, PathBuf>,
     /// Project folders in which agents may edit without asking.
