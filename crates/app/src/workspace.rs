@@ -535,6 +535,9 @@ impl Workspace {
         if !matches!(language_of(&document.place()), "latex" | "typst") {
             return None;
         }
+        if cx.global::<Settings>().no_spelling {
+            return None;
+        }
         let language = spelling::language_of(self.outline.read(cx).stated, cx)?;
         let shared = Spelling::shared(cx);
         let (problem, is_busy) = match shared.read(cx).state(language) {
@@ -2274,7 +2277,7 @@ impl Render for Workspace {
                     return;
                 };
                 if !editor.update(cx, |it, cx| it.go_to_mistake(window, cx)) {
-                    this.status = "No spelling mistakes found".into();
+                    this.status = "No mistakes found".into();
                     cx.notify();
                 }
             }))

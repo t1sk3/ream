@@ -33,7 +33,8 @@ use crate::{
     workspace::{AddComment, comment_color},
 };
 
-use mistakes::{Correct, Learn, Mistakes, add_suggestions};
+pub use mistakes::Findings;
+use mistakes::{Accept, Correct, Learn, Mistakes, add_suggestions};
 use stops::Stops;
 
 gpui_kit::actions!(
@@ -58,11 +59,17 @@ gpui_kit::actions!(
 /// The text changed, by whoever.
 pub struct Changed;
 
+#[derive(Debug, Clone, PartialEq)]
+pub enum About {
+    Comments(Vec<u64>),
+    Grammar(String),
+}
+
 /// What the mouse does above the text.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Pointed {
-    /// It is on text with these comments. They can be shown at that place.
-    Comments(Vec<u64>, Point<Pixels>),
+    /// It is on text that we can say something about at that place.
+    At(About, Point<Pixels>),
     Nothing,
     /// The user types, clicks or scrolls.
     Busy,
@@ -122,7 +129,7 @@ pub struct SharedEditor {
     comments: Vec<(u64, Range<usize>)>,
     comment_marks: RangeDecorationCollection,
     /// Those under the mouse.
-    pointed: Vec<u64>,
+    pointed: Option<About>,
     /// The user may only look.
     read_only: bool,
     language: &'static str,
@@ -188,7 +195,7 @@ impl SharedEditor {
             peer_selections,
             comments: Vec::new(),
             comment_marks,
-            pointed: Vec::new(),
+            pointed: None,
             read_only: false,
             language,
             colors,
@@ -537,23 +544,26 @@ impl SharedEditor {
 
     fn point(&mut self, place: Option<Point<Pixels>>, cx: &mut Context<Self>) {
         let state = self.state.read(cx);
-        let mut found = Vec::new();
+        let mut found = None;
         let mut below = None;
-        if let Some(place) = place
-            && !self.comments.is_empty()
-        {
+        if let Some(place) = place {
             let (offset, _) = state.index_for_mouse_position(place);
             let here = self.comments.iter().filter(|it| it.1.contains(&offset));
-            found.extend(here.map(|it| it.0));
+            let comments: Vec<_> = here.map(|it| it.0).collect();
+            found = if comments.is_empty() {
+                self.remark_at(offset, cx).map(About::Grammar)
+            } else {
+                Some(About::Comments(comments))
+            };
             // Beside the mouse, but not on the line that is being read.
             let line = state.range_to_bounds(&(offset..offset));
             below = line.map(|it| point(place.x, it.bottom() + px(4.)));
         }
         if found != self.pointed {
             self.pointed.clone_from(&found);
-            cx.emit(match below {
-                Some(below) if !found.is_empty() => Pointed::Comments(found, below),
-                _ => Pointed::Nothing,
+            cx.emit(match found.zip(below) {
+                Some((about, below)) => Pointed::At(about, below),
+                None => Pointed::Nothing,
             });
         }
     }
@@ -585,7 +595,7 @@ impl SharedEditor {
     }
 
     fn stop_pointing(&mut self, cx: &mut Context<Self>) {
-        self.pointed.clear();
+        self.pointed = None;
         cx.emit(Pointed::Busy);
     }
 
@@ -1080,6 +1090,7 @@ impl Render for SharedEditor {
             }))
             .on_action(cx.listener(|this, it: &Correct, window, cx| this.correct(it, window, cx)))
             .on_action(cx.listener(|this, it: &Learn, _, cx| this.learn(it, cx)))
+            .on_action(cx.listener(|this, it: &Accept, _, cx| this.accept(it, cx)))
             .on_action(cx.listener(|this, _: &ToggleLineComment, window, cx| {
                 this.toggle_comment(window, cx);
             }))

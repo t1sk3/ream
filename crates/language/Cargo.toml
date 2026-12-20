@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 anyhow.workspace = true
 futures-channel.workspace = true
+harper-core.workspace = true
 lsp-types.workspace = true
 serde.workspace = true
 serde_json.workspace = true

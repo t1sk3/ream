@@ -4,6 +4,7 @@ pub mod bibliography;
 mod builtin;
 pub mod format;
 pub mod formulas;
+pub mod grammar;
 pub mod names;
 pub mod prose;
 mod snippet;

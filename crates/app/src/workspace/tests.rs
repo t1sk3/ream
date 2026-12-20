@@ -6,7 +6,7 @@ use gpui_kit::{
 
 use super::*;
 use crate::session::{Session, Stage};
-use crate::{document::Backups, key};
+use crate::{document::Backups, key, shared_editor::About};
 use rustex_collab::comments::State;
 use rustex_collab::{
     Caret, Event, FileId, Message, Person, Remark, Role, SharedProject, SharedText,
@@ -1223,7 +1223,7 @@ fn a_comment_floats_beside_its_text(cx: &mut TestAppContext) {
         cx.run_until_parked();
         fixture.update(cx, |this, _, _| this.popup_shows())
     };
-    let here = || Pointed::Comments(ids.clone(), Default::default());
+    let here = || Pointed::At(About::Comments(ids.clone()), Default::default());
     assert_eq!(after(here(), 100), None);
     assert_eq!(after(Pointed::Nothing, 1000), None);
     assert_eq!(after(here(), 1000), Some(1));
@@ -1699,4 +1699,26 @@ fn latex_knows_all_symbols() {
         "{}",
         String::from_utf8_lossy(&output.stdout)
     );
+}
+
+#[gpui_kit::test]
+fn grammar_is_checked_in_english(cx: &mut TestAppContext) {
+    let files = [
+        ("main.typ", "#set text(lang: \"en\")\nThis is an test.\n"),
+        ("other.typ", "#set text(lang: \"nl\")\nThis is an test.\n"),
+    ];
+    let fixture = Fixture::new(&files, cx);
+    let mistakes = |cx: &mut TestAppContext| {
+        fixture.finish_build(cx);
+        fixture.workspace.read_with(cx, |this, cx| {
+            let document = this.active_document().unwrap().read(cx);
+            document.editor.read(cx).mistakes(cx)
+        })
+    };
+    fixture.open("other.typ", cx);
+    assert!(mistakes(cx).is_empty());
+    fixture.open("main.typ", cx);
+    assert_eq!(mistakes(cx), ["an"]);
+    cx.update(|cx| Spelling::shared(cx).update(cx, |it, cx| it.accept("This is an test.", cx)));
+    assert!(mistakes(cx).is_empty());
 }

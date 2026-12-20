@@ -2,7 +2,7 @@
 
 <!-- progress -->
 ```text
-Everything   ████████████████████████░░░░░░  81%  69 of 85 steps
+Everything   ████████████████████████░░░░░░  82%  70 of 85 steps
 
 0 █████████████████░░░  6/7  foundation and risk checks
 1 ████████████████████ 21/21 MVP
@@ -10,7 +10,7 @@ Everything   ██████████████████████�
 3 ████████████████████  7/7  AI chat over ACP
 4 ████████████████████ 11/11 serverless collaboration
 5 ░░░░░░░░░░░░░░░░░░░░  0/5  always available
-6 ████████████████░░░░ 19/23 complete writing environment
+6 █████████████████░░░ 20/23 complete writing environment
 7 ░░░░░░░░░░░░░░░░░░░░  0/6  packaging and 1.0
 ```
 <!-- /progress -->
@@ -108,9 +108,9 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - [x] Formatting LaTeX, Typst and BibTeX with built-in formatters (tex-fmt and typstyle). Lines inside paragraphs stay as they are.
 - [x] Spelling in 42 languages, with dictionaries that Rustex downloads. It follows the language that the document states, leaves out commands, formulas and code, and suggests words in the right-click menu. All 42 dictionaries were read once.
 - [x] Word count of the whole document, the file and the selection
-- [ ] Grammar
+- [x] Grammar in English, checked on the computer itself with Harper, with corrections in the right-click menu and the reason beside the mouse. On 55,000 words of the LaTeX manuals it made about 20 remarks, most of them from a rule that is now off.
 - [x] Symbols and parts of formulas from a list that can be searched, tables by size, and numbered equations, with places to fill in. LaTeX documents get the packages that these need. Typst and pdfLaTeX compiled every symbol.
-- [x] Pasting pictures and files: a copy goes into the project, and the code into the text. Not tried yet with a real screenshot in a window.
+- [x] Pasting pictures and files: a copy goes into the project, and the code into the text.
 - [ ] Templates for papers, theses, slides and letters
 - [ ] Git status, diff, commit and push; export to PNG and SVG for Typst
 - [ ] Settings window, more themes, own shortcuts, command palette, Vim mode, accessibility
@@ -174,6 +174,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 
 ## Known gaps
 
+- Grammar is only checked in English. LanguageTool knows more languages, but needs Java or sends the text to a server.
 - A document is checked in one language. Parts in another, such as `\foreignlanguage`, are skipped in LaTeX and marked as mistakes in Typst.
 - Citing from Zotero has not been tried with a real Zotero.
 - The outline, the lists and renaming do not know commands that a document defines itself, such as an own command for references.

@@ -44,6 +44,7 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "io-util"] }
 similar = "2"
 tex-fmt = "=0.5.8"
+harper-core = { version = "=3.2.0", default-features = false, features = ["concurrent"] }
 spellbook = "0.4"
 typst-syntax = "=0.15.1"
 unicode-normalization = "0.1"

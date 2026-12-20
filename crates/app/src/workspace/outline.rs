@@ -25,7 +25,7 @@ use crate::{
     document::Document,
     languages::language_of,
     settings::Settings,
-    shared_editor::SharedEditor,
+    shared_editor::{Findings, SharedEditor},
     spelling::{self, Dictionary, Spelling},
 };
 
@@ -158,30 +158,45 @@ impl Workspace {
                 let work = async move { read(main, &file, language, &open) };
                 let report = cx.background_spawn(work).await;
                 let words = report.words.clone();
-                let checker = this.update(cx, |this, cx| {
+                let checks = this.update(cx, |this, cx| {
                     this.show(report, cx);
-                    let language = spelling::language_of(this.stated, cx)?;
-                    let dictionary =
-                        Spelling::shared(cx).update(cx, |it, cx| it.dictionary(language, cx));
-                    match dictionary {
-                        Dictionary::Ready(checker) => Some(checker),
-                        // We come back once it is there.
-                        _ => None,
+                    let Some(language) = spelling::language_of(this.stated, cx) else {
+                        return (None, None);
+                    };
+                    let settings = cx.global::<Settings>();
+                    let (spelling, grammar) = (!settings.no_spelling, !settings.no_grammar);
+                    Spelling::shared(cx).update(cx, |it, cx| {
+                        let dictionary = spelling.then(|| it.dictionary(language, cx));
+                        let checker = match dictionary {
+                            Some(Dictionary::Ready(checker)) => Some(checker),
+                            // We come back once it is there.
+                            _ => None,
+                        };
+                        (checker, grammar.then(|| it.grammar(language)).flatten())
+                    })
+                });
+                let Ok((checker, grammar)) = checks else {
+                    return;
+                };
+                let (own, accepted) = cx.update(|cx| {
+                    let settings = cx.global::<Settings>();
+                    (settings.words.clone(), settings.accepted.clone())
+                });
+                let checked = text.clone();
+                let findings = cx.background_spawn(async move {
+                    let wrong = checker.as_ref();
+                    let wrong = wrong.map(|it| it.mistakes(&checked, &words, &own));
+                    let advice = grammar.map(|it| it.check(&checked, language));
+                    let mut advice = advice.unwrap_or_default();
+                    advice.retain(|it| !accepted.contains(&it.context));
+                    Findings {
+                        words: wrong.unwrap_or_default(),
+                        advice,
+                        checker,
                     }
                 });
-                let Ok(checker) = checker else { return };
-                let own = cx.update(|cx| cx.global::<Settings>().words.clone());
-                let checked = text.clone();
-                let mistakes = cx.background_spawn(async move {
-                    let mistakes = checker
-                        .as_ref()
-                        .map(|it| it.mistakes(&checked, &words, &own));
-                    (mistakes.unwrap_or_default(), checker)
-                });
-                let (mistakes, checker) = mistakes.await;
-                editor.update(cx, |editor, cx| {
-                    editor.show_mistakes(&text, mistakes, checker, cx)
-                });
+                let findings = findings.await;
+                editor.update(cx, |editor, cx| editor.show_mistakes(&text, findings, cx));
             });
         });
     }

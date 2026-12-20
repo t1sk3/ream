@@ -17,8 +17,22 @@ pub struct Word {
     pub continues: bool,
 }
 
+/// Stands for a formula, a citation or anything else inside a sentence.
+pub const CODE: char = '\u{fffc}';
+/// A new part of the text, such as a heading, starts here.
+pub const BREAK: char = '\u{2029}';
+
 /// The words of a document, in order.
 pub fn words(text: &str, language: &str) -> Vec<Word> {
+    scan(text, language).words
+}
+
+/// Every character that readers see, with the place of its code.
+pub fn running_text(text: &str, language: &str) -> Vec<(Range<usize>, char)> {
+    scan(text, language).stream
+}
+
+fn scan(text: &str, language: &str) -> Words {
     let mut found = Words::default();
     match language {
         "latex" => latex(&only_code(text, language), &mut found),
@@ -26,7 +40,7 @@ pub fn words(text: &str, language: &str) -> Vec<Word> {
         _ => {}
     }
     found.end();
-    found.words
+    found
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -66,6 +80,9 @@ struct Words {
     range: Range<usize>,
     /// The last thing after a word was a hyphen.
     continues: bool,
+    stream: Vec<(Range<usize>, char)>,
+    /// The argument of the last command is not part of the sentence.
+    is_apart: bool,
 }
 
 impl Words {
@@ -75,6 +92,7 @@ impl Words {
         }
         self.range.end = range.end;
         self.text.push(char);
+        self.stream.push((range, char));
     }
 
     fn end(&mut self) {
@@ -89,6 +107,12 @@ impl Words {
         self.continues = false;
     }
 
+    /// Not a letter, or something in place of code.
+    fn sign(&mut self, range: Range<usize>, char: char) {
+        self.end();
+        self.stream.push((range, char));
+    }
+
     /// Ordinary text. `next` follows `char`.
     fn read(&mut self, at: usize, char: char, next: Option<char>) {
         let range = at..at + char.len_utf8();
@@ -96,13 +120,13 @@ impl Words {
         match char {
             '\'' | '’' if !self.text.is_empty() && is_next_letter => self.push(range, '\''),
             '-' if !self.text.is_empty() && is_next_letter => {
-                self.end();
+                self.sign(range, char);
                 self.continues = true;
             }
             // An invisible place to break a word.
             '\u{ad}' => {}
             _ if char.is_alphanumeric() || is_mark(char) => self.push(range, char),
-            _ => self.end(),
+            _ => self.sign(range, char),
         }
     }
 }
@@ -116,13 +140,14 @@ fn is_mark(char: char) -> bool {
 /// not text.
 fn typst_text(node: &SyntaxNode, start: usize, text: &mut Vec<(usize, char)>) {
     match node.kind() {
-        SyntaxKind::Equation
-        | SyntaxKind::Raw
-        | SyntaxKind::Label
-        | SyntaxKind::RefMarker
-        | SyntaxKind::Link
-        | SyntaxKind::LineComment
-        | SyntaxKind::BlockComment => text.push((start, ' ')),
+        SyntaxKind::Equation | SyntaxKind::Raw | SyntaxKind::RefMarker | SyntaxKind::Link => {
+            text.push((start, CODE));
+        }
+        SyntaxKind::Label | SyntaxKind::LineComment | SyntaxKind::BlockComment => {
+            text.push((start, ' '));
+        }
+        SyntaxKind::Parbreak | SyntaxKind::Linebreak => text.push((start, BREAK)),
+        SyntaxKind::Shorthand if node.leaf_text().starts_with("--") => text.push((start, '–')),
         SyntaxKind::Shorthand if node.leaf_text() == "-?" => {}
         SyntaxKind::Text | SyntaxKind::SmartQuote => {
             let chars = node.leaf_text().char_indices();
@@ -131,13 +156,36 @@ fn typst_text(node: &SyntaxNode, start: usize, text: &mut Vec<(usize, char)>) {
         _ if node.is_empty() => {}
         _ if node.children().len() == 0 => text.push((start, ' ')),
         _ => {
+            let is_apart = matches!(
+                node.kind(),
+                SyntaxKind::Heading
+                    | SyntaxKind::ListItem
+                    | SyntaxKind::EnumItem
+                    | SyntaxKind::TermItem
+                    | SyntaxKind::SetRule
+                    | SyntaxKind::ShowRule
+                    | SyntaxKind::LetBinding
+            ) || (node.kind() == SyntaxKind::FuncCall && !is_inline(node));
+            if is_apart {
+                text.push((start, BREAK));
+            }
             let mut at = start;
             for child in node.children() {
                 typst_text(child, at, text);
                 at += child.len();
             }
+            if is_apart {
+                text.push((start, BREAK));
+            }
         }
     }
+}
+
+/// Whether a function only changes how a part of a sentence looks.
+fn is_inline(call: &SyntaxNode) -> bool {
+    let name = call.children().next().map(|it| it.leaf_text());
+    let names = "emph strong text highlight underline overline strike smallcaps sub super link box";
+    name.is_some_and(|name| names.split(' ').any(|it| name == it))
 }
 
 fn typst(root: &SyntaxNode, words: &mut Words) {
@@ -165,6 +213,15 @@ const SKIPPED: &str = "label input include subfile includegraphics includepdf us
     fontsize lstset lstinputlisting inputminted cline cmidrule setmainfont setsansfont \
     setmonofont tikz pgfmathsetmacro numberwithin theoremstyle captionsetup sisetup makeatletter \
     DeclareUnicodeCharacter linespread bibitem enlargethispage addcontentsline";
+
+/// Commands for parts of a sentence.
+const INLINE: &str = "emph textbf textit textsl textsc textrm textsf textup textmd textnormal \
+    textcolor underline uline enquote mbox hbox text href";
+
+/// Commands whose arguments are not part of the sentence around them.
+const APART: &str = "part chapter section subsection subsubsection paragraph subparagraph caption \
+    subcaption captionof footnote footnotetext thanks marginpar todo frametitle framesubtitle item \
+    title subtitle author date par newline newpage clearpage";
 
 /// Commands with prose only after some arguments.
 const PARTLY: [(&str, usize); 11] = [
@@ -219,17 +276,25 @@ fn latex_part(code: &str, part: Range<usize>, words: &mut Words) {
                 if was_after_command {
                     words.end();
                 }
-                braces.push(was_after_command);
+                braces.push((was_after_command, was_after_command && words.is_apart));
             }
             '}' => {
-                if braces.pop() != Some(false) {
+                let (is_argument, is_apart) = braces.pop().unwrap_or((true, false));
+                if is_apart {
+                    words.sign(at..next, BREAK);
+                }
+                if is_argument {
                     words.end();
                     // Another argument may follow.
                     after_command = true;
                 }
             }
+            // Of a command such as `\\section*`.
+            '*' if was_after_command => after_command = true,
+            '&' => words.sign(at..next, BREAK),
+            '~' => words.sign(at..next, ' '),
             '$' => {
-                words.end();
+                words.sign(at..next, CODE);
                 at = after_formula(code, at);
                 continue;
             }
@@ -297,7 +362,7 @@ fn latex_command(code: &str, at: usize, words: &mut Words) -> usize {
             '(' => "\\)",
             '[' => "\\]",
             '\\' => {
-                words.end();
+                words.sign(at..after, BREAK);
                 return after_arguments(code, after, 0);
             }
             _ => {
@@ -306,11 +371,15 @@ fn latex_command(code: &str, at: usize, words: &mut Words) -> usize {
                 {
                     return end;
                 }
-                words.end();
+                let sign = match first {
+                    '%' | '&' | '$' | '#' | '_' | '{' | '}' => first,
+                    _ => ' ',
+                };
+                words.sign(at..after, sign);
                 return after;
             }
         };
-        words.end();
+        words.sign(at..after, CODE);
         let end = code[after..].find(close);
         return end.map_or(code.len(), |it| after + it + close.len());
     }
@@ -336,12 +405,21 @@ fn latex_command(code: &str, at: usize, words: &mut Words) -> usize {
     }
     words.end();
     let has = |list: &str, name: &str| list.split_whitespace().any(|it| it == name);
+    words.is_apart = has(APART, name);
+    if words.is_apart || matches!(name, "begin" | "end") {
+        words.sign(at..after, BREAK);
+    } else if name != "label" && !has(INLINE, name) {
+        words.sign(at..after, CODE);
+    }
     if name == "begin" {
         let Some(environment) = group(code, after) else {
             return after;
         };
         let inside = after + environment.len() + 2;
         if has(NOT_PROSE, environment.trim_end_matches('*')) {
+            // A formula belongs to the sentence around it.
+            words.stream.pop();
+            words.sign(at..after, CODE);
             let close = format!("\\end{{{environment}}}");
             let end = code[inside..].find(&close);
             return end.map_or(code.len(), |it| inside + it + close.len());

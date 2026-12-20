@@ -1,4 +1,4 @@
-//! The dictionaries for checking the spelling, and the dialog about them.
+//! What checks the spelling and the grammar, and the dialog about it.
 
 use std::{collections::HashMap, env, path::PathBuf, sync::Arc};
 
@@ -13,7 +13,10 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     px,
 };
-use rustex_language::spelling::{Checker, LANGUAGES, Language, Stated, language_for};
+use rustex_language::{
+    grammar::Grammar,
+    spelling::{Checker, LANGUAGES, Language, Stated, language_for},
+};
 use rustex_toolchain::dictionaries;
 
 use crate::settings::Settings;
@@ -32,6 +35,7 @@ pub struct Spelling {
     /// `None` if there is no place for dictionaries.
     root: Option<PathBuf>,
     dictionaries: HashMap<&'static str, Dictionary>,
+    grammars: HashMap<&'static str, Option<Arc<Grammar>>>,
 }
 
 struct SharedSpelling(Entity<Spelling>);
@@ -43,6 +47,7 @@ impl Spelling {
         let spelling = cx.new(|_| Self {
             root,
             dictionaries: HashMap::new(),
+            grammars: HashMap::new(),
         });
         cx.set_global(SharedSpelling(spelling));
     }
@@ -84,6 +89,15 @@ impl Spelling {
         })
         .detach();
         Dictionary::Loading
+    }
+
+    /// `None` if there are no rules for the language.
+    pub fn grammar(&mut self, language: &'static Language) -> Option<Arc<Grammar>> {
+        let new = || Grammar::for_language(language.code).map(Arc::new);
+        self.grammars
+            .entry(language.code)
+            .or_insert_with(new)
+            .clone()
     }
 
     #[cfg(test)]
@@ -154,14 +168,20 @@ impl Spelling {
         });
         cx.notify();
     }
+
+    /// Never finds a grammar mistake in this text again.
+    pub fn accept(&mut self, context: &str, cx: &mut Context<Self>) {
+        let context = context.to_string();
+        Settings::update(cx, |settings| {
+            settings.accepted.insert(context);
+        });
+        cx.notify();
+    }
 }
 
 /// The language of a document, as it says itself or as the user chose.
-/// `None` if its spelling is not checked.
+/// `None` if we know nothing about it.
 pub fn language_of(stated: Stated, cx: &App) -> Option<&'static Language> {
-    if cx.global::<Settings>().no_spelling {
-        return None;
-    }
     match stated {
         Stated::Known(language) => Some(language),
         Stated::Unknown => None,
@@ -195,7 +215,10 @@ pub fn open_dialog(stated: Stated, window: &mut Window, cx: &mut App) {
         stated,
     });
     window.open_dialog(cx, move |dialog, _, _| {
-        dialog.title("Spelling").w(px(560.)).child(view.clone())
+        dialog
+            .title("Spelling and grammar")
+            .w(px(560.))
+            .child(view.clone())
     });
 }
 
@@ -270,7 +293,9 @@ impl Render for SpellingDialog {
         let muted = cx.theme().muted_foreground;
         let settings = cx.global::<Settings>();
         let is_on = !settings.no_spelling;
+        let has_grammar = !settings.no_grammar;
         let words = settings.words.clone();
+        let accepted = settings.accepted.clone();
         let usual = usual_language(cx).map_or("", |it| it.name);
         let about = match self.stated {
             Stated::Known(language) => {
@@ -306,7 +331,21 @@ impl Render for SpellingDialog {
                     );
                 }))
         });
-        let words: Vec<_> = words.collect();
+        let accepted = accepted.into_iter().enumerate().map(|(index, context)| {
+            Button::new(("accepted", index))
+                .xsmall()
+                .label(format!("{context} ×"))
+                .tooltip("Check the grammar of this text again")
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.change(
+                        |it| {
+                            it.accepted.remove(&context);
+                        },
+                        cx,
+                    );
+                }))
+        });
+        let words: Vec<_> = words.chain(accepted).collect();
         div()
             .flex()
             .flex_col()
@@ -316,18 +355,39 @@ impl Render for SpellingDialog {
                     .flex()
                     .items_center()
                     .gap_3()
-                    .child(div().flex_1().text_sm().text_color(muted).child(about))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .text_sm()
+                            .text_color(muted)
+                            .child(about),
+                    )
                     .child(
                         Button::new("spelling-on")
                             .small()
                             .selected(is_on)
                             .label(if is_on {
-                                "Checking is on"
+                                "Spelling is on"
                             } else {
-                                "Checking is off"
+                                "Spelling is off"
                             })
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.change(|it| it.no_spelling = !it.no_spelling, cx);
+                            })),
+                    )
+                    .child(
+                        Button::new("grammar-on")
+                            .small()
+                            .selected(has_grammar)
+                            .tooltip("For English. It works on this computer, without internet")
+                            .label(if has_grammar {
+                                "Grammar is on"
+                            } else {
+                                "Grammar is off"
+                            })
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.change(|it| it.no_grammar = !it.no_grammar, cx);
                             })),
                     ),
             )
@@ -344,7 +404,12 @@ impl Render for SpellingDialog {
             )
             .when(!words.is_empty(), |dialog| {
                 dialog
-                    .child(div().text_sm().text_color(muted).child("Your words"))
+                    .child(
+                        div()
+                            .text_sm()
+                            .text_color(muted)
+                            .child("Your words, and text to leave alone"),
+                    )
                     .child(
                         div()
                             .id("words")
