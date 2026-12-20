@@ -71,6 +71,7 @@ fn stop(child: &mut Child) {
 
 #[cfg(windows)]
 fn stop(child: &mut Child) {
+    use std::process::Stdio;
     Command::new("taskkill")
         .args(["/T", "/F", "/PID", &child.id().to_string()])
         .stdout(Stdio::null())

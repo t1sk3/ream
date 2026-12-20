@@ -27,7 +27,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 
 - [x] Workspace, pinned toolchain, rustfmt, clippy, RustRover run configurations
 - [x] README, progress log, first commits
-- [ ] CI on Linux, macOS and Windows. Each push also builds programs for all three, to download from the run's page on GitHub. The Linux build passes in the same container here and fits RHEL 9; The results of these runs on GitHub have not been looked at yet.
+- [ ] CI on Linux, macOS and Windows. Each push also builds programs for all three, to download from the run's page on GitHub. The Linux build passes in the same container here and fits RHEL 9. On GitHub, Linux and macOS are green. Windows failed on a missing import, which is fixed; its next run has to show that. `scripts/check-windows.sh` finds such errors on Linux.
 - [x] Spike 1, editor: remote edits, remote carets and undo work, including during input method composition
 - [x] Spike 2, PDF: hayro is good enough
 - [x] Spike 3, network: sync works directly and through a public relay. The user has also tried it with the steps for two machines in the test guide and reports that it works.
