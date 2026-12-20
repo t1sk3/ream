@@ -67,6 +67,7 @@ Opening a `.tex` file builds it. Rustex chooses between pdfLaTeX, XeLaTeX and Lu
 | Ctrl+], Ctrl+[ | Indent, outdent |
 | Ctrl+G, Ctrl+Shift+G | Go to a line, go to a heading |
 | F2 | Rename the label or source at the caret in the whole project |
+| F7 | Go to the next spelling mistake |
 | Shift+Alt+F | Format the document |
 | Ctrl+Shift+C, Ctrl+Shift+R | Insert a citation, insert a reference |
 | F8, Shift+F8 | Go to the next or previous problem |
@@ -82,7 +83,9 @@ Opening a `.tex` file builds it. Rustex chooses between pdfLaTeX, XeLaTeX and Lu
 | Ctrl+0 | Fit the preview to its pane |
 | Ctrl+Shift+D | Switch between light and dark mode |
 
-The menu bar holds all commands. Settings are in its View and File menus, such as following the system theme and saving automatically. "Citation from Zotero…" in the Insert menu needs a running Zotero with "Allow other applications on this computer to communicate with Zotero" turned on, in its settings under Advanced. The source is copied into the project's bibliography, so others do not need Zotero.
+The menu bar holds all commands. Settings are in its View and File menus, such as following the system theme and saving automatically. Spelling is checked in the language that the document states, with `#set text(lang: "nl")` in Typst or babel and polyglossia in LaTeX. Rustex offers to download the dictionary; "Spelling…" in the Tools menu has all languages and sets the one for documents that state none. Right-click a marked word for suggestions. The status bar counts the words, without formulas, code and comments.
+
+"Citation from Zotero…" in the Insert menu needs a running Zotero with "Allow other applications on this computer to communicate with Zotero" turned on, in its settings under Advanced. The source is copied into the project's bibliography, so others do not need Zotero.
 
 The outline below the files shows the headings of the whole document.
 

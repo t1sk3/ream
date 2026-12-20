@@ -2,7 +2,7 @@
 
 <!-- progress -->
 ```text
-Everything   ████████████████████████░░░░░░  80%  65 of 81 steps
+Everything   ███████████████████████░░░░░░░  78%  67 of 85 steps
 
 0 █████████████████░░░  6/7  foundation and risk checks
 1 ████████████████████ 21/21 MVP
@@ -10,7 +10,7 @@ Everything   ██████████████████████�
 3 ████████████████████  7/7  AI chat over ACP
 4 ████████████████████ 11/11 serverless collaboration
 5 ░░░░░░░░░░░░░░░░░░░░  0/5  always available
-6 ███████████████░░░░░ 15/19 complete writing environment
+6 ██████████████░░░░░░ 17/23 complete writing environment
 7 ░░░░░░░░░░░░░░░░░░░░  0/6  packaging and 1.0
 ```
 <!-- /progress -->
@@ -106,7 +106,11 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - [x] Cite from a running Zotero, and import BibTeX files. Sources go into the project's bibliography, without duplicates; a document that has none gets one. Tried with a stand-in for Zotero that follows its documentation, not with Zotero itself.
 - [x] Renaming labels and sources across all LaTeX, Typst and BibTeX files of a project (F2)
 - [x] Formatting LaTeX, Typst and BibTeX with built-in formatters (tex-fmt and typstyle). Lines inside paragraphs stay as they are.
-- [ ] Spelling and grammar, word count, symbols, table and equation helpers, pasting images
+- [x] Spelling in 42 languages, with dictionaries that Rustex downloads. It follows the language that the document states, leaves out commands, formulas and code, and suggests words in the right-click menu. All 42 dictionaries were read once.
+- [x] Word count of the whole document, the file and the selection
+- [ ] Grammar
+- [ ] Symbol picker, table and equation helpers
+- [ ] Pasting images
 - [ ] Templates for papers, theses, slides and letters
 - [ ] Git status, diff, commit and push; export to PNG and SVG for Typst
 - [ ] Settings window, more themes, own shortcuts, command palette, Vim mode, accessibility
@@ -170,6 +174,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 
 ## Known gaps
 
+- A document is checked in one language. Parts in another, such as `\foreignlanguage`, are skipped in LaTeX and marked as mistakes in Typst.
 - Citing from Zotero has not been tried with a real Zotero.
 - The outline, the lists and renaming do not know commands that a document defines itself, such as an own command for references.
 - Agents that need uv (two in the registry) are not offered. Seven agents, Devin and Cursor among them, publish no checksum; the list says so.

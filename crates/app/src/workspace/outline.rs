@@ -13,11 +13,21 @@ use gpui_kit::{
     WeakEntity, Window, component::ActiveTheme as _, div, prelude::FluentBuilder as _, px,
     uniform_list,
 };
-use rustex_language::structure::{Heading, outline};
+use rustex_language::{
+    prose::{Count, Word, words},
+    spelling::{Stated, stated},
+    structure::{Heading, outline},
+};
 use rustex_typeset::Place;
 
 use super::Workspace;
-use crate::{document::Document, languages::language_of, settings::Settings};
+use crate::{
+    document::Document,
+    languages::language_of,
+    settings::Settings,
+    shared_editor::SharedEditor,
+    spelling::{self, Dictionary, Spelling},
+};
 
 /// Not for every key.
 const PAUSE: Duration = Duration::from_millis(250);
@@ -26,6 +36,12 @@ pub(super) struct Outline {
     workspace: WeakEntity<Workspace>,
     document: Option<WeakEntity<Document>>,
     pub headings: Vec<Heading>,
+    pub stated: Stated,
+    /// Of the whole document, of the active file, and of the selection.
+    pub count: Count,
+    pub count_here: Count,
+    pub count_selected: Option<Count>,
+    words: Vec<Word>,
     /// The one above the caret.
     current: Option<usize>,
     reading: Task<()>,
@@ -39,6 +55,11 @@ impl Outline {
             workspace,
             document: None,
             headings: Vec::new(),
+            stated: Stated::Nothing,
+            count: Count::default(),
+            count_here: Count::default(),
+            count_selected: None,
+            words: Vec::new(),
             current: None,
             reading: Task::ready(()),
             _caret: None,
@@ -53,7 +74,12 @@ impl Outline {
         }
         self.document = new;
         let editor = document.map(|it| it.read(cx).editor.clone());
-        self._caret = editor.map(|it| cx.observe(&it, |this, _, cx| this.find_current(cx)));
+        self._caret = editor.map(|it| {
+            cx.observe(&it, |this, editor, cx| {
+                this.find_current(cx);
+                this.count_selection(&editor, cx);
+            })
+        });
     }
 
     fn find_current(&mut self, cx: &mut Context<Self>) {
@@ -71,13 +97,35 @@ impl Outline {
         }
     }
 
-    fn show(&mut self, headings: Vec<Heading>, cx: &mut Context<Self>) {
-        if self.headings != headings {
-            self.headings = headings;
+    fn count_selection(&mut self, editor: &Entity<SharedEditor>, cx: &mut Context<Self>) {
+        let (one, other) = editor.read(cx).selection(cx);
+        let selection = one.min(other)..one.max(other);
+        let selected = (!selection.is_empty()).then(|| Count::of(&self.words, selection));
+        if self.count_selected != selected {
+            self.count_selected = selected;
             cx.notify();
         }
+    }
+
+    fn show(&mut self, report: Report, cx: &mut Context<Self>) {
+        self.headings = report.headings;
+        self.stated = report.stated;
+        self.count = report.count;
+        self.count_here = Count::all(&report.words);
+        self.words = report.words;
+        cx.notify();
         self.find_current(cx);
     }
+}
+
+/// What we know about a document after reading it.
+#[derive(Default)]
+struct Report {
+    headings: Vec<Heading>,
+    stated: Stated,
+    count: Count,
+    /// Those of the active file.
+    words: Vec<Word>,
 }
 
 impl Workspace {
@@ -92,7 +140,7 @@ impl Workspace {
         let Some(document) = document else {
             return self.outline.update(cx, |outline, cx| {
                 outline.reading = Task::ready(());
-                outline.show(Vec::new(), cx);
+                outline.show(Report::default(), cx);
             });
         };
         let main = self.main_file_of(document.read(cx), cx);
@@ -102,12 +150,38 @@ impl Workspace {
         let open = self.documents.iter().map(|it| it.document.read(cx));
         let open = open.filter(|it| language_of(&it.place()) == language);
         let open: HashMap<_, _> = open.map(|it| (it.place(), it.text(cx))).collect();
+        let text = document.read(cx).text(cx);
+        let editor = document.read(cx).editor.clone();
         self.outline.update(cx, |outline, cx| {
             outline.reading = cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(PAUSE).await;
                 let work = async move { read(main, &file, language, &open) };
-                let headings = cx.background_spawn(work).await;
-                this.update(cx, |this, cx| this.show(headings, cx)).ok();
+                let report = cx.background_spawn(work).await;
+                let words = report.words.clone();
+                let checker = this.update(cx, |this, cx| {
+                    this.show(report, cx);
+                    let language = spelling::language_of(this.stated, cx)?;
+                    let dictionary =
+                        Spelling::shared(cx).update(cx, |it, cx| it.dictionary(language, cx));
+                    match dictionary {
+                        Dictionary::Ready(checker) => Some(checker),
+                        // We come back once it is there.
+                        _ => None,
+                    }
+                });
+                let Ok(checker) = checker else { return };
+                let own = cx.update(|cx| cx.global::<Settings>().words.clone());
+                let checked = text.clone();
+                let mistakes = cx.background_spawn(async move {
+                    let mistakes = checker
+                        .as_ref()
+                        .map(|it| it.mistakes(&checked, &words, &own));
+                    (mistakes.unwrap_or_default(), checker)
+                });
+                let (mistakes, checker) = mistakes.await;
+                editor.update(cx, |editor, cx| {
+                    editor.show_mistakes(&text, mistakes, checker, cx)
+                });
             });
         });
     }
@@ -132,26 +206,62 @@ impl Workspace {
     }
 }
 
-/// The headings of the whole document, or only of `file` if the document does
-/// not include it.
+/// Reads the whole document, or only `file` if the document does not include
+/// it.
 fn read(
     main: Option<PathBuf>,
     file: &Path,
     language: &str,
     open: &HashMap<PathBuf, String>,
-) -> Vec<Heading> {
+) -> Report {
     let read = |path: &Path| {
         let text = open.get(path).cloned();
         text.or_else(|| fs::read_to_string(path).ok())
     };
-    if let Some(main) = main {
-        let (headings, files) = outline(&main, language, &read);
-        if files.contains(file) {
-            return headings;
+    let only_file = |path: &Path| (path == file).then(|| read(path)).flatten();
+    let whole = main
+        .as_ref()
+        .map(|it| (it.as_path(), outline(it, language, &read)));
+    let whole = whole.filter(|it| it.1.1.contains(file));
+    let (main, (headings, files)) =
+        whole.unwrap_or_else(|| (file, outline(file, language, &only_file)));
+    let mut report = Report {
+        headings,
+        stated: read(main).map_or(Stated::Nothing, |it| stated(&it, language)),
+        ..Report::default()
+    };
+    for path in files {
+        let words = read(&path)
+            .map(|it| words(&it, language))
+            .unwrap_or_default();
+        report.count.add(Count::all(&words));
+        if path == file {
+            report.words = words;
         }
     }
-    let only_file = |path: &Path| (path == file).then(|| read(path)).flatten();
-    outline(file, language, &only_file).0
+    report
+}
+
+/// `12 of 3,456 words`
+pub(super) fn describe(selected: Option<Count>, all: Count) -> String {
+    let words = if all.words == 1 { "word" } else { "words" };
+    let all = with_commas(all.words);
+    match selected {
+        Some(selected) => format!("{} of {all} {words}", with_commas(selected.words)),
+        None => format!("{all} {words}"),
+    }
+}
+
+pub(super) fn with_commas(number: usize) -> String {
+    let digits = number.to_string();
+    let mut text = String::new();
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            text.push(',');
+        }
+        text.push(digit);
+    }
+    text
 }
 
 /// How far to indent each heading. Levels that nobody uses take no space.
@@ -231,6 +341,19 @@ impl Render for Outline {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn counts_are_readable() {
+        let count = |words| Count {
+            words,
+            characters: 0,
+        };
+        assert_eq!(describe(None, count(1)), "1 word");
+        assert_eq!(
+            describe(Some(count(999)), count(1234567)),
+            "999 of 1,234,567 words"
+        );
+    }
 
     #[test]
     fn unused_levels_take_no_space() {

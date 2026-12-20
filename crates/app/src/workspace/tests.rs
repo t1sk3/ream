@@ -1395,6 +1395,10 @@ fn the_outline_spans_the_whole_document(cx: &mut TestAppContext) {
     };
     fixture.open("main.tex", cx);
     assert_eq!(titles(cx), ["One", "Inner", "Two"]);
+    let count = fixture
+        .workspace
+        .read_with(cx, |this, cx| this.outline.read(cx).count);
+    assert_eq!(count.words, 3);
     let inner = fixture
         .workspace
         .read_with(cx, |this, cx| this.outline.read(cx).headings[1].clone());
@@ -1539,4 +1543,45 @@ fn sources_come_into_the_project(cx: &mut TestAppContext) {
     assert_eq!(fixture.disk("part.tex"), format!("\\cite{{a-2}}{part}"));
     let bibliography = format!("{bibliography}\n@misc{{a-2, title={{C}}}}\n");
     assert_eq!(fixture.disk("references.bib"), bibliography);
+}
+
+#[gpui_kit::test]
+fn spelling_is_checked_in_the_language_of_the_document(cx: &mut TestAppContext) {
+    use rustex_language::spelling::Checker;
+
+    let files = [
+        ("main.typ", "#set text(lang: \"nl\")\nkat hond\n"),
+        ("none.typ", "#set text(lang: \"ja\")\nkat hond\n"),
+    ];
+    let fixture = Fixture::new(&files, cx);
+    fixture.open("main.typ", cx);
+    let mistakes = |cx: &mut TestAppContext| {
+        fixture.finish_build(cx);
+        fixture.workspace.read_with(cx, |this, cx| {
+            let document = this.active_document().unwrap().read(cx);
+            document.editor.read(cx).mistakes(cx)
+        })
+    };
+    assert!(mistakes(cx).is_empty());
+    cx.update(|cx| {
+        let checker = Checker::new("SET UTF-8\n", "1\nkat\n").unwrap();
+        Spelling::shared(cx).update(cx, |it, cx| it.insert("nl", checker, cx));
+    });
+    assert_eq!(mistakes(cx), ["hond"]);
+    // A word gets its mark once it is finished.
+    fixture.press(key!("end"), cx);
+    fixture.type_text("\nmuis", cx);
+    assert_eq!(mistakes(cx), ["hond"]);
+    fixture.type_text(" ", cx);
+    assert_eq!(mistakes(cx), ["hond", "muis"]);
+    cx.update(|cx| Spelling::shared(cx).update(cx, |it, cx| it.learn("Hond", cx)));
+    assert_eq!(mistakes(cx), ["muis"]);
+    fixture.press("f7", cx);
+    let caret = fixture.workspace.read_with(cx, |this, cx| {
+        let document = this.active_document().unwrap().read(cx);
+        (document.editor.read(cx).caret(cx).0, document.text(cx))
+    });
+    assert!(caret.1[caret.0..].starts_with("muis"), "{caret:?}");
+    fixture.open("none.typ", cx);
+    assert!(mistakes(cx).is_empty());
 }

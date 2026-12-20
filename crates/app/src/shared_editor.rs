@@ -31,6 +31,7 @@ use crate::{
     workspace::{AddComment, comment_color},
 };
 
+use mistakes::{Correct, Learn, Mistakes, add_suggestions};
 use stops::Stops;
 
 gpui_kit::actions!(
@@ -127,6 +128,7 @@ pub struct SharedEditor {
     stops: Stops,
     offered: Offered,
     builtin: Option<Builtin>,
+    mistakes: Mistakes,
     _subscriptions: [Subscription; 3],
 }
 
@@ -154,6 +156,7 @@ impl SharedEditor {
         let comment_marks = state.update(cx, |state, cx| {
             state.create_range_decorations_collection(Vec::new(), cx)
         });
+        let mistakes = Mistakes::new(&state, cx);
         let colors = state.update(cx, |state, cx| {
             state.create_decorations_collection(Vec::new(), cx)
         });
@@ -165,6 +168,7 @@ impl SharedEditor {
                     // behind this notification; merge only after it.
                     cx.defer_in(window, Self::receive_waiting);
                 }
+                this.show_held_mistake(cx);
                 cx.notify();
             }),
             cx.observe_global::<Theme>(Self::color_bibliography),
@@ -186,6 +190,7 @@ impl SharedEditor {
             stops: Stops::default(),
             offered: Offered::default(),
             builtin: None,
+            mistakes,
             _subscriptions: subscriptions,
         };
         this.color_bibliography(cx);
@@ -588,6 +593,7 @@ impl SharedEditor {
                 state.set_selected_range(offset..offset, cx);
             }
         });
+        self.suggest(cx);
     }
 
     fn show_comments(&self, cx: &mut Context<Self>) {
@@ -939,6 +945,7 @@ impl Render for SharedEditor {
         let peers = self.peers.clone();
         let (drop_at, drop_color) = (self.drop_at, cx.theme().primary);
         let menu_state = self.state.clone();
+        let this = cx.weak_entity();
         div()
             .id("shared-editor")
             .relative()
@@ -1007,6 +1014,8 @@ impl Render for SharedEditor {
                     this.stops.clear();
                 }
             }))
+            .on_action(cx.listener(|this, it: &Correct, window, cx| this.correct(it, window, cx)))
+            .on_action(cx.listener(|this, it: &Learn, _, cx| this.learn(it, cx)))
             .on_action(cx.listener(|this, _: &ToggleLineComment, window, cx| {
                 this.toggle_comment(window, cx);
             }))
@@ -1064,6 +1073,10 @@ impl Render for SharedEditor {
                     .readonly(self.read_only)
                     .context_menu(move |menu, _, cx| {
                         let state = menu_state.read(cx);
+                        // As they are after the click that opened the menu.
+                        let this = this.upgrade();
+                        let found = this.and_then(|it| it.read(cx).mistakes.suggestions.clone());
+                        let menu = add_suggestions(menu, found);
                         let menu = menu.menu("Comment…", Box::new(AddComment)).separator();
                         default_context_menu(menu, state.context_menu_capabilities())
                     })
@@ -1105,6 +1118,7 @@ impl Render for SharedEditor {
     }
 }
 
+mod mistakes;
 mod stops;
 #[cfg(test)]
 mod tests;

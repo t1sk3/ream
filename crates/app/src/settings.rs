@@ -29,6 +29,11 @@ pub struct Settings {
     /// Save shortly after each change.
     pub autosave: bool,
     pub hide_outline: bool,
+    pub no_spelling: bool,
+    /// The language of documents that do not say theirs, such as `en-gb`.
+    pub spelling: String,
+    /// Words that the user knows to be right, in small letters.
+    pub words: BTreeSet<String>,
     /// Do not offer language servers any more.
     pub no_server_offer: bool,
     /// Folders that were open before, the last one first.

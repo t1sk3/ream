@@ -1,6 +1,7 @@
 //! Finds, downloads and removes the programs Rustex works with.
 
 mod agents;
+pub mod dictionaries;
 mod downloads;
 pub mod fonts;
 mod texlive;

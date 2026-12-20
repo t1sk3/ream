@@ -12,8 +12,11 @@ futures-channel.workspace = true
 lsp-types.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+spellbook.workspace = true
 tex-fmt.workspace = true
+typst-syntax.workspace = true
 typstyle-core.workspace = true
+unicode-normalization.workspace = true
 url.workspace = true
 
 [dev-dependencies]

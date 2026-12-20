@@ -46,6 +46,7 @@ use crate::{
     preview::{OpenSource, Preview, can_compile},
     settings::{Appearance, Settings, apply_appearance, set_appearance, toggle_appearance},
     shared_editor::{Changed, DraggedFile, Dropped, Pointed},
+    spelling::{self, Dictionary, Spelling},
     tools::{self, Tools, ToolsChanged},
     viewer::Kind,
 };
@@ -114,6 +115,8 @@ gpui_kit::actions!(
         InsertReference,
         ToggleOutline,
         Rename,
+        NextMistake,
+        ShowSpelling,
         Format,
         CiteFromZotero,
         ImportSources,
@@ -182,7 +185,7 @@ pub struct Workspace {
     asking: bool,
     /// Has the focus when nothing else does, because shortcuts need one.
     focus: FocusHandle,
-    _subscriptions: [Subscription; 5],
+    _subscriptions: [Subscription; 6],
 }
 
 /// What to open first.
@@ -215,6 +218,10 @@ impl Workspace {
                 }
             }),
             cx.observe(&tools, |_, _, cx| cx.notify()),
+            cx.observe(&Spelling::shared(cx), |this, _, cx| {
+                this.refresh_outline(cx);
+                cx.notify();
+            }),
             cx.subscribe(&tools, |this, _, _: &ToolsChanged, cx| {
                 this.use_changed_tools(cx);
             }),
@@ -509,6 +516,66 @@ impl Workspace {
             }));
         let row = div().flex().items_center().children(problem).child(get);
         Some(row.when(!is_busy, |row| row.child(hide)))
+    }
+
+    fn render_dictionary_offer(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
+        let document = self.active_document()?.read(cx);
+        if !matches!(language_of(&document.place()), "latex" | "typst") {
+            return None;
+        }
+        let language = spelling::language_of(self.outline.read(cx).stated, cx)?;
+        let shared = Spelling::shared(cx);
+        let (problem, is_busy) = match shared.read(cx).state(language) {
+            Dictionary::Missing(problem) => (problem, false),
+            Dictionary::Downloading => (None, true),
+            Dictionary::Loading | Dictionary::Ready(_) => return None,
+        };
+        let label = if is_busy {
+            "Downloading the dictionary…".to_string()
+        } else {
+            format!("Check spelling in {}", language.name)
+        };
+        let get = Button::new("get-dictionary")
+            .ghost()
+            .xsmall()
+            .label(label)
+            .disabled(is_busy)
+            .tooltip("Downloads a dictionary. Choose another language with Spelling in Tools")
+            .on_click(move |_, _, cx| shared.update(cx, |it, cx| it.install(language, cx)));
+        let hide = Button::new("no-dictionary")
+            .ghost()
+            .xsmall()
+            .icon(IconName::Close)
+            .tooltip("Do not check spelling. It stays available in Tools")
+            .on_click(cx.listener(|_, _, _, cx| {
+                Settings::update(cx, |it| it.no_spelling = true);
+                cx.notify();
+            }));
+        let row = div().flex().items_center().children(problem).child(get);
+        Some(row.when(!is_busy, |row| row.child(hide)))
+    }
+
+    fn render_count(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
+        let document = self.active_document()?.read(cx);
+        if !matches!(language_of(&document.place()), "latex" | "typst") {
+            return None;
+        }
+        let outline = self.outline.read(cx);
+        let (all, here) = (outline.count, outline.count_here);
+        let label = outline::describe(outline.count_selected, all);
+        let characters = outline::with_commas(all.characters);
+        let mut about = format!("{characters} characters without spaces.");
+        if here != all {
+            about += &format!(" In this file: {}.", outline::describe(None, here));
+        }
+        about += " Formulas, code and comments do not count.";
+        Some(
+            div()
+                .id("word-count")
+                .flex_none()
+                .child(label)
+                .tooltip(move |window, cx| Tooltip::new(about.clone()).build(window, cx)),
+        )
     }
 
     fn server_for(&mut self, language: &'static str, file: &Path, cx: &App) -> Option<Arc<Server>> {
@@ -2180,6 +2247,19 @@ impl Render for Workspace {
             .on_action(after_menu(cx, |this, _: &Format, window, cx| {
                 this.format_document(window, cx);
             }))
+            .on_action(cx.listener(|this, _: &NextMistake, window, cx| {
+                let document = this.active_document();
+                let Some(editor) = document.map(|it| it.read(cx).editor.clone()) else {
+                    return;
+                };
+                if !editor.update(cx, |it, cx| it.go_to_mistake(window, cx)) {
+                    this.status = "No spelling mistakes found".into();
+                    cx.notify();
+                }
+            }))
+            .on_action(after_menu(cx, |this, _: &ShowSpelling, window, cx| {
+                spelling::open_dialog(this.outline.read(cx).stated, window, cx);
+            }))
             .on_action(after_menu(cx, |this, _: &Rename, window, cx| {
                 this.ask_for_new_name(window, cx);
             }))
@@ -2267,6 +2347,8 @@ impl Render for Workspace {
                     .children(self.render_version_offer(cx))
                     .children(self.render_latex_offer(cx))
                     .children(self.render_server_offer(cx))
+                    .children(self.render_dictionary_offer(cx))
+                    .children(self.render_count(cx))
                     .children(self.render_following(cx))
                     .children(self.render_people(cx))
                     .children(self.render_session_chat_button(cx))

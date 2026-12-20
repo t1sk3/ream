@@ -14,6 +14,7 @@ mod prompt;
 mod session;
 mod settings;
 mod shared_editor;
+mod spelling;
 mod table;
 mod text_commands;
 mod tools;
@@ -36,11 +37,12 @@ use crate::{
         Bold, DeleteLine, DuplicateLineDown, DuplicateLineUp, Formula, InsertLineBelow, Italic,
         MoveLineDown, MoveLineUp, SelectLine, SelectNextOccurrence, ToggleLineComment, Underline,
     },
+    spelling::Spelling,
     tools::Tools,
     workspace::{
         AddComment, BuildNow, CloseTab, ExportPdf, FitPreview, Format, GoToHeading, GoToLine,
-        InsertCitation, InsertReference, NewDocument, NextProblem, NextTab, OpenFile, OpenFolder,
-        PreviousProblem, PreviousTab, Quit, Rename, Save, SaveAs, ShowInPreview, Start,
+        InsertCitation, InsertReference, NewDocument, NextMistake, NextProblem, NextTab, OpenFile,
+        OpenFolder, PreviousProblem, PreviousTab, Quit, Rename, Save, SaveAs, ShowInPreview, Start,
         ToggleAppearance, ToggleChat, Workspace, ZoomIn, ZoomOut,
     },
 };
@@ -82,7 +84,9 @@ fn main() -> ExitCode {
             };
             cx.set_global(Backups(recovery));
             let data = dirs::data_local_dir();
-            Tools::init(data.map(|it| it.join("rustex").join("tools")), cx);
+            let data = data.map(|it| it.join("rustex"));
+            Spelling::init(data.as_ref().map(|it| it.join("dictionaries")), cx);
+            Tools::init(data.map(|it| it.join("tools")), cx);
             cx.on_window_closed(|cx, _| {
                 if cx.windows().is_empty() {
                     cx.quit();
@@ -148,6 +152,7 @@ fn init(settings: Settings, cx: &mut App) {
     languages::register();
     cx.set_global(settings);
     cx.set_global(Backups::default());
+    Spelling::init(None, cx);
     Tools::init(None, cx);
     cx.bind_keys([
         KeyBinding::new(key!("n"), NewDocument, None),
@@ -186,6 +191,7 @@ fn init(settings: Settings, cx: &mut App) {
         KeyBinding::new("ctrl-shift-tab", PreviousTab, None),
         KeyBinding::new("f2", Rename, None),
         KeyBinding::new("shift-alt-f", Format, None),
+        KeyBinding::new("f7", NextMistake, None),
         KeyBinding::new("f8", NextProblem, None),
         KeyBinding::new("shift-f8", PreviousProblem, None),
         KeyBinding::new(key!("shift-d"), ToggleAppearance, None),

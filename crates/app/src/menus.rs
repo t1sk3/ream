@@ -96,6 +96,7 @@ fn menus(state: &MenuState) -> Vec<Menu> {
             document(MenuItem::action("Duplicate Line", ed::DuplicateLineDown)),
             document(MenuItem::action("Delete Line", ed::DeleteLine)),
             line(),
+            document(MenuItem::action("Next Spelling Mistake", ws::NextMistake)),
             document(MenuItem::action("Format Document", ws::Format)),
             document(MenuItem::action("Rename Label or Source…", ws::Rename)),
             document(MenuItem::action("Comment on Selection", ws::AddComment))
@@ -160,6 +161,7 @@ fn menus(state: &MenuState) -> Vec<Menu> {
             line(),
             MenuItem::action("Typst Packages…", ws::ShowPackages),
             MenuItem::action("Fonts…", ws::ShowFonts),
+            MenuItem::action("Spelling…", ws::ShowSpelling),
             line(),
             MenuItem::action("Programs…", ws::ShowPrograms),
             MenuItem::action("Versions for This Project…", ws::ShowVersions)
