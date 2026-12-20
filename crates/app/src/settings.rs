@@ -66,11 +66,23 @@ pub struct Settings {
     pub relay: String,
     /// People the user worked with before.
     pub friends: Vec<rustex_collab::Friend>,
+    /// The code of the user's own server.
+    pub server: String,
+    /// Projects on a server, the user's own or someone else's.
+    pub server_projects: Vec<ServerProject>,
     /// More AI agents than the ones we know.
     pub agents: Vec<rustex_agents::Command>,
     /// `None` keeps the settings in memory.
     #[serde(skip)]
     path: Option<PathBuf>,
+}
+
+/// How to get back to a project on a server.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServerProject {
+    pub invite: String,
+    /// The copy on this computer.
+    pub folder: PathBuf,
 }
 
 impl Global for Settings {}
@@ -113,7 +125,14 @@ impl Settings {
         if let Some(folder) = path.parent() {
             fs::create_dir_all(folder)?;
         }
-        fs::write(path, serde_json::to_vec_pretty(self)?)
+        fs::write(path, serde_json::to_vec_pretty(self)?)?;
+        // Codes and invites are not for other users of the computer.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
+        }
+        Ok(())
     }
 
     /// Changes the settings and saves them.

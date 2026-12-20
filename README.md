@@ -135,6 +135,24 @@ Select some text, right-click it and choose *Comment…* to comment on it, also 
 
 There is no server: guests connect to your computer, directly or through a public relay that cannot read along. If you run an [iroh relay](https://docs.iroh.computer/concepts/relays) yourself, choose *Use your own relay…* before sharing; the invite then tells your guests to use it as well. People you work with often can become *friends*: once you have added each other during a session, you can ask to join while the other one shares, without an invite. For this, Rustex keeps a secret key on your computer. While you share, anyone who knows your public key, such as people you have worked with, can look up how to reach you; they still need your approval. The session lasts until you stop sharing, and guests keep their copy of the project. Everyone can go on alone; share the folder again, and those who join with the new invite have their changes merged into their old copy and yours. The invite contains your network address, so do not post it in public. While a session runs, files are saved automatically.
 
+### Your own server
+
+A server keeps a shared project available when nobody else is online. Any computer that is always on will do, such as a Raspberry Pi, a NAS or a small rented server. Run `rustex-node` on it: the first time, it prints a code. Keep the code to yourself, as whoever has it can use the server.
+
+In Rustex, choose *Use your own server…* under "Work Together…", paste the code, and then *Keep “…” on your server*. The server copies the project, and from then on it is the host. You get two invites, to edit and to view, which work at any time. People who have one come in without waiting for you, and are recognized next time without one. Opening the folder joins the project on the server again; if the server cannot be reached, you can go on, and Rustex tries again later and merges what you changed. Removing someone makes the old invites useless, and you can give out new ones. *Take it off the server* deletes the server's copy; everyone keeps theirs.
+
+The server can read the projects on it. Encrypted projects, for servers run by someone else, come later.
+
+`packaging/node` has a container file and a systemd service. With a container:
+
+```sh
+podman build -f packaging/node/Containerfile -t rustex-node .
+podman run -d --name rustex-node --network host -v rustex-node:/data rustex-node
+podman exec rustex-node rustex-node code
+```
+
+`rustex-node --help` lists its options: `--data` for the folder that it keeps everything in, `--relay` for your own relay and `--local` for the same network only.
+
 ### Typst packages and fonts
 
 "Typst Packages…" in the Tools menu searches [Typst Universe](https://typst.app/universe) and imports a package into the open document. The list is kept for a day, and packages that were used once also work without the internet.
@@ -171,7 +189,7 @@ CSV and TSV files open as a table; "Edit as text" opens them in the editor. Inse
 
 ## Builds
 
-Every push to GitHub that changes more than documents runs the tests and builds Rustex for Linux (x86-64, from RHEL 9, Ubuntu 22.04 and Debian 12 on), macOS (Intel and Apple chips) and Windows (x86-64). The programs are under "Artifacts" on the page of the run, for 14 days. They are not signed, so macOS and Windows warn before opening them.
+Every push to GitHub that changes more than documents runs the tests and builds Rustex and `rustex-node` for Linux (x86-64, from RHEL 9, Ubuntu 22.04 and Debian 12 on), macOS (Intel and Apple chips) and Windows (x86-64). The programs are under "Artifacts" on the page of the run, for 14 days. They are not signed, so macOS and Windows warn before opening them.
 
 ## Code layout
 
@@ -184,6 +202,7 @@ Every push to GitHub that changes more than documents runs the tests and builds 
 | `crates/agents` | Client for AI agents that speak the Agent Client Protocol. |
 | `crates/toolchain` | Finds, downloads and removes the programs Rustex uses. |
 | `crates/collab` | Mergeable documents (Loro) and peer-to-peer sync (iroh). |
+| `crates/node` | `rustex-node`, the server that keeps projects available. |
 
 ## Icon on Linux
 

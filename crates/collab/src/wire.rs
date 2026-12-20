@@ -65,6 +65,8 @@ pub enum Message {
         /// The file to build, if the host chose one.
         main: Option<String>,
         role: Role,
+        /// Whether the host is a server, which stays when people leave.
+        is_server: bool,
     },
     /// A new text file.
     Text {
@@ -105,6 +107,23 @@ pub enum Message {
     Remarks(Vec<Remark>),
     /// Comments that are new or have changed.
     Comments(Vec<Comment>),
+    /// An owner asks a server to do what hosts do themselves.
+    Manage(Manage),
+    /// A server tells an owner how to invite others.
+    Invites(Invites),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Manage {
+    Role(u64, Role),
+    /// They cannot come back, also not with the invite that they had.
+    Remove(u64),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Invites {
+    pub to_edit: String,
+    pub to_view: String,
 }
 
 pub(crate) async fn write<T: Serialize>(

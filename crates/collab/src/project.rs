@@ -111,6 +111,8 @@ pub struct SharedProject {
     offline: Option<Offline>,
     is_old: bool,
     is_host: bool,
+    /// What changes here stays here.
+    is_viewer: bool,
     files: BTreeMap<FileId, File>,
     /// Deleted by others, but still on disk because that failed.
     leftovers: BTreeSet<PathBuf>,
@@ -159,6 +161,41 @@ impl SharedProject {
         Ok(this)
     }
 
+    /// Hosts a copy that only sessions change, such as on a server. What was
+    /// saved counts, and not what is on disk: a crash may have come between the
+    /// two.
+    pub fn keep(root: &Path, store: &Path) -> Result<Self> {
+        let mut this = Self::empty(root.to_path_buf());
+        this.is_host = true;
+        let memory = Memory::open_only(store, root)?;
+        let memory = memory.context("this project is in use already")?;
+        let saved = memory.load().context("the project cannot be read")?;
+        this.id = saved.project;
+        for SavedFile { id, path, content } in saved.files {
+            let place = root.join(&path);
+            let content = match content {
+                SavedContent::Text(snapshot) => {
+                    let text = SharedText::from_snapshot(&snapshot)?;
+                    let disk = TextFile::open(&place).ok().map(|it| it.1);
+                    let unwritten = disk.is_none_or(|it| it != text.text());
+                    Content::Text { text, unwritten }
+                }
+                SavedContent::Binary(_) => {
+                    let stamp = stamp_of(&place);
+                    let Ok(bytes) = fs::read(&place) else {
+                        continue;
+                    };
+                    let hash = hash_of(&bytes);
+                    Content::Binary { hash, stamp }
+                }
+            };
+            this.insert(id, path, content);
+        }
+        this.memory = Some(memory);
+        this.write_files(&BTreeSet::new())?;
+        Ok(this)
+    }
+
     /// A guest's copy: the one from last time if there is one, or else a new
     /// one in `new_folder`.
     pub fn join(
@@ -184,6 +221,66 @@ impl SharedProject {
             this.memory = Memory::open(store, &this.root)?;
         }
         this.offline = Some(Offline::default());
+        Ok(this)
+    }
+
+    /// Like [`Self::join`], for someone who may not change anything. Files that
+    /// they changed meanwhile stay under a new name.
+    pub fn join_to_view(
+        id: ProjectId,
+        store: Option<&Path>,
+        new_folder: impl FnOnce() -> Result<PathBuf>,
+    ) -> Result<Self> {
+        let Some((memory, saved)) = store.and_then(|it| memory::find(it, id)) else {
+            let mut this = Self::join(id, store, new_folder)?;
+            this.is_viewer = true;
+            return Ok(this);
+        };
+        let mut this = Self::empty(saved.root.clone());
+        this.id = id;
+        (this.is_old, this.is_viewer) = (true, true);
+        let mut offline = Offline::default();
+        for SavedFile { id, path, content } in saved.files {
+            if this.check_folders(&path).is_err() {
+                continue;
+            }
+            let place = this.root.join(&path);
+            let aside = || {
+                if fs::symlink_metadata(&place).is_ok() {
+                    fs::rename(&place, free_place(&place, |_| true))?;
+                }
+                io::Result::Ok(())
+            };
+            let (content, was) = match content {
+                SavedContent::Text(snapshot) => {
+                    let text = SharedText::from_snapshot(&snapshot)?;
+                    let disk = TextFile::open(&place).ok().map(|it| it.1);
+                    let unwritten = disk.is_none_or(|it| it != text.text());
+                    if unwritten {
+                        aside()?;
+                    }
+                    let was = BaseContent::Text(text.version());
+                    (Content::Text { text, unwritten }, was)
+                }
+                SavedContent::Binary(hash) => {
+                    let stamp = stamp_of(&place);
+                    if !fs::read(&place).is_ok_and(|it| hash_of(&it) == hash) {
+                        // It arrives again.
+                        aside()?;
+                        continue;
+                    }
+                    (Content::Binary { hash, stamp }, BaseContent::Binary(hash))
+                }
+            };
+            let base = Base {
+                path: path.clone(),
+                content: was,
+            };
+            offline.base.insert(id, base);
+            this.insert(id, path, content);
+        }
+        this.memory = Some(memory);
+        this.offline = Some(offline);
         Ok(this)
     }
 
@@ -322,6 +419,7 @@ impl SharedProject {
             offline: None,
             is_old: false,
             is_host: false,
+            is_viewer: false,
             files: BTreeMap::new(),
             leftovers: BTreeSet::new(),
             discard: manage::move_to_trash,
@@ -544,7 +642,11 @@ impl SharedProject {
             }
         }
         self.write_files(&BTreeSet::new())?;
-        news.extend(self.read_files(&BTreeSet::new())?);
+        if self.is_viewer {
+            news.clear();
+        } else {
+            news.extend(self.read_files(&BTreeSet::new())?);
+        }
         self.save(false)?;
         Ok(news)
     }
@@ -1576,6 +1678,59 @@ mod tests {
             ("new.tex", "new"),
         ];
         assert_eq!(pair.meet(true), files(&expected));
+    }
+
+    #[test]
+    fn a_viewer_goes_on_with_the_same_copy() {
+        let pair = Pair::new();
+        for (name, text) in [
+            ("a.tex", "one"),
+            ("b.tex", "two"),
+            ("c.tex", "three"),
+            ("x.png", "\0x"),
+            ("y.png", "\0y"),
+        ] {
+            fs::write(pair.file(0, name), text).unwrap();
+        }
+        let meet = || {
+            let [ours, theirs] = [0, 1].map(|it| Some(pair.stores[it].path()));
+            let mut host = SharedProject::share(pair.folders[0].path(), &[], ours).unwrap();
+            let folder = || Ok(pair.folders[1].path().to_path_buf());
+            let mut viewer = SharedProject::join_to_view(host.id(), theirs, folder).unwrap();
+            viewer.discard = |path| fs::remove_file(path);
+            for message in host.text_messages().unwrap() {
+                viewer.take(message).unwrap();
+            }
+            for id in host.binaries() {
+                let content = fs::read(host.location(id).unwrap()).unwrap();
+                let message = host.binary_message(id, content).unwrap();
+                viewer.take(message).unwrap();
+            }
+            assert!(viewer.arrived().unwrap().is_empty());
+            viewer.save(true).unwrap();
+            host.save(true).unwrap();
+            viewer.is_old()
+        };
+        assert!(!meet());
+        fs::write(pair.file(0, "a.tex"), "one more").unwrap();
+        fs::remove_file(pair.file(0, "c.tex")).unwrap();
+        fs::write(pair.file(1, "a.tex"), "mine").unwrap();
+        fs::write(pair.file(1, "x.png"), "\0mine").unwrap();
+        fs::remove_file(pair.file(1, "b.tex")).unwrap();
+        fs::remove_file(pair.file(1, "y.png")).unwrap();
+        assert!(meet());
+        let read = |name| fs::read_to_string(pair.file(1, name)).ok();
+        assert_eq!(read("a.tex").as_deref(), Some("one more"));
+        assert_eq!(read("b.tex").as_deref(), Some("two"));
+        assert_eq!(read("c.tex"), None);
+        assert_eq!(read("x.png").as_deref(), Some("\0x"));
+        assert_eq!(read("y.png").as_deref(), Some("\0y"));
+        let mut texts: Vec<_> = fs::read_dir(pair.folders[1].path())
+            .unwrap()
+            .filter_map(|it| fs::read_to_string(it.unwrap().path()).ok())
+            .collect();
+        texts.retain(|it| it.contains("mine"));
+        assert_eq!(texts.len(), 2);
     }
 
     #[test]

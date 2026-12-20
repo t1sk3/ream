@@ -65,6 +65,21 @@ impl Memory {
         }
     }
 
+    /// For the only copy in a store, also if its folder has moved.
+    pub fn open_only(store: &Path, root: &Path) -> Result<Option<Self>> {
+        let memory = Self::open(store, root)?;
+        if let Some(memory) = &memory
+            && !memory.file.exists()
+        {
+            let files = fs::read_dir(store)?.filter_map(|it| Some(it.ok()?.path()));
+            let mut old = files.filter(|it| it.extension().is_some_and(|end| end == END));
+            if let Some(old) = old.next() {
+                fs::rename(old, &memory.file)?;
+            }
+        }
+        Ok(memory)
+    }
+
     /// What was saved. Something unreadable, perhaps from another version of
     /// Rustex, counts as nothing.
     pub fn load(&self) -> Option<Saved> {

@@ -74,6 +74,7 @@ mod picker;
 mod preferences;
 mod recent;
 mod rename;
+mod server;
 mod session_chat;
 mod sharing;
 mod viewers;
@@ -195,6 +196,8 @@ pub struct Workspace {
     comments: ProjectComments,
     /// Why the last session ended.
     session_problem: Option<SharedString>,
+    /// Goes back to a server later.
+    returning: Option<server::Return>,
     title: SharedString,
     status: SharedString,
     show_log: bool,
@@ -274,6 +277,7 @@ impl Workspace {
             session: None,
             comments: ProjectComments::default(),
             session_problem: None,
+            returning: None,
             title: "".into(),
             status: "".into(),
             show_log: false,
@@ -792,6 +796,7 @@ impl Workspace {
         // A session belongs to one folder.
         self.end_session(cx);
         self.show_folder(folder, window, cx);
+        self.return_to_server(window, cx);
     }
 
     fn show_folder(&mut self, folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {

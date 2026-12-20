@@ -13,9 +13,11 @@ use gpui_kit::{
     Window, hsla,
 };
 use rustex_collab::{
-    Caret, Change, Event, Events, FileId, Friend, Host, Link, Message, Peer, Person, PersonKey,
-    Place, Reach, RelayUrl, Remark, Role, SharedProject, SharedText, comments::Comment, host, join,
-    join_friend,
+    Caret, Change, Event, Events, FileId, Friend, Host, Invites, Link, Manage, Message, Peer,
+    Person, PersonKey, Place, ProjectId, Reach, RelayUrl, Remark, Role, SharedProject, SharedText,
+    comments::Comment,
+    host, join, join_friend,
+    node::{Kept, Reply, Request, ask},
 };
 
 use crate::settings::Settings;
@@ -47,6 +49,8 @@ pub enum SessionEvent {
     Welcomed(Peer),
     /// Comments from someone, to be checked and passed on.
     Comments { from: Peer, comments: Vec<Comment> },
+    /// A server has the project now, and goes on as the host.
+    Kept(Kept),
     /// Why it is over. Nothing is sent afterwards.
     Ended(SharedString),
 }
@@ -81,6 +85,15 @@ struct OpenText {
     _subscriptions: [Subscription; 2],
 }
 
+/// While the project is being copied to a server.
+struct Handover {
+    code: String,
+    reach: Reach,
+    /// The number of the secret that only the server knows.
+    secret: Option<usize>,
+    _work: Option<Task<()>>,
+}
+
 pub struct Session {
     line: Line,
     stage: Stage,
@@ -107,6 +120,13 @@ pub struct Session {
     keys: BTreeMap<Peer, PersonKey>,
     /// The host's own relay.
     relay: Option<RelayUrl>,
+    /// The invite with which we joined.
+    door: Option<String>,
+    /// The host is a server, which stays.
+    is_server: bool,
+    /// From a server, for its owner.
+    invites: Option<Invites>,
+    handover: Option<Handover>,
     carets: BTreeMap<Peer, Place>,
     /// Texts in an editor.
     open: Vec<OpenText>,
@@ -146,6 +166,65 @@ impl Session {
         Ok(this)
     }
 
+    /// Goes on by copying the project to the server with this code, which takes
+    /// over then.
+    pub fn hand_over(&mut self, code: String, reach: Reach) {
+        self.handover = Some(Handover {
+            code,
+            reach,
+            secret: None,
+            _work: None,
+        });
+    }
+
+    /// Once others can reach us.
+    fn call_server(&mut self, cx: &mut Context<Self>) -> Result<()> {
+        let (Some(handover), Line::Host(host)) = (&mut self.handover, &self.line) else {
+            return Ok(());
+        };
+        let (secret, invite) = host.new_invite()?;
+        handover.secret = Some(secret);
+        let request = Request::Keep { invite };
+        let answer = ask(&handover.code, request, handover.reach.clone());
+        handover._work = Some(cx.spawn(async move |this, cx| {
+            let result = answer.await;
+            this.update(cx, |this, cx| match result {
+                Ok(Ok(Reply::Kept(kept))) => cx.emit(SessionEvent::Kept(kept)),
+                Ok(Err(error)) => this.end(format!("{error:#}").into(), cx),
+                _ => this.end("The server gave no useful answer".into(), cx),
+            })
+            .ok();
+        }));
+        Ok(())
+    }
+
+    pub fn is_handing_over(&self) -> bool {
+        self.handover.is_some()
+    }
+
+    /// The invite with which we joined a server, to come back later.
+    pub fn server_invite(&self) -> Option<&str> {
+        self.door.as_deref().filter(|_| self.is_server)
+    }
+
+    pub fn is_on_server(&self) -> bool {
+        self.is_server
+    }
+
+    /// For the owner of a project on a server.
+    pub fn invites(&self) -> Option<&Invites> {
+        self.invites.as_ref()
+    }
+
+    /// Whether we decide who may do what.
+    pub fn is_in_charge(&self) -> bool {
+        self.is_host() || self.invites.is_some()
+    }
+
+    pub fn project_id(&self) -> Option<ProjectId> {
+        self.project.as_ref().map(SharedProject::id)
+    }
+
     /// Asks to join a session. The project goes into a new folder in `folder`.
     pub fn join(
         door: &Door,
@@ -160,6 +239,9 @@ impl Session {
             Door::Friend(friend) => join_friend(friend, name, identity),
         };
         let mut this = Self::new(Line::Guest(link), folder);
+        if let Door::Invite(invite) = door {
+            this.door = Some(invite.trim().to_string());
+        }
         this._events = Self::listen(events, window, cx);
         Ok(this)
     }
@@ -182,6 +264,10 @@ impl Session {
             asking: Vec::new(),
             keys: BTreeMap::new(),
             relay: None,
+            door: None,
+            is_server: false,
+            invites: None,
+            handover: None,
             carets: BTreeMap::new(),
             open: Vec::new(),
             active: None,
@@ -306,8 +392,11 @@ impl Session {
         }
     }
 
-    /// For the host: changes what someone may do.
+    /// Changes what someone may do.
     pub fn set_role(&mut self, peer: Peer, role: Role, cx: &mut Context<Self>) {
+        if !self.is_host() {
+            return self.send(Message::Manage(Manage::Role(peer, role)), None);
+        }
         let Some(person) = self.people.iter_mut().find(|it| it.id == peer) else {
             return;
         };
@@ -376,7 +465,10 @@ impl Session {
         cx.notify();
     }
 
-    pub fn remove(&self, peer: Peer, cx: &mut Context<Self>) {
+    pub fn remove(&mut self, peer: Peer, cx: &mut Context<Self>) {
+        if !self.is_host() {
+            return self.send(Message::Manage(Manage::Remove(peer)), None);
+        }
         self.decide(peer, Host::remove, cx);
     }
 
@@ -385,14 +477,27 @@ impl Session {
             Event::Invite(invite) => {
                 self.invite = Some(invite.into());
                 self.stage = Stage::Live;
+                if let Err(error) = self.call_server(cx) {
+                    self.end(format!("{error:#}").into(), cx);
+                }
             }
-            Event::Asks { peer, name, key } => {
+            Event::Asks {
+                peer,
+                name,
+                key,
+                secret,
+            } => {
+                let server = self.handover.as_ref();
+                let is_server = secret.is_some() && server.is_some_and(|it| it.secret == secret);
                 self.keys.extend(key.map(|key| (peer, key)));
                 self.asking.push(Person {
                     id: peer,
                     name,
                     role: Role::Editor,
                 });
+                if is_server {
+                    self.admit(peer, Role::Viewer, cx);
+                }
             }
             Event::Admitted { host, relay } => {
                 self.keys.extend(host.map(|key| (HOST, key)));
@@ -474,6 +579,7 @@ impl Session {
                     .iter()
                     .find(|it| it.id == peer)
                     .map_or(Role::Viewer, |it| it.role),
+                is_server: false,
             },
         );
         host.send(peer, Message::Remarks(self.remarks.clone()));
@@ -591,15 +697,19 @@ impl Session {
                 you,
                 main,
                 role,
+                is_server,
             } if self.project.is_none() => {
+                self.is_server = is_server;
                 self.role = role;
                 self.me = you;
                 self.main = main;
                 let new_folder = || new_folder(&self.destination, &project);
-                // A copy from before may have changes that a viewer cannot
-                // share, so viewers get a new one.
-                let store = (!cfg!(test) && !self.is_viewer()).then(store);
-                let project = SharedProject::join(id, store.as_deref(), new_folder)?;
+                let store = (!cfg!(test)).then(store);
+                let project = if self.is_viewer() {
+                    SharedProject::join_to_view(id, store.as_deref(), new_folder)?
+                } else {
+                    SharedProject::join(id, store.as_deref(), new_folder)?
+                };
                 self.project = Some(for_tests(project));
                 self.stage = Stage::Receiving(0);
             }
@@ -652,7 +762,8 @@ impl Session {
                 self.use_role(cx);
                 self.send(Message::Role(role), None);
             }
-            Message::Comments(_) => {}
+            Message::Invites(invites) => self.invites = Some(invites),
+            Message::Comments(_) | Message::Manage(_) => {}
             Message::Remark(remark) => self.hear(remark),
             Message::Remarks(remarks) => {
                 for remark in remarks {
@@ -1074,7 +1185,9 @@ impl Session {
 
     /// A guest without a network.
     pub fn offline_guest(folder: &Path) -> Self {
-        Self::new(Line::Closed(Vec::new()), folder.to_path_buf())
+        let mut this = Self::new(Line::Closed(Vec::new()), folder.to_path_buf());
+        this.door = Some("invite".into());
+        this
     }
 
     pub fn sent(&mut self) -> Vec<Message> {

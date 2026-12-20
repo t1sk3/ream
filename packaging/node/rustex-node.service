@@ -1,0 +1,27 @@
+# A systemd service for rustex-node, for a Raspberry Pi, a NAS or a rented
+# server. Put the program in /usr/local/bin, then:
+#
+#   sudo cp rustex-node.service /etc/systemd/system/
+#   sudo systemctl enable --now rustex-node
+#   sudo cat /var/lib/rustex-node/code.txt
+
+[Unit]
+Description=Rustex server that keeps projects available
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/rustex-node
+Environment=RUSTEX_NODE_DATA=/var/lib/rustex-node
+DynamicUser=yes
+User=rustex-node
+StateDirectory=rustex-node
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -2,14 +2,14 @@
 
 <!-- progress -->
 ```text
-Everything   █████████████████████████░░░░░  86%  76 of 88 steps
+Everything   ██████████████████████████░░░░  87%  77 of 88 steps
 
 0 █████████████████░░░  6/7  foundation and risk checks
 1 ████████████████████ 21/21 MVP
 2 ████████████████████  5/5  full download manager
 3 ████████████████████  7/7  AI chat over ACP
 4 ████████████████████ 11/11 serverless collaboration
-5 ░░░░░░░░░░░░░░░░░░░░  0/5  always available
+5 ████░░░░░░░░░░░░░░░░  1/5  always available
 6 ████████████████████ 26/26 complete writing environment
 7 ░░░░░░░░░░░░░░░░░░░░  0/6  packaging and 1.0
 ```
@@ -21,7 +21,7 @@ Follows the milestones in [PLAN.md](PLAN.md). Last updated 2026-12-20.
 
 ## Now
 
-Milestone 0 is done except for the items marked open. All steps of milestone 1, the MVP, are done; the user has tried it on their own machines and reports that everything works. Milestone 4, working together, is done. Milestone 6, the writing environment, is done. Next is milestone 5, projects that stay available. Milestone 2, the download manager, is done. Milestone 3, AI chat, is done, and will be looked at again before 1.0.
+Milestone 0 is done except for the items marked open. All steps of milestone 1, the MVP, are done; the user has tried it on their own machines and reports that everything works. Milestone 4, working together, is done. Milestone 6, the writing environment, is done. Milestone 5, projects that stay available, has begun: `rustex-node` works. Next is blind mode, so that a server can keep a project without reading it. Milestone 2, the download manager, is done. Milestone 3, AI chat, is done, and will be looked at again before 1.0.
 
 ## Milestone 0: foundation and risk checks
 
@@ -88,6 +88,14 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - [x] Friends list: people who added each other can ask to join without an invite, and the host sees that it is really them. Tried in the app. It does not show which friends are sharing right now, and only the host and a guest can add each other, not two guests.
 - [x] Comments in the text, with answers, resolving and deleting. They are kept in `.rustex/comments.json` in the project, so they can be read without a session, and they follow their text. People who only view can comment too. Tried in the app.
 - [x] A setting for an own relay, in the dialog for working together. Guests take it over from the invite, and no public service is asked. Tested with a real iroh relay on this computer, not with one on a server.
+
+## Milestone 5: always available
+
+- [x] `rustex-node`, a server for a Raspberry Pi, NAS or rented server, as one program, a container file and a systemd service. It takes part like the host of a session, with the same code. In Rustex, paste its code once, then "Keep on your server" copies the open project there. The owner gets invites to edit and to view, which work at any time; people with an invite come in without approval and are recognized next time. Opening the folder joins again, and a lost connection is tried again, at first after 5 seconds, then less often. The owner can let people only view, remove them, which makes the old invites useless, or take the project off the server. Viewers now go on with their old copy instead of getting a new one; files they changed meanwhile stay under another name. Tested end to end with two people and a restarted server, and tried in two windows over the internet. The container has not been built here, only in CI.
+- [ ] Blind mode: the server keeps only encrypted updates
+- [ ] An encrypted mailbox in storage people already have, without a server
+- [ ] Removing someone changes the key of the project
+- [ ] History with named versions, compare and restore; backup export
 
 ## Milestone 6: complete writing environment
 

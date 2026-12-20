@@ -1,0 +1,27 @@
+# The server for projects that should be available when nobody is online.
+#
+#   podman build -f packaging/node/Containerfile -t rustex-node .
+#   podman run -d --name rustex-node --network host -v rustex-node:/data rustex-node
+#   podman logs rustex-node        # shows the code for Rustex the first time
+#   podman exec rustex-node rustex-node code
+#
+# "--network host" lets people connect directly. Without it, connections go
+# through a relay, which also works but is slower.
+
+FROM docker.io/library/rust:1-slim-bookworm AS build
+WORKDIR /src
+COPY . .
+# Reads rust-toolchain.toml.
+RUN cargo build --release --locked -p rustex-node
+
+FROM docker.io/library/debian:bookworm-slim
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 10001 --home-dir /data rustex \
+    && mkdir /data && chown rustex /data
+COPY --from=build /src/target/release/rustex-node /usr/local/bin/rustex-node
+USER rustex
+ENV RUSTEX_NODE_DATA=/data
+VOLUME /data
+CMD ["rustex-node"]

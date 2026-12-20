@@ -52,8 +52,8 @@ jobs:
       - run: echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release --locked
-      - run: tar -czf rustex-linux-x86_64.tar.gz -C target/release rustex
+      - run: cargo build --release --locked -p rustex -p rustex-node
+      - run: tar -czf rustex-linux-x86_64.tar.gz -C target/release rustex rustex-node
       - uses: actions/upload-artifact@v7
         with:
           name: rustex-linux-x86_64
@@ -70,12 +70,14 @@ jobs:
       - run: rustup show active-toolchain || rustup toolchain install
       - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release --locked --target aarch64-apple-darwin --target x86_64-apple-darwin
+      - run: cargo build --release --locked -p rustex -p rustex-node --target aarch64-apple-darwin --target x86_64-apple-darwin
       - name: Join both processor types into one program
         run: |
-          lipo -create -output rustex target/{aarch64,x86_64}-apple-darwin/release/rustex
-          codesign --force --sign - rustex
-          tar -czf rustex-macos.tar.gz rustex
+          for program in rustex rustex-node; do
+            lipo -create -output $program target/{aarch64,x86_64}-apple-darwin/release/$program
+            codesign --force --sign - $program
+          done
+          tar -czf rustex-macos.tar.gz rustex rustex-node
       - uses: actions/upload-artifact@v7
         with:
           name: rustex-macos
@@ -89,10 +91,25 @@ jobs:
       - uses: actions/checkout@v7
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release --locked
+      - run: cargo build --release --locked -p rustex -p rustex-node
       - uses: actions/upload-artifact@v7
         with:
           name: rustex-windows-x86_64
-          path: target/release/rustex.exe
+          path: |
+            target/release/rustex.exe
+            target/release/rustex-node.exe
           retention-days: 14
           if-no-files-found: error
+
+  # The server, as a container for those who run it that way.
+  container-node:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -f packaging/node/Containerfile -t rustex-node .
+      - name: It starts and gives a code
+        run: |
+          docker run -d --name node rustex-node
+          sleep 20
+          docker logs node | grep -q rustex-server-
+          docker exec node rustex-node code | grep -q rustex-server-

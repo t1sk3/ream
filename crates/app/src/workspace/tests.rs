@@ -10,7 +10,8 @@ use crate::session::{Session, Stage};
 use crate::{document::Backups, key, shared_editor::About};
 use rustex_collab::comments::State;
 use rustex_collab::{
-    Caret, Event, FileId, Message, Person, Remark, Role, SharedProject, SharedText,
+    Caret, Event, FileId, Invites, Manage, Message, Person, REFUSED, Remark, Role, SharedProject,
+    SharedText,
 };
 use rustex_project::{Recovery, TextEdit};
 
@@ -675,6 +676,7 @@ fn a_joined_project_is_opened(cx: &mut TestAppContext) {
         you: 3,
         main: Some("main.txt".into()),
         role: Role::Editor,
+        is_server: false,
     };
     deliver(&fixture, &session, welcome, cx);
     for message in host.text_messages().unwrap() {
@@ -789,6 +791,7 @@ fn viewers_see_changes_and_make_none(cx: &mut TestAppContext) {
         you: 3,
         main: Some("main.txt".into()),
         role: Role::Viewer,
+        is_server: false,
     };
     deliver(&fixture, &session, welcome, cx);
     for message in host.text_messages().unwrap() {
@@ -976,6 +979,7 @@ fn friends_are_kept_and_recognized(cx: &mut TestAppContext) {
         peer,
         name: "Ada".into(),
         key,
+        secret: None,
     };
     fixture.update(cx, |_, window, cx| {
         session.update(cx, |it, cx| {
@@ -2026,4 +2030,77 @@ fn vim_saves_and_closes(cx: &mut TestAppContext) {
     }
     assert_eq!(fixture.disk("a.typ"), "e");
     assert!(fixture.update(cx, |it, _, _| it.active_document().is_none()));
+}
+
+#[gpui_kit::test]
+fn a_project_on_a_server_is_found_again(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[], cx);
+    let theirs = tempfile::tempdir().unwrap();
+    fs::write(theirs.path().join("main.txt"), "hello").unwrap();
+    let server = SharedProject::share(theirs.path(), &[], None).unwrap();
+    let place = tempfile::tempdir().unwrap();
+    let session = fixture.update(cx, |this, window, cx| {
+        let session = cx.new(|_| Session::offline_guest(place.path()));
+        this.use_session(session.clone(), window, cx);
+        session
+    });
+    let welcome = Message::Welcome {
+        project: "Thesis".into(),
+        id: server.id(),
+        you: 3,
+        main: None,
+        role: Role::Editor,
+        is_server: true,
+    };
+    deliver(&fixture, &session, welcome, cx);
+    for message in server.text_messages().unwrap() {
+        deliver(&fixture, &session, message, cx);
+    }
+    deliver(&fixture, &session, Message::Ready, cx);
+    cx.run_until_parked();
+    let folder = fixture.update(cx, |this, _, _| this.folder.clone().unwrap());
+    cx.update(|cx| {
+        let projects = &cx.global::<Settings>().server_projects;
+        assert_eq!(projects.len(), 1);
+        assert_eq!(projects[0].folder, folder);
+        assert_eq!(projects[0].invite, "invite");
+        assert!(!session.read(cx).is_in_charge());
+    });
+
+    // Owners decide, but the server does it.
+    let invites = Invites {
+        to_edit: "a".into(),
+        to_view: "b".into(),
+    };
+    deliver(&fixture, &session, Message::Invites(invites), cx);
+    session.update(cx, |it, cx| {
+        assert!(it.is_in_charge() && !it.is_host());
+        it.sent();
+        it.set_role(5, Role::Viewer, cx);
+        it.remove(5, cx);
+        let wishes = [Manage::Role(5, Role::Viewer), Manage::Remove(5)];
+        assert_eq!(it.sent(), wishes.map(Message::Manage));
+    });
+
+    // It looks for a lost server again, but not for one that refuses.
+    let end = |reason: &str, cx: &mut TestAppContext| {
+        let event = Event::Ended(reason.into());
+        fixture.update(cx, |_, window, cx| {
+            session.update(cx, |it, cx| it.deliver(event, window, cx));
+        });
+        cx.run_until_parked();
+    };
+    end("The connection was lost", cx);
+    fixture.update(cx, |this, _, cx| {
+        assert!(this.session.is_none());
+        assert!(this.render_returning(cx).is_some());
+    });
+    fixture.update(cx, |this, window, cx| {
+        this.use_session(session.clone(), window, cx);
+    });
+    end(REFUSED, cx);
+    fixture.update(cx, |this, _, cx| {
+        assert!(this.render_returning(cx).is_none());
+        assert_eq!(this.status, REFUSED);
+    });
 }

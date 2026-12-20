@@ -17,7 +17,7 @@ use gpui_kit::{
 };
 use rustex_collab::{Friend, Person, Reach, Role, relay_address};
 
-use super::{Workspace, friends, session_chat::SessionChat};
+use super::{Workspace, friends, server, session_chat::SessionChat};
 use crate::{
     session::{Door, Session, SessionEvent, Stage, color_of, default_folder},
     settings::Settings,
@@ -34,7 +34,7 @@ pub(super) struct OpenSession {
 }
 
 impl Workspace {
-    fn share_folder(
+    pub(super) fn share_folder(
         &mut self,
         name: &str,
         window: &mut Window,
@@ -76,7 +76,7 @@ impl Workspace {
         }
     }
 
-    fn join_project(
+    pub(super) fn join_project(
         &mut self,
         door: &Door,
         name: &str,
@@ -122,6 +122,9 @@ impl Workspace {
             _subscriptions: subscriptions,
         });
         self.session_problem = None;
+        if let Some(returning) = &mut self.returning {
+            returning.stop_waiting();
+        }
         self.status = "".into();
         self.follow_documents(cx);
         self.schedule_autosaves(cx);
@@ -154,6 +157,7 @@ impl Workspace {
                 // New text reaches the documents after this, and must be there
                 // before they are compared with the shared ones.
                 cx.defer_in(window, move |this, window, cx| {
+                    this.remember_server(cx);
                     this.show_joined(root, main, is_old, window, cx);
                 });
             }
@@ -175,11 +179,13 @@ impl Workspace {
             SessionEvent::Comments { from, comments } => {
                 self.receive_comments(*from, comments.clone(), cx);
             }
+            SessionEvent::Kept(kept) => self.go_to_server(kept, window, cx),
             SessionEvent::Ended(reason) => {
                 self.save_shared(cx);
                 self.session = None;
                 self.session_problem = Some(reason.clone());
                 self.status = reason.clone();
+                self.come_back_later(reason, window, cx);
             }
         }
         cx.notify();
@@ -239,6 +245,7 @@ impl Workspace {
 
     /// Stops sharing or leaves. Everyone keeps their copy.
     pub(super) fn end_session(&mut self, cx: &mut Context<Self>) {
+        self.returning = None;
         self.save_shared(cx);
         if let Some(open) = self.session.take() {
             open.session.update(cx, |session, cx| {
@@ -404,7 +411,10 @@ impl Workspace {
 
     /// Who is here, in the status bar. Someone who waits stands out.
     pub(super) fn render_people(&self, cx: &mut Context<Self>) -> Option<Button> {
-        let session = self.session.as_ref()?.session.read(cx);
+        let Some(open) = &self.session else {
+            return self.render_returning(cx);
+        };
+        let session = open.session.read(cx);
         let button = Button::new("people").xsmall();
         let button = if let Some(person) = session.asking().first() {
             button
@@ -412,8 +422,12 @@ impl Workspace {
                 .label(format!("{} wants to join", person.name))
         } else {
             let label = match (session.stage(), session.people()) {
+                _ if session.is_handing_over() => "Copying to your server…".to_string(),
                 (Stage::Connecting, _) => "Connecting…".to_string(),
                 (Stage::Receiving(_), _) => "Receiving the project…".to_string(),
+                (Stage::Live, [_]) if session.is_on_server() => {
+                    "On the server, nobody else here".to_string()
+                }
                 (Stage::Live, [_]) => "Shared, nobody else here".to_string(),
                 (Stage::Live, people) => {
                     let others = people.iter().filter(|it| it.id != session.me());
@@ -437,16 +451,19 @@ pub(super) enum Start {
     /// Uses the invite in the field.
     Join,
     Friend(Friend),
+    /// Copies the open folder to the user's server.
+    Keep,
 }
 
 /// The contents of the dialog.
 pub(super) struct SharingPanel {
-    workspace: Entity<Workspace>,
+    pub(super) workspace: Entity<Workspace>,
     name: Entity<InputState>,
     invite: Entity<InputState>,
     relay: Entity<InputState>,
     shows_relay: bool,
-    problem: SharedString,
+    pub(super) server: server::ServerPart,
+    pub(super) problem: SharedString,
     _subscription: Subscription,
 }
 
@@ -455,6 +472,7 @@ impl SharingPanel {
         let Settings { name, relay, .. } = cx.global::<Settings>().clone();
         Self {
             shows_relay: !relay.is_empty(),
+            server: server::ServerPart::new(window, cx),
             relay: cx.new(|cx| {
                 InputState::new(window, cx)
                     .placeholder("https://relay.example.org")
@@ -482,16 +500,18 @@ impl SharingPanel {
             Settings::update(cx, |settings| settings.name.clone_from(&name));
         }
         let relay = self.relay.read(cx).value().trim().to_string();
-        if matches!(how, Start::Share) && cx.global::<Settings>().relay != relay {
+        if matches!(how, Start::Share | Start::Keep) && cx.global::<Settings>().relay != relay {
             Settings::update(cx, |settings| settings.relay = relay);
         }
+        let keeps = matches!(how, Start::Keep);
         let door = match how {
-            Start::Share => None,
+            Start::Share | Start::Keep => None,
             Start::Join => Some(Door::Invite(self.invite.read(cx).value().to_string())),
             Start::Friend(friend) => Some(Door::Friend(friend)),
         };
         let result = self.workspace.update(cx, |workspace, cx| match &door {
             Some(door) => workspace.join_project(door, &name, window, cx),
+            None if keeps => workspace.keep_folder(&name, window, cx),
             None => workspace.share_folder(&name, window, cx),
         });
         self.problem = result.err().map_or_else(SharedString::default, |error| {
@@ -569,6 +589,8 @@ impl SharingPanel {
                     )),
             )
             .children(self.render_friends(cx))
+            .child(div().border_t_1().border_color(cx.theme().border))
+            .child(self.render_server(cx))
             .children(
                 problem.map(|problem| div().text_sm().text_color(cx.theme().danger).child(problem)),
             )
@@ -585,6 +607,9 @@ impl SharingPanel {
         let is_host = state.is_host();
         let note = |text: String| div().text_sm().text_color(muted).child(text);
         let hint = match (state.stage(), is_host) {
+            _ if state.is_handing_over() => {
+                "Copying the project to your server. It is yours to use in a moment…".into()
+            }
             (Stage::Connecting, true) => "Looking for a way that others can reach you…".into(),
             (Stage::Connecting, false) => "Waiting until the host lets you in…".into(),
             (Stage::Receiving(count), _) => format!("Receiving the project: {count} files"),
@@ -593,12 +618,14 @@ impl SharingPanel {
                  contains the network address of this computer."
                     .into()
             }
+            (Stage::Live, false) if state.is_on_server() => server::describe(state).into(),
             (Stage::Live, false) if state.is_viewer() => {
                 "You can look at everything. To change something, ask the host.".into()
             }
             (Stage::Live, false) => "You have a copy of the project and edit it together.".into(),
         };
-        let invite = state.invite().cloned().map(|invite| {
+        let invite = state.invite().filter(|_| !state.is_handing_over());
+        let invite = invite.cloned().map(|invite| {
             div()
                 .flex()
                 .items_center()
@@ -684,6 +711,7 @@ impl SharingPanel {
             .gap_3()
             .child(note(hint))
             .children(invite)
+            .children(server::render_invites(state))
             .children(asking)
             .children(people)
             .children(
@@ -696,6 +724,7 @@ impl SharingPanel {
                         workspace.update(cx, Workspace::end_session);
                     }),
             )
+            .children(self.render_removal(session, cx))
     }
 
     fn render_person(
@@ -741,7 +770,7 @@ impl SharingPanel {
                 })
         });
         let is_viewer = person.role == Role::Viewer;
-        let role = (state.is_host() && !is_me).then(|| {
+        let role = (state.is_in_charge() && !is_me).then(|| {
             let session = session.clone();
             let (label, role) = if is_viewer {
                 ("Let edit", Role::Editor)
@@ -770,7 +799,7 @@ impl SharingPanel {
             .children(friends::add_button(id, &session, cx))
             .children(follow)
             .children(role)
-            .when(state.is_host() && !is_me, |row| {
+            .when(state.is_in_charge() && !is_me, |row| {
                 row.child(
                     Button::new(("remove", id))
                         .small()
