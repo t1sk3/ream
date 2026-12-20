@@ -326,7 +326,7 @@ impl Workspace {
         else {
             return;
         };
-        if !self.open_path(&folder.join(file), window, cx) {
+        if !self.open_as_text(&folder.join(file), window, cx) {
             return;
         }
         let Some(document) = self.active_document() else {

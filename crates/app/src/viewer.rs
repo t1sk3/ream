@@ -4,15 +4,16 @@
 use std::{
     fs,
     path::{Path, PathBuf},
+    rc::Rc,
     sync::Arc,
     time::SystemTime,
 };
 
 use anyhow::{Context as _, Result, ensure};
 use gpui_kit::{
-    AppContext as _, Context, Image, ImageFormat, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, RenderImage, SharedString, StatefulInteractiveElement as _,
-    Styled as _, SvgRenderer, Task, Window, canvas,
+    AppContext as _, Context, EventEmitter, Image, ImageFormat, InteractiveElement as _,
+    IntoElement, ParentElement as _, Render, RenderImage, SharedString,
+    StatefulInteractiveElement as _, Styled as _, SvgRenderer, Task, Window, canvas,
     component::{
         ActiveTheme as _, Selectable as _, Sizable as _,
         button::{Button, ButtonVariants as _},
@@ -21,9 +22,13 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     px, white,
 };
-use rustex_typeset::pdf::Document;
+use rustex_toolchain::on_path;
+use rustex_typeset::{eps, fonts, pdf::Document};
 
-use crate::preview::to_image;
+use crate::{
+    preview::to_image,
+    table::{self, Table, is_table},
+};
 
 /// A figure has few pages. More would take a lot of memory.
 const MAX_PAGES: usize = 10;
@@ -38,6 +43,9 @@ const MARGIN: f32 = 16.;
 pub enum Kind {
     Image(ImageFormat),
     Pdf,
+    Eps,
+    Font,
+    Table,
     /// What to call it, for files that the system can open without running
     /// anything.
     Known(&'static str),
@@ -56,9 +64,12 @@ impl Kind {
             "bmp" => Self::Image(ImageFormat::Bmp),
             "tif" | "tiff" => Self::Image(ImageFormat::Tiff),
             "pdf" => Self::Pdf,
+            "eps" => Self::Eps,
+            "otf" | "ttf" | "ttc" | "otc" => Self::Font,
+            _ if is_table(path) => Self::Table,
             "mp4" | "mkv" | "webm" | "mov" | "avi" | "m4v" => Self::Known("Video"),
             "mp3" | "ogg" | "opus" | "wav" | "flac" | "m4a" => Self::Known("Sound"),
-            "otf" | "ttf" | "ttc" | "woff" | "woff2" => Self::Known("Font"),
+            "woff" | "woff2" => Self::Known("Font"),
             "xlsx" | "ods" => Self::Known("Spreadsheet"),
             "docx" | "odt" => Self::Known("Text document"),
             "pptx" | "odp" => Self::Known("Presentation"),
@@ -68,21 +79,29 @@ impl Kind {
     }
 
     /// Whether Rustex draws it. The others may turn out to be text.
-    pub fn is_picture(self) -> bool {
-        matches!(self, Self::Image(_) | Self::Pdf)
+    pub fn is_shown(self) -> bool {
+        !matches!(self, Self::Known(_) | Self::Unknown)
+    }
+
+    /// Whether it can be changed in the editor as well.
+    fn is_text(self) -> bool {
+        matches!(self, Self::Image(ImageFormat::Svg) | Self::Table)
     }
 
     /// Whether it can be drawn at any size.
     fn is_vector(self) -> bool {
-        matches!(self, Self::Image(ImageFormat::Svg) | Self::Pdf)
+        matches!(
+            self,
+            Self::Image(ImageFormat::Svg) | Self::Pdf | Self::Eps | Self::Font
+        )
     }
 
     /// Whether the compiler for a language can put it into a document.
-    pub fn fits_into(self, language: &str) -> bool {
+    fn fits_into(self, language: &str) -> bool {
         use ImageFormat::{Gif, Jpeg, Png, Svg, Webp};
         match language {
             "typst" => matches!(self, Self::Image(Png | Jpeg | Gif | Webp | Svg) | Self::Pdf),
-            "latex" => matches!(self, Self::Image(Png | Jpeg) | Self::Pdf),
+            "latex" => matches!(self, Self::Image(Png | Jpeg) | Self::Pdf | Self::Eps),
             _ => false,
         }
     }
@@ -95,6 +114,11 @@ struct Page {
     height: f32,
 }
 
+enum Content {
+    Pages(Pages),
+    Table(Table),
+}
+
 struct Pages {
     shown: Vec<Page>,
     /// How many there are.
@@ -102,12 +126,18 @@ struct Pages {
     info: String,
 }
 
+/// The user wants to change the file in the editor.
+pub struct EditAsText;
+
+impl EventEmitter<EditAsText> for Viewer {}
+
 pub struct Viewer {
     path: PathBuf,
     kind: Kind,
     /// Of the file that is shown.
     version: Option<(u64, SystemTime)>,
     pages: Option<Pages>,
+    table: Option<Rc<Table>>,
     problem: Option<SharedString>,
     /// `None` fits the picture into the pane.
     zoom: Option<f32>,
@@ -124,6 +154,7 @@ impl Viewer {
             path,
             version: None,
             pages: None,
+            table: None,
             problem: None,
             zoom: None,
             pane: (0., 0.),
@@ -136,10 +167,6 @@ impl Viewer {
 
     pub fn path(&self) -> &Path {
         &self.path
-    }
-
-    pub fn kind(&self) -> Kind {
-        self.kind
     }
 
     pub fn title(&self) -> SharedString {
@@ -168,7 +195,7 @@ impl Viewer {
     }
 
     fn load(&mut self, cx: &mut Context<Self>) {
-        if !self.kind.is_picture() {
+        if !self.kind.is_shown() {
             return cx.notify();
         }
         let (path, kind, scale) = (self.path.clone(), self.kind, self.scale);
@@ -179,11 +206,17 @@ impl Viewer {
                 .await;
             this.update(cx, |this, cx| {
                 let old = match pages {
-                    Ok(pages) => {
+                    Ok(Content::Pages(pages)) => {
                         this.problem = None;
                         this.pages.replace(pages)
                     }
+                    Ok(Content::Table(table)) => {
+                        this.problem = None;
+                        this.table = Some(Rc::new(table));
+                        None
+                    }
                     Err(error) => {
+                        this.table = None;
                         this.problem = Some(format!("Cannot show this file: {error:#}").into());
                         this.pages.take()
                     }
@@ -255,6 +288,9 @@ impl Viewer {
 
     fn info(&self) -> String {
         let size = self.version.map(|it| size_of(it.0)).unwrap_or_default();
+        if let Some(table) = &self.table {
+            return format!("{}, {size}", table.info());
+        }
         let kind = match (&self.pages, self.kind) {
             (Some(pages), _) => pages.info.clone(),
             (None, Kind::Known(name)) => name.to_string(),
@@ -288,6 +324,15 @@ impl Viewer {
             .text_sm()
             .text_color(cx.theme().muted_foreground)
             .child(div().flex_1().min_w_0().truncate().child(self.info()))
+            .when(self.kind.is_text(), |bar| {
+                bar.child(
+                    Button::new("as-text")
+                        .ghost()
+                        .xsmall()
+                        .label("Edit as text")
+                        .on_click(cx.listener(|_, _, _, cx| cx.emit(EditAsText))),
+                )
+            })
             .when(can_open, |bar| {
                 bar.child(
                     Button::new("open-outside")
@@ -363,40 +408,76 @@ impl Render for Viewer {
             .filter(|it| it.count > it.shown.len())
             .map(|it| format!("The first {} of {} pages", it.shown.len(), it.count));
         let muted = cx.theme().muted_foreground;
-        div()
+        let view = div()
             .size_full()
             .flex()
             .flex_col()
             .bg(cx.theme().muted)
-            .child(self.render_bar(cx))
-            .child(
+            .child(self.render_bar(cx));
+        if let Some(table) = self.table.clone() {
+            let table = table::render(table, cx);
+            return view.child(
                 div()
-                    .relative()
                     .flex_1()
                     .min_h_0()
-                    .child(measure.absolute().size_full())
-                    .child(
-                        div().id("picture").size_full().overflow_scroll().child(
-                            div()
-                                .min_w_full()
-                                .min_h_full()
-                                .flex()
-                                .flex_col()
-                                .items_center()
-                                .justify_center()
-                                .gap_4()
-                                .p(px(MARGIN))
-                                .text_color(muted)
-                                .children(text)
-                                .children(pages)
-                                .children(hidden),
-                        ),
+                    .bg(cx.theme().background)
+                    .child(table),
+            );
+        }
+        view.child(
+            div()
+                .relative()
+                .flex_1()
+                .min_h_0()
+                .child(measure.absolute().size_full())
+                .child(
+                    div().id("picture").size_full().overflow_scroll().child(
+                        div()
+                            .min_w_full()
+                            .min_h_full()
+                            .flex()
+                            .flex_col()
+                            .items_center()
+                            .justify_center()
+                            .gap_4()
+                            .p(px(MARGIN))
+                            .text_color(muted)
+                            .children(text)
+                            .children(pages)
+                            .children(hidden),
                     ),
-            )
+                ),
+        )
     }
 }
 
-fn read(path: &Path, kind: Kind, scale: f32, svg: &SvgRenderer) -> Result<Pages> {
+fn read(path: &Path, kind: Kind, scale: f32, svg: &SvgRenderer) -> Result<Content> {
+    let pages = match kind {
+        Kind::Table => {
+            let size = fs::metadata(path)?.len();
+            ensure!(size <= MAX_FILE, "it is too large");
+            return Ok(Content::Table(Table::read(&fs::read(path)?)?));
+        }
+        Kind::Font => {
+            let (pdf, info) = fonts::sample(path)?;
+            let mut pages = read_pdf(pdf, scale)?;
+            pages.info = info;
+            pages
+        }
+        Kind::Eps => {
+            let program = eps::PROGRAMS.iter().find_map(|it| on_path(it));
+            let program = program
+                .context("this needs Ghostscript. LaTeX may still be able to use the figure")?;
+            let mut pages = read_pdf(eps::to_pdf(&program, path)?, scale)?;
+            pages.info = pages.info.replacen("PDF, 1 page", "EPS", 1);
+            pages
+        }
+        _ => read_picture(path, kind, scale, svg)?,
+    };
+    Ok(Content::Pages(pages))
+}
+
+fn read_picture(path: &Path, kind: Kind, scale: f32, svg: &SvgRenderer) -> Result<Pages> {
     let size = fs::metadata(path)?.len();
     ensure!(size <= MAX_FILE, "it is too large");
     let bytes = fs::read(path)?;
@@ -431,31 +512,33 @@ fn read(path: &Path, kind: Kind, scale: f32, svg: &SvgRenderer) -> Result<Pages>
                 info: format!("{width} × {height} pixels"),
             })
         }
-        _ => {
-            let document = Document::open(Arc::new(bytes))?;
-            let sizes = document.page_sizes();
-            let (width, height) = *sizes.first().context("it has no pages")?;
-            let shown = sizes.iter().enumerate().take(MAX_PAGES);
-            let shown = shown.filter_map(|(index, &(width, height))| {
-                // Points are a little larger than pixels.
-                let (wide, high) = (width * 4. / 3., height * 4. / 3.);
-                let scale = bounded(scale, wide, high) * 4. / 3.;
-                Some(Page {
-                    image: to_image(document.render(index, scale)?),
-                    width: wide,
-                    height: high,
-                })
-            });
-            let count = sizes.len();
-            let [width, height] = [width, height].map(|it| it / 72. * 25.4);
-            let plural = if count == 1 { "" } else { "s" };
-            Ok(Pages {
-                shown: shown.collect(),
-                count,
-                info: format!("PDF, {count} page{plural}, {width:.0} × {height:.0} mm"),
-            })
-        }
+        _ => read_pdf(bytes, scale),
     }
+}
+
+fn read_pdf(bytes: Vec<u8>, scale: f32) -> Result<Pages> {
+    let document = Document::open(Arc::new(bytes))?;
+    let sizes = document.page_sizes();
+    let (width, height) = *sizes.first().context("it has no pages")?;
+    let shown = sizes.iter().enumerate().take(MAX_PAGES);
+    let shown = shown.filter_map(|(index, &(width, height))| {
+        // Points are a little larger than pixels.
+        let (wide, high) = (width * 4. / 3., height * 4. / 3.);
+        let scale = bounded(scale, wide, high) * 4. / 3.;
+        Some(Page {
+            image: to_image(document.render(index, scale)?),
+            width: wide,
+            height: high,
+        })
+    });
+    let count = sizes.len();
+    let [width, height] = [width, height].map(|it| it / 72. * 25.4);
+    let plural = if count == 1 { "" } else { "s" };
+    Ok(Pages {
+        shown: shown.collect(),
+        count,
+        info: format!("PDF, {count} page{plural}, {width:.0} × {height:.0} mm"),
+    })
 }
 
 fn bounded(scale: f32, width: f32, height: f32) -> f32 {
@@ -480,8 +563,23 @@ pub fn relative(file: &Path, folder: &Path) -> String {
     up.chain(down).collect::<Vec<_>>().join("/")
 }
 
+impl Viewer {
+    /// What puts the file into a document, or why that does not work. `None`
+    /// for files that nobody would put there.
+    pub fn code_for(&self, path: &str, language: &str) -> Option<Result<String, &'static str>> {
+        if let Some(table) = &self.table {
+            return Some(table.code_for(path, language));
+        }
+        if !self.kind.is_shown() || matches!(self.kind, Kind::Font | Kind::Table) {
+            return None;
+        }
+        let code = code_for(self.kind, path, language);
+        Some(code.ok_or("The compiler cannot read this format"))
+    }
+}
+
 /// What puts a picture into a document, if its language can.
-pub fn code_for(kind: Kind, path: &str, language: &str) -> Option<String> {
+fn code_for(kind: Kind, path: &str, language: &str) -> Option<String> {
     if !kind.fits_into(language) {
         return None;
     }
@@ -495,6 +593,10 @@ pub fn code_for(kind: Kind, path: &str, language: &str) -> Option<String> {
 
 #[cfg(test)]
 impl Viewer {
+    pub fn table_size(&self) -> Option<(usize, usize)> {
+        Some(self.table.as_ref()?.size())
+    }
+
     /// The size of the first picture, how many there are, and the problem.
     pub fn state(&self) -> (Option<(f32, f32)>, usize, Option<SharedString>) {
         let pages = self.pages.as_ref();

@@ -8,9 +8,14 @@ use std::{
     time::SystemTime,
 };
 
-use crate::catalog::{end_of_imports, with_line_end};
-use typst::text::{Font, FontInfo};
+use anyhow::{Context as _, Result, ensure};
+use typst::text::{Font, FontInfo, FontStyle};
 use typst_kit::fonts::{self, FontPath, FontStore};
+
+use crate::{
+    catalog::{end_of_imports, with_line_end},
+    typst::Compiler,
+};
 
 /// Fonts in this folder of a project are used without installing them.
 pub const FOLDER: &str = "fonts";
@@ -137,6 +142,53 @@ pub fn with_font(text: &str, family: &str) -> Option<String> {
     Some(format!("{}{line}\n{after}", with_line_end(before)))
 }
 
+/// A page that shows what the fonts in a file look like, and their names.
+pub fn sample(file: &Path) -> Result<(Vec<u8>, String)> {
+    let name = file.file_name().context("a file without a name")?;
+    let root = tempfile::tempdir()?;
+    // Like a project that brings this font, which comes before all others.
+    let folder = root.path().join(FOLDER);
+    fs::create_dir(&folder)?;
+    fs::copy(file, folder.join(name))?;
+    let fonts: Vec<_> = fonts::scan(&folder).map(|it| it.1).collect();
+    ensure!(!fonts.is_empty(), "Typst cannot read this font");
+    let mut names: Vec<_> = fonts.iter().map(|it| it.family.clone()).collect();
+    names.dedup();
+    let mut text = "#set page(width: 18cm, height: auto, margin: 1cm)\n".to_string();
+    for font in fonts.iter().take(12) {
+        let style = match font.variant.style {
+            FontStyle::Normal => "normal",
+            FontStyle::Italic => "italic",
+            FontStyle::Oblique => "oblique",
+        };
+        let weight = font.variant.weight.to_number();
+        let stretch = font.variant.stretch.to_ratio().get() * 100.;
+        let family = font.family.replace('\\', "\\\\").replace('"', "\\\"");
+        text += &format!(
+            "#text(8pt, gray)[#\"{family}\", {style}, {weight}]\n\
+             #block[#set text(font: \"{family}\", style: \"{style}\", weight: {weight}, \
+             stretch: {stretch}%, fallback: false)\n{LETTERS}]\n"
+        );
+    }
+    let main = root.path().join("sample.typ");
+    let mut compiler = Compiler::new(root.path(), &main)?;
+    let output = compiler.compile(&[(main, text)]);
+    let pdf = output.pdf.with_context(|| {
+        let problem = output.problems.first();
+        problem.map_or("no page".to_string(), |it| it.message.clone())
+    })?;
+    let count = fonts.len();
+    let plural = if count == 1 { "font" } else { "fonts" };
+    Ok((pdf, format!("{}, {count} {plural}", names.join(", "))))
+}
+
+/// For [`sample`], in Typst.
+const LETTERS: &str = "#text(30pt)[The quick brown fox]\n\n\
+    #text(18pt)[ABCDEFGHIJKLMNOPQRSTUVWXYZ \\ abcdefghijklmnopqrstuvwxyz \\ 0123456789 \
+    #\"&@%!?()[]{}*+-=/\"]\n\n\
+    #text(12pt)[ÀÉÎÕÜ àéîõü çñß øåæ œ — first office, waffle. ΑΒΓ αβγ АБВ абв]\n\n\
+    #text(10pt)[#lorem(40)]\n";
+
 /// Whether Typst can use a file of this name as a font.
 pub fn is_font(path: &Path) -> bool {
     let ending = path.extension().and_then(|it| it.to_str());
@@ -187,5 +239,17 @@ mod tests {
         fs::remove_dir_all(folder).unwrap();
         fonts.update();
         assert!(Arc::ptr_eq(&fonts.store, &shared()));
+    }
+
+    #[test]
+    fn fonts_have_a_sample() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("any.otf");
+        fs::write(&file, embedded()[0].0.data()).unwrap();
+        let (pdf, names) = sample(&file).unwrap();
+        assert!(pdf.starts_with(b"%PDF"));
+        assert_eq!(names, format!("{}, 1 font", embedded()[0].1.family));
+        fs::write(&file, "no").unwrap();
+        assert!(sample(&file).is_err());
     }
 }

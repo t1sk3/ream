@@ -473,6 +473,20 @@ impl Workspace {
 
     /// Returns whether the file is open now.
     fn open_path(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let path = path.canonicalize().unwrap_or(path.to_path_buf());
+        let mut documents = self.documents.iter();
+        let is_open = documents.any(|it| it.document.read(cx).path() == Some(&path));
+        // Tables that are still empty have nothing to show.
+        let has_content = || std::fs::metadata(&path).is_ok_and(|it| it.is_file() && it.len() > 0);
+        if !is_open && Kind::of(&path).is_shown() && has_content() {
+            self.open_viewer(path, window, cx);
+            return true;
+        }
+        self.open_as_text(&path, window, cx)
+    }
+
+    /// Opens it in the editor if it is text.
+    fn open_as_text(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
         let open = self
             .documents
@@ -480,8 +494,6 @@ impl Workspace {
             .position(|it| it.document.read(cx).path() == Some(&path));
         if let Some(index) = open {
             self.activate(index, window, cx);
-        } else if Kind::of(&path).is_picture() && path.is_file() {
-            self.open_viewer(path, window, cx);
         } else {
             self.compare_session_with_disk(cx);
             let (file, text) = match TextFile::open(&path) {
@@ -518,7 +530,7 @@ impl Workspace {
         });
         if let Some(index) = untitled {
             self.activate(index, window, cx);
-        } else if !self.open_path(path, window, cx) {
+        } else if !self.open_as_text(path, window, cx) {
             return;
         }
         let Some(document) = self.active_document() else {

@@ -1246,3 +1246,41 @@ fn the_start_page_leads_to_a_document(cx: &mut TestAppContext) {
         assert_eq!(text(this, cx), "");
     });
 }
+
+#[gpui_kit::test]
+fn tables_and_fonts_have_viewers(cx: &mut TestAppContext) {
+    let files = [
+        ("a.typ", "x"),
+        ("t.csv", "a,b\n1,2\n3,4\n"),
+        ("new.csv", ""),
+    ];
+    let fixture = Fixture::new(&files, cx);
+    fs::write(fixture.folder.path().join("bad.ttf"), "no").unwrap();
+    fixture.open("a.typ", cx);
+    fixture.open("t.csv", cx);
+    let size = fixture.workspace.read_with(cx, |this, cx| {
+        this.shown_viewer().unwrap().read(cx).table_size()
+    });
+    assert_eq!(size, Some((3, 2)));
+    fixture.update(cx, Workspace::insert_picture);
+    fixture.press(key!("s"), cx);
+    assert!(fixture.disk("a.typ").contains("csv(\"t.csv\")"));
+
+    let viewer = |cx: &mut TestAppContext| {
+        fixture
+            .workspace
+            .read_with(cx, |this, _| this.shown_viewer().cloned())
+    };
+    fixture.open("t.csv", cx);
+    let table = viewer(cx).unwrap();
+    table.update(cx, |_, cx| cx.emit(crate::viewer::EditAsText));
+    cx.run_until_parked();
+    assert_eq!(viewer(cx), None);
+    assert!(fixture.tabs(cx).contains(&"t.csv".to_string()));
+
+    fixture.open("new.csv", cx);
+    assert_eq!(viewer(cx), None);
+    fixture.open("bad.ttf", cx);
+    let problem = viewer(cx).unwrap().read_with(cx, |it, _| it.state().2);
+    assert!(problem.unwrap().contains("cannot read this font"));
+}

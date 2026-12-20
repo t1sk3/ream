@@ -1,0 +1,281 @@
+//! Tables from CSV files: reading, showing and writing them as code.
+
+use std::{path::Path, rc::Rc};
+
+use anyhow::{Result, ensure};
+use gpui_kit::{
+    App, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
+    StatefulInteractiveElement as _, Styled as _, component::ActiveTheme as _, div,
+    prelude::FluentBuilder as _, px, uniform_list,
+};
+
+const MAX_COLUMNS: usize = 200;
+const MAX_ROWS: usize = 200_000;
+/// A longer one does not belong into the text of a LaTeX document.
+const MAX_LATEX_ROWS: usize = 200;
+
+#[derive(Debug)]
+pub struct Table {
+    rows: Vec<Vec<SharedString>>,
+    /// In letters.
+    widths: Vec<usize>,
+    /// Columns that only have numbers below their first row.
+    numbers: Vec<bool>,
+    delimiter: u8,
+    /// Some rows have more cells than others.
+    is_ragged: bool,
+    is_cut: bool,
+}
+
+impl Table {
+    pub fn read(bytes: &[u8]) -> Result<Self> {
+        let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
+        let delimiter = delimiter_of(bytes);
+        let mut reader = csv::ReaderBuilder::new()
+            .delimiter(delimiter)
+            .has_headers(false)
+            .flexible(true)
+            .from_reader(bytes);
+        let (mut rows, mut is_ragged, mut is_cut) = (Vec::new(), false, false);
+        for record in reader.byte_records() {
+            let record = record?;
+            if rows.len() == MAX_ROWS {
+                is_cut = true;
+                break;
+            }
+            is_cut |= record.len() > MAX_COLUMNS;
+            let cells = record.iter().take(MAX_COLUMNS);
+            let cells =
+                cells.map(|it| SharedString::from(String::from_utf8_lossy(it).into_owned()));
+            let cells: Vec<_> = cells.collect();
+            is_ragged |= rows
+                .first()
+                .is_some_and(|it: &Vec<_>| it.len() != cells.len());
+            rows.push(cells);
+        }
+        ensure!(!rows.is_empty(), "it is empty");
+        let columns = rows.iter().map(Vec::len).max().unwrap_or(0);
+        let mut widths = vec![1; columns];
+        let mut numbers = vec![rows.len() > 1; columns];
+        for (index, row) in rows.iter().enumerate() {
+            for (column, cell) in row.iter().enumerate() {
+                widths[column] = widths[column].max(cell.chars().count());
+                if index > 0 && !cell.trim().is_empty() && !is_number(cell) {
+                    numbers[column] = false;
+                }
+            }
+        }
+        Ok(Self {
+            rows,
+            widths,
+            numbers,
+            delimiter,
+            is_ragged,
+            is_cut,
+        })
+    }
+
+    pub fn info(&self) -> String {
+        let (rows, columns) = (self.rows.len(), self.widths.len());
+        let cut = if self.is_cut { ", not all shown" } else { "" };
+        format!("Table, {rows} rows × {columns} columns{cut}")
+    }
+
+    /// Code that puts it into a document, or why there is none.
+    pub fn code_for(&self, path: &str, language: &str) -> Result<String, &'static str> {
+        if self.is_ragged {
+            return Err("Its rows are not equally long");
+        }
+        match language {
+            "typst" => Ok(self.typst(path)),
+            "latex" if self.is_cut || self.rows.len() > MAX_LATEX_ROWS => {
+                Err("It is too long for a LaTeX table")
+            }
+            "latex" => Ok(self.latex()),
+            _ => Err("Open a document first"),
+        }
+    }
+
+    /// Reads the file, so that the document follows its changes.
+    fn typst(&self, path: &str) -> String {
+        let path = path.replace('\\', "\\\\").replace('"', "\\\"");
+        let delimiter = match self.delimiter {
+            b',' => "",
+            b'\t' => ", delimiter: \"\\t\"",
+            _ => ", delimiter: \";\"",
+        };
+        let align = self
+            .numbers
+            .iter()
+            .map(|it| if *it { "right" } else { "left" });
+        let align: Vec<_> = align.collect();
+        format!(
+            "#{{\n  let rows = csv(\"{path}\"{delimiter})\n  table(\n    columns: {},\n    \
+             align: ({},),\n    table.header(..rows.first()),\n    \
+             ..rows.slice(1).flatten(),\n  )\n}}",
+            self.widths.len(),
+            align.join(", ")
+        )
+    }
+
+    /// LaTeX needs a package to read such files, so this copies the content.
+    fn latex(&self) -> String {
+        let align = self.numbers.iter().map(|it| if *it { 'r' } else { 'l' });
+        let align: String = align.collect();
+        let mut code = format!("\\begin{{tabular}}{{{align}}}\n  \\hline\n");
+        for (index, row) in self.rows.iter().enumerate() {
+            let cells: Vec<_> = row.iter().map(|it| escape_latex(it)).collect();
+            code += &format!("  {} \\\\\n", cells.join(" & "));
+            if index == 0 {
+                code += "  \\hline\n";
+            }
+        }
+        code + "  \\hline\n\\end{tabular}"
+    }
+
+    #[cfg(test)]
+    pub fn size(&self) -> (usize, usize) {
+        (self.rows.len(), self.widths.len())
+    }
+}
+
+/// The one that is most common in the first line, outside of quotes.
+fn delimiter_of(bytes: &[u8]) -> u8 {
+    let mut counts = [(b',', 0), (b';', 0), (b'\t', 0)];
+    let mut is_quoted = false;
+    for byte in bytes {
+        match byte {
+            b'"' => is_quoted = !is_quoted,
+            b'\n' if !is_quoted => break,
+            _ if is_quoted => {}
+            _ => {
+                for (delimiter, count) in &mut counts {
+                    *count += usize::from(delimiter == byte);
+                }
+            }
+        }
+    }
+    // The first of several equally common ones.
+    let best = counts.iter().rev().max_by_key(|it| it.1);
+    best.map_or(b',', |it| it.0)
+}
+
+fn is_number(cell: &str) -> bool {
+    let cell = cell.trim().trim_end_matches('%').replace(',', ".");
+    cell.chars().any(|it| it.is_ascii_digit()) && cell.parse::<f64>().is_ok()
+}
+
+fn escape_latex(text: &str) -> String {
+    let mut escaped = String::new();
+    for char in text.trim().chars() {
+        match char {
+            '&' | '%' | '$' | '#' | '_' | '{' | '}' => escaped.extend(['\\', char]),
+            '\\' => escaped += "\\textbackslash{}",
+            '~' => escaped += "\\textasciitilde{}",
+            '^' => escaped += "\\textasciicircum{}",
+            // An empty line would end the cell's paragraph.
+            '\n' | '\r' => escaped.push(' '),
+            _ => escaped.push(char),
+        }
+    }
+    escaped
+}
+
+pub fn is_table(path: &Path) -> bool {
+    let ending = path.extension().and_then(|it| it.to_str());
+    ending.is_some_and(|it| ["csv", "tsv"].contains(&it.to_ascii_lowercase().as_str()))
+}
+
+/// Only the rows on screen are drawn.
+pub fn render(table: Rc<Table>, cx: &App) -> impl IntoElement + use<> {
+    let widths = table.widths.iter();
+    let widths: Rc<[_]> = widths
+        .map(|it| px((*it).clamp(3, 40) as f32 * 9. + 28.))
+        .collect();
+    let total = widths.iter().fold(px(64.), |sum, it| sum + *it);
+    let (border, muted) = (cx.theme().border, cx.theme().muted_foreground);
+    let head = cx.theme().secondary;
+    let count = table.rows.len();
+    let rows = uniform_list("rows", count, move |range, _, _| {
+        let row = |index: usize| {
+            let cells = widths.iter().enumerate().map(|(column, width)| {
+                let cell = table.rows[index].get(column).cloned().unwrap_or_default();
+                // A line break would make this row higher than the others.
+                let line = cell.lines().next().unwrap_or_default().to_string();
+                div()
+                    .w(*width)
+                    .flex_none()
+                    .px_3()
+                    .truncate()
+                    .when(table.numbers[column], |it| it.text_right())
+                    .child(line)
+            });
+            let number = div()
+                .w(px(64.))
+                .flex_none()
+                .px_3()
+                .text_right()
+                .text_color(muted)
+                .child((index + 1).to_string());
+            div()
+                .flex()
+                .h(px(26.))
+                .items_center()
+                .text_sm()
+                .border_b_1()
+                .border_color(border)
+                .when(index == 0, |it| it.bg(head))
+                .child(number)
+                .children(cells)
+        };
+        range.map(row).collect::<Vec<_>>()
+    });
+    div()
+        .id("table")
+        .size_full()
+        .overflow_x_scroll()
+        .child(div().h_full().min_w_full().w(total).child(rows.size_full()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tables_are_read_and_written() {
+        let table = Table::read(b"\xef\xbb\xbfName;Cost\n\"a;b & c\";1,5\nd;20%\n").unwrap();
+        assert_eq!(table.size(), (3, 2));
+        assert_eq!(table.numbers, [false, true]);
+        assert_eq!(table.rows[1][0], "a;b & c");
+        assert_eq!(
+            table.code_for("", "latex").unwrap(),
+            "\\begin{tabular}{lr}\n  \\hline\n  Name & Cost \\\\\n  \\hline\n  \
+             a;b \\& c & 1,5 \\\\\n  d & 20\\% \\\\\n  \\hline\n\\end{tabular}"
+        );
+        let typst = table.code_for("x.csv", "typst").unwrap();
+        assert!(
+            typst.contains("csv(\"x.csv\", delimiter: \";\")"),
+            "{typst}"
+        );
+
+        assert_eq!(Table::read(b"a\tb\n").unwrap().delimiter, b'\t');
+        assert_eq!(Table::read(b"one\n").unwrap().delimiter, b',');
+        let ragged = Table::read(b"a,b\nc\n").unwrap();
+        assert!(ragged.code_for("", "typst").is_err());
+        assert!(Table::read(b"").is_err());
+    }
+
+    #[test]
+    fn the_typst_code_compiles() {
+        let folder = tempfile::tempdir().unwrap();
+        let text = "a;b\n1;2\n3;4\n";
+        std::fs::write(folder.path().join("x.csv"), text).unwrap();
+        let code = Table::read(text.as_bytes()).unwrap();
+        let code = code.code_for("x.csv", "typst").unwrap();
+        let main = folder.path().join("main.typ");
+        let mut compiler = rustex_typeset::typst::Compiler::new(folder.path(), &main).unwrap();
+        let output = compiler.compile(&[(main, code)]);
+        assert_eq!(output.problems, []);
+        assert!(output.pdf.is_some());
+    }
+}

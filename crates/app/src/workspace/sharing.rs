@@ -335,7 +335,7 @@ impl Workspace {
             let editor = self
                 .active_document()
                 .map(|it| it.read(cx).editor.focus_handle(cx));
-            if !self.open_path(&path, window, cx) {
+            if !self.open_as_text(&path, window, cx) {
                 return;
             }
             if let Some(focus) = focus.filter(|it| Some(it) != editor.as_ref()) {
@@ -377,7 +377,7 @@ impl Workspace {
             return;
         };
         let head = place.head.clone();
-        if !self.open_path(&path, window, cx) {
+        if !self.open_as_text(&path, window, cx) {
             return;
         }
         if let Some(document) = self.active_document() {

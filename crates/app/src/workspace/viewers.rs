@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use gpui_kit::{
-    AppContext as _, Context, Entity, Window,
+    App, AppContext as _, Context, Entity, Window,
     assets::IconName,
     component::{
         Icon, Sizable as _,
@@ -15,7 +15,7 @@ use gpui_kit::{
 use super::Workspace;
 use crate::{
     languages::language_of,
-    viewer::{Viewer, code_for, relative},
+    viewer::{EditAsText, Viewer, relative},
 };
 
 #[derive(Default)]
@@ -41,6 +41,15 @@ impl Workspace {
         let index = all.iter().position(|it| it.read(cx).path() == path);
         let index = index.unwrap_or_else(|| {
             let viewer = cx.new(|cx| Viewer::new(path, cx));
+            cx.subscribe_in(
+                &viewer,
+                window,
+                |this, viewer, _: &EditAsText, window, cx| {
+                    let path = viewer.read(cx).path().to_path_buf();
+                    this.open_as_text(&path, window, cx);
+                },
+            )
+            .detach();
             self.viewers.all.push(viewer);
             self.viewers.all.len() - 1
         });
@@ -177,51 +186,43 @@ impl Workspace {
 
     /// Offers to put the picture into the document behind it.
     pub(super) fn render_insert(&self, cx: &mut Context<Self>) -> Option<Button> {
-        let viewer = self.shown_viewer()?.read(cx);
         let document = self.documents.get(self.active)?.document.read(cx);
-        let language = language_of(document.path()?);
-        if self.is_viewer(cx)
-            || !viewer.kind().is_picture()
-            || !matches!(language, "latex" | "typst")
-        {
+        let title = document.title();
+        if self.is_viewer(cx) {
             return None;
         }
         let button = Button::new("insert-picture").xsmall();
-        Some(if viewer.kind().fits_into(language) {
-            button
+        Some(match self.code_to_insert(cx)? {
+            Ok(_) => button
                 .primary()
-                .label(format!("Insert into {}", document.title()))
-                .on_click(cx.listener(|this, _, window, cx| this.insert_picture(window, cx)))
-        } else {
-            button
-                .label("LaTeX cannot use this format")
-                .tooltip("It reads PNG, JPEG and PDF")
-                .ghost()
+                .label(format!("Insert into {title}"))
+                .on_click(cx.listener(|this, _, window, cx| this.insert_picture(window, cx))),
+            Err(reason) => button.label(reason).ghost(),
         })
     }
 
-    pub(super) fn insert_picture(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(viewer) = self.shown_viewer() else {
-            return;
-        };
-        let (picture, kind) = (viewer.read(cx).path().to_path_buf(), viewer.read(cx).kind());
-        let Some(document) = self
-            .documents
-            .get(self.active)
-            .map(|it| it.document.clone())
-        else {
-            return;
-        };
-        let state = document.read(cx);
-        let Some(path) = state.path() else { return };
+    /// The code that puts what is shown into the document behind it.
+    fn code_to_insert(&self, cx: &App) -> Option<Result<String, &'static str>> {
+        let viewer = self.shown_viewer()?.read(cx);
+        let document = self.documents.get(self.active)?.document.read(cx);
+        let path = document.path()?;
         let language = language_of(path);
+        if !matches!(language, "latex" | "typst") {
+            return None;
+        }
         // LaTeX looks from the main file, Typst from the one with the code.
-        let main = self.main_file_of(state, cx).filter(|_| language == "latex");
+        let main = self.main_file_of(document, cx);
+        let main = main.filter(|_| language == "latex");
         let from = main.unwrap_or_else(|| path.to_path_buf());
         let from = from.parent().unwrap_or(Path::new("/"));
-        let Some(mut code) = code_for(kind, &relative(&picture, from), language) else {
+        viewer.code_for(&relative(viewer.path(), from), language)
+    }
+
+    pub(super) fn insert_picture(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(Ok(mut code)) = self.code_to_insert(cx) else {
             return;
         };
+        let state = self.documents[self.active].document.read(cx);
         let editor = state.editor.clone();
         let text = state.text(cx);
         let (anchor, head) = editor.read(cx).selection(cx);

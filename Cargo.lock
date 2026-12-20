@@ -9065,6 +9065,7 @@ dependencies = [
  "anyhow",
  "codebook-tree-sitter-latex",
  "codebook-tree-sitter-typst",
+ "csv",
  "dirs 7.0.0",
  "embed-resource",
  "futures-channel",

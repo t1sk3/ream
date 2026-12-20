@@ -2,7 +2,7 @@
 
 <!-- progress -->
 ```text
-Everything   █████████████████████░░░░░░░░░  73%  57 of 78 steps
+Everything   ██████████████████████░░░░░░░░  74%  58 of 78 steps
 
 0 █████████████████░░░  6/7  foundation and risk checks
 1 ████████████████████ 21/21 MVP
@@ -10,7 +10,7 @@ Everything   █████████████████████░�
 3 ████████████████████  7/7  AI chat over ACP
 4 ████████████████████ 11/11 serverless collaboration
 5 ░░░░░░░░░░░░░░░░░░░░  0/5  always available
-6 ████████░░░░░░░░░░░░  7/16 complete writing environment
+6 ██████████░░░░░░░░░░  8/16 complete writing environment
 7 ░░░░░░░░░░░░░░░░░░░░  0/6  packaging and 1.0
 ```
 <!-- /progress -->
@@ -99,7 +99,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - [x] A start page with the logo and a button for a new document
 - [x] Missing fonts: a button at the message downloads them from Google Fonts into the project's `fonts` folder, or a free one like it. Tried in the app with Typst and XeLaTeX on Linux; on macOS and Windows XeLaTeX does not find them by name, so a hint says what to do.
 - [ ] Completion that puts the caret where something has to be filled in, with Tab to the next place; offer the language server when it is missing
-- [ ] Viewers for tables (CSV, TSV), fonts and EPS
+- [x] Viewers for tables (CSV, TSV), fonts and EPS figures. Tables can be put into the document and edited as text. EPS needs Ghostscript on the computer; Rustex does not download it. Tried in the app on Linux, inserting a table with Typst only
 - [ ] Video and sound: a still picture and the length
 - [ ] Insert files by dragging them in, copy those from outside, convert what the compiler cannot read
 - [ ] Outline, citation and label pickers, Zotero and BibTeX import, renaming across files, formatting

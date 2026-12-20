@@ -13,6 +13,7 @@ mod prompt;
 mod session;
 mod settings;
 mod shared_editor;
+mod table;
 mod text_commands;
 mod tools;
 mod viewer;
