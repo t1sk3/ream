@@ -56,15 +56,12 @@ pub fn name_at(builtin: &Builtin, text: &str, offset: usize) -> Option<Name> {
     Some(Name { name, kind })
 }
 
-/// Why `new` cannot be a name, if so. `texts` are all those of the project.
-pub fn problem_with(
-    name: &Name,
-    new: &str,
-    texts: &[(PathBuf, &'static str, String)],
-) -> Option<String> {
-    let in_typst = texts.iter().any(|(_, language, text)| {
-        *language == "typst" && !places(name, text, language).is_empty()
-    });
+/// Why `new` cannot be a name, if so. `texts` are all those of the project with
+/// their languages.
+pub fn problem_with(name: &Name, new: &str, texts: &[(&str, &str)]) -> Option<String> {
+    let in_typst = texts
+        .iter()
+        .any(|(language, text)| *language == "typst" && !places(name, text, language).is_empty());
     let fits = if in_typst {
         new.chars().all(is_typst_name) && !new.ends_with(['.', ':'])
     } else {
@@ -80,7 +77,7 @@ pub fn problem_with(
         name: new.to_string(),
         ..name.clone()
     };
-    let is_taken = texts.iter().any(|(_, language, text)| {
+    let is_taken = texts.iter().any(|(language, text)| {
         let uses = uses(text, language).into_iter();
         let mut found = uses.filter(|it| it.is_definition && it.fits(&wanted, text));
         found.next().is_some()
@@ -346,9 +343,8 @@ mod tests {
             name: "a".into(),
             kind: NameKind::Label,
         };
-        let check = |new, language, text: &str| {
-            problem_with(&name, new, &[(PathBuf::new(), language, text.to_string())]).is_some()
-        };
+        let check =
+            |new, language, text: &str| problem_with(&name, new, &[(language, text)]).is_some();
         assert!(!check("eq:b/c", "latex", "\\label{a}\\ref{gone}"));
         assert!(!check("gone", "latex", "\\label{a}\\ref{gone}\\cite{x}"));
         assert!(check("b", "latex", "\\label{a}\\label{b}"));

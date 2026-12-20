@@ -57,6 +57,7 @@ mod files;
 mod fonts_offer;
 mod friends;
 mod go_to;
+mod import;
 mod insert_files;
 mod library;
 mod outline;
@@ -114,6 +115,8 @@ gpui_kit::actions!(
         ToggleOutline,
         Rename,
         Format,
+        CiteFromZotero,
+        ImportSources,
         NextTab,
         PreviousTab,
         NextProblem,
@@ -2164,6 +2167,12 @@ impl Render for Workspace {
             }))
             .on_action(after_menu(cx, |this, _: &InsertCitation, window, cx| {
                 this.pick_source(window, cx);
+            }))
+            .on_action(after_menu(cx, |this, _: &CiteFromZotero, window, cx| {
+                this.pick_from_zotero(window, cx);
+            }))
+            .on_action(after_menu(cx, |this, _: &ImportSources, window, cx| {
+                this.ask_for_sources(window, cx);
             }))
             .on_action(after_menu(cx, |this, _: &InsertReference, window, cx| {
                 this.pick_label(window, cx);

@@ -5,6 +5,7 @@ mod downloads;
 pub mod fonts;
 mod texlive;
 mod versions;
+pub mod zotero;
 
 use std::{
     env::{self, consts},

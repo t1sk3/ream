@@ -103,7 +103,16 @@ fn menus(state: &MenuState) -> Vec<Menu> {
         ]),
         Menu::new("Insert").items([
             document(MenuItem::action("Citation…", ws::InsertCitation)),
+            document(MenuItem::action(
+                "Citation from Zotero…",
+                ws::CiteFromZotero,
+            )),
             document(MenuItem::action("Reference…", ws::InsertReference)),
+            line(),
+            document(MenuItem::action(
+                "Import Sources from BibTeX…",
+                ws::ImportSources,
+            )),
         ]),
         Menu::new("View").items([
             MenuItem::action("Outline", ws::ToggleOutline)

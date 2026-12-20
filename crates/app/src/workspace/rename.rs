@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use anyhow::{Context as _, Result, bail};
 use gpui_kit::{
-    AppContext as _, Context, Entity, ParentElement as _, SharedString, Styled as _, Window,
+    App, AppContext as _, Context, Entity, ParentElement as _, SharedString, Styled as _, Window,
     component::{
         ActiveTheme as _, WindowExt as _,
         input::{Input, InputState},
@@ -15,12 +15,21 @@ use rustex_language::names::{self, Name, NameKind};
 use rustex_project::TextFile;
 
 use super::Workspace;
-use crate::document::Document;
+use crate::{document::Document, languages::language_of};
 
-/// A file that has the name.
-enum Found {
+#[derive(Clone)]
+pub(super) enum Found {
     Open(Entity<Document>),
     Closed(TextFile),
+}
+
+/// A document or bibliography of the project, as it is now.
+#[derive(Clone)]
+pub(super) struct ProjectText {
+    pub found: Found,
+    pub path: PathBuf,
+    pub language: &'static str,
+    pub text: String,
 }
 
 impl Workspace {
@@ -85,8 +94,6 @@ impl Workspace {
         });
     }
 
-    /// Changes open documents in their editors, so that it can be undone
-    /// there, and the other files on disk.
     pub(super) fn rename(
         &mut self,
         name: &Name,
@@ -100,64 +107,30 @@ impl Workspace {
         if self.is_viewer(cx) {
             bail!("You can only view this project");
         }
-        let mut found = Vec::new();
-        let mut texts: Vec<(PathBuf, &'static str, String)> = Vec::new();
-        for open in &self.documents {
-            let document = open.document.read(cx);
-            let file = document.place();
-            let language = crate::languages::language_of(&file);
-            texts.push((file, language, document.text(cx)));
-            found.push(Found::Open(open.document.clone()));
-        }
-        let folder = self.folder.as_deref();
-        for (path, language) in folder.map(names::files).unwrap_or_default() {
-            if texts.iter().any(|it| it.0 == path) {
-                continue;
-            }
-            // Text in another encoding has no names that we could change.
-            let Ok((file, text)) = TextFile::open(&path) else {
-                continue;
-            };
-            texts.push((path, language, text));
-            found.push(Found::Closed(file));
-        }
-        if let Some(problem) = names::problem_with(name, new, &texts) {
+        let texts = self.project_texts(cx);
+        let all = texts.iter().map(|it| (it.language, it.text.as_str()));
+        let all: Vec<_> = all.collect();
+        if let Some(problem) = names::problem_with(name, new, &all) {
             bail!("{problem}");
         }
         let (mut places, mut files) = (0, 0);
-        let mut to_save = Vec::new();
         let mut result = Ok(());
-        for (found, (path, language, mut text)) in found.into_iter().zip(texts) {
-            let found_places = names::places(name, &text, language);
+        for file in texts {
+            let found_places = names::places(name, &file.text, file.language);
             if found_places.is_empty() {
                 continue;
             }
+            let mut text = file.text.clone();
             // From the back, so that the places of the others stay right.
             for place in found_places.iter().rev() {
                 text.replace_range(place.clone(), new);
             }
-            match found {
-                Found::Open(document) => {
-                    if !document.read(cx).is_dirty() && document.read(cx).path().is_some() {
-                        to_save.push(document.clone());
-                    }
-                    let editor = document.read(cx).editor.clone();
-                    editor.update(cx, |editor, cx| editor.change_lines(&text, window, cx));
-                }
-                Found::Closed(file) => {
-                    let saved = file.save(&text);
-                    if let Err(error) = saved.with_context(|| path.display().to_string()) {
-                        result = Err(error);
-                        continue;
-                    }
-                }
+            if let Err(error) = self.change_text(&file, &text, window, cx) {
+                result = Err(error);
+                continue;
             }
             places += found_places.len();
             files += 1;
-        }
-        // LaTeX reads the files, which have to fit together.
-        for document in to_save {
-            self.save(document, window, cx).detach();
         }
         self.scan_folder(cx);
         let count = |count, one, more| format!("{count} {}", if count == 1 { one } else { more });
@@ -170,5 +143,66 @@ impl Workspace {
         .into();
         cx.notify();
         result.context("Not changed everywhere")
+    }
+
+    /// All documents and bibliographies of the project, and the active one.
+    pub(super) fn project_texts(&self, cx: &App) -> Vec<ProjectText> {
+        let mut texts = Vec::new();
+        for (index, open) in self.documents.iter().enumerate() {
+            let document = open.document.read(cx);
+            let path = document.place();
+            let folder = self.folder.as_ref();
+            if index == self.active || folder.is_some_and(|it| path.starts_with(it)) {
+                texts.push(ProjectText {
+                    found: Found::Open(open.document.clone()),
+                    language: language_of(&path),
+                    path,
+                    text: document.text(cx),
+                });
+            }
+        }
+        let folder = self.folder.as_deref();
+        for (path, language) in folder.map(names::files).unwrap_or_default() {
+            if texts.iter().any(|it| it.path == path) {
+                continue;
+            }
+            // Text in another encoding is left alone.
+            if let Ok((file, text)) = TextFile::open(&path) {
+                texts.push(ProjectText {
+                    found: Found::Closed(file),
+                    path,
+                    language,
+                    text,
+                });
+            }
+        }
+        texts
+    }
+
+    /// Changes an open document in its editor, so that it can be undone there,
+    /// and another file on disk.
+    pub(super) fn change_text(
+        &mut self,
+        file: &ProjectText,
+        new: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
+        match &file.found {
+            Found::Open(document) => {
+                let was_saved = !document.read(cx).is_dirty() && document.read(cx).path().is_some();
+                let editor = document.read(cx).editor.clone();
+                editor.update(cx, |it, cx| it.change_lines(new, window, cx));
+                if was_saved {
+                    // LaTeX reads the files, which have to fit together.
+                    self.save(document.clone(), window, cx).detach();
+                }
+                Ok(())
+            }
+            Found::Closed(closed) => {
+                let saved = closed.save(new);
+                saved.with_context(|| file.path.display().to_string())
+            }
+        }
     }
 }

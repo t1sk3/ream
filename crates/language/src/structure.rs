@@ -37,6 +37,8 @@ pub struct Source {
     pub title: String,
     /// Such as `Knuth`, `Knuth and Lamport` or `Knuth et al.`
     pub authors: String,
+    /// All names in full, to search in.
+    pub people: String,
     pub year: String,
 }
 
@@ -393,6 +395,11 @@ fn caption_near(code: &str, at: usize, language: &str) -> Option<String> {
 
 /// The entries of a BibTeX file.
 pub fn sources(text: &str) -> Vec<Source> {
+    read_sources(text).into_iter().map(|it| it.0).collect()
+}
+
+/// With the place of each entry.
+pub(crate) fn read_sources(text: &str) -> Vec<(Source, Range<usize>)> {
     let mut sources = Vec::new();
     let mut rest = 0;
     while let Some(at) = text[rest..].find('@').map(|it| it + rest) {
@@ -421,8 +428,14 @@ pub fn sources(text: &str) -> Vec<Source> {
         for (name, value) in fields_of(fields) {
             match name.as_str() {
                 "title" => source.title = plain(value),
-                "author" => source.authors = authors(value),
-                "editor" if source.authors.is_empty() => source.authors = authors(value),
+                "author" => {
+                    source.authors = authors(value);
+                    source.people = plain(value);
+                }
+                "editor" if source.authors.is_empty() => {
+                    source.authors = authors(value);
+                    source.people = plain(value);
+                }
                 "year" => source.year = plain(value),
                 "date" if source.year.is_empty() => {
                     source.year = plain(value).chars().take(4).collect();
@@ -430,10 +443,13 @@ pub fn sources(text: &str) -> Vec<Source> {
                 _ => {}
             }
         }
-        sources.push(source);
-        if group(text, open).is_some() {
+        let end = if group(text, open).is_some() {
             rest = open + body.len();
-        }
+            rest + 2
+        } else {
+            open
+        };
+        sources.push((source, at..end));
     }
     sources
 }

@@ -82,7 +82,9 @@ Opening a `.tex` file builds it. Rustex chooses between pdfLaTeX, XeLaTeX and Lu
 | Ctrl+0 | Fit the preview to its pane |
 | Ctrl+Shift+D | Switch between light and dark mode |
 
-The menu bar holds all commands. Settings are in its View and File menus, such as following the system theme and saving automatically. The outline below the files shows the headings of the whole document.
+The menu bar holds all commands. Settings are in its View and File menus, such as following the system theme and saving automatically. "Citation from Zotero…" in the Insert menu needs a running Zotero with "Allow other applications on this computer to communicate with Zotero" turned on, in its settings under Advanced. The source is copied into the project's bibliography, so others do not need Zotero.
+
+The outline below the files shows the headings of the whole document.
 
 Parts of a LaTeX document show the preview of the main file that includes them. If Rustex picks the wrong one, or for parts in Typst, right-click the main file in the file tree and choose "Main file"; `% !TEX root = ../thesis.tex` at the top of a LaTeX part works too.
 

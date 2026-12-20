@@ -15,6 +15,7 @@ use gpui_kit::{
 };
 use rustex_language::{
     Builtin,
+    bibliography::Entry,
     structure::{Heading, Label, Source},
 };
 
@@ -24,12 +25,14 @@ use crate::languages::language_of;
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Pick {
     Source(String),
+    /// One that is not in the project yet.
+    New(Entry),
     Label(String),
     Heading(Heading),
 }
 
 #[derive(Debug, Clone)]
-struct Choice {
+pub(super) struct Choice {
     title: SharedString,
     detail: SharedString,
     /// In small letters, to search in.
@@ -47,18 +50,22 @@ impl Choice {
         }
     }
 
-    fn source(source: Source) -> Self {
+    pub(super) fn source(source: Source, pick: Pick) -> Self {
         let Source {
             key,
             kind,
             title,
             authors,
+            people,
             year,
         } = source;
         let details = [authors, year, kind, key.clone()].into_iter();
         let details: Vec<_> = details.filter(|it| !it.is_empty()).collect();
-        let title = if title.is_empty() { key.clone() } else { title };
-        Self::new(title, details.join(" · "), Pick::Source(key))
+        let title = if title.is_empty() { key } else { title };
+        let mut choice = Self::new(title, details.join(" · "), pick);
+        choice.words.push(' ');
+        choice.words.push_str(&people.to_lowercase());
+        choice
     }
 
     fn label(label: Label) -> Self {
@@ -89,12 +96,18 @@ pub(super) struct PickList {
     selected: usize,
     /// What to say if there is nothing to choose from.
     hint: &'static str,
+    /// What to say until there is.
+    message: SharedString,
     scroll: UniformListScrollHandle,
     _subscription: Subscription,
 }
 
 impl PickList {
-    fn fill(&mut self, choices: Vec<Choice>, cx: &mut Context<Self>) {
+    pub(super) fn say(&mut self, message: impl Into<SharedString>) {
+        self.message = message.into();
+    }
+
+    pub(super) fn fill(&mut self, choices: Vec<Choice>, cx: &mut Context<Self>) {
         self.choices = Some(choices);
         self.search(cx);
     }
@@ -144,6 +157,17 @@ impl Workspace {
         Some((builtin, document.text(cx)))
     }
 
+    /// Tells the user if not.
+    pub(super) fn may_cite(&mut self, cx: &mut Context<Self>) -> bool {
+        let language = self.builtin(cx).map(|it| it.0.language);
+        let may = matches!(language, Some("latex" | "typst")) && !self.is_viewer(cx);
+        if !may {
+            self.status = "This only works in LaTeX and Typst documents that you can change".into();
+            cx.notify();
+        }
+        may
+    }
+
     pub(super) fn pick_source(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let hint = "No sources yet. They come from the .bib files in the project.";
         self.pick_reference("Insert citation", hint, true, window, cx);
@@ -162,18 +186,21 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !self.may_cite(cx) {
+            return;
+        }
         let Some((builtin, text)) = self.builtin(cx) else {
             return;
         };
-        if !matches!(builtin.language, "latex" | "typst") || self.is_viewer(cx) {
-            self.status = "This only works in LaTeX and Typst documents that you can change".into();
-            return cx.notify();
-        }
         let list = self.open_picker(title, hint, window, cx);
         let reading = cx.background_spawn(async move {
             if wants_sources {
                 let sources = builtin.sources(&text).into_iter();
-                sources.map(Choice::source).collect::<Vec<_>>()
+                let choice = |it: Source| {
+                    let pick = Pick::Source(it.key.clone());
+                    Choice::source(it, pick)
+                };
+                sources.map(choice).collect::<Vec<_>>()
             } else {
                 let labels = builtin.labels(&text).into_iter();
                 labels.map(Choice::label).collect()
@@ -201,7 +228,7 @@ impl Workspace {
         list.update(cx, |list, cx| list.fill(choices, cx));
     }
 
-    fn open_picker(
+    pub(super) fn open_picker(
         &self,
         title: &'static str,
         hint: &'static str,
@@ -222,6 +249,7 @@ impl Workspace {
             found: Vec::new(),
             selected: 0,
             hint,
+            message: "Reading the project…".into(),
             scroll: UniformListScrollHandle::new(),
         });
         let shown = list.clone();
@@ -241,6 +269,13 @@ impl Workspace {
         let (name, is_source) = match pick {
             Pick::Heading(heading) => return self.go_to_heading(&heading, window, cx),
             Pick::Source(key) => (key, true),
+            Pick::New(entry) => match self.import_source(entry, window, cx) {
+                Ok(key) => (key, true),
+                Err(error) => {
+                    self.status = format!("Not inserted: {error:#}").into();
+                    return cx.notify();
+                }
+            },
             Pick::Label(name) => (name, false),
         };
         let Some((builtin, text)) = self.builtin(cx) else {
@@ -266,9 +301,9 @@ impl Render for PickList {
         let choices = self.choices.as_deref().unwrap_or_default();
         let found: Vec<_> = self.found.iter().map(|it| choices[*it].clone()).collect();
         let message = match &self.choices {
-            None => Some("Reading the project…"),
-            Some(all) if all.is_empty() => Some(self.hint),
-            Some(_) if found.is_empty() => Some("Nothing has these words."),
+            None => Some(self.message.clone()),
+            Some(all) if all.is_empty() => Some(self.hint.into()),
+            Some(_) if found.is_empty() => Some("Nothing has these words.".into()),
             Some(_) => None,
         };
         let selected = self.selected;

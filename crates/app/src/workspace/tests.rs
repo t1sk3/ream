@@ -1425,7 +1425,7 @@ fn the_outline_spans_the_whole_document(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn sources_are_picked_from_a_list(cx: &mut TestAppContext) {
-    let sources = "@book{a, title={Cats}, author={Ada B}}\n@book{b, title={Dogs}, year=2001}";
+    let sources = "@book{a, title={Cats}, author={Ada B}}\n@book{b, title={Dogs}, author={C and Roe, Eve and D}, year=2001}";
     let fixture = Fixture::new(&[("a.tex", ""), ("s.bib", sources)], cx);
     fixture.open("a.tex", cx);
     let cite = |words: &str, keys: &[&str], cx: &mut TestAppContext| {
@@ -1435,7 +1435,7 @@ fn sources_are_picked_from_a_list(cx: &mut TestAppContext) {
             fixture.press(key, cx);
         }
     };
-    cite("2001 dog", &["enter"], cx);
+    cite("eve 2001 dog", &["enter"], cx);
     fixture.type_text(" ", cx);
     cite("", &["down", "up", "down", "down", "enter"], cx);
     fixture.type_text(".", cx);
@@ -1493,4 +1493,50 @@ fn formatting_is_one_step_to_undo(cx: &mut TestAppContext) {
     fixture.press(key!("z"), cx);
     fixture.press(key!("s"), cx);
     assert_eq!(fixture.disk("a.typ"), text);
+}
+
+#[gpui_kit::test]
+fn sources_come_into_the_project(cx: &mut TestAppContext) {
+    let part = "\\section{Part}\n";
+    let files = [
+        (
+            "main.tex",
+            "\\documentclass{article}\n\\begin{document}\n\\input{part}\n\\end{document}\n",
+        ),
+        ("part.tex", part),
+    ];
+    let fixture = Fixture::new(&files, cx);
+    let other = tempfile::tempdir().unwrap();
+    let export = other.path().join("export.bib");
+    // In an old encoding.
+    fs::write(&export, b"@book{a, title={Caf\xe9}}\n@book{b, title={B}}").unwrap();
+    fixture.open("part.tex", cx);
+    let import = |cx: &mut TestAppContext| {
+        fixture.update(cx, |this, window, cx| {
+            this.import_files(std::slice::from_ref(&export), window, cx)
+                .unwrap()
+        })
+    };
+    assert_eq!(import(cx), "Sources added to references.bib: 2");
+    let bibliography = "@book{a, title={Café}}\n\n@book{b, title={B}}\n";
+    assert_eq!(fixture.disk("references.bib"), bibliography);
+    let main = fixture.disk("main.tex");
+    assert!(
+        main.contains("\\bibliography{references}\n\\end{document}"),
+        "{main}"
+    );
+    assert_eq!(
+        import(cx),
+        "Sources added to references.bib: 0, 2 were there already"
+    );
+    assert_eq!(fixture.disk("main.tex"), main);
+
+    let new = rustex_language::bibliography::entries("@misc{a, title={C}}");
+    fixture.update(cx, |this, window, cx| {
+        this.picked(picker::Pick::New(new[0].clone()), window, cx);
+    });
+    fixture.press(key!("s"), cx);
+    assert_eq!(fixture.disk("part.tex"), format!("\\cite{{a-2}}{part}"));
+    let bibliography = format!("{bibliography}\n@misc{{a-2, title={{C}}}}\n");
+    assert_eq!(fixture.disk("references.bib"), bibliography);
 }

@@ -2,7 +2,7 @@
 
 <!-- progress -->
 ```text
-Everything   ███████████████████████░░░░░░░  79%  64 of 81 steps
+Everything   ████████████████████████░░░░░░  80%  65 of 81 steps
 
 0 █████████████████░░░  6/7  foundation and risk checks
 1 ████████████████████ 21/21 MVP
@@ -10,7 +10,7 @@ Everything   ██████████████████████�
 3 ████████████████████  7/7  AI chat over ACP
 4 ████████████████████ 11/11 serverless collaboration
 5 ░░░░░░░░░░░░░░░░░░░░  0/5  always available
-6 ██████████████░░░░░░ 14/19 complete writing environment
+6 ███████████████░░░░░ 15/19 complete writing environment
 7 ░░░░░░░░░░░░░░░░░░░░  0/6  packaging and 1.0
 ```
 <!-- /progress -->
@@ -103,7 +103,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - [x] Video and sound: the length, and a still picture of videos. The picture needs ffmpeg, except on macOS, where the system should make it; that was not tried. Playing happens in the system's program.
 - [x] Insert files by dragging them in, copy those from outside, convert what the compiler cannot read (SVG and EPS to PDF, others to PNG, videos to a still picture with a link). Dragging from the file list was tried in the app on Linux; dragging from another program only in a test
 - [x] Outline below the files, across all files of a document, and lists to insert citations and references or to go to a heading. LaTeX parts find the main file that includes them by themselves. Inserting a picture adds `graphicx` to a main file that lacks it.
-- [ ] Zotero and BibTeX import
+- [x] Cite from a running Zotero, and import BibTeX files. Sources go into the project's bibliography, without duplicates; a document that has none gets one. Tried with a stand-in for Zotero that follows its documentation, not with Zotero itself.
 - [x] Renaming labels and sources across all LaTeX, Typst and BibTeX files of a project (F2)
 - [x] Formatting LaTeX, Typst and BibTeX with built-in formatters (tex-fmt and typstyle). Lines inside paragraphs stay as they are.
 - [ ] Spelling and grammar, word count, symbols, table and equation helpers, pasting images
@@ -170,6 +170,8 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 
 ## Known gaps
 
+- Citing from Zotero has not been tried with a real Zotero.
+- The outline, the lists and renaming do not know commands that a document defines itself, such as an own command for references.
 - Agents that need uv (two in the registry) are not offered. Seven agents, Devin and Cursor among them, publish no checksum; the list says so.
 - Rustex's own Node has a fixed version, which has to be raised by hand for security updates. An installed Node 22 or newer with npm is used if there is one.
 - The document tools for agents were tried with a stand-in agent only.
