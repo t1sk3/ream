@@ -193,6 +193,10 @@ fn menus(state: &MenuState) -> Vec<Menu> {
                 .disabled(!state.has_folder),
             MenuItem::action("AI Agents…", ws::ShowAgents),
         ]),
+        Menu::new("Help").items([
+            MenuItem::action("User Guide", ws::ShowGuide),
+            MenuItem::action("Report a Problem…", ws::ReportProblem),
+        ]),
     ]);
     menus
 }

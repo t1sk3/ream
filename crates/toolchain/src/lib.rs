@@ -6,6 +6,7 @@ mod downloads;
 pub mod fonts;
 pub mod git;
 mod texlive;
+pub mod updates;
 mod versions;
 pub mod zotero;
 

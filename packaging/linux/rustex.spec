@@ -9,12 +9,18 @@ Version:        %{rustex_version}
 Release:        1%{?dist}
 Summary:        Editor for LaTeX and Typst
 License:        GPL-3.0-or-later
+# Without any of these fonts the interface cannot start.
+Requires:       dejavu-sans-fonts
+Requires:       dejavu-sans-mono-fonts
 Requires:       hicolor-icon-theme
+Requires:       libglvnd-egl
 Requires:       libwayland-client
 Requires:       libxkbcommon
 Requires:       libxkbcommon-x11
 Requires:       vulkan-loader
-# Drawing without a graphics card, and the system's file dialogs.
+# Drawing without Vulkan or without a graphics card, and the system's file
+# dialogs.
+Recommends:     mesa-libEGL
 Recommends:     mesa-vulkan-drivers
 Recommends:     xdg-desktop-portal
 

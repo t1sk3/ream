@@ -4,6 +4,7 @@ mod access;
 mod assets;
 mod chat;
 mod chats;
+mod crash;
 mod document;
 mod insert;
 mod language_server;
@@ -82,6 +83,11 @@ fn main() -> ExitCode {
         }
         _ => {}
     }
+    let crashes = dirs::data_local_dir().map(|it| it.join("rustex").join("crashes"));
+    let crashed = crashes.as_deref().and_then(crash::left_behind);
+    if let Some(folder) = crashes {
+        crash::watch(folder);
+    }
     let start = match env::args_os().nth(1).map(PathBuf::from) {
         None => Start::Welcome,
         Some(path) if path.is_dir() => Start::Folder(path),
@@ -132,7 +138,12 @@ fn main() -> ExitCode {
             ..Default::default()
         };
         let window = gpui_kit::open_window(options, cx, |window, cx| {
-            cx.new(|cx| Workspace::new(start, unsaved, window, cx))
+            cx.new(|cx| {
+                let mut workspace = Workspace::new(start, unsaved, window, cx);
+                workspace.crash = crashed;
+                workspace.look_for_updates(cx);
+                workspace
+            })
         });
         cx.spawn(async move |cx| {
             let (window, workspace) = window.await?;

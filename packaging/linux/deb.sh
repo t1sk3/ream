@@ -48,8 +48,8 @@ package() {
 app=$(depends_of "$work/staged/app/usr/bin/rustex") || exit 1
 node=$(depends_of "$work/staged/node/usr/bin/rustex-node") || exit 1
 # Loaded while running, so dpkg-shlibdeps does not see them.
-package app rustex "$app, hicolor-icon-theme, libvulkan1, libwayland-client0" \
-    "mesa-vulkan-drivers, xdg-desktop-portal" \
+package app rustex "$app, fonts-dejavu-core, hicolor-icon-theme, libegl1, libvulkan1, libwayland-client0" \
+    "libegl-mesa0, mesa-vulkan-drivers, xdg-desktop-portal" \
     "Editor for LaTeX and Typst
  Rustex writes LaTeX and Typst documents with a live preview, builds LaTeX
  without a TeX installation, chats with AI agents, and lets people work on a

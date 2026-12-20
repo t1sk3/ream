@@ -1,0 +1,108 @@
+//! Whether a newer Rustex is out. Rustex installed by the system's package
+//! manager is left to it.
+
+use std::path::Path;
+
+use anyhow::{Context as _, Result, bail};
+use semver::Version;
+use serde::Deserialize;
+
+use crate::http;
+
+const LATEST: &str = "https://api.github.com/repos/t1sk3/rustex/releases/latest";
+
+/// A release that is newer than this Rustex.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Newer {
+    pub version: Version,
+    /// Its page on GitHub, with what changed and the files.
+    pub page: String,
+}
+
+#[derive(Deserialize)]
+struct Published {
+    tag_name: String,
+    html_url: String,
+    #[serde(default)]
+    draft: bool,
+    #[serde(default)]
+    prerelease: bool,
+}
+
+/// Asks GitHub for the newest release.
+pub fn newer_than(current: &str) -> Result<Option<Newer>> {
+    let response = http()
+        .get(LATEST)
+        .header("Accept", "application/vnd.github+json")
+        .header("User-Agent", "rustex")
+        .call();
+    let text = match response {
+        Ok(mut response) => response
+            .body_mut()
+            .with_config()
+            .limit(1_000_000)
+            .read_to_string()?,
+        // Before the first release.
+        Err(ureq::Error::StatusCode(404)) => return Ok(None),
+        Err(ureq::Error::StatusCode(403 | 429)) => bail!("GitHub is busy"),
+        Err(error) => return Err(error).context("asking GitHub"),
+    };
+    read(&text, current)
+}
+
+fn read(text: &str, current: &str) -> Result<Option<Newer>> {
+    let published: Published = serde_json::from_str(text)?;
+    let current = Version::parse(current)?;
+    let tag = published.tag_name.trim_start_matches('v');
+    let Ok(version) = Version::parse(tag) else {
+        return Ok(None);
+    };
+    let is_ours = published
+        .html_url
+        .starts_with("https://github.com/t1sk3/rustex/");
+    let newer = version > current && is_ours && !published.draft && !published.prerelease;
+    Ok(newer.then_some(Newer {
+        version,
+        page: published.html_url,
+    }))
+}
+
+/// Rustex from a package of the system, which its package manager updates.
+pub fn is_updated_by_system(program: &Path) -> bool {
+    cfg!(target_os = "linux") && program.starts_with("/usr/") && !program.starts_with("/usr/local/")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn release(tag: &str) -> String {
+        format!(
+            r#"{{"tag_name":"{tag}","html_url":"https://github.com/t1sk3/rustex/releases/tag/{tag}","draft":false,"prerelease":false,"assets":[]}}"#
+        )
+    }
+
+    #[test]
+    fn only_newer_versions_are_offered() {
+        let newer = read(&release("v1.2.0"), "1.1.3").unwrap().unwrap();
+        assert_eq!(newer.version, Version::new(1, 2, 0));
+        assert!(newer.page.ends_with("/tag/v1.2.0"));
+        assert_eq!(read(&release("v1.1.3"), "1.1.3").unwrap(), None);
+        assert_eq!(read(&release("v1.0.0"), "1.1.3").unwrap(), None);
+        assert_eq!(read(&release("nightly"), "1.1.3").unwrap(), None);
+        let elsewhere = release("v9.0.0").replace("t1sk3/rustex", "someone/else");
+        assert_eq!(read(&elsewhere, "1.1.3").unwrap(), None);
+    }
+
+    #[test]
+    fn packages_of_the_system_are_left_alone() {
+        assert_eq!(
+            is_updated_by_system(Path::new("/usr/bin/rustex")),
+            cfg!(target_os = "linux")
+        );
+        assert!(!is_updated_by_system(Path::new("/usr/local/bin/rustex")));
+        assert!(!is_updated_by_system(Path::new(
+            "/home/a/.local/bin/rustex"
+        )));
+    }
+}

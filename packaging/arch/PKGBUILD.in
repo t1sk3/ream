@@ -6,9 +6,10 @@ pkgdesc='Editor for LaTeX and Typst'
 arch=('x86_64' 'aarch64')
 url='https://github.com/t1sk3/rustex'
 license=('GPL-3.0-or-later')
-depends=('fontconfig' 'gcc-libs' 'glibc' 'hicolor-icon-theme' 'libxcb' 'libxkbcommon'
+depends=('fontconfig' 'gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'ttf-dejavu' 'libxcb' 'libxkbcommon'
          'libxkbcommon-x11' 'vulkan-icd-loader' 'wayland')
-optdepends=('vulkan-driver: drawing with the graphics card'
+optdepends=('mesa: drawing without Vulkan'
+            'vulkan-driver: drawing with the graphics card'
             'vulkan-swrast: drawing without a graphics card'
             'xdg-desktop-portal: the system file dialogs'
             'git: versions with Git'

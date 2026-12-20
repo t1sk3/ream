@@ -2313,3 +2313,20 @@ fn versions_of_a_project(cx: &mut TestAppContext) {
     assert_eq!(versions.len(), 2);
     assert!(versions[0].files.contains_key("extra.typ"));
 }
+
+#[gpui_kit::test]
+fn a_newer_version_is_offered_until_skipped(cx: &mut TestAppContext) {
+    use rustex_toolchain::updates::Newer;
+    let fixture = Fixture::new(&[("main.typ", "")], cx);
+    fixture.update(cx, |this, _, cx| {
+        assert!(this.render_update_offer(cx).is_none());
+        this.newer = Some(Newer {
+            version: "9.1.0".parse().unwrap(),
+            page: "https://github.com/t1sk3/rustex/releases/tag/v9.1.0".into(),
+        });
+        assert!(this.render_update_offer(cx).is_some());
+        this.skip_update(cx);
+        assert!(this.render_update_offer(cx).is_none());
+        assert_eq!(cx.global::<Settings>().skipped_version, "9.1.0");
+    });
+}

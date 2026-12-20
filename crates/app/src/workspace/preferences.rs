@@ -424,6 +424,19 @@ impl Preferences {
             )
     }
 
+    fn updates_page() -> SettingPage {
+        SettingPage::new("Updates").group(SettingGroup::new().items([SettingItem::new(
+            "Look for new versions",
+            switch(|it| &mut it.no_updates, true, |_| {}),
+        )
+        .description(
+            "Asks GitHub at each start whether a newer Rustex is out, and says so in the status \
+             bar. GitHub sees a question from your computer, as with any web page, and \
+             nothing about your projects. Rustex from your system's packages is updated with \
+             them instead.",
+        )]))
+    }
+
     fn sharing_page() -> SettingPage {
         let text = |get: fn(&Settings) -> &String, set: fn(&mut Settings, String)| {
             SettingField::<SharedString>::input(
@@ -475,6 +488,7 @@ impl Render for Preferences {
                         self.writing_page(),
                         shortcuts,
                         Self::sharing_page(),
+                        Self::updates_page(),
                     ]),
             )
     }

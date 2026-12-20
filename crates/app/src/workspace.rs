@@ -33,7 +33,7 @@ use gpui_kit::{
 use panes::{Pane, Panes};
 use rustex_language::{Builtin, Server, structure};
 use rustex_project::{Entry, TextFile, Unsaved, scan};
-use rustex_toolchain::{Tool, Versions};
+use rustex_toolchain::{Tool, Versions, updates};
 use rustex_typeset::{
     Place, Problem,
     latex::{missing_file, needs_biber, root_comment},
@@ -130,6 +130,8 @@ gpui_kit::actions!(
         ShowAgents,
         ShowSharing,
         ShowHistory,
+        ShowGuide,
+        ReportProblem,
         ExportBackup,
         ToggleSessionChat,
         ToggleComments,
@@ -213,6 +215,10 @@ pub struct Workspace {
     menu_state: Option<MenuState>,
     /// How many documents a crash left unsaved, until the next save.
     restored: Option<usize>,
+    /// What ended Rustex last time, to offer to report.
+    pub crash: Option<crate::crash::Report>,
+    /// A newer Rustex that is out.
+    newer: Option<rustex_toolchain::updates::Newer>,
     scanning: Task<()>,
     /// A question about unsaved changes is on screen.
     asking: bool,
@@ -293,6 +299,8 @@ impl Workspace {
             menu_bar: AppMenuBar::new(cx),
             menu_state: None,
             restored: None,
+            crash: None,
+            newer: None,
             scanning: Task::ready(()),
             asking: false,
             focus,
@@ -563,6 +571,87 @@ impl Workspace {
             }));
         let row = div().flex().items_center().children(problem).child(get);
         Some(row.when(!is_busy, |row| row.child(hide)))
+    }
+
+    /// Asks GitHub in the background whether a newer Rustex is out.
+    pub fn look_for_updates(&mut self, cx: &mut Context<Self>) {
+        let settings = cx.global::<Settings>();
+        let program = std::env::current_exe().unwrap_or_default();
+        if settings.no_updates || updates::is_updated_by_system(&program) {
+            return;
+        }
+        let skipped = settings.skipped_version.clone();
+        let asking = cx.background_spawn(async { updates::newer_than(env!("CARGO_PKG_VERSION")) });
+        cx.spawn(async move |this, cx| {
+            // Not worth bothering anyone about when offline.
+            let Ok(Some(newer)) = asking.await else {
+                return;
+            };
+            if newer.version.to_string() == skipped {
+                return;
+            }
+            this.update(cx, |this, cx| {
+                this.newer = Some(newer);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Not this version, not now nor later.
+    fn skip_update(&mut self, cx: &mut Context<Self>) {
+        if let Some(newer) = self.newer.take() {
+            Settings::update(cx, |it| it.skipped_version = newer.version.to_string());
+        }
+        cx.notify();
+    }
+
+    fn render_update_offer(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
+        let newer = self.newer.as_ref()?;
+        let page = newer.page.clone();
+        let version = &newer.version;
+        let open = Button::new("newer-rustex")
+            .ghost()
+            .xsmall()
+            .label(format!("Rustex {version} is out"))
+            .tooltip("Opens its page, with what changed and the files to download")
+            .on_click(move |_, _, cx| cx.open_url(&page));
+        let hide = Button::new("not-newer-rustex")
+            .ghost()
+            .xsmall()
+            .icon(IconName::Close)
+            .tooltip("Not this version")
+            .on_click(cx.listener(|this, _, _, cx| this.skip_update(cx)));
+        Some(div().flex().items_center().child(open).child(hide))
+    }
+
+    fn render_crash_offer(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
+        let url = self.crash.as_ref()?.issue_url();
+        let report = Button::new("report-crash")
+            .ghost()
+            .xsmall()
+            .label("Rustex ran into an error last time. Report it…")
+            .tooltip("Opens a new issue on GitHub with the report, for you to read over and send")
+            .on_click(cx.listener(move |this, _, _, cx| {
+                cx.open_url(&url);
+                if let Some(report) = this.crash.take() {
+                    report.looked_at();
+                }
+                cx.notify();
+            }));
+        let hide = Button::new("no-crash-report")
+            .ghost()
+            .xsmall()
+            .icon(IconName::Close)
+            .tooltip("Do not report it")
+            .on_click(cx.listener(|this, _, _, cx| {
+                if let Some(report) = this.crash.take() {
+                    report.looked_at();
+                }
+                cx.notify();
+            }));
+        Some(div().flex().items_center().child(report).child(hide))
     }
 
     fn render_dictionary_offer(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
@@ -2439,6 +2528,8 @@ impl Render for Workspace {
             .on_action(after_menu(cx, |this, _: &ShowHistory, window, cx| {
                 this.open_history(window, cx);
             }))
+            .on_action(|_: &ShowGuide, _, cx| cx.open_url(GUIDE))
+            .on_action(|_: &ReportProblem, _, cx| cx.open_url(ISSUES))
             .on_action(cx.listener(|this, _: &ExportBackup, window, cx| {
                 this.export_backup(window, cx);
             }))
@@ -2602,6 +2693,8 @@ impl Render for Workspace {
                             .min_w_0()
                             .truncate(),
                     )
+                    .children(self.render_crash_offer(cx))
+                    .children(self.render_update_offer(cx))
                     .children(self.render_vim(cx))
                     .children(self.render_insert(cx))
                     .children(self.render_version_offer(cx))
@@ -2623,6 +2716,10 @@ impl Render for Workspace {
 pub fn comment_color() -> Hsla {
     hsla(0.12, 0.9, 0.5, 1.)
 }
+
+/// The user guide, as GitHub shows it.
+const GUIDE: &str = "https://github.com/t1sk3/rustex/blob/HEAD/docs/guide.md";
+const ISSUES: &str = "https://github.com/t1sk3/rustex/issues/new";
 
 /// How much a press of a button enlarges the preview.
 const ZOOM_STEP: f32 = 1.15;

@@ -2,7 +2,7 @@
 
 <!-- progress -->
 ```text
-Everything   ███████████████████████████░░░  92%  81 of 88 steps
+Everything   ███████████████████████████░░░  93%  82 of 88 steps
 
 0 █████████████████░░░  6/7  foundation and risk checks
 1 ████████████████████ 21/21 MVP
@@ -11,7 +11,7 @@ Everything   ██████████████████████�
 4 ████████████████████ 11/11 serverless collaboration
 5 ████████████████████  5/5  always available
 6 ████████████████████ 26/26 complete writing environment
-7 ░░░░░░░░░░░░░░░░░░░░  0/6  packaging and 1.0
+7 ███░░░░░░░░░░░░░░░░░  1/6  packaging and 1.0
 ```
 <!-- /progress -->
 
@@ -129,9 +129,12 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 ## Milestone 7: packaging and 1.0
 
 - [ ] Linux packages, made by the scripts in `packaging/linux` and `packaging/arch` from programs built on RHEL 9 (AlmaLinux 9). Tried here with x86-64: the `.rpm` installs and starts on Rocky Linux 9 and Fedora, the `.deb` on Debian 12 and Ubuntu 22.04, the AUR package builds and starts on Arch Linux, and the stripped program from the tarball opens its window and shows the preview. The packages are 45 to 80 MB; the program itself is 154 MB unpacked. The AppImage is made only in CI, because making it downloads appimagetool, which was not run here. ARM builds run only once the repository is public, because GitHub has ARM computers for public repositories only. CI has not been seen to pass yet.
-- [ ] Test with Wayland, X11 and drawing without a graphics card on older systems. So far only GNOME on Wayland, in Fedora.
+- [x] Tried with the release program from the packages, in a GNOME session without a screen: on Wayland and on X11 (through Xwayland), with the graphics card (NVIDIA, Vulkan), with Mesa's software Vulkan (lavapipe), and with no Vulkan at all, where it draws with OpenGL through EGL. The packages of Rocky Linux 9 (Mesa 26.1) and Ubuntu 22.04 (Mesa 23.2) were installed in containers that drew into that session, without a graphics device; both open the project and show the preview. Not tried: other desktops than GNOME, and real older graphics cards.
 - [ ] macOS: `Rustex.app` in a `.dmg`, with its own icon, and `.tex`, `.typ` and folders open in it from the Finder. Windows: an installer that needs no administrator rights, with a Start menu entry and "Open with" for `.tex` and `.typ`. Both are written and run in CI, unsigned, but not tried on a Mac or a Windows computer yet. winget needs a public release first.
 - [ ] Updates, crash reports that are only sent when the user agrees, and a user guide.
+  - Crash reports: a crash writes a report into Rustex's data folder, with the home folder replaced by `~`. The next start offers in the status bar to report it, which opens a new GitHub issue with the report for the user to read over and send; nothing is sent by Rustex. Tried with a real crash in a window.
+  - Updates: Rustex asks GitHub at each start whether a newer release is out and shows it in the status bar, with its page; "×" skips that version. Installs from `/usr` are left to the package manager. A setting turns it off. Rustex does not download and install the update itself yet, and nothing is signed; that needs a key of the author's. Not tried against a real release, since the repository is private.
+  - The guide is `docs/guide.md`: installing, first steps, all of using Rustex, and what to do when something does not work. *Help* opens it and the issues on GitHub.
 - [ ] Rewrite the README for visitors.
 - [ ] Take `PLAN.md` and `PROGRESS.md` out of the repository, but keep them here.
 
@@ -190,6 +193,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 
 - **The random sharing test failed on GitHub** where `a.tex` and `A.tex` are the same file. The test renamed `a.tex` by calling it `A.tex`, so Rustex did not know which file was meant. The app takes names from the folder itself and was not affected. The test now does the same, and `scripts/check-ignoring-case.sh` runs these tests on such a disk on Linux. That showed that Linux ignores renames that only change case there; Rustex now goes through another name.
 - **No close button on GNOME.** GNOME leaves the title bar to each application, and the window was only ever tried under X11, where the desktop draws one. Rustex now draws its own where needed. Windows are also tried in a headless GNOME session from now on.
+- **Rustex crashed on systems without fonts.** The theme of the interface looks for a font among a list of common ones and stops without any. Found with Ubuntu 22.04 in a container; a desktop always has some, but an Arch Linux with only a window manager might not. The packages now require the DejaVu fonts. Adding Typst's own font to the program did not help, because the interface also needs one from that list, and calling Typst's list of fonts a second time had put all of its fonts into the program twice, 10 MB more.
 - **Two versions in one millisecond had the same name**, so the second replaced the first. It only showed when the test of the history ran together with all others. Names now count up when one is taken.
 - **The history window read the workspace while the workspace was opening it**, which ends the program. A test caught it before it was tried by hand.
 - **Shortcuts died.** With no document open, or with the chat open before an agent ran, nothing had the focus and no shortcut worked, not even saving. Now the window itself takes the focus when nothing else has it.

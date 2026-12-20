@@ -37,6 +37,10 @@ pub struct Settings {
     pub font: String,
     /// The keys of commands, by the names of their actions. Empty for none.
     pub shortcuts: BTreeMap<String, String>,
+    /// Do not ask GitHub whether a newer Rustex is out.
+    pub no_updates: bool,
+    /// A newer version that the user does not want to hear about.
+    pub skipped_version: String,
     /// Darken preview pages in dark mode.
     pub dim_pages: bool,
     /// Edit text with the keys of Vim.
