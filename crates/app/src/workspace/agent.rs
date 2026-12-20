@@ -17,7 +17,7 @@ impl Workspace {
     pub fn toggle_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.chat_is_shown {
             self.chat_is_shown = false;
-            self.activate(self.active, window, cx);
+            self.reactivate(self.active, window, cx);
             return;
         }
         let Some(folder) = self.folder.clone() else {

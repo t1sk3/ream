@@ -1107,3 +1107,48 @@ fn comments_reach_everyone(cx: &mut TestAppContext) {
     assert_eq!(marked(&fixture, cx).len(), 2);
     assert!(comments(session.update(cx, |it, _| it.sent())).is_empty());
 }
+
+#[gpui_kit::test]
+fn files_that_are_not_text_open_in_a_viewer(cx: &mut TestAppContext) {
+    let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="30" height="20"/>"#;
+    let fixture = Fixture::new(&[("a.typ", "Text"), ("b.svg", svg), ("bad.pdf", "no")], cx);
+    let png = include_bytes!("../../icon/rustex-256.png");
+    fs::create_dir(fixture.folder.path().join("img")).unwrap();
+    fs::write(fixture.folder.path().join("img/logo.png"), png).unwrap();
+    fs::write(fixture.folder.path().join("data.bin"), [0xff, 0xfe, 0]).unwrap();
+    let state = |cx: &mut TestAppContext| {
+        fixture.workspace.read_with(cx, |this, cx| {
+            this.shown_viewer().map(|it| it.read(cx).state())
+        })
+    };
+    fixture.open("a.typ", cx);
+    fixture.finish_build(cx);
+    fixture.open("img/logo.png", cx);
+    assert_eq!(state(cx), Some((Some((256., 256.)), 1, None)));
+    fixture.open("b.svg", cx);
+    assert_eq!(state(cx), Some((Some((30., 20.)), 1, None)));
+    fixture.press(key!("="), cx);
+    fixture.open("data.bin", cx);
+    assert_eq!(state(cx), Some((None, 0, None)));
+    fixture.open("bad.pdf", cx);
+    assert!(state(cx).unwrap().2.unwrap().contains("Cannot show"));
+
+    // Another program draws the picture again.
+    let wide = svg.replace("30", "70");
+    fs::write(fixture.folder.path().join("b.svg"), wide).unwrap();
+    fixture.open("b.svg", cx);
+    fixture.update(cx, |this, window, cx| {
+        this.look_for_outside_changes(window, cx)
+    });
+    assert_eq!(state(cx).unwrap().0, Some((70., 20.)));
+
+    // Closing leads from one to the next, and then to the document.
+    for _ in 0..3 {
+        fixture.press(key!("w"), cx);
+    }
+    assert_eq!(state(cx).unwrap().0, Some((256., 256.)));
+    fixture.update(cx, Workspace::insert_picture);
+    assert_eq!(state(cx), None);
+    fixture.press(key!("s"), cx);
+    assert_eq!(fixture.disk("a.typ"), "#image(\"img/logo.png\")\nText");
+}

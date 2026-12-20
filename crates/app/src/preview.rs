@@ -575,7 +575,7 @@ fn build(job: Job, open: &[(PathBuf, String)], cancel: &Cancel) -> Result<Option
 }
 
 /// A page as GPUI wants it, in BGRA.
-fn to_image(page: PageImage) -> Arc<RenderImage> {
+pub fn to_image(page: PageImage) -> Arc<RenderImage> {
     let (width, height) = (page.width, page.height);
     let mut pixels = page.rgba;
     for pixel in pixels.as_chunks_mut::<4>().0 {

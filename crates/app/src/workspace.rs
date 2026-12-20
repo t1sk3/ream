@@ -44,6 +44,7 @@ use crate::{
     settings::{Appearance, Settings, apply_appearance, set_appearance, toggle_appearance},
     shared_editor::Changed,
     tools::{self, Tools, ToolsChanged},
+    viewer::Kind,
 };
 
 mod agent;
@@ -53,10 +54,12 @@ mod friends;
 mod library;
 mod session_chat;
 mod sharing;
+mod viewers;
 
 use comments::ProjectComments;
 use files::Naming;
 use sharing::OpenSession;
+use viewers::Viewers;
 
 gpui_kit::actions!(
     rustex,
@@ -116,6 +119,7 @@ pub struct Workspace {
     files: Entity<TreeState>,
     documents: Vec<OpenDocument>,
     active: usize,
+    viewers: Viewers,
     /// By main file. Several documents may share one.
     previews: HashMap<PathBuf, OpenPreview>,
     /// Of a document that is not open here, for an agent.
@@ -188,6 +192,7 @@ impl Workspace {
             files: cx.new(|cx| TreeState::new(cx)),
             documents: Vec::new(),
             active: 0,
+            viewers: Viewers::default(),
             previews: HashMap::new(),
             agent_preview: None,
             servers: HashMap::new(),
@@ -231,7 +236,11 @@ impl Workspace {
         this
     }
 
+    /// The document that is shown. A viewer may cover it.
     fn active_document(&self) -> Option<&Entity<Document>> {
+        if self.shown_viewer().is_some() {
+            return None;
+        }
         Some(&self.documents.get(self.active)?.document)
     }
 
@@ -434,6 +443,7 @@ impl Workspace {
 
     fn activate(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.active = index;
+        self.hide_viewer();
         if let Some(document) = self.active_document().cloned() {
             self.ensure_preview_of(&document, window, cx);
             // The document may have been opened after the last build.
@@ -458,10 +468,17 @@ impl Workspace {
             .position(|it| it.document.read(cx).path() == Some(&path));
         if let Some(index) = open {
             self.activate(index, window, cx);
+        } else if Kind::of(&path).is_picture() && path.is_file() {
+            self.open_viewer(path, window, cx);
         } else {
             self.compare_session_with_disk(cx);
             let (file, text) = match TextFile::open(&path) {
                 Ok(opened) => opened,
+                // Not text.
+                Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {
+                    self.open_viewer(path, window, cx);
+                    return true;
+                }
                 Err(error) => {
                     self.status = format!("Cannot open {}: {error}", path.display()).into();
                     cx.notify();
@@ -552,6 +569,7 @@ impl Workspace {
     fn scan_folder(&mut self, cx: &mut Context<Self>) {
         self.compare_session_with_disk(cx);
         self.follow_documents(cx);
+        self.reload_viewers(cx);
         let Some(folder) = self.folder.clone() else {
             return;
         };
@@ -634,7 +652,7 @@ impl Workspace {
                 None => settings.main_files.remove(&folder),
             };
         });
-        self.activate(self.active, window, cx);
+        self.reactivate(self.active, window, cx);
     }
 
     /// Creates and builds the preview if it does not exist yet.
@@ -752,7 +770,9 @@ impl Workspace {
     }
 
     fn zoom_preview(&self, factor: f32, cx: &mut Context<Self>) {
-        if let Some(preview) = self.active_preview(cx) {
+        if let Some(viewer) = self.shown_viewer() {
+            viewer.update(cx, |viewer, cx| viewer.zoom_by(factor, cx));
+        } else if let Some(preview) = self.active_preview(cx) {
             preview.update(cx, |preview, cx| preview.zoom_by(factor, None, cx));
         }
     }
@@ -1136,7 +1156,7 @@ impl Workspace {
                 } else {
                     this.active.min(this.documents.len().saturating_sub(1))
                 };
-                this.activate(active, window, cx);
+                this.reactivate(active, window, cx);
             })
             .ok();
         })
@@ -1443,13 +1463,16 @@ impl Workspace {
                     })),
             )
         });
+        let tabs: Vec<_> = tabs.collect();
+        let viewer_tabs = self.render_viewer_tabs(cx);
         TabBar::new("tabs")
-            .selected_index(self.active)
+            .selected_index(self.active_tab())
             .children(tabs)
+            .children(viewer_tabs)
             .on_click(move |index, window, cx| {
                 this.update(cx, |this, cx| {
                     this.follow(None, window, cx);
-                    this.activate(*index, window, cx);
+                    this.activate_tab(*index, window, cx);
                 })
                 .ok();
             })
@@ -1757,6 +1780,7 @@ impl Render for Workspace {
         } else {
             self.status.clone()
         };
+        let viewer = self.shown_viewer().cloned();
         let mood = self.mood(cx);
         let zoom = preview.as_ref().map(|it| render_zoom(it, cx));
         let files = self.folder.clone().map(|folder| {
@@ -1812,7 +1836,10 @@ impl Render for Workspace {
                             }))
                             .child(editor)
                             .into_any_element(),
-                        None => empty.into_any_element(),
+                        None => match viewer {
+                            Some(viewer) => viewer.into_any_element(),
+                            None => empty.into_any_element(),
+                        },
                     }),
                 )
                 .when_some(preview, |panes, preview| {
@@ -1852,7 +1879,9 @@ impl Render for Workspace {
             }))
             .on_action(cx.listener(|this, _: &ShowInPreview, _, cx| this.show_in_preview(cx)))
             .on_action(after_menu(cx, |this, _: &CloseTab, window, cx| {
-                this.close_tab(this.active, window, cx);
+                if !this.close_shown_viewer(window, cx) {
+                    this.close_tab(this.active, window, cx);
+                }
             }))
             .on_action(after_menu(cx, |this, _: &Quit, window, cx| {
                 if this.may_close(window, cx) {
@@ -1864,7 +1893,9 @@ impl Render for Workspace {
                 this.zoom_preview(1. / ZOOM_STEP, cx);
             }))
             .on_action(cx.listener(|this, _: &FitPreview, _, cx| {
-                if let Some(preview) = this.active_preview(cx) {
+                if let Some(viewer) = this.shown_viewer() {
+                    viewer.update(cx, |viewer, cx| viewer.fit(cx));
+                } else if let Some(preview) = this.active_preview(cx) {
                     preview.update(cx, |preview, cx| preview.fit(cx));
                 }
             }))
@@ -1963,6 +1994,7 @@ impl Render for Workspace {
                         ),
                     )
                     .child(div().flex_1().min_w_0().truncate().child(status))
+                    .children(self.render_insert(cx))
                     .children(self.render_version_offer(cx))
                     .children(self.render_latex_offer(cx))
                     .children(self.render_following(cx))

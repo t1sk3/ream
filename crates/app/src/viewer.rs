@@ -1,0 +1,530 @@
+//! Shows files that are not text: images, PDF figures, and for everything else
+//! what it is.
+
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::SystemTime,
+};
+
+use anyhow::{Context as _, Result, ensure};
+use gpui_kit::{
+    AppContext as _, Context, Image, ImageFormat, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, RenderImage, SharedString, StatefulInteractiveElement as _,
+    Styled as _, SvgRenderer, Task, Window, canvas,
+    component::{
+        ActiveTheme as _, Selectable as _, Sizable as _,
+        button::{Button, ButtonVariants as _},
+    },
+    div, img,
+    prelude::FluentBuilder as _,
+    px, white,
+};
+use rustex_typeset::pdf::Document;
+
+use crate::preview::to_image;
+
+/// A figure has few pages. More would take a lot of memory.
+const MAX_PAGES: usize = 10;
+const MAX_FILE: u64 = 300 * 1024 * 1024;
+/// Vector images are drawn larger than they are shown, up to this many pixels.
+const MAX_PIXELS: f32 = 24e6;
+const USUAL_SCALE: f32 = 2.;
+const ZOOMS: (f32, f32) = (0.02, 16.);
+const MARGIN: f32 = 16.;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Image(ImageFormat),
+    Pdf,
+    /// What to call it, for files that the system can open without running
+    /// anything.
+    Known(&'static str),
+    Unknown,
+}
+
+impl Kind {
+    pub fn of(path: &Path) -> Self {
+        let extension = path.extension().and_then(|it| it.to_str());
+        match extension.unwrap_or_default().to_lowercase().as_str() {
+            "png" => Self::Image(ImageFormat::Png),
+            "jpg" | "jpeg" => Self::Image(ImageFormat::Jpeg),
+            "gif" => Self::Image(ImageFormat::Gif),
+            "webp" => Self::Image(ImageFormat::Webp),
+            "svg" => Self::Image(ImageFormat::Svg),
+            "bmp" => Self::Image(ImageFormat::Bmp),
+            "tif" | "tiff" => Self::Image(ImageFormat::Tiff),
+            "pdf" => Self::Pdf,
+            "mp4" | "mkv" | "webm" | "mov" | "avi" | "m4v" => Self::Known("Video"),
+            "mp3" | "ogg" | "opus" | "wav" | "flac" | "m4a" => Self::Known("Sound"),
+            "otf" | "ttf" | "ttc" | "woff" | "woff2" => Self::Known("Font"),
+            "xlsx" | "ods" => Self::Known("Spreadsheet"),
+            "docx" | "odt" => Self::Known("Text document"),
+            "pptx" | "odp" => Self::Known("Presentation"),
+            "zip" | "gz" | "xz" | "7z" | "tar" => Self::Known("Archive"),
+            _ => Self::Unknown,
+        }
+    }
+
+    /// Whether Rustex draws it. The others may turn out to be text.
+    pub fn is_picture(self) -> bool {
+        matches!(self, Self::Image(_) | Self::Pdf)
+    }
+
+    /// Whether it can be drawn at any size.
+    fn is_vector(self) -> bool {
+        matches!(self, Self::Image(ImageFormat::Svg) | Self::Pdf)
+    }
+
+    /// Whether the compiler for a language can put it into a document.
+    pub fn fits_into(self, language: &str) -> bool {
+        use ImageFormat::{Gif, Jpeg, Png, Svg, Webp};
+        match language {
+            "typst" => matches!(self, Self::Image(Png | Jpeg | Gif | Webp | Svg) | Self::Pdf),
+            "latex" => matches!(self, Self::Image(Png | Jpeg) | Self::Pdf),
+            _ => false,
+        }
+    }
+}
+
+/// A picture or a page, with its size at 100 %.
+struct Page {
+    image: Arc<RenderImage>,
+    width: f32,
+    height: f32,
+}
+
+struct Pages {
+    shown: Vec<Page>,
+    /// How many there are.
+    count: usize,
+    info: String,
+}
+
+pub struct Viewer {
+    path: PathBuf,
+    kind: Kind,
+    /// Of the file that is shown.
+    version: Option<(u64, SystemTime)>,
+    pages: Option<Pages>,
+    problem: Option<SharedString>,
+    /// `None` fits the picture into the pane.
+    zoom: Option<f32>,
+    pane: (f32, f32),
+    /// How much larger than shown at 100 % vector images are drawn.
+    scale: f32,
+    loading: Task<()>,
+}
+
+impl Viewer {
+    pub fn new(path: PathBuf, cx: &mut Context<Self>) -> Self {
+        let mut this = Self {
+            kind: Kind::of(&path),
+            path,
+            version: None,
+            pages: None,
+            problem: None,
+            zoom: None,
+            pane: (0., 0.),
+            scale: USUAL_SCALE,
+            loading: Task::ready(()),
+        };
+        this.reload(cx);
+        this
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn kind(&self) -> Kind {
+        self.kind
+    }
+
+    pub fn title(&self) -> SharedString {
+        let name = self.path.file_name().unwrap_or_default();
+        name.to_string_lossy().into_owned().into()
+    }
+
+    pub fn moved_to(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.kind = Kind::of(&path);
+        self.path = path;
+        self.version = None;
+        self.reload(cx);
+    }
+
+    /// Reads the file again if it is another one than before.
+    pub fn reload(&mut self, cx: &mut Context<Self>) {
+        let state = fs::metadata(&self.path).and_then(|it| Ok((it.len(), it.modified()?)));
+        let Ok(version) = state else {
+            // Programs may replace a file by deleting it first.
+            return;
+        };
+        if self.version != Some(version) {
+            self.version = Some(version);
+            self.load(cx);
+        }
+    }
+
+    fn load(&mut self, cx: &mut Context<Self>) {
+        if !self.kind.is_picture() {
+            return cx.notify();
+        }
+        let (path, kind, scale) = (self.path.clone(), self.kind, self.scale);
+        let svg = cx.svg_renderer();
+        self.loading = cx.spawn(async move |this, cx| {
+            let pages = cx
+                .background_spawn(async move { read(&path, kind, scale, &svg) })
+                .await;
+            this.update(cx, |this, cx| {
+                let old = match pages {
+                    Ok(pages) => {
+                        this.problem = None;
+                        this.pages.replace(pages)
+                    }
+                    Err(error) => {
+                        this.problem = Some(format!("Cannot show this file: {error:#}").into());
+                        this.pages.take()
+                    }
+                };
+                for page in old.into_iter().flat_map(|it| it.shown) {
+                    cx.drop_image(page.image, None);
+                }
+                // Only now it is known how much the pane enlarges it.
+                this.sharpen(cx);
+                cx.notify();
+            })
+            .ok();
+        });
+    }
+
+    /// Frees what is on the graphics card.
+    pub fn close(&mut self, cx: &mut Context<Self>) {
+        for page in self.pages.take().into_iter().flat_map(|it| it.shown) {
+            cx.drop_image(page.image, None);
+        }
+    }
+
+    fn fitting_zoom(&self) -> f32 {
+        let Some(pages) = &self.pages else { return 1. };
+        let width = pages.shown.iter().map(|it| it.width).fold(1., f32::max);
+        let across = (self.pane.0 - 2. * MARGIN) / width;
+        // A single one is shown as a whole, several below each other.
+        let down = match pages.shown.as_slice() {
+            [page] => (self.pane.1 - 2. * MARGIN) / page.height.max(1.),
+            _ => f32::INFINITY,
+        };
+        // Small pictures would only get blurred.
+        let largest = if self.kind.is_vector() { 4. } else { 1. };
+        across.min(down).clamp(ZOOMS.0, largest)
+    }
+
+    fn zoom(&self) -> f32 {
+        self.zoom.unwrap_or_else(|| self.fitting_zoom())
+    }
+
+    pub fn zoom_by(&mut self, factor: f32, cx: &mut Context<Self>) {
+        self.zoom = Some((self.zoom() * factor).clamp(ZOOMS.0, ZOOMS.1));
+        self.sharpen(cx);
+        cx.notify();
+    }
+
+    pub fn fit(&mut self, cx: &mut Context<Self>) {
+        self.zoom = None;
+        self.sharpen(cx);
+        cx.notify();
+    }
+
+    /// Draws vector images again if they are too small for the zoom.
+    fn sharpen(&mut self, cx: &mut Context<Self>) {
+        let zoom = self.zoom();
+        if self.kind.is_vector() && self.pages.is_some() && zoom > self.scale {
+            self.scale = zoom * 1.5;
+            self.load(cx);
+        }
+    }
+
+    fn measured(&mut self, pane: (f32, f32), cx: &mut Context<Self>) {
+        if self.pane != pane {
+            self.pane = pane;
+            self.sharpen(cx);
+            cx.notify();
+        }
+    }
+
+    fn info(&self) -> String {
+        let size = self.version.map(|it| size_of(it.0)).unwrap_or_default();
+        let kind = match (&self.pages, self.kind) {
+            (Some(pages), _) => pages.info.clone(),
+            (None, Kind::Known(name)) => name.to_string(),
+            (None, Kind::Unknown) => "Unknown kind of file".to_string(),
+            (None, _) => return size,
+        };
+        format!("{kind}, {size}")
+    }
+
+    fn render_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let button = |id: &'static str, label: String, hint: &'static str| {
+            Button::new(id)
+                .ghost()
+                .xsmall()
+                .label(label)
+                .tooltip(hint)
+                .accessibility_label(hint)
+        };
+        let path = self.path.clone();
+        let folder_path = self.path.clone();
+        let is_picture = self.pages.is_some();
+        // Anything else could be a program.
+        let can_open = self.kind != Kind::Unknown;
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap_1()
+            .px_3()
+            .py_1()
+            .text_sm()
+            .text_color(cx.theme().muted_foreground)
+            .child(div().flex_1().min_w_0().truncate().child(self.info()))
+            .when(can_open, |bar| {
+                bar.child(
+                    Button::new("open-outside")
+                        .ghost()
+                        .xsmall()
+                        .label("Open in another program")
+                        .on_click(move |_, _, cx| cx.open_with_system(&path)),
+                )
+            })
+            .child(
+                Button::new("reveal")
+                    .ghost()
+                    .xsmall()
+                    .label("Show in folder")
+                    .on_click(move |_, _, cx| cx.reveal_path(&folder_path)),
+            )
+            .when(is_picture, |bar| {
+                bar.child(
+                    button("smaller", "−".into(), "Make it smaller")
+                        .on_click(cx.listener(|this, _, _, cx| this.zoom_by(1. / 1.25, cx))),
+                )
+                .child(
+                    button(
+                        "fit",
+                        format!("{:.0}%", self.zoom() * 100.),
+                        "Fit it into the window",
+                    )
+                    .selected(self.zoom.is_none())
+                    .on_click(cx.listener(|this, _, _, cx| this.fit(cx))),
+                )
+                .child(
+                    button("larger", "+".into(), "Make it larger")
+                        .on_click(cx.listener(|this, _, _, cx| this.zoom_by(1.25, cx))),
+                )
+            })
+    }
+}
+
+impl Render for Viewer {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let zoom = self.zoom();
+        let this = cx.weak_entity();
+        let measure = canvas(
+            move |bounds, _, cx| {
+                // Not while drawing.
+                cx.defer(move |cx| {
+                    let pane = (bounds.size.width.into(), bounds.size.height.into());
+                    this.update(cx, |this, cx| this.measured(pane, cx)).ok();
+                });
+            },
+            |_, (), _, _| {},
+        );
+        let text = match (&self.problem, self.kind) {
+            (Some(problem), _) => Some(problem.clone()),
+            (None, Kind::Known(_)) => Some("Rustex cannot show this kind of file itself.".into()),
+            (None, Kind::Unknown) => Some("This file is not text.".into()),
+            _ => None,
+        };
+        let pages = self.pages.iter().flat_map(|it| &it.shown).map(|page| {
+            let (width, height) = (px(page.width * zoom), px(page.height * zoom));
+            // White, like the paper it will be on.
+            div()
+                .flex_none()
+                .w(width)
+                .h(height)
+                .bg(white())
+                .child(img(page.image.clone()).w(width).h(height))
+        });
+        let pages: Vec<_> = pages.collect();
+        let hidden = self
+            .pages
+            .as_ref()
+            .filter(|it| it.count > it.shown.len())
+            .map(|it| format!("The first {} of {} pages", it.shown.len(), it.count));
+        let muted = cx.theme().muted_foreground;
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(cx.theme().muted)
+            .child(self.render_bar(cx))
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .child(measure.absolute().size_full())
+                    .child(
+                        div().id("picture").size_full().overflow_scroll().child(
+                            div()
+                                .min_w_full()
+                                .min_h_full()
+                                .flex()
+                                .flex_col()
+                                .items_center()
+                                .justify_center()
+                                .gap_4()
+                                .p(px(MARGIN))
+                                .text_color(muted)
+                                .children(text)
+                                .children(pages)
+                                .children(hidden),
+                        ),
+                    ),
+            )
+    }
+}
+
+fn read(path: &Path, kind: Kind, scale: f32, svg: &SvgRenderer) -> Result<Pages> {
+    let size = fs::metadata(path)?.len();
+    ensure!(size <= MAX_FILE, "it is too large");
+    let bytes = fs::read(path)?;
+    match kind {
+        Kind::Image(ImageFormat::Svg) => {
+            let natural = svg.render_single_frame(&bytes, 0.5)?.size(0);
+            let (width, height) = (natural.width.0 as f32, natural.height.0 as f32);
+            let scale = bounded(scale, width, height);
+            // It draws at twice the size it is asked for.
+            let image = svg.render_single_frame(&bytes, scale / 2.)?;
+            Ok(Pages {
+                shown: vec![Page {
+                    image,
+                    width,
+                    height,
+                }],
+                count: 1,
+                info: format!("Vector image, {width:.0} × {height:.0}"),
+            })
+        }
+        Kind::Image(format) => {
+            let image = Image::from_bytes(format, bytes).to_image_data(svg.clone())?;
+            let size = image.size(0);
+            let (width, height) = (size.width.0, size.height.0);
+            Ok(Pages {
+                shown: vec![Page {
+                    image,
+                    width: width as f32,
+                    height: height as f32,
+                }],
+                count: 1,
+                info: format!("{width} × {height} pixels"),
+            })
+        }
+        _ => {
+            let document = Document::open(Arc::new(bytes))?;
+            let sizes = document.page_sizes();
+            let (width, height) = *sizes.first().context("it has no pages")?;
+            let shown = sizes.iter().enumerate().take(MAX_PAGES);
+            let shown = shown.filter_map(|(index, &(width, height))| {
+                // Points are a little larger than pixels.
+                let (wide, high) = (width * 4. / 3., height * 4. / 3.);
+                let scale = bounded(scale, wide, high) * 4. / 3.;
+                Some(Page {
+                    image: to_image(document.render(index, scale)?),
+                    width: wide,
+                    height: high,
+                })
+            });
+            let count = sizes.len();
+            let [width, height] = [width, height].map(|it| it / 72. * 25.4);
+            let plural = if count == 1 { "" } else { "s" };
+            Ok(Pages {
+                shown: shown.collect(),
+                count,
+                info: format!("PDF, {count} page{plural}, {width:.0} × {height:.0} mm"),
+            })
+        }
+    }
+}
+
+fn bounded(scale: f32, width: f32, height: f32) -> f32 {
+    scale.min((MAX_PIXELS / (width * height).max(1.)).sqrt())
+}
+
+fn size_of(bytes: u64) -> String {
+    match bytes {
+        0..1000 => format!("{bytes} bytes"),
+        1000..1_000_000 => format!("{:.0} KB", bytes as f64 / 1e3),
+        _ => format!("{:.1} MB", bytes as f64 / 1e6),
+    }
+}
+
+/// How to write the path of `file` in a document in `folder`.
+pub fn relative(file: &Path, folder: &Path) -> String {
+    let shared = file.iter().zip(folder.iter()).take_while(|it| it.0 == it.1);
+    let shared = shared.count();
+    let up = folder.iter().skip(shared).map(|_| "..".to_string());
+    let down = file.iter().skip(shared);
+    let down = down.map(|it| it.to_string_lossy().into_owned());
+    up.chain(down).collect::<Vec<_>>().join("/")
+}
+
+/// What puts a picture into a document, if its language can.
+pub fn code_for(kind: Kind, path: &str, language: &str) -> Option<String> {
+    if !kind.fits_into(language) {
+        return None;
+    }
+    Some(if language == "typst" {
+        let path = path.replace('\\', "\\\\").replace('"', "\\\"");
+        format!("#image(\"{path}\")")
+    } else {
+        format!("\\includegraphics[width=\\linewidth]{{{path}}}")
+    })
+}
+
+#[cfg(test)]
+impl Viewer {
+    /// The size of the first picture, how many there are, and the problem.
+    pub fn state(&self) -> (Option<(f32, f32)>, usize, Option<SharedString>) {
+        let pages = self.pages.as_ref();
+        let first = pages.and_then(|it| it.shown.first());
+        let size = first.map(|it| (it.width, it.height));
+        (size, pages.map_or(0, |it| it.count), self.problem.clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pictures_are_written_as_code() {
+        let at = |file: &str, folder: &str| relative(Path::new(file), Path::new(folder));
+        assert_eq!(at("/p/img/a b.png", "/p"), "img/a b.png");
+        assert_eq!(at("/p/img/a.png", "/p/parts/one"), "../../img/a.png");
+        let png = Kind::of(Path::new("a.PNG"));
+        assert_eq!(
+            code_for(png, "a\"b.png", "typst").unwrap(),
+            "#image(\"a\\\"b.png\")"
+        );
+        assert_eq!(
+            code_for(png, "a.png", "latex").unwrap(),
+            "\\includegraphics[width=\\linewidth]{a.png}"
+        );
+        let svg = Kind::of(Path::new("a.svg"));
+        assert!(code_for(svg, "a.svg", "typst").is_some());
+        assert!(code_for(svg, "a.svg", "latex").is_none());
+        assert!(code_for(Kind::Unknown, "a", "typst").is_none());
+    }
+}

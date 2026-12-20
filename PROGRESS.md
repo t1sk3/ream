@@ -2,7 +2,7 @@
 
 <!-- progress -->
 ```text
-Everything   ██████████████████████░░░░░░░░  73%  50 of 68 steps
+Everything   ██████████████████████░░░░░░░░  74%  52 of 70 steps
 
 0 █████████████████░░░  6/7  foundation and risk checks
 1 ████████████████████ 21/21 MVP
@@ -10,14 +10,14 @@ Everything   ██████████████████████�
 3 ████████████████████  7/7  AI chat over ACP
 4 ████████████████████ 11/11 serverless collaboration
 5 ░░░░░░░░░░░░░░░░░░░░  0/5  always available
-6 ░░░░░░░░░░░░░░░░░░░░  0/8  complete writing environment
+6 ████░░░░░░░░░░░░░░░░  2/10 complete writing environment
 7 ░░░░░░░░░░░░░░░░░░░░  0/4  packaging and 1.0
 ```
 <!-- /progress -->
 
 Steps differ in size, so this is a count and not a forecast. `scripts/progress.sh` redraws the bars from the checklists below and from the plan.
 
-Follows the milestones in [PLAN.md](PLAN.md). Last updated 2026-12-19.
+Follows the milestones in [PLAN.md](PLAN.md). Last updated 2026-12-20.
 
 ## Now
 
@@ -89,6 +89,19 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - [x] Comments in the text, with answers, resolving and deleting. They are kept in `.rustex/comments.json` in the project, so they can be read without a session, and they follow their text. People who only view can comment too. Tried in the app.
 - [x] A setting for an own relay, in the dialog for working together. Guests take it over from the invite, and no public service is asked. Tested with a real iroh relay on this computer, not with one on a server.
 
+## Milestone 6: complete writing environment
+
+- [x] Viewers for images (PNG, JPEG, GIF, WebP, SVG, BMP, TIFF) and PDF figures, with zoom, size and reloading when the file changes. For other files their kind and size, and a button for the system's program. Tried in the app with SVG, PDF and a video file.
+- [x] Insert a picture from its viewer into the document, with the right code and path for Typst or LaTeX. Tried in the app with Typst.
+- [ ] Viewers for tables (CSV, TSV), fonts and EPS
+- [ ] Video and sound: a still picture and the length
+- [ ] Insert files by dragging them in, copy those from outside, convert what the compiler cannot read
+- [ ] Outline, citation and label pickers, Zotero and BibTeX import, renaming across files, formatting
+- [ ] Spelling and grammar, word count, symbols, table and equation helpers, pasting images
+- [ ] Templates for papers, theses, slides and letters
+- [ ] Git status, diff, commit and push; export to PNG and SVG for Typst
+- [ ] Settings window, more themes, own shortcuts, command palette, Vim mode, accessibility
+
 ## Findings
 
 **Editor.** gpui-component reports every edit exactly and accepts edits from code. Remote carets are painted over it.
@@ -142,6 +155,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 
 - **An approved change was not saved.** The editor passes new text on a moment later, so saving right after changing it wrote the old text. A test caught it; the file is now written first.
 
+- **The random sharing test failed on GitHub** where `a.tex` and `A.tex` are the same file. The test renamed `a.tex` by calling it `A.tex`, so Rustex did not know which file was meant. The app takes names from the folder itself and was not affected. The test now does the same, and `scripts/check-ignoring-case.sh` runs these tests on such a disk on Linux. That showed that Linux ignores renames that only change case there; Rustex now goes through another name.
 - **No close button on GNOME.** GNOME leaves the title bar to each application, and the window was only ever tried under X11, where the desktop draws one. Rustex now draws its own where needed. Windows are also tried in a headless GNOME session from now on.
 - **Shortcuts died.** With no document open, or with the chat open before an agent ran, nothing had the focus and no shortcut worked, not even saving. Now the window itself takes the focus when nothing else has it.
 
@@ -171,7 +185,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - LaTeX builds use the saved files, so other tabs with unsaved changes are not in the result. Nor does a change by another program start a build.
 - File and folder dialogs have not been tried by hand, nor has the system theme changing while Rustex runs.
 - A LaTeX build that never ends keeps running if Rustex is closed meanwhile, and the temporary build folder may stay behind.
-- LaTeX builds are tested on Linux only. The Windows code for stopping a build has never been compiled.
+- LaTeX builds are tested on Linux only. The Windows code for stopping a build compiles, but has never run in a test.
 
 ## Waiting for a decision
 

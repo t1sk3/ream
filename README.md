@@ -33,6 +33,7 @@ cargo run                                                       # opens a sample
 cargo run -- crates/typeset/tests/fixtures/sample.typ           # opens a file
 cargo run -- path/to/project                                    # opens a folder
 cargo test --workspace
+scripts/check-ignoring-case.sh                                  # sharing, on a disk like those of macOS and Windows
 cargo test --workspace --test latex -- --ignored                 # needs latexmk
 cargo test --workspace --test download -- --ignored              # downloads 120 MB
 cargo test -p rustex-collab --test session -- --ignored           # needs internet
@@ -117,6 +118,10 @@ Tick "Accept edits" below the input to let agents change ordinary project files 
 The plus button above the chat starts another conversation beside the current one, and the robot button one with a different agent. They can work at the same time. The clock button lists earlier conversations about the project, if the agent keeps them.
 
 Rustex also offers agents two tools of its own: one builds the open document and returns its errors, the other shows a finished page as a picture.
+
+### Images and other files
+
+Click an image or a PDF figure in the file list to look at it, with the same zoom keys as the preview. "Insert into …" at the bottom puts it at the caret of the document that was open before. Videos, fonts and other files show what they are and can be opened in another program.
 
 ## Builds
 

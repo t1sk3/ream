@@ -14,6 +14,7 @@ mod session;
 mod settings;
 mod shared_editor;
 mod tools;
+mod viewer;
 mod workspace;
 
 use std::{env, io, path::PathBuf, process::ExitCode, sync::Arc};

@@ -148,6 +148,7 @@ impl Workspace {
                 new.join(rest)
             })
         };
+        self.rename_viewed(moved, cx);
         let documents: Vec<_> = self
             .documents
             .iter()
@@ -168,7 +169,7 @@ impl Workspace {
         if let Some(main) = self.chosen_main_file(cx).and_then(|main| moved(main)) {
             self.choose_main_file(Some(main), window, cx);
         } else {
-            self.activate(self.active, window, cx);
+            self.reactivate(self.active, window, cx);
         }
         self.rename_comments(old, new);
         self.refresh_live_previews(cx);
@@ -251,7 +252,8 @@ impl Workspace {
             .iter()
             .position(|it| Some(&it.document) == active.as_ref())
             .unwrap_or_else(|| self.active.min(self.documents.len().saturating_sub(1)));
-        self.activate(active, window, cx);
+        self.reactivate(active, window, cx);
+        self.close_deleted_viewers(path, window, cx);
         self.refresh_live_previews(cx);
     }
 }

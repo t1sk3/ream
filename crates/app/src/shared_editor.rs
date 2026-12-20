@@ -194,6 +194,19 @@ impl SharedEditor {
         }
     }
 
+    /// Puts text in the place of the selection, as if typed.
+    pub fn insert(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.read_only {
+            return;
+        }
+        let edit = TextEdit::new(self.state.read(cx).selected_range(), text);
+        self.state.update(cx, |state, cx| {
+            let caret = edit.range.start + text.len();
+            apply_edit(state, &edit, window, cx);
+            state.set_selected_range(caret..caret, cx);
+        });
+    }
+
     /// Puts the caret at the start of a line, counted from 1.
     pub fn go_to_line(&mut self, line: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.state.update(cx, |state, cx| {
