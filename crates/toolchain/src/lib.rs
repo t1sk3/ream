@@ -4,6 +4,7 @@ mod agents;
 pub mod dictionaries;
 mod downloads;
 pub mod fonts;
+pub mod git;
 mod texlive;
 mod versions;
 pub mod zotero;

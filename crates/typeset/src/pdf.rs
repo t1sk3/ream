@@ -38,6 +38,19 @@ impl Document {
         let page = self.0.pages().get(page)?;
         Some(render_one(page, &RenderCache::new(), scale))
     }
+
+    /// A page as an SVG file. `page` counts from 0.
+    pub fn svg(&self, page: usize) -> Option<String> {
+        let page = self.0.pages().get(page)?;
+        let white = hayro_svg::SvgRenderSettings { bg_color: [255; 4] };
+        let cache = hayro_svg::RenderCache::new();
+        Some(hayro_svg::convert(
+            page,
+            &cache,
+            &InterpreterSettings::default(),
+            &white,
+        ))
+    }
 }
 
 /// Renders every page. A `scale` of 1 is 72 dots per inch.

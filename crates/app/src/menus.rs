@@ -19,6 +19,7 @@ pub struct MenuState {
     pub has_session: bool,
     pub shows_session_chat: bool,
     pub shows_comments: bool,
+    pub shows_git: bool,
     pub shows_log: bool,
     pub shows_outline: bool,
     pub fits: bool,
@@ -54,6 +55,8 @@ fn menus(state: &MenuState) -> Vec<Menu> {
         MenuItem::action("Save Automatically", ws::ToggleAutosave).checked(state.autosave),
         line(),
         preview(MenuItem::action("Export PDF…", ws::ExportPdf)),
+        preview(MenuItem::action("Export Pages as PNG…", ws::ExportPng)),
+        preview(MenuItem::action("Export Pages as SVG…", ws::ExportSvg)),
         line(),
         document(MenuItem::action("Close Tab", ws::CloseTab)),
     ];
@@ -132,6 +135,9 @@ fn menus(state: &MenuState) -> Vec<Menu> {
                 .disabled(!state.has_session),
             MenuItem::action("Comments", ws::ToggleComments)
                 .checked(state.shows_comments)
+                .disabled(!state.has_folder),
+            MenuItem::action("Versions with Git", ws::ToggleGit)
+                .checked(state.shows_git)
                 .disabled(!state.has_folder),
             MenuItem::action("LaTeX Log", ws::ToggleLog)
                 .checked(state.shows_log)

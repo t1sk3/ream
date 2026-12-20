@@ -76,6 +76,7 @@ Opening a `.tex` file builds it. Rustex chooses between pdfLaTeX, XeLaTeX and Lu
 | F8, Shift+F8 | Go to the next or previous problem |
 | Ctrl+Tab, Ctrl+Shift+Tab | Next or previous tab |
 | Ctrl+E | Export the preview as PDF |
+| Ctrl+Alt+G | Show what changed, and commit it with Git |
 | Ctrl+N | New file |
 | Ctrl+Shift+S | Save as |
 | Ctrl+Shift+B | Build now |
@@ -87,6 +88,8 @@ Opening a `.tex` file builds it. Rustex chooses between pdfLaTeX, XeLaTeX and Lu
 | Ctrl+Shift+D | Switch between light and dark mode |
 
 "New from Template…" in the File menu starts a paper, thesis, presentation or letter in LaTeX or Typst, or any template from Typst Universe, in a folder of its own.
+
+"Versions with Git" in the View menu shows what changed since the last commit, and commits, pushes and pulls. It uses the Git that is installed, with your keys and settings. The File menu also exports the pages as PNG or SVG.
 
 The menu bar holds all commands. Settings are in its View and File menus, such as following the system theme and saving automatically. Spelling is checked in the language that the document states, with `#set text(lang: "nl")` in Typst or babel and polyglossia in LaTeX. Rustex offers to download the dictionary; "Spelling and Grammar…" in the Tools menu has all languages and sets the one for documents that state none. Right-click a marked word for suggestions. In English, the grammar is checked too, on your own computer; point at a green line to read what may be wrong. The status bar counts the words, without formulas, code and comments.
 

@@ -45,7 +45,7 @@ use crate::{
         InsertCitation, InsertEquation, InsertReference, InsertSymbol, InsertTable, NewDocument,
         NewFromTemplate, NextMistake, NextProblem, NextTab, OpenFile, OpenFolder, PreviousProblem,
         PreviousTab, Quit, Rename, Save, SaveAs, ShowInPreview, Start, ToggleAppearance,
-        ToggleChat, Workspace, ZoomIn, ZoomOut,
+        ToggleChat, ToggleGit, Workspace, ZoomIn, ZoomOut,
     },
 };
 
@@ -203,6 +203,7 @@ fn init(settings: Settings, cx: &mut App) {
         KeyBinding::new(key!("shift-d"), ToggleAppearance, None),
         KeyBinding::new(key!("shift-a"), ToggleChat, None),
         KeyBinding::new(key!("alt-m"), AddComment, None),
+        KeyBinding::new(key!("alt-g"), ToggleGit, None),
         KeyBinding::new(key!("="), ZoomIn, None),
         // Where the plus sign is depends on the keyboard. Menus show the last.
         KeyBinding::new(key!("shift-="), ZoomIn, None),

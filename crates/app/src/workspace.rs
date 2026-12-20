@@ -33,7 +33,7 @@ use rustex_toolchain::{Tool, Versions};
 use rustex_typeset::{
     Place, Problem,
     latex::{missing_file, needs_biber, root_comment},
-    missing_font,
+    missing_font, pictures,
 };
 
 use crate::{
@@ -57,6 +57,7 @@ mod comments;
 mod files;
 mod fonts_offer;
 mod friends;
+mod git_panel;
 mod go_to;
 mod import;
 mod insert_code;
@@ -74,6 +75,7 @@ mod viewers;
 use comments::ProjectComments;
 use files::Naming;
 use fonts_offer::FontDownloads;
+use git_panel::GitPanel;
 use outline::Outline;
 use sharing::OpenSession;
 use viewers::Viewers;
@@ -85,6 +87,9 @@ gpui_kit::actions!(
         OpenFile,
         OpenFolder,
         ExportPdf,
+        ExportPng,
+        ExportSvg,
+        ToggleGit,
         ShowInPreview,
         CloseTab,
         Quit,
@@ -174,6 +179,7 @@ pub struct Workspace {
     /// Kept while hidden, so that an agent can go on working.
     chats: Option<Entity<Chats>>,
     chat_is_shown: bool,
+    git: Option<Entity<GitPanel>>,
     session: Option<OpenSession>,
     comments: ProjectComments,
     /// Why the last session ended.
@@ -252,6 +258,7 @@ impl Workspace {
             servers: HashMap::new(),
             chats: None,
             chat_is_shown: false,
+            git: None,
             session: None,
             comments: ProjectComments::default(),
             session_problem: None,
@@ -756,6 +763,7 @@ impl Workspace {
         // So do agents.
         self.chats = None;
         self.chat_is_shown = false;
+        self.git = None;
         self.attach_language_servers(cx);
         self.scan_folder(cx);
         // Shows the preview again.
@@ -767,6 +775,7 @@ impl Workspace {
         self.follow_documents(cx);
         self.reload_viewers(cx);
         self.refresh_outline(cx);
+        self.refresh_git(cx);
         let Some(folder) = self.folder.clone() else {
             return;
         };
@@ -1278,6 +1287,41 @@ impl Workspace {
 
     /// Writes the document that the preview shows to a place the user picks.
     fn export_pdf(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let write = |pdf: Arc<Vec<u8>>, path: PathBuf| {
+            std::fs::write(&path, &*pdf)?;
+            Ok(path.display().to_string())
+        };
+        self.export("pdf", write, window, cx);
+    }
+
+    fn export_pictures(
+        &mut self,
+        format: pictures::Format,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let write = move |pdf, path: PathBuf| {
+            let files = pictures::export(pdf, format, &path)?;
+            Ok(match &files[..] {
+                [first, .., last] => {
+                    let last = last.file_name().unwrap_or_default().to_string_lossy();
+                    format!("{} to {last}", first.display())
+                }
+                _ => files.iter().map(|it| it.display().to_string()).collect(),
+            })
+        };
+        self.export(format.ending(), write, window, cx);
+    }
+
+    /// Asks for a place and lets `write` put the document there, which returns
+    /// what to call the result.
+    fn export(
+        &mut self,
+        ending: &str,
+        write: impl FnOnce(Arc<Vec<u8>>, PathBuf) -> anyhow::Result<String> + Send + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let main = self
             .active_document()
             .and_then(|document| self.main_file_of(document.read(cx), cx));
@@ -1295,32 +1339,30 @@ impl Workspace {
             Some(folder) if main.exists() => folder.to_path_buf(),
             _ => dirs::home_dir().unwrap_or_default(),
         };
-        let name = main.with_extension("pdf");
+        let name = main.with_extension(ending);
         let name = name.file_name().map(|it| it.to_string_lossy());
         let answer = cx.prompt_for_new_path(&folder, name.as_deref());
         cx.spawn_in(window, async move |this, cx| {
+            let say = |this: &mut Self, status: String, cx: &mut Context<Self>| {
+                this.status = status.into();
+                cx.notify();
+            };
             let status = match answer.await {
                 Ok(Ok(Some(path))) => {
-                    let shown = path.display().to_string();
-                    match cx
-                        .background_spawn(async move { std::fs::write(path, &*pdf) })
-                        .await
-                    {
-                        Ok(()) if outdated => {
+                    this.update(cx, |this, cx| say(this, "Exporting…".into(), cx))
+                        .ok();
+                    match cx.background_spawn(async move { write(pdf, path) }).await {
+                        Ok(shown) if outdated => {
                             format!("Exported {shown}, from before the current errors")
                         }
-                        Ok(()) => format!("Exported {shown}"),
-                        Err(error) => format!("Could not export {shown}: {error}"),
+                        Ok(shown) => format!("Exported {shown}"),
+                        Err(error) => format!("Could not export: {error:#}"),
                     }
                 }
                 Ok(Err(error)) => format!("Cannot show the file dialog: {error:#}"),
                 _ => return,
             };
-            this.update(cx, |this, cx| {
-                this.status = status.into();
-                cx.notify();
-            })
-            .ok();
+            this.update(cx, |this, cx| say(this, status, cx)).ok();
         })
         .detach();
     }
@@ -1696,6 +1738,7 @@ impl Workspace {
             has_session: self.session.is_some(),
             shows_session_chat: self.session.as_ref().is_some_and(|it| it.chat_is_shown),
             shows_comments: self.comments.panel.is_some(),
+            shows_git: self.git.is_some(),
             shows_log: self.show_log,
             fits: preview.is_some_and(Preview::fits),
             shows_outline: !settings.hide_outline,
@@ -1814,6 +1857,16 @@ impl Workspace {
                     .tooltip("Comments")
                     .accessibility_label("Comments")
                     .on_click(cx.listener(|this, _, window, cx| this.toggle_comments(window, cx))),
+            )
+            .child(
+                Button::new("git")
+                    .ghost()
+                    .small()
+                    .selected(self.git.is_some())
+                    .icon(Icon::new(IconName::GitBranch))
+                    .tooltip("Versions with Git")
+                    .accessibility_label("Versions with Git")
+                    .on_click(cx.listener(|this, _, window, cx| this.toggle_git(window, cx))),
             )
             .child(
                 Button::new("sharing")
@@ -2163,6 +2216,7 @@ impl Render for Workspace {
         let session = self.session.as_ref().filter(|it| it.chat_is_shown);
         let session_chat = session.map(|it| it.chat.clone());
         let comments = self.comments.panel.clone();
+        let git = self.git.clone();
         let theme = cx.theme();
         let border = theme.border;
         div()
@@ -2188,6 +2242,15 @@ impl Render for Workspace {
             }))
             .on_action(cx.listener(|this, _: &OpenFolder, window, cx| {
                 this.ask_for_path(true, window, cx);
+            }))
+            .on_action(after_menu(cx, |this, _: &ToggleGit, window, cx| {
+                this.toggle_git(window, cx);
+            }))
+            .on_action(after_menu(cx, |this, _: &ExportPng, window, cx| {
+                this.export_pictures(pictures::Format::Png, window, cx);
+            }))
+            .on_action(after_menu(cx, |this, _: &ExportSvg, window, cx| {
+                this.export_pictures(pictures::Format::Svg, window, cx);
             }))
             .on_action(cx.listener(|this, _: &ExportPdf, window, cx| {
                 this.export_pdf(window, cx);
@@ -2335,14 +2398,18 @@ impl Render for Workspace {
                 div().flex_1().min_h_0().child(
                     // A name for each set of panels, which have their own sizes.
                     h_resizable(SharedString::from(format!(
-                        "window-{}-{}-{}",
+                        "window-{}-{}-{}-{}",
                         comments.is_some(),
+                        git.is_some(),
                         chat.is_some(),
                         session_chat.is_some()
                     )))
                     .child(resizable_panel().child(panes))
                     .when_some(comments, |window, comments| {
                         window.child(resizable_panel().size(px(300.)).child(comments))
+                    })
+                    .when_some(git, |window, git| {
+                        window.child(resizable_panel().size(px(300.)).child(git))
                     })
                     .when_some(chat, |window, chat| {
                         window.child(resizable_panel().size(px(380.)).child(chat))

@@ -64,6 +64,7 @@ tree-sitter-typst = { package = "codebook-tree-sitter-typst", version = "0.12" }
 getrandom = "0.4"
 gpui-kit = { version = "=1.0.0", features = ["tree-sitter"] }
 hayro = "0.10"
+hayro-svg = "0.10"
 iroh = "1.7"
 iroh-relay = "1.7"
 lofty = "0.26"

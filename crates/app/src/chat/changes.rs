@@ -3,8 +3,8 @@
 use std::{rc::Rc, time::Duration};
 
 use gpui_kit::{
-    App, InteractiveElement as _, IntoElement, ParentElement as _, StatefulInteractiveElement as _,
-    Styled as _, component::ActiveTheme as _, div, px,
+    App, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
+    StatefulInteractiveElement as _, Styled as _, component::ActiveTheme as _, div,
 };
 use similar::{ChangeTag, TextDiff};
 
@@ -45,6 +45,7 @@ pub fn compare(old: &str, new: &str) -> Rc<[Line]> {
 pub fn render_changes(
     id: (&'static str, usize),
     lines: &[Line],
+    height: Pixels,
     cx: &App,
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
@@ -76,7 +77,7 @@ pub fn render_changes(
     });
     div()
         .id(id)
-        .max_h(px(260.))
+        .max_h(height)
         .overflow_y_scroll()
         .rounded(theme.radius)
         .border_1()

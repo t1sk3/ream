@@ -1753,3 +1753,34 @@ fn projects_start_from_templates(cx: &mut TestAppContext) {
     // The second one needs another name.
     assert!(create(cx).contains("is there already"));
 }
+
+#[gpui_kit::test]
+fn git_shows_what_changed(cx: &mut TestAppContext) {
+    // Git runs on threads of its own.
+    cx.executor().allow_parking();
+    let fixture = Fixture::new(&[("a.typ", "one")], cx);
+    fixture.open("a.typ", cx);
+    fixture.update(cx, |this, window, cx| this.toggle_git(window, cx));
+    fixture.finish_build(cx);
+    let says = |cx: &mut TestAppContext| {
+        fixture.update(cx, |this, _, cx| {
+            this.git.as_ref().unwrap().read(cx).describe()
+        })
+    };
+    assert_eq!(says(cx), "nothing");
+    fixture.type_text("more ", cx);
+    fixture.update(cx, |this, window, cx| {
+        let panel = this.git.clone().unwrap();
+        window.defer(cx, move |window, cx| {
+            panel.update(cx, |it, cx| it.start(window, cx))
+        });
+    });
+    fixture.finish_build(cx);
+    assert_eq!(says(cx), "a.typ");
+    // What Git sees is what the editor shows.
+    assert_eq!(fixture.disk("a.typ"), "more one");
+    fs::write(fixture.folder.path().join("b.typ"), "new").unwrap();
+    fixture.update(cx, |this, _, cx| this.scan_folder(cx));
+    fixture.finish_build(cx);
+    assert_eq!(says(cx), "a.typ b.typ");
+}

@@ -7,6 +7,7 @@ pub mod latex;
 pub mod media;
 mod packages;
 pub mod pdf;
+pub mod pictures;
 mod problem;
 mod process;
 pub mod svg;

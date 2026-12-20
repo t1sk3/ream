@@ -49,7 +49,7 @@ use crate::{
     workspace::Workspace,
 };
 
-mod changes;
+pub mod changes;
 
 use changes::{Line, compare, render_changes};
 
@@ -1194,7 +1194,9 @@ impl Chat {
                             }))
                     }),
             )
-            .children(changes.map(|changes| render_changes(("changes", index), &changes, cx)))
+            .children(
+                changes.map(|changes| render_changes(("changes", index), &changes, px(260.), cx)),
+            )
             .into_any_element()
     }
 
@@ -1273,7 +1275,7 @@ impl Chat {
                 for (number, (path, changes)) in changes.iter().enumerate() {
                     details.push(shown(path).into_any_element());
                     details.push(
-                        render_changes(("asked", index * 100 + number), changes, cx)
+                        render_changes(("asked", index * 100 + number), changes, px(260.), cx)
                             .into_any_element(),
                     );
                 }
@@ -1306,7 +1308,9 @@ impl Chat {
                 changes,
                 ..
             } => {
-                details.push(render_changes(("write", index), changes, cx).into_any_element());
+                details.push(
+                    render_changes(("write", index), changes, px(260.), cx).into_any_element(),
+                );
                 let action = if old.is_some() { "Change" } else { "Create" };
                 let place = if *outside {
                     ", outside of this project"
