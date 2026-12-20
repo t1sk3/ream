@@ -96,6 +96,8 @@ fn menus(state: &MenuState) -> Vec<Menu> {
             document(MenuItem::action("Duplicate Line", ed::DuplicateLineDown)),
             document(MenuItem::action("Delete Line", ed::DeleteLine)),
             line(),
+            document(MenuItem::action("Format Document", ws::Format)),
+            document(MenuItem::action("Rename Label or Source…", ws::Rename)),
             document(MenuItem::action("Comment on Selection", ws::AddComment))
                 .disabled(!state.has_document || !state.has_folder),
         ]),

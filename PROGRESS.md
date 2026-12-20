@@ -2,7 +2,7 @@
 
 <!-- progress -->
 ```text
-Everything   ██████████████████████░░░░░░░░  76%  62 of 81 steps
+Everything   ███████████████████████░░░░░░░  79%  64 of 81 steps
 
 0 █████████████████░░░  6/7  foundation and risk checks
 1 ████████████████████ 21/21 MVP
@@ -10,7 +10,7 @@ Everything   ██████████████████████�
 3 ████████████████████  7/7  AI chat over ACP
 4 ████████████████████ 11/11 serverless collaboration
 5 ░░░░░░░░░░░░░░░░░░░░  0/5  always available
-6 ████████████░░░░░░░░ 12/19 complete writing environment
+6 ██████████████░░░░░░ 14/19 complete writing environment
 7 ░░░░░░░░░░░░░░░░░░░░  0/6  packaging and 1.0
 ```
 <!-- /progress -->
@@ -104,8 +104,8 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - [x] Insert files by dragging them in, copy those from outside, convert what the compiler cannot read (SVG and EPS to PDF, others to PNG, videos to a still picture with a link). Dragging from the file list was tried in the app on Linux; dragging from another program only in a test
 - [x] Outline below the files, across all files of a document, and lists to insert citations and references or to go to a heading. LaTeX parts find the main file that includes them by themselves. Inserting a picture adds `graphicx` to a main file that lacks it.
 - [ ] Zotero and BibTeX import
-- [ ] Renaming labels and sources across files
-- [ ] Formatting
+- [x] Renaming labels and sources across all LaTeX, Typst and BibTeX files of a project (F2)
+- [x] Formatting LaTeX, Typst and BibTeX with built-in formatters (tex-fmt and typstyle). Lines inside paragraphs stay as they are.
 - [ ] Spelling and grammar, word count, symbols, table and equation helpers, pasting images
 - [ ] Templates for papers, theses, slides and letters
 - [ ] Git status, diff, commit and push; export to PNG and SVG for Typst

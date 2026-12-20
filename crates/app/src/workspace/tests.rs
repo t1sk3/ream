@@ -1443,3 +1443,54 @@ fn sources_are_picked_from_a_list(cx: &mut TestAppContext) {
     fixture.press(key!("s"), cx);
     assert_eq!(fixture.disk("a.tex"), "\\cite{b} \\cite{b}.\\cite{a}");
 }
+
+#[gpui_kit::test]
+fn names_change_in_all_files(cx: &mut TestAppContext) {
+    let files = [
+        ("a.tex", "\\ref{x} \\cite{x}"),
+        ("b.tex", "\\label{x}\\label{taken}\\ref{x}"),
+        ("c.tex", "\\ref{x}, \\ref{x}\n\\ref{x}"),
+        ("s.bib", "@book{x, title={x}}"),
+    ];
+    let fixture = Fixture::new(&files, cx);
+    fixture.open("c.tex", cx);
+    fixture.type_text("unsaved ", cx);
+    fixture.open("a.tex", cx);
+    for _ in 0..5 {
+        fixture.press("right", cx);
+    }
+    fixture.press("f2", cx);
+    fixture.type_text("taken", cx);
+    fixture.press("enter", cx);
+    assert_eq!(fixture.disk("a.tex"), files[0].1);
+    fixture.press(key!("a"), cx);
+    fixture.type_text("new", cx);
+    fixture.press("enter", cx);
+    assert_eq!(fixture.disk("a.tex"), "\\ref{new} \\cite{x}");
+    assert_eq!(
+        fixture.disk("b.tex"),
+        "\\label{new}\\label{taken}\\ref{new}"
+    );
+    // This one was not saved before.
+    assert_eq!(fixture.disk("c.tex"), files[2].1);
+    fixture.open("c.tex", cx);
+    fixture.press(key!("s"), cx);
+    assert_eq!(
+        fixture.disk("c.tex"),
+        "unsaved \\ref{new}, \\ref{new}\n\\ref{new}"
+    );
+    assert_eq!(fixture.disk("s.bib"), files[3].1);
+}
+
+#[gpui_kit::test]
+fn formatting_is_one_step_to_undo(cx: &mut TestAppContext) {
+    let text = "#let  a=1\n= A\n#let  b=2\n";
+    let fixture = Fixture::new(&[("a.typ", text)], cx);
+    fixture.open("a.typ", cx);
+    fixture.press("shift-alt-f", cx);
+    fixture.press(key!("s"), cx);
+    assert_eq!(fixture.disk("a.typ"), "#let a = 1\n= A\n#let b = 2\n");
+    fixture.press(key!("z"), cx);
+    fixture.press(key!("s"), cx);
+    assert_eq!(fixture.disk("a.typ"), text);
+}

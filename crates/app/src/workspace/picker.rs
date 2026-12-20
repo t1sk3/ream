@@ -131,7 +131,7 @@ impl PickList {
 }
 
 impl Workspace {
-    fn builtin(&self, cx: &Context<Self>) -> Option<(Builtin, String)> {
+    pub(super) fn builtin(&self, cx: &Context<Self>) -> Option<(Builtin, String)> {
         let document = self.active_document()?.read(cx);
         let file = document.place();
         let language = language_of(&file);

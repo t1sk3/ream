@@ -66,6 +66,8 @@ Opening a `.tex` file builds it. Rustex chooses between pdfLaTeX, XeLaTeX and Lu
 | Ctrl+Shift+Alt+Up, Ctrl+Shift+Alt+Down | Duplicate the line (Shift+Alt on macOS and Windows) |
 | Ctrl+], Ctrl+[ | Indent, outdent |
 | Ctrl+G, Ctrl+Shift+G | Go to a line, go to a heading |
+| F2 | Rename the label or source at the caret in the whole project |
+| Shift+Alt+F | Format the document |
 | Ctrl+Shift+C, Ctrl+Shift+R | Insert a citation, insert a reference |
 | F8, Shift+F8 | Go to the next or previous problem |
 | Ctrl+Tab, Ctrl+Shift+Tab | Next or previous tab |

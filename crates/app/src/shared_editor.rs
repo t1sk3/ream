@@ -1,4 +1,4 @@
-use std::{ops::Range, path::PathBuf, rc::Rc};
+use std::{iter, ops::Range, path::PathBuf, rc::Rc, time::Duration};
 
 use anyhow::{Context as _, Result};
 use gpui_kit::{
@@ -22,6 +22,7 @@ use rustex_collab::SharedText;
 use rustex_language::{Builtin, Snippet};
 use rustex_project::TextEdit;
 use rustex_typeset::Problem;
+use similar::{DiffTag, TextDiff};
 
 use crate::{
     language_server::{LanguageFeatures, Offered},
@@ -278,6 +279,24 @@ impl SharedEditor {
                 state.set_selected_range(caret..caret, cx);
             });
         }
+    }
+
+    /// Like [`Self::replace_text`] for changes in many places. Comments and
+    /// the carets of others between them stay where they are.
+    pub fn change_lines(&mut self, new: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.read_only {
+            return;
+        }
+        let edits = line_edits(&self.doc.text(), new);
+        self.state.update(cx, |state, cx| {
+            let mut caret = state.cursor();
+            // From the back, so that the places of the others stay right.
+            for edit in edits.iter().rev() {
+                caret = edit.map_offset(caret);
+                apply_edit(state, edit, window, cx);
+            }
+            state.set_selected_range(caret..caret, cx);
+        });
     }
 
     /// Puts text in the place of the selection, as if typed.
@@ -848,6 +867,45 @@ fn paint_name(
         cx,
     )
     .ok();
+}
+
+/// What to change in which lines, from the first to the last. All places are
+/// those in `old`.
+fn line_edits(old: &str, new: &str) -> Vec<TextEdit> {
+    let difference = TextDiff::configure()
+        // A rough result is better than a window that hangs.
+        .timeout(Duration::from_millis(500))
+        .diff_lines(old, new);
+    let starts = |text: &str| {
+        let mut end = 0;
+        let ends = text.split_inclusive('\n').map(move |line| {
+            end += line.len();
+            end
+        });
+        iter::once(0).chain(ends).collect::<Vec<_>>()
+    };
+    let (old_starts, new_starts) = (starts(old), starts(new));
+    let edit = |old_lines: Range<usize>, new_lines: Range<usize>| {
+        let range = old_starts[old_lines.start]..old_starts[old_lines.end];
+        let text = &new[new_starts[new_lines.start]..new_starts[new_lines.end]];
+        TextEdit::new(range.clone(), text).trimmed(&old[range])
+    };
+    let mut edits = Vec::new();
+    for operation in difference.ops() {
+        let (tag, old_lines, new_lines) = operation.as_tag_tuple();
+        if tag == DiffTag::Equal {
+            continue;
+        }
+        if old_lines.len() == new_lines.len() {
+            // Such as lines that are only indented.
+            let pairs = old_lines.zip(new_lines);
+            edits.extend(pairs.map(|(a, b)| edit(a..a + 1, b..b + 1)));
+        } else {
+            edits.push(edit(old_lines, new_lines));
+        }
+    }
+    edits.retain(|it| !it.is_empty());
+    edits
 }
 
 fn apply_edit(

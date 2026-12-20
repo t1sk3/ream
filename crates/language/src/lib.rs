@@ -1,6 +1,8 @@
 //! A client for language servers such as tinymist and texlab.
 
 mod builtin;
+pub mod format;
+pub mod names;
 mod snippet;
 pub mod structure;
 mod text;

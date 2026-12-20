@@ -38,10 +38,10 @@ use crate::{
     },
     tools::Tools,
     workspace::{
-        AddComment, BuildNow, CloseTab, ExportPdf, FitPreview, GoToHeading, GoToLine,
+        AddComment, BuildNow, CloseTab, ExportPdf, FitPreview, Format, GoToHeading, GoToLine,
         InsertCitation, InsertReference, NewDocument, NextProblem, NextTab, OpenFile, OpenFolder,
-        PreviousProblem, PreviousTab, Quit, Save, SaveAs, ShowInPreview, Start, ToggleAppearance,
-        ToggleChat, Workspace, ZoomIn, ZoomOut,
+        PreviousProblem, PreviousTab, Quit, Rename, Save, SaveAs, ShowInPreview, Start,
+        ToggleAppearance, ToggleChat, Workspace, ZoomIn, ZoomOut,
     },
 };
 
@@ -184,6 +184,8 @@ fn init(settings: Settings, cx: &mut App) {
         KeyBinding::new("ctrl-pageup", PreviousTab, None),
         KeyBinding::new("ctrl-tab", NextTab, None),
         KeyBinding::new("ctrl-shift-tab", PreviousTab, None),
+        KeyBinding::new("f2", Rename, None),
+        KeyBinding::new("shift-alt-f", Format, None),
         KeyBinding::new("f8", NextProblem, None),
         KeyBinding::new("shift-f8", PreviousProblem, None),
         KeyBinding::new(key!("shift-d"), ToggleAppearance, None),

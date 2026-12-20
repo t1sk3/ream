@@ -43,6 +43,8 @@ ureq = { version = "3", default-features = false, features = ["platform-verifier
 zip = { version = "9", default-features = false, features = ["deflate"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "io-util"] }
 similar = "2"
+tex-fmt = "=0.5.8"
+typstyle-core = "=0.15.4"
 tempfile = "3"
 trash = "5"
 url = "2"

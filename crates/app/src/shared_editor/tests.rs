@@ -214,3 +214,21 @@ fn a_cancelled_composition_changes_nothing(cx: &mut TestAppContext) {
     session.type_text("y", cx);
     session.expect("xayb", cx);
 }
+
+#[test]
+fn changed_lines_become_small_edits() {
+    let check = |old: &str, new: &str, count: usize| {
+        let edits = super::line_edits(old, new);
+        assert_eq!(edits.len(), count, "{edits:?}");
+        let mut text = old.to_string();
+        for edit in edits.iter().rev() {
+            text.replace_range(edit.range.clone(), &edit.new_text);
+        }
+        assert_eq!(text, new);
+    };
+    check("a\nb\nc\nd", "  a\nb\n  c\nd", 2);
+    check("a\nb\nc\n", "a\nx\ny\nc\n", 1);
+    check("", "a\n", 1);
+    check("a\n\n\nb", "", 1);
+    check("é\n", "é\n", 0);
+}

@@ -62,6 +62,7 @@ mod library;
 mod outline;
 mod picker;
 mod recent;
+mod rename;
 mod session_chat;
 mod sharing;
 mod viewers;
@@ -111,6 +112,8 @@ gpui_kit::actions!(
         InsertCitation,
         InsertReference,
         ToggleOutline,
+        Rename,
+        Format,
         NextTab,
         PreviousTab,
         NextProblem,
@@ -1053,6 +1056,42 @@ impl Workspace {
     /// Nothing is open at all.
     fn is_start_page(&self) -> bool {
         self.folder.is_none() && self.tab_count() == 0
+    }
+
+    fn format_document(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(document) = self.active_document().cloned() else {
+            return;
+        };
+        if self.is_viewer(cx) {
+            return;
+        }
+        let text = document.read(cx).text(cx);
+        let language = language_of(&document.read(cx).place());
+        let work = cx.background_spawn({
+            let text = text.clone();
+            async move { rustex_language::format::format(&text, language) }
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = work.await;
+            this.update_in(cx, |this, window, cx| {
+                this.status = match result {
+                    // Whoever types now can try again.
+                    Ok(_) if document.read(cx).text(cx) != text => {
+                        "Not formatted: the text changed meanwhile".into()
+                    }
+                    Ok(new) if new == text => "The layout is tidy already".into(),
+                    Ok(new) => {
+                        let editor = document.read(cx).editor.clone();
+                        editor.update(cx, |it, cx| it.change_lines(&new, window, cx));
+                        "Formatted".into()
+                    }
+                    Err(error) => format!("Not formatted: {error:#}").into(),
+                };
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     fn new_document(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -2128,6 +2167,12 @@ impl Render for Workspace {
             }))
             .on_action(after_menu(cx, |this, _: &InsertReference, window, cx| {
                 this.pick_label(window, cx);
+            }))
+            .on_action(after_menu(cx, |this, _: &Format, window, cx| {
+                this.format_document(window, cx);
+            }))
+            .on_action(after_menu(cx, |this, _: &Rename, window, cx| {
+                this.ask_for_new_name(window, cx);
             }))
             .on_action(cx.listener(|this, _: &ToggleOutline, _, cx| this.toggle_outline(cx)))
             .on_action(after_menu(cx, |this, _: &NextTab, window, cx| {

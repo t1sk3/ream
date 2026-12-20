@@ -151,7 +151,7 @@ fn parts(text: &str, language: &str) -> Vec<(usize, Part)> {
 }
 
 /// Comments and literal text as spaces, so that places stay the same.
-fn only_code(text: &str, language: &str) -> String {
+pub(crate) fn only_code(text: &str, language: &str) -> String {
     let mut code = text.as_bytes().to_vec();
     let mut blank = |range: Range<usize>| {
         for byte in &mut code[range] {
@@ -209,7 +209,7 @@ fn only_code(text: &str, language: &str) -> String {
 }
 
 /// The inside of the braces that open at `at`.
-fn group(text: &str, at: usize) -> Option<&str> {
+pub(crate) fn group(text: &str, at: usize) -> Option<&str> {
     let rest = text.get(at..)?.strip_prefix('{')?;
     let mut depth = 0;
     let mut escaped = false;
