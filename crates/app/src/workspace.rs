@@ -62,6 +62,7 @@ mod import;
 mod insert_code;
 mod insert_files;
 mod library;
+mod new_project;
 mod outline;
 mod picker;
 mod recent;
@@ -93,6 +94,7 @@ gpui_kit::actions!(
         ZoomOut,
         FitPreview,
         NewDocument,
+        NewFromTemplate,
         SaveAs,
         ToggleAutosave,
         ToggleLog,
@@ -2211,6 +2213,9 @@ impl Render for Workspace {
                 } else if let Some(preview) = this.active_preview(cx) {
                     preview.update(cx, |preview, cx| preview.fit(cx));
                 }
+            }))
+            .on_action(after_menu(cx, |this, _: &NewFromTemplate, window, cx| {
+                this.pick_template(window, cx);
             }))
             .on_action(after_menu(cx, |this, _: &NewDocument, window, cx| {
                 this.new_document(window, cx);

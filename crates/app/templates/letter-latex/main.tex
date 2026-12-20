@@ -1,0 +1,34 @@
+\documentclass[11pt, a4paper, parskip=half, foldmarks=false]{scrlttr2}
+
+\usepackage{iftex}
+\ifPDFTeX % Other engines have all letters by default.
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\fi
+\usepackage[@BABEL@]{babel}
+
+\setkomavar{fromname}{@AUTHOR@}
+\setkomavar{fromaddress}{Your Street 1\\1234 AB Your City}
+\setkomavar{signature}{@AUTHOR@}
+\setkomavar{subject}{What this letter is about}
+\setkomavar{date}{\today}
+
+\begin{document}
+
+\begin{letter}{%
+    Name of the Recipient\\
+    Their Street 2\\
+    5678 CD Their City%
+  }
+
+  \opening{Dear Sir or Madam,}
+
+  Say why you are writing in the first paragraph.
+
+  Give the details in the next one, and end with what you would like to happen.
+
+  \closing{Yours faithfully,}
+
+\end{letter}
+
+\end{document}

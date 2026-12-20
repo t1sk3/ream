@@ -16,6 +16,7 @@ mod settings;
 mod shared_editor;
 mod spelling;
 mod table;
+mod templates;
 mod text_commands;
 mod tools;
 mod viewer;
@@ -42,9 +43,9 @@ use crate::{
     workspace::{
         AddComment, BuildNow, CloseTab, ExportPdf, FitPreview, Format, GoToHeading, GoToLine,
         InsertCitation, InsertEquation, InsertReference, InsertSymbol, InsertTable, NewDocument,
-        NextMistake, NextProblem, NextTab, OpenFile, OpenFolder, PreviousProblem, PreviousTab,
-        Quit, Rename, Save, SaveAs, ShowInPreview, Start, ToggleAppearance, ToggleChat, Workspace,
-        ZoomIn, ZoomOut,
+        NewFromTemplate, NextMistake, NextProblem, NextTab, OpenFile, OpenFolder, PreviousProblem,
+        PreviousTab, Quit, Rename, Save, SaveAs, ShowInPreview, Start, ToggleAppearance,
+        ToggleChat, Workspace, ZoomIn, ZoomOut,
     },
 };
 
@@ -157,6 +158,7 @@ fn init(settings: Settings, cx: &mut App) {
     Tools::init(None, cx);
     cx.bind_keys([
         KeyBinding::new(key!("n"), NewDocument, None),
+        KeyBinding::new(key!("shift-n"), NewFromTemplate, None),
         KeyBinding::new(key!("shift-s"), SaveAs, None),
         KeyBinding::new(key!("shift-b"), BuildNow, None),
         KeyBinding::new(key!("s"), Save, None),

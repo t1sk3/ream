@@ -165,7 +165,7 @@ fn is_number(cell: &str) -> bool {
     cell.chars().any(|it| it.is_ascii_digit()) && cell.parse::<f64>().is_ok()
 }
 
-fn escape_latex(text: &str) -> String {
+pub fn escape_latex(text: &str) -> String {
     let mut escaped = String::new();
     for char in text.trim().chars() {
         match char {

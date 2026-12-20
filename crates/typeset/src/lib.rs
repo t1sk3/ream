@@ -11,6 +11,7 @@ mod problem;
 mod process;
 pub mod svg;
 mod synctex;
+pub mod template;
 pub mod typst;
 pub mod typst_program;
 

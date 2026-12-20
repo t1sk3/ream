@@ -190,7 +190,7 @@ pub fn language_of(stated: Stated, cx: &App) -> Option<&'static Language> {
 }
 
 /// For documents that do not say theirs.
-fn usual_language(cx: &App) -> Option<&'static Language> {
+pub fn usual_language(cx: &App) -> Option<&'static Language> {
     let chosen = language_for(&cx.global::<Settings>().spelling);
     let system = || {
         let names = ["LC_ALL", "LC_MESSAGES", "LANG"];

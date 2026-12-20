@@ -1,0 +1,68 @@
+\documentclass[aspectratio=169, 11pt]{beamer}
+
+% Others are Madrid, Berlin or Copenhagen, for example.
+\usetheme{default}
+\usecolortheme{dove}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+
+\usepackage{iftex}
+\ifPDFTeX % Other engines have all letters by default.
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\fi
+\usepackage[@BABEL@]{babel}
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+
+\title{The Title of Your Talk}
+\subtitle{A subtitle, if you need one}
+\author{@AUTHOR@}
+\date{\today}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\begin{frame}{Outline}
+  \tableofcontents
+\end{frame}
+
+\section{Introduction}
+
+\begin{frame}{One message for each slide}
+  \begin{itemize}
+    \item Say it in the title.
+    \item Support it with a few short points.
+    \item<2-> Show some of them later, as a step of their own.
+  \end{itemize}
+\end{frame}
+
+\section{Results}
+
+\begin{frame}{Two things side by side}
+  \begin{columns}
+    \begin{column}{0.48\textwidth}
+      A short explanation goes here, next to the formula or picture that it is
+      about.
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{equation*}
+        \bar{x} = \frac{1}{n} \sum_{i=1}^{n} x_i
+      \end{equation*}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\section{Conclusion}
+
+\begin{frame}{What to remember}
+  \begin{block}{The main point}
+    End with the one thing that everybody should take home.
+  \end{block}
+\end{frame}
+
+\end{document}

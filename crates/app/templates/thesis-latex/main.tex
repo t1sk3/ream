@@ -1,0 +1,67 @@
+\documentclass[11pt, a4paper]{report}
+
+\usepackage{iftex}
+\ifPDFTeX % Other engines have all letters by default.
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\fi
+% The language decides on hyphenation, dates and headings such as "Chapter".
+\usepackage[@BABEL@]{babel}
+\usepackage[left=3cm, right=2.5cm, top=2.5cm, bottom=3cm]{geometry}
+\usepackage{microtype}
+\usepackage{setspace}
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[numbers]{natbib}
+\usepackage[hidelinks]{hyperref}
+
+\onehalfspacing
+
+\begin{document}
+
+\begin{titlepage}
+  \centering
+  \vspace*{3cm}
+  {\Huge\bfseries The Title of Your Thesis\par}
+  \vspace{2cm}
+  {\Large @AUTHOR@\par}
+  \vfill
+  A thesis submitted for the degree of\\
+  Master of Science\par
+  \vspace{1cm}
+  Supervisor: Name of Your Supervisor\par
+  \vspace{1cm}
+  Name of Your University\\
+  \today
+\end{titlepage}
+
+\pagenumbering{roman}
+
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+
+Summarise the whole thesis on one page: the question, the method, the results
+and what they mean.
+
+\tableofcontents
+
+\clearpage
+\pagenumbering{arabic}
+
+\input{chapters/introduction}
+\input{chapters/background}
+\input{chapters/method}
+\input{chapters/results}
+\input{chapters/conclusion}
+
+\clearpage
+\phantomsection
+\addcontentsline{toc}{chapter}{\bibname}
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\appendix
+\input{chapters/appendix}
+
+\end{document}

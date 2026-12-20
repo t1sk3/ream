@@ -22,7 +22,7 @@ use rustex_typeset::{
     fonts::{self, Origin, families, is_font},
 };
 
-use super::Workspace;
+use super::{Workspace, new_project::universe};
 use crate::languages::language_of;
 
 /// More would be slow to draw, and nobody reads that far.
@@ -152,11 +152,7 @@ impl PackageList {
                 this.search(cx);
             }
         });
-        let catalog = cx.background_spawn(async move {
-            let folder = dirs::cache_dir().context("there is no place for the list")?;
-            let file = folder.join("rustex").join("typst-packages.json");
-            Catalog::load(&file, typst.as_ref())
-        });
+        let catalog = cx.background_spawn(async move { universe(typst.as_ref()) });
         cx.spawn(async move |this, cx| {
             let catalog = catalog.await;
             this.update(cx, |this, cx| {

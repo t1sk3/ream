@@ -70,6 +70,7 @@ Opening a `.tex` file builds it. Rustex chooses between pdfLaTeX, XeLaTeX and Lu
 | F7 | Go to the next mistake in spelling or grammar |
 | Shift+Alt+F | Format the document |
 | Ctrl+Shift+C, Ctrl+Shift+R | Insert a citation, insert a reference |
+| Ctrl+Shift+N | Start a project from a template |
 | Ctrl+Shift+Y | Insert a symbol or a part of a formula |
 | Ctrl+Shift+E, Ctrl+Shift+T | Insert a numbered equation, insert a table |
 | F8, Shift+F8 | Go to the next or previous problem |
@@ -84,6 +85,8 @@ Opening a `.tex` file builds it. Rustex chooses between pdfLaTeX, XeLaTeX and Lu
 | Ctrl+plus, Ctrl+minus | Zoom the preview; Ctrl+wheel and pinching work too |
 | Ctrl+0 | Fit the preview to its pane |
 | Ctrl+Shift+D | Switch between light and dark mode |
+
+"New from Template…" in the File menu starts a paper, thesis, presentation or letter in LaTeX or Typst, or any template from Typst Universe, in a folder of its own.
 
 The menu bar holds all commands. Settings are in its View and File menus, such as following the system theme and saving automatically. Spelling is checked in the language that the document states, with `#set text(lang: "nl")` in Typst or babel and polyglossia in LaTeX. Rustex offers to download the dictionary; "Spelling and Grammar…" in the Tools menu has all languages and sets the one for documents that state none. Right-click a marked word for suggestions. In English, the grammar is checked too, on your own computer; point at a green line to read what may be wrong. The status bar counts the words, without formulas, code and comments.
 

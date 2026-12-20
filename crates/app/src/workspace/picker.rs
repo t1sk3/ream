@@ -20,7 +20,7 @@ use rustex_language::{
     structure::{Heading, Label, Source},
 };
 
-use super::Workspace;
+use super::{Workspace, new_project::Start};
 use crate::languages::language_of;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -30,6 +30,7 @@ pub(super) enum Pick {
     New(Entry),
     Label(String),
     Symbol(Symbol),
+    Template(Start),
     Heading(Heading),
 }
 
@@ -112,6 +113,14 @@ impl PickList {
     pub(super) fn fill(&mut self, choices: Vec<Choice>, cx: &mut Context<Self>) {
         self.choices = Some(choices);
         self.search(cx);
+    }
+
+    /// Puts more behind those that are there.
+    pub(super) fn add(&mut self, choices: Vec<Choice>, cx: &mut Context<Self>) {
+        let selected = self.selected;
+        self.choices.get_or_insert_default().extend(choices);
+        self.search(cx);
+        self.select(selected, cx);
     }
 
     fn search(&mut self, cx: &mut Context<Self>) {
@@ -271,6 +280,7 @@ impl Workspace {
         let (name, is_source) = match pick {
             Pick::Heading(heading) => return self.go_to_heading(&heading, window, cx),
             Pick::Symbol(symbol) => return self.insert_symbol(&symbol, window, cx),
+            Pick::Template(start) => return self.place_project(start, window, cx),
             Pick::Source(key) => (key, true),
             Pick::New(entry) => match self.import_source(entry, window, cx) {
                 Ok(key) => (key, true),

@@ -1,0 +1,74 @@
+\documentclass[11pt, a4paper]{article}
+
+\usepackage{iftex}
+\ifPDFTeX % Other engines have all letters by default.
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\fi
+% The language decides on hyphenation, dates and headings such as "Figure".
+\usepackage[@BABEL@]{babel}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[numbers]{natbib}
+\usepackage[hidelinks]{hyperref}
+
+\title{The Title of Your Paper}
+\author{@AUTHOR@}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+  Say in a few sentences what you asked, how you looked for an answer, and what
+  you found.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:introduction}
+
+Tell the reader what the problem is and why it matters. Sources are in
+\texttt{references.bib}, and you cite them like this \cite{knuth1984}.
+
+\section{Method}
+\label{sec:method}
+
+Formulas can stand in the text, such as $a^2 + b^2 = c^2$, or on their own:
+\begin{equation}
+  \label{eq:mean}
+  \bar{x} = \frac{1}{n} \sum_{i=1}^{n} x_i
+\end{equation}
+
+\section{Results}
+\label{sec:results}
+
+Table~\ref{tab:results} shows the means that follow from
+equation~\eqref{eq:mean}.
+
+\begin{table}[ht]
+  \centering
+  \caption{An example of a table.}
+  \label{tab:results}
+  \begin{tabular}{lr}
+    \toprule
+    Group & Mean \\
+    \midrule
+    First & 4.2 \\
+    Second & 5.1 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+Answer the question from section~\ref{sec:introduction}.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}

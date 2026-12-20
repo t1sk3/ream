@@ -1722,3 +1722,34 @@ fn grammar_is_checked_in_english(cx: &mut TestAppContext) {
     cx.update(|cx| Spelling::shared(cx).update(cx, |it, cx| it.accept("This is an test.", cx)));
     assert!(mistakes(cx).is_empty());
 }
+
+#[gpui_kit::test]
+fn projects_start_from_templates(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[], cx);
+    let folder = fixture.folder.path().join("my thesis");
+    let template = crate::templates::TEMPLATES
+        .iter()
+        .find(|it| it.title == "Thesis in Typst");
+    let start = new_project::Start::Own(template.unwrap());
+    let create = |cx: &mut TestAppContext| {
+        fixture.update(cx, |this, window, cx| {
+            this.create_project(start.clone(), folder.clone(), window, cx);
+        });
+        fixture.finish_build(cx);
+        fixture.update(cx, |this, _, _| this.status.to_string())
+    };
+    assert!(create(cx).starts_with("Created"));
+    let folder = folder.canonicalize().unwrap();
+    let main = folder.join("main.typ");
+    let chapter = folder.join("chapters/method.typ");
+    fixture.update(cx, |this, window, cx| {
+        assert_eq!(this.folder, Some(folder.clone()));
+        let document = this.active_document().unwrap().read(cx);
+        assert_eq!(document.path(), Some(main.as_path()));
+        this.open_path(&chapter, window, cx);
+        let document = this.active_document().unwrap().read(cx);
+        assert_eq!(this.main_file_of(document, cx), Some(main.clone()));
+    });
+    // The second one needs another name.
+    assert!(create(cx).contains("is there already"));
+}

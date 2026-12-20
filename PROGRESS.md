@@ -2,7 +2,7 @@
 
 <!-- progress -->
 ```text
-Everything   ████████████████████████░░░░░░  82%  70 of 85 steps
+Everything   █████████████████████████░░░░░  83%  71 of 85 steps
 
 0 █████████████████░░░  6/7  foundation and risk checks
 1 ████████████████████ 21/21 MVP
@@ -10,7 +10,7 @@ Everything   ██████████████████████�
 3 ████████████████████  7/7  AI chat over ACP
 4 ████████████████████ 11/11 serverless collaboration
 5 ░░░░░░░░░░░░░░░░░░░░  0/5  always available
-6 █████████████████░░░ 20/23 complete writing environment
+6 ██████████████████░░ 21/23 complete writing environment
 7 ░░░░░░░░░░░░░░░░░░░░  0/6  packaging and 1.0
 ```
 <!-- /progress -->
@@ -111,7 +111,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - [x] Grammar in English, checked on the computer itself with Harper, with corrections in the right-click menu and the reason beside the mouse. On 55,000 words of the LaTeX manuals it made about 20 remarks, most of them from a rule that is now off.
 - [x] Symbols and parts of formulas from a list that can be searched, tables by size, and numbered equations, with places to fill in. LaTeX documents get the packages that these need. Typst and pdfLaTeX compiled every symbol.
 - [x] Pasting pictures and files: a copy goes into the project, and the code into the text.
-- [ ] Templates for papers, theses, slides and letters
+- [x] Templates for papers, theses, slides and letters, each in LaTeX and Typst, and all templates on Typst Universe. Ours compile with Typst, pdfLaTeX, XeLaTeX and LuaLaTeX; not tried with Tectonic. Choosing the place in the system's own dialog was not tried.
 - [ ] Git status, diff, commit and push; export to PNG and SVG for Typst
 - [ ] Settings window, more themes, own shortcuts, command palette, Vim mode, accessibility
 
