@@ -1,12 +1,15 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs, io,
+    ops::RangeInclusive,
     path::{Path, PathBuf},
+    rc::Rc,
 };
 
 use gpui_kit::{
-    App, Global, Window,
-    component::{ActiveTheme as _, Theme, ThemeMode},
+    App, Global, SharedString, Window,
+    component::{ActiveTheme as _, Theme, ThemeConfig, ThemeMode, ThemeRegistry},
+    px,
 };
 use serde::{Deserialize, Serialize};
 
@@ -20,10 +23,20 @@ pub enum Appearance {
     Dark,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub appearance: Appearance,
+    /// Names of themes. Empty for the usual ones.
+    pub light_theme: String,
+    pub dark_theme: String,
+    /// In pixels. `None` for the usual sizes.
+    pub text_size: Option<f32>,
+    pub interface_size: Option<f32>,
+    /// For the source text. Empty for the usual one.
+    pub font: String,
+    /// The keys of commands, by the names of their actions. Empty for none.
+    pub shortcuts: BTreeMap<String, String>,
     /// Darken preview pages in dark mode.
     pub dim_pages: bool,
     /// Save shortly after each change.
@@ -113,12 +126,63 @@ impl Settings {
 
 /// Colours the interface and the source text as the settings say.
 pub fn apply_appearance(window: &mut Window, cx: &mut App) {
+    let Settings {
+        light_theme,
+        dark_theme,
+        text_size,
+        interface_size,
+        font,
+        ..
+    } = cx.global::<Settings>().clone();
+    let registry = ThemeRegistry::global(cx);
+    let find = |name: &str, usual: &Rc<ThemeConfig>| {
+        let known = registry.themes().get(name);
+        let known = known.filter(|it| it.mode == usual.mode);
+        known.unwrap_or(usual).clone()
+    };
+    let light = find(&light_theme, registry.default_light_theme());
+    let dark = find(&dark_theme, registry.default_dark_theme());
+    // Loaded by the change below.
+    let theme = Theme::global_mut(cx);
+    theme.light_theme = light;
+    theme.dark_theme = dark;
     match cx.global::<Settings>().appearance {
         Appearance::System => Theme::sync_system_appearance(Some(window), cx),
         Appearance::Light => Theme::change(ThemeMode::Light, Some(window), cx),
         Appearance::Dark => Theme::change(ThemeMode::Dark, Some(window), cx),
     }
+    // Without its font, text cannot be drawn at all.
+    let font = if !font.is_empty() && cx.text_system().all_font_names().contains(&font) {
+        font.into()
+    } else {
+        cx.global::<UsualFont>().0.clone()
+    };
+    Theme::update(cx, |theme| {
+        let size = |size: Option<f32>, usual: f32, range: RangeInclusive<f32>| {
+            px(size.unwrap_or(usual).clamp(*range.start(), *range.end()))
+        };
+        theme.mono_font_size = size(text_size, TEXT_SIZE, TEXT_SIZES);
+        theme.font_size = size(interface_size, INTERFACE_SIZE, INTERFACE_SIZES);
+        theme.mono_font_family = font;
+    });
     window.refresh();
+}
+
+pub const TEXT_SIZE: f32 = 13.;
+pub const TEXT_SIZES: RangeInclusive<f32> = 8.0..=40.;
+pub const INTERFACE_SIZE: f32 = 16.;
+pub const INTERFACE_SIZES: RangeInclusive<f32> = 12.0..=28.;
+
+/// For source text, as the system has it.
+struct UsualFont(SharedString);
+
+impl Global for UsualFont {}
+
+/// Before the first window.
+pub fn init(settings: Settings, cx: &mut App) {
+    cx.set_global(settings);
+    cx.set_global(UsualFont(cx.theme().mono_font_family.clone()));
+    crate::themes::load(cx);
 }
 
 pub fn set_appearance(appearance: Appearance, window: &mut Window, cx: &mut App) {

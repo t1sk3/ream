@@ -70,6 +70,8 @@ Opening a `.tex` file builds it. Rustex chooses between pdfLaTeX, XeLaTeX and Lu
 | F7 | Go to the next mistake in spelling or grammar |
 | Shift+Alt+F | Format the document |
 | Ctrl+Shift+C, Ctrl+Shift+R | Insert a citation, insert a reference |
+| Ctrl+Shift+P | Search in all commands |
+| Ctrl+, | Settings: themes, sizes, spelling and your own shortcuts |
 | Ctrl+Shift+N | Start a project from a template |
 | Ctrl+Shift+Y | Insert a symbol or a part of a formula |
 | Ctrl+Shift+E, Ctrl+Shift+T | Insert a numbered equation, insert a table |

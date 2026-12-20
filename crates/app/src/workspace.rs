@@ -66,6 +66,7 @@ mod library;
 mod new_project;
 mod outline;
 mod picker;
+mod preferences;
 mod recent;
 mod rename;
 mod session_chat;
@@ -90,6 +91,8 @@ gpui_kit::actions!(
         ExportPng,
         ExportSvg,
         ToggleGit,
+        ShowCommands,
+        ShowSettings,
         ShowInPreview,
         CloseTab,
         Quit,
@@ -2242,6 +2245,12 @@ impl Render for Workspace {
             }))
             .on_action(cx.listener(|this, _: &OpenFolder, window, cx| {
                 this.ask_for_path(true, window, cx);
+            }))
+            .on_action(after_menu(cx, |this, _: &ShowCommands, window, cx| {
+                this.pick_command(window, cx);
+            }))
+            .on_action(after_menu(cx, |this, _: &ShowSettings, window, cx| {
+                this.open_preferences(window, cx);
             }))
             .on_action(after_menu(cx, |this, _: &ToggleGit, window, cx| {
                 this.toggle_git(window, cx);

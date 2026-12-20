@@ -1,15 +1,15 @@
 //! The menu bar. macOS shows it at the top of the screen, we do elsewhere.
 
 use gpui_kit::{
-    App, BorrowAppContext as _, Menu, MenuItem, OsAction,
-    base::input::{Copy, Cut, Paste, Redo, Replace, Search, SelectAll, Undo},
+    Action, App, BorrowAppContext as _, Menu, MenuItem, OsAction,
+    base::input::{Copy, Cut, Paste, Redo, Replace, Search, SelectAll, ShowCompletions, Undo},
     component::GlobalState,
 };
 
 use crate::{settings::Appearance, shared_editor as ed, workspace as ws};
 
 /// What decides which items are available and checked.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct MenuState {
     pub has_document: bool,
     pub has_preview: bool,
@@ -42,7 +42,11 @@ fn menus(state: &MenuState) -> Vec<Menu> {
     let mut menus = Vec::new();
     if cfg!(target_os = "macos") {
         // The first menu always has the name of the program.
-        menus.push(Menu::new("Rustex").items([MenuItem::action("Quit Rustex", ws::Quit)]));
+        menus.push(Menu::new("Rustex").items([
+            MenuItem::action("Settings…", ws::ShowSettings),
+            line(),
+            MenuItem::action("Quit Rustex", ws::Quit),
+        ]));
     }
     let mut file = vec![
         MenuItem::action("New", ws::NewDocument),
@@ -61,7 +65,11 @@ fn menus(state: &MenuState) -> Vec<Menu> {
         document(MenuItem::action("Close Tab", ws::CloseTab)),
     ];
     if !cfg!(target_os = "macos") {
-        file.push(MenuItem::action("Quit", ws::Quit));
+        file.extend([
+            line(),
+            MenuItem::action("Settings…", ws::ShowSettings),
+            MenuItem::action("Quit", ws::Quit),
+        ]);
     }
     menus.extend([
         Menu::new("File").items(file),
@@ -124,6 +132,8 @@ fn menus(state: &MenuState) -> Vec<Menu> {
             )),
         ]),
         Menu::new("View").items([
+            MenuItem::action("All Commands…", ws::ShowCommands),
+            line(),
             MenuItem::action("Outline", ws::ToggleOutline)
                 .checked(state.shows_outline)
                 .disabled(!state.has_folder),
@@ -181,4 +191,86 @@ fn menus(state: &MenuState) -> Vec<Menu> {
         ]),
     ]);
     menus
+}
+
+/// Something that the user can ask for.
+pub struct Command {
+    /// The menu that it is in.
+    pub menu: String,
+    pub title: String,
+    pub action: Box<dyn Action>,
+    pub is_on: bool,
+    pub is_available: bool,
+}
+
+impl Command {
+    /// The rest has keys that everyone knows, from the interface library.
+    pub fn is_ours(&self) -> bool {
+        let name = self.action.name();
+        let is_ours = name.starts_with("rustex::") || name.starts_with("editor::");
+        is_ours || self.action.partial_eq(&ShowCompletions)
+    }
+}
+
+/// Everything in the menus, and what has only keys.
+pub fn commands(state: &MenuState) -> Vec<Command> {
+    let mut commands = Vec::new();
+    for menu in menus(state) {
+        let name = menu.name.to_string();
+        for item in menu.items {
+            if let MenuItem::Action {
+                name: title,
+                action,
+                checked,
+                disabled,
+                ..
+            } = item
+            {
+                commands.push(Command {
+                    menu: name.clone(),
+                    title: title.trim_end_matches('…').to_string(),
+                    action,
+                    is_on: checked,
+                    is_available: !disabled,
+                });
+            }
+        }
+        let more: Vec<(&str, Box<dyn Action>)> = match name.as_str() {
+            "Edit" => vec![
+                ("Duplicate Line Up", Box::new(ed::DuplicateLineUp)),
+                ("New Line Below", Box::new(ed::InsertLineBelow)),
+                ("Show Suggestions", Box::new(ShowCompletions)),
+            ],
+            "View" => vec![(
+                "Switch Between Light and Dark",
+                Box::new(ws::ToggleAppearance),
+            )],
+            _ => Vec::new(),
+        };
+        commands.extend(more.into_iter().map(|(title, action)| Command {
+            menu: name.clone(),
+            title: title.into(),
+            action,
+            is_on: false,
+            is_available: state.has_document || name != "Edit",
+        }));
+    }
+    commands
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use super::*;
+
+    #[test]
+    fn every_command_has_a_title_of_its_own() {
+        let commands = commands(&MenuState::default());
+        let names: HashSet<_> = commands.iter().map(|it| it.action.name()).collect();
+        assert_eq!(names.len(), commands.len());
+        // With the menu, as the list of commands shows them.
+        let titles: HashSet<_> = commands.iter().map(|it| (&it.menu, &it.title)).collect();
+        assert_eq!(titles.len(), commands.len());
+    }
 }

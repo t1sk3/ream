@@ -2,7 +2,7 @@
 
 <!-- progress -->
 ```text
-Everything   █████████████████████████░░░░░  84%  73 of 86 steps
+Everything   █████████████████████████░░░░░  84%  74 of 88 steps
 
 0 █████████████████░░░  6/7  foundation and risk checks
 1 ████████████████████ 21/21 MVP
@@ -10,7 +10,7 @@ Everything   ██████████████████████�
 3 ████████████████████  7/7  AI chat over ACP
 4 ████████████████████ 11/11 serverless collaboration
 5 ░░░░░░░░░░░░░░░░░░░░  0/5  always available
-6 ███████████████████░ 23/24 complete writing environment
+6 ██████████████████░░ 24/26 complete writing environment
 7 ░░░░░░░░░░░░░░░░░░░░  0/6  packaging and 1.0
 ```
 <!-- /progress -->
@@ -114,7 +114,9 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - [x] Templates for papers, theses, slides and letters, each in LaTeX and Typst, and all templates on Typst Universe. Ours compile with Typst, pdfLaTeX, XeLaTeX and LuaLaTeX; not tried with Tectonic. Choosing the place in the system's own dialog was not tried.
 - [x] Git: a panel with the changed files and their differences, commit, push and pull, through the installed `git`. Conflicts are solved in the editor by hand. Tried in a window on Linux with a repository on the same computer, not with GitHub or a password
 - [x] Export the pages as PNG and SVG, for both Typst and LaTeX. Choosing the place in the system's own dialog is untried
-- [ ] Settings window, more themes, own shortcuts, command palette, Vim mode, accessibility
+- [x] Settings window with nine more colour themes (two of them with high contrast), sizes and the font of the text, and own shortcuts. A list of all commands to search in, with Ctrl+Shift+P
+- [ ] Vim mode
+- [ ] Accessibility: keyboard and screen reader
 
 ## Findings
 
@@ -187,6 +189,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 
 - Tectonic cannot run LuaLaTeX; Rustex warns and it uses XeLaTeX. Its biblatex 3.17 refuses the Biber of current systems (tried with 2.22). There is no Biber 2.17 for Linux and Windows on ARM. Tectonic cannot use Biber if the name of the main file has spaces, which Rustex says.
 - Tectonic's own package downloads show no progress, only a note that the first build takes long.
+- A shortcut is one key with Ctrl, Alt and the like, or a function key; not several after each other. Themes of the user's own cannot be loaded.
 - Git has no history view, branches or undo in Rustex. Documents have to be saved before their changes show in the panel.
 - An edit that was accepted without asking can be undone only in an open document.
 - Extra edits of a chosen completion, such as added imports, are dropped.

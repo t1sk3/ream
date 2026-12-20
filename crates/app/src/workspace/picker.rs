@@ -1,9 +1,9 @@
 //! Lists to search and choose from: sources, labels and headings.
 
 use gpui_kit::{
-    AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
-    Render, ScrollStrategy, SharedString, StatefulInteractiveElement as _, Styled as _,
-    Subscription, UniformListScrollHandle, WeakEntity, Window,
+    AppContext as _, Context, Entity, Focusable as _, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, ScrollStrategy, SharedString, StatefulInteractiveElement as _,
+    Styled as _, Subscription, UniformListScrollHandle, WeakEntity, Window,
     base::input::{MoveDown, MoveUp},
     component::{
         ActiveTheme as _, WindowExt as _,
@@ -21,7 +21,7 @@ use rustex_language::{
 };
 
 use super::{Workspace, new_project::Start};
-use crate::languages::language_of;
+use crate::{languages::language_of, menus::commands, shortcuts};
 
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Pick {
@@ -32,6 +32,8 @@ pub(super) enum Pick {
     Symbol(Symbol),
     Template(Start),
     Heading(Heading),
+    /// The name of an action.
+    Command(&'static str),
 }
 
 #[derive(Debug, Clone)]
@@ -239,6 +241,26 @@ impl Workspace {
         list.update(cx, |list, cx| list.fill(choices, cx));
     }
 
+    /// Everything that can be done now.
+    pub(super) fn pick_command(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let state = self.menu_state.clone().unwrap_or_default();
+        let list = self.open_picker("All commands", "", window, cx);
+        let choices = commands(&state)
+            .into_iter()
+            .filter(|it| it.is_available && !it.action.partial_eq(&super::ShowCommands));
+        let choices = choices.map(|it| {
+            let name = it.action.name();
+            let mut details = vec![it.menu];
+            details.extend(shortcuts::keys_of(name, cx).into_iter().next());
+            if it.is_on {
+                details.push("on".into());
+            }
+            Choice::new(it.title, details.join(" · "), Pick::Command(name))
+        });
+        let choices = choices.collect();
+        list.update(cx, |list, cx| list.fill(choices, cx));
+    }
+
     pub(super) fn open_picker(
         &self,
         title: &'static str,
@@ -278,6 +300,18 @@ impl Workspace {
 
     pub(super) fn picked(&mut self, pick: Pick, window: &mut Window, cx: &mut Context<Self>) {
         let (name, is_source) = match pick {
+            Pick::Command(name) => {
+                // Many commands are for the text.
+                let focus = match self.active_document() {
+                    Some(it) => it.read(cx).editor.focus_handle(cx),
+                    None => self.focus.clone(),
+                };
+                window.focus(&focus, cx);
+                if let Ok(action) = cx.build_action(name, None) {
+                    window.dispatch_action(action, cx);
+                }
+                return;
+            }
             Pick::Heading(heading) => return self.go_to_heading(&heading, window, cx),
             Pick::Symbol(symbol) => return self.insert_symbol(&symbol, window, cx),
             Pick::Template(start) => return self.place_project(start, window, cx),
@@ -303,7 +337,7 @@ impl Workspace {
             let (range, code) = builtin.reference(&text, caret, &name, is_source);
             editor.replace_range(range, &code, window, cx);
         });
-        window.focus(&gpui_kit::Focusable::focus_handle(editor.read(cx), cx), cx);
+        window.focus(&editor.focus_handle(cx), cx);
     }
 }
 

@@ -1,0 +1,494 @@
+//! The dialog with all settings.
+
+use gpui_kit::{
+    AnyElement, App, AppContext as _, Context, IntoElement, Keystroke, ParentElement as _, Render,
+    SharedString, Styled as _, Subscription, WeakEntity, Window,
+    component::{
+        ActiveTheme as _, Selectable as _, Sizable as _, ThemeMode, WindowExt as _,
+        button::{Button, ButtonVariants as _},
+        setting::{
+            NumberFieldOptions, SettingField, SettingGroup, SettingItem, SettingPage,
+            Settings as SettingsView,
+        },
+    },
+    div,
+    prelude::FluentBuilder as _,
+    px,
+};
+
+use super::Workspace;
+use crate::{
+    menus::{Command, MenuState, commands},
+    settings::{
+        Appearance, INTERFACE_SIZE, INTERFACE_SIZES, Settings, TEXT_SIZE, TEXT_SIZES,
+        apply_appearance,
+    },
+    shortcuts,
+    spelling::{self, Spelling},
+    themes,
+};
+
+pub(super) struct Preferences {
+    workspace: WeakEntity<Workspace>,
+    /// Names of fonts, for the source text.
+    fonts: Vec<SharedString>,
+    commands: Vec<Command>,
+    /// The command that gets the next keys.
+    recording: Option<&'static str>,
+    /// What to say about a command.
+    note: Option<(&'static str, SharedString)>,
+    _subscription: Subscription,
+}
+
+impl Workspace {
+    pub(super) fn open_preferences(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let workspace = cx.weak_entity();
+        let view = cx.new(|cx| Preferences::new(workspace, cx));
+        window.open_dialog(cx, move |dialog, window, _| {
+            let room = window.viewport_size();
+            dialog
+                .title("Settings")
+                .w((room.width - px(40.)).min(px(860.)))
+                .child(
+                    div()
+                        .h((room.height - px(200.)).clamp(px(200.), px(560.)))
+                        .child(view.clone()),
+                )
+        });
+    }
+}
+
+/// Windows cannot change while one of them handles a click.
+fn show_appearance(cx: &mut App) {
+    cx.defer(|cx| {
+        for window in cx.windows() {
+            window
+                .update(cx, |_, window, cx| apply_appearance(window, cx))
+                .ok();
+        }
+    });
+}
+
+/// A choice from names.
+fn choice(
+    options: Vec<(SharedString, SharedString)>,
+    get: fn(&Settings) -> SharedString,
+    set: fn(&mut Settings, String),
+) -> SettingField<SharedString> {
+    SettingField::scrollable_dropdown(
+        options,
+        move |cx| get(cx.global::<Settings>()),
+        move |value, cx| {
+            Settings::update(cx, |it| set(it, value.to_string()));
+            show_appearance(cx);
+        },
+    )
+}
+
+fn size(
+    range: std::ops::RangeInclusive<f32>,
+    usual: f32,
+    field: fn(&mut Settings) -> &mut Option<f32>,
+) -> SettingField<f64> {
+    let options = NumberFieldOptions {
+        min: f64::from(*range.start()),
+        max: f64::from(*range.end()),
+        step: 1.,
+    };
+    let get = move |cx: &App| {
+        let mut settings = cx.global::<Settings>().clone();
+        f64::from(field(&mut settings).unwrap_or(usual))
+    };
+    let set = move |value: f64, cx: &mut App| {
+        let value = value as f32;
+        Settings::update(cx, |it| *field(it) = (value != usual).then_some(value));
+        show_appearance(cx);
+    };
+    SettingField::number_input(options, get, set).default_value(f64::from(usual))
+}
+
+/// Whether a font is likely to have letters of one width, by its name.
+fn is_for_code(name: &str) -> bool {
+    let name = name.to_lowercase();
+    let signs = [
+        "mono",
+        "code",
+        "courier",
+        "consol",
+        "menlo",
+        "monaco",
+        "hack",
+        "typewriter",
+        "iosevka",
+        "cascadia",
+        "fixed",
+    ];
+    signs.iter().any(|it| name.contains(it))
+}
+
+impl Preferences {
+    fn new(workspace: WeakEntity<Workspace>, cx: &mut Context<Self>) -> Self {
+        let this = cx.weak_entity();
+        let subscription = cx.intercept_keystrokes(move |event, _, cx| {
+            let keys = event.keystroke.clone();
+            this.update(cx, |this, cx| this.press(&keys, cx)).ok();
+        });
+        let mut fonts = cx.text_system().all_font_names();
+        fonts.retain(|it| is_for_code(it));
+        fonts.sort();
+        fonts.dedup();
+        Self {
+            workspace,
+            fonts: fonts.into_iter().map(Into::into).collect(),
+            commands: commands(&MenuState::default()),
+            recording: None,
+            note: None,
+            _subscription: subscription,
+        }
+    }
+
+    fn title_of(&self, name: &str) -> String {
+        let mut commands = self.commands.iter();
+        let command = commands.find(|it| it.action.name() == name);
+        command.map_or(name.to_string(), |it| it.title.clone())
+    }
+
+    /// What to say after commands lost their keys.
+    fn lost(&self, others: &[&'static str]) -> Option<SharedString> {
+        let others: Vec<_> = others.iter().map(|it| self.title_of(it)).collect();
+        let is_one = others.len() == 1;
+        let has = if is_one { "has" } else { "have" };
+        (!others.is_empty())
+            .then(|| format!("{} now {has} no shortcut.", others.join(" and ")).into())
+    }
+
+    /// The next keys, if we are waiting for some.
+    fn press(&mut self, keys: &Keystroke, cx: &mut Context<Self>) {
+        let Some(name) = self.recording else { return };
+        cx.stop_propagation();
+        if keys.is_modifier_key() {
+            return;
+        }
+        if keys.key == "escape" && !keys.modifiers.modified() {
+            self.recording = None;
+        } else {
+            match shortcuts::set(name, keys, cx) {
+                Ok(others) => {
+                    self.recording = None;
+                    self.note = self.lost(&others).map(|it| (name, it));
+                }
+                // Wait for better ones.
+                Err(problem) => self.note = Some((name, problem)),
+            }
+            self.keys_changed(cx);
+        }
+        cx.notify();
+    }
+
+    fn keys_changed(&self, cx: &mut Context<Self>) {
+        // Menus show them.
+        self.workspace
+            .update(cx, |it, cx| {
+                it.menu_state = None;
+                cx.notify();
+            })
+            .ok();
+        cx.notify();
+    }
+
+    fn render_keys(&self, name: &'static str, cx: &mut Context<Self>) -> AnyElement {
+        let keys = shortcuts::keys_of(name, cx);
+        let is_recording = self.recording == Some(name);
+        let label = if is_recording {
+            "Press the keys…".to_string()
+        } else if keys.is_empty() {
+            "None".into()
+        } else {
+            keys.join("  or  ")
+        };
+        let this = cx.entity();
+        let record = Button::new(SharedString::from(format!("keys-{name}")))
+            .small()
+            .selected(is_recording)
+            .when(keys.is_empty() && !is_recording, |it| it.ghost())
+            .label(label)
+            .accessibility_label(format!("Shortcut of {}", self.title_of(name)))
+            .on_click(move |_, _, cx| {
+                this.update(cx, |this, cx| {
+                    this.note = None;
+                    this.recording = (this.recording != Some(name)).then_some(name);
+                    cx.notify();
+                });
+            });
+        let this = cx.entity();
+        let clear = Button::new(SharedString::from(format!("clear-{name}")))
+            .xsmall()
+            .ghost()
+            .label("Remove")
+            .on_click(move |_, _, cx| {
+                this.update(cx, |this, cx| {
+                    (this.recording, this.note) = (None, None);
+                    shortcuts::clear(name, cx);
+                    this.keys_changed(cx);
+                });
+            });
+        div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .when(!keys.is_empty() && !is_recording, |row| row.child(clear))
+            .child(record)
+            .into_any_element()
+    }
+
+    fn shortcuts_page(&self, cx: &mut Context<Self>) -> SettingPage {
+        let mut groups: Vec<(String, SettingGroup)> = Vec::new();
+        for command in &self.commands {
+            let name = command.action.name();
+            if !command.is_ours() {
+                continue;
+            }
+            let (show, reset) = (cx.entity(), cx.entity());
+            let field = SettingField::<SharedString>::render(move |_, _, cx| {
+                show.update(cx, |this, cx| this.render_keys(name, cx))
+            })
+            .on_reset(
+                move |cx| shortcuts::is_changed(name, cx),
+                move |_, cx| {
+                    reset.update(cx, |this, cx| {
+                        let others = shortcuts::reset(name, cx);
+                        this.recording = None;
+                        this.note = this.lost(&others).map(|it| (name, it));
+                        this.keys_changed(cx);
+                    });
+                },
+            );
+            let note = self.note.as_ref().filter(|it| it.0 == name);
+            let mut item = SettingItem::new(command.title.clone(), field)
+                .keywords(shortcuts::keys_of(name, cx));
+            if let Some((_, note)) = note {
+                item = item.description(note.clone());
+            }
+            if groups.last().is_none_or(|it| it.0 != command.menu) {
+                let group = SettingGroup::new().title(command.menu.clone());
+                groups.push((command.menu.clone(), group));
+            }
+            if let Some((_, group)) = groups.pop() {
+                groups.push((command.menu.clone(), group.item(item)));
+            }
+        }
+        SettingPage::new("Shortcuts")
+            .description("Click a shortcut and press the new keys. Escape keeps the old ones.")
+            .groups(groups.into_iter().map(|it| it.1))
+    }
+
+    fn appearance_page(&self) -> SettingPage {
+        let mode = SettingField::dropdown(
+            vec![
+                ("system".into(), "Same as system".into()),
+                ("light".into(), "Light".into()),
+                ("dark".into(), "Dark".into()),
+            ],
+            |cx| match cx.global::<Settings>().appearance {
+                Appearance::System => "system".into(),
+                Appearance::Light => "light".into(),
+                Appearance::Dark => "dark".into(),
+            },
+            |value, cx| {
+                let appearance = match value.as_ref() {
+                    "light" => Appearance::Light,
+                    "dark" => Appearance::Dark,
+                    _ => Appearance::System,
+                };
+                Settings::update(cx, |it| it.appearance = appearance);
+                show_appearance(cx);
+            },
+        );
+        let with_usual = |usual: &'static str, names: Vec<SharedString>| {
+            let mut options = vec![("".into(), usual.into())];
+            options.extend(names.into_iter().map(|it| (it.clone(), it)));
+            options
+        };
+        let light = choice(
+            with_usual("Rustex Light", themes::names(ThemeMode::Light)),
+            |it| it.light_theme.clone().into(),
+            |it, value| it.light_theme = value,
+        );
+        let dark = choice(
+            with_usual("Rustex Dark", themes::names(ThemeMode::Dark)),
+            |it| it.dark_theme.clone().into(),
+            |it, value| it.dark_theme = value,
+        );
+        let font = choice(
+            with_usual("Usual", self.fonts.clone()),
+            |it| it.font.clone().into(),
+            |it, value| it.font = value,
+        );
+        SettingPage::new("Appearance")
+            .default_open(true)
+            .group(SettingGroup::new().title("Colours").items([
+                SettingItem::new("Appearance", mode),
+                SettingItem::new("Light theme", light),
+                SettingItem::new("Dark theme", dark),
+                SettingItem::new("Dim pages in dark mode", {
+                    switch(|it| &mut it.dim_pages, false, |cx| cx.refresh_windows())
+                }),
+            ]))
+            .group(
+                SettingGroup::new().title("Text").items([
+                    SettingItem::new("Font of the source text", font),
+                    SettingItem::new(
+                        "Size of the source text",
+                        size(TEXT_SIZES, TEXT_SIZE, |it| &mut it.text_size),
+                    ),
+                    SettingItem::new(
+                        "Size of the interface",
+                        size(INTERFACE_SIZES, INTERFACE_SIZE, |it| &mut it.interface_size),
+                    )
+                    .description("Makes menus, buttons and lists larger too."),
+                ]),
+            )
+    }
+
+    fn writing_page(&self) -> SettingPage {
+        let workspace = self.workspace.clone();
+        let dictionaries = {
+            let workspace = workspace.clone();
+            SettingField::<SharedString>::render(move |_, _, _| {
+                let workspace = workspace.clone();
+                Button::new("dictionaries")
+                    .small()
+                    .label("Choose…")
+                    .on_click(move |_, window, cx| {
+                        let stated = workspace.read_with(cx, |it, cx| it.outline.read(cx).stated);
+                        if let Ok(stated) = stated {
+                            spelling::open_dialog(stated, window, cx);
+                        }
+                    })
+            })
+        };
+        let look_again = |cx: &mut App| Spelling::shared(cx).update(cx, |_, cx| cx.notify());
+        SettingPage::new("Writing")
+            .group(
+                SettingGroup::new().title("Files").items([
+                    SettingItem::new(
+                        "Save automatically",
+                        switch(
+                            |it| &mut it.autosave,
+                            false,
+                            move |cx| {
+                                workspace
+                                    .update(cx, |it, cx| it.schedule_autosaves(cx))
+                                    .ok();
+                            },
+                        ),
+                    )
+                    .description("Shortly after every change."),
+                    SettingItem::new(
+                        "Show the outline",
+                        switch(|it| &mut it.hide_outline, true, |cx| cx.refresh_windows()),
+                    ),
+                ]),
+            )
+            .group(
+                SettingGroup::new().title("Language").items([
+                    SettingItem::new(
+                        "Check the spelling",
+                        switch(|it| &mut it.no_spelling, true, look_again),
+                    ),
+                    SettingItem::new(
+                        "Check the grammar",
+                        switch(|it| &mut it.no_grammar, true, look_again),
+                    )
+                    .description("In English only."),
+                    SettingItem::new("Languages and dictionaries", dictionaries),
+                ]),
+            )
+            .group(
+                SettingGroup::new().title("Help while typing").item(
+                    SettingItem::new(
+                        "Offer better suggestions",
+                        switch(
+                            |it| &mut it.no_server_offer,
+                            true,
+                            |cx| cx.refresh_windows(),
+                        ),
+                    )
+                    .description("Whether to ask about downloading a language server."),
+                ),
+            )
+    }
+
+    fn sharing_page() -> SettingPage {
+        let text = |get: fn(&Settings) -> &String, set: fn(&mut Settings, String)| {
+            SettingField::<SharedString>::input(
+                move |cx| get(cx.global::<Settings>()).clone().into(),
+                move |value, cx| Settings::update(cx, |it| set(it, value.trim().to_string())),
+            )
+        };
+        SettingPage::new("Working together").group(SettingGroup::new().items([
+            SettingItem::new("Your name", text(|it| &it.name, |it, value| it.name = value))
+                .description("Others see it in a shared project and at your comments."),
+            SettingItem::new("Relay", text(|it| &it.relay, |it, value| it.relay = value))
+                .description(
+                    "The address of your own relay, for projects that you share. Leave it empty \
+                     to use public ones.",
+                ),
+        ]))
+    }
+}
+
+/// `is_reversed` for settings that say what not to do.
+fn switch(
+    field: fn(&mut Settings) -> &mut bool,
+    is_reversed: bool,
+    then: impl Fn(&mut App) + 'static,
+) -> SettingField<bool> {
+    SettingField::switch(
+        move |cx| *field(&mut cx.global::<Settings>().clone()) != is_reversed,
+        move |is_on, cx| {
+            Settings::update(cx, |it| *field(it) = is_on != is_reversed);
+            then(cx);
+        },
+    )
+}
+
+impl Render for Preferences {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let shortcuts = self.shortcuts_page(cx);
+        div()
+            .size_full()
+            .rounded(cx.theme().radius)
+            .overflow_hidden()
+            .border_1()
+            .border_color(cx.theme().border)
+            .child(
+                SettingsView::new("settings")
+                    .sidebar_width(px(200.))
+                    .pages([
+                        self.appearance_page(),
+                        self.writing_page(),
+                        shortcuts,
+                        Self::sharing_page(),
+                    ]),
+            )
+    }
+}
+
+#[cfg(test)]
+impl Preferences {
+    pub(super) fn record(&mut self, name: &'static str) {
+        self.recording = Some(name);
+    }
+
+    pub(super) fn note(&self) -> Option<&str> {
+        Some(&self.note.as_ref()?.1)
+    }
+
+    pub(super) fn for_test(
+        workspace: WeakEntity<Workspace>,
+        cx: &mut App,
+    ) -> gpui_kit::Entity<Self> {
+        cx.new(|cx| Self::new(workspace, cx))
+    }
+}

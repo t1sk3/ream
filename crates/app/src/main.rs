@@ -14,10 +14,12 @@ mod prompt;
 mod session;
 mod settings;
 mod shared_editor;
+mod shortcuts;
 mod spelling;
 mod table;
 mod templates;
 mod text_commands;
+mod themes;
 mod tools;
 mod viewer;
 mod workspace;
@@ -44,8 +46,8 @@ use crate::{
         AddComment, BuildNow, CloseTab, ExportPdf, FitPreview, Format, GoToHeading, GoToLine,
         InsertCitation, InsertEquation, InsertReference, InsertSymbol, InsertTable, NewDocument,
         NewFromTemplate, NextMistake, NextProblem, NextTab, OpenFile, OpenFolder, PreviousProblem,
-        PreviousTab, Quit, Rename, Save, SaveAs, ShowInPreview, Start, ToggleAppearance,
-        ToggleChat, ToggleGit, Workspace, ZoomIn, ZoomOut,
+        PreviousTab, Quit, Rename, Save, SaveAs, ShowCommands, ShowInPreview, ShowSettings, Start,
+        ToggleAppearance, ToggleChat, ToggleGit, Workspace, ZoomIn, ZoomOut,
     },
 };
 
@@ -136,7 +138,7 @@ macro_rules! key {
 #[cfg(test)]
 use key;
 
-const EDITOR: Option<&str> = Some("Input && mode == editor");
+const EDITOR: Option<&str> = Some(shortcuts::EDITOR);
 // On Linux, the shorter one adds a caret.
 const DUPLICATE_UP: &str = if cfg!(target_os = "linux") {
     "ctrl-shift-alt-up"
@@ -152,11 +154,17 @@ const DUPLICATE_DOWN: &str = if cfg!(target_os = "linux") {
 fn init(settings: Settings, cx: &mut App) {
     gpui_kit::init(cx);
     languages::register();
-    cx.set_global(settings);
+    settings::init(settings, cx);
     cx.set_global(Backups::default());
     Spelling::init(None, cx);
     Tools::init(None, cx);
-    cx.bind_keys([
+    shortcuts::init(usual_keys(), cx);
+}
+
+fn usual_keys() -> Vec<KeyBinding> {
+    vec![
+        KeyBinding::new(key!("shift-p"), ShowCommands, None),
+        KeyBinding::new(key!(","), ShowSettings, None),
         KeyBinding::new(key!("n"), NewDocument, None),
         KeyBinding::new(key!("shift-n"), NewFromTemplate, None),
         KeyBinding::new(key!("shift-s"), SaveAs, None),
@@ -210,5 +218,5 @@ fn init(settings: Settings, cx: &mut App) {
         KeyBinding::new(key!("+"), ZoomIn, None),
         KeyBinding::new(key!("-"), ZoomOut, None),
         KeyBinding::new(key!("0"), FitPreview, None),
-    ]);
+    ]
 }

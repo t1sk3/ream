@@ -1784,3 +1784,99 @@ fn git_shows_what_changed(cx: &mut TestAppContext) {
     fixture.finish_build(cx);
     assert_eq!(says(cx), "a.typ b.typ");
 }
+
+#[gpui_kit::test]
+fn themes_and_sizes_are_applied(cx: &mut TestAppContext) {
+    use gpui_kit::component::ActiveTheme as _;
+    let fixture = Fixture::new(&[("a.typ", "one")], cx);
+    let usual = cx.update(|cx| cx.theme().mono_font_family.clone());
+    cx.update(|cx| {
+        Settings::update(cx, |it| {
+            it.appearance = Appearance::Dark;
+            it.dark_theme = "Nord".into();
+            // Not a light one.
+            it.light_theme = "Nord".into();
+            it.text_size = Some(21.);
+            it.interface_size = Some(500.);
+            it.font = "No Such Font".into();
+        })
+    });
+    let apply = |cx: &mut TestAppContext| {
+        fixture.update(cx, |_, window, cx| apply_appearance(window, cx));
+    };
+    apply(cx);
+    cx.update(|cx| {
+        let theme = cx.theme();
+        assert_eq!(theme.theme_name(), "Nord");
+        assert_eq!(theme.background, gpui_kit::rgb(0x002e_3440).into());
+        assert_eq!(theme.highlight_theme.name, "Nord");
+        assert_eq!(theme.mono_font_size, px(21.));
+        assert_eq!(theme.font_size, px(28.));
+        assert_eq!(theme.mono_font_family, usual);
+    });
+    cx.update(|cx| Settings::update(cx, |it| it.appearance = Appearance::Light));
+    apply(cx);
+    cx.update(|cx| assert_eq!(cx.theme().theme_name(), "Default Light"));
+    cx.update(|cx| Settings::update(cx, |it| *it = Settings::default()));
+    apply(cx);
+    cx.update(|cx| assert_eq!(cx.theme().mono_font_size, px(13.)));
+}
+
+#[gpui_kit::test]
+fn shortcuts_can_be_changed(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("note.txt", "text")], cx);
+    fixture.open("note.txt", cx);
+    let preferences = fixture.update(cx, |_, _, cx| {
+        preferences::Preferences::for_test(cx.weak_entity(), cx)
+    });
+    let record = |name: &'static str, keys: &str, cx: &mut TestAppContext| {
+        preferences.update(cx, |it, _| it.record(name));
+        fixture.press(keys, cx);
+        preferences.read_with(cx, |it, _| it.note().unwrap_or_default().to_string())
+    };
+    // Only writes.
+    assert!(record("rustex::Save", "j", cx).starts_with("Hold "));
+    assert!(record("rustex::Save", key!("c"), cx).ends_with("needed for writing."));
+    assert_eq!(
+        record("rustex::Save", key!("b"), cx),
+        "Bold now has no shortcut."
+    );
+    fixture.type_text("new ", cx);
+    fixture.press(key!("s"), cx);
+    assert_eq!(fixture.disk("note.txt"), "text");
+    fixture.press(key!("b"), cx);
+    assert_eq!(fixture.disk("note.txt"), "new text");
+    cx.update(|cx| {
+        assert!(crate::shortcuts::keys_of("editor::Bold", cx).is_empty());
+        assert_eq!(crate::shortcuts::keys_of("rustex::Save", cx).len(), 1);
+        // It takes its own keys back.
+        assert_eq!(
+            crate::shortcuts::reset("editor::Bold", cx),
+            ["rustex::Save"]
+        );
+        assert!(crate::shortcuts::reset("rustex::Save", cx).is_empty());
+    });
+    fixture.type_text("er", cx);
+    fixture.press(key!("s"), cx);
+    assert_eq!(fixture.disk("note.txt"), "new ertext");
+}
+
+#[gpui_kit::test]
+fn all_commands_can_be_searched(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("note.txt", "text")], cx);
+    fixture.open("note.txt", cx);
+    fixture.press(key!("shift-p"), cx);
+    fixture.type_text("edit duplicate line up", cx);
+    fixture.press("enter", cx);
+    fixture.press(key!("s"), cx);
+    assert_eq!(fixture.disk("note.txt"), "text\ntext");
+    // Nothing to show in a plain text.
+    fixture.press(key!("shift-p"), cx);
+    fixture.type_text("build now", cx);
+    fixture.press("enter", cx);
+    fixture.press("escape", cx);
+    fixture.press(key!("shift-p"), cx);
+    fixture.type_text("switch between", cx);
+    fixture.press("enter", cx);
+    cx.update(|cx| assert_ne!(cx.global::<Settings>().appearance, Appearance::System));
+}
