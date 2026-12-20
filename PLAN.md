@@ -92,6 +92,31 @@ As you work you should make logical commits at logical snapshots of the project.
 - Signed auto-updates where no package manager handles them; opt-in crash reports; user guide.
 - **Done when:** all install paths pass on clean machines, a thesis-size project stays responsive, and an external security review of `collab` has no open serious findings.
 
+## After 1.0: creators
+Visual editors that write Typst or LaTeX code, for things that are tedious to type. They are not needed for 1.0 and are not counted in the progress.
+
+**How they all work**
+- Every creator writes its result to a file of its own, such as `figures/pipeline.tex` or `tables/results.typ`, and puts the line that includes it at the caret. The folder can be chosen per project.
+- The code is clean and readable, so it also works without Rustex. A comment in the file keeps what the creator needs to open it again.
+- If someone changed the code by hand, the creator says so and never overwrites it without asking.
+- A simple version comes first in each: a few choices and a live preview. The advanced version is a switch in the same window, with every option and the code next to it.
+- One model behind both languages, so that a table or diagram can be written as Typst or as LaTeX. What one of them cannot do is shown, not dropped silently.
+- Packages that the code needs are added to the document after asking, and come through the download manager.
+- They work in shared projects, and the AI agent can be asked to make a first version to edit on.
+
+**In this order**
+- Tables. Simple: a grid to type in, pasting from spreadsheets, CSV import, header row, alignment, caption and label. Advanced: merged cells, lines and colours per cell, number alignment, column widths, notes, tables over several pages, data that stays linked to a CSV file.
+- Diagrams, as TikZ for LaTeX and CeTZ or Fletcher for Typst. Simple: boxes, circles, arrows and text on a grid that snap together, with ready-made flowcharts, trees, mind maps and state machines. Advanced: exact coordinates, anchors, curves, layers, styles, loops, formulas in labels, automatic layout.
+- Plots, as pgfplots and a Typst plotting package. Simple: lines, points, bars and histograms from a CSV file or a formula. Advanced: several axes, error bars, logarithmic scales, fits, 3D.
+- Equations: symbols and templates to click, matrices, aligned steps and cases, with a live preview. Later, recognising a drawn symbol.
+- Figures: several images side by side with sub-captions, cropping, and arrows or text on top of an image.
+- Bibliography entries: a form per kind of source, filled in from a DOI, ISBN or arXiv number, with a check for duplicates.
+- Slides: layouts, columns and the order in which things appear, for Beamer and a Typst slide package.
+- Page design: title page, margins, headers and footers, fonts and heading styles, with a preview.
+- Algorithms and code listings: indentation, line numbers, highlighted lines, caption.
+- For single fields, by demand: circuits, chemical structures and reactions, commutative diagrams, Feynman diagrams, timelines and Gantt charts, proof trees, linguistic trees, music.
+- **Done when:** a creator's result compiles in both languages, opens again unchanged, and survives edits by hand; each is tried by someone who does not know the package behind it.
+
 ## Testing throughout
 - Unit tests per crate, a fixed corpus of documents, and visual comparison of rendered pages.
 - Randomized merge tests with dropped connections; a fake ACP agent for repeatable chat tests.
