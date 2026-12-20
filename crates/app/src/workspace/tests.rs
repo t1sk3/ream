@@ -1303,3 +1303,39 @@ fn tables_and_fonts_have_viewers(cx: &mut TestAppContext) {
     let problem = viewer(cx).unwrap().read_with(cx, |it, _| it.state().2);
     assert!(problem.unwrap().contains("cannot read this font"));
 }
+
+#[gpui_kit::test]
+fn suggestions_leave_places_to_fill_in(cx: &mut TestAppContext) {
+    let files = [("a.tex", ""), ("b.tex", "\\label{one}")];
+    let fixture = Fixture::new(&files, cx);
+    fixture.open("a.tex", cx);
+    let text = |cx: &mut TestAppContext| {
+        fixture.workspace.read_with(cx, |this, cx| {
+            this.active_document().unwrap().read(cx).text(cx)
+        })
+    };
+    let type_keys = |keys: &str, cx: &mut TestAppContext| {
+        for key in keys.chars() {
+            fixture.type_text(&key.to_string(), cx);
+        }
+    };
+    type_keys("\\frac", cx);
+    fixture.press("enter", cx);
+    assert_eq!(text(cx), "\\frac{}{}");
+    fixture.type_text("1", cx);
+    fixture.press("tab", cx);
+    type_keys("\\sqr", cx);
+    // Tab takes a suggestion as well.
+    fixture.press("tab", cx);
+    fixture.type_text("2", cx);
+    fixture.press("shift-tab", cx);
+    assert_eq!(text(cx), "\\frac{1}{\\sqrt{2}}");
+    fixture.press("tab", cx);
+    fixture.press("tab", cx);
+    fixture.type_text(" ", cx);
+    // The names of labels come without asking.
+    type_keys("\\re", cx);
+    fixture.press("enter", cx);
+    fixture.press("enter", cx);
+    assert!(text(cx).ends_with("\\ref{one}"), "{}", text(cx));
+}

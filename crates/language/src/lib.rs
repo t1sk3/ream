@@ -1,6 +1,7 @@
 //! A client for language servers such as tinymist and texlab.
 
 mod builtin;
+mod snippet;
 mod text;
 
 use std::{
@@ -27,6 +28,7 @@ use serde_json::{Value, json};
 use url::Url;
 
 pub use builtin::Builtin;
+pub use snippet::Snippet;
 
 /// No honest answer is this large.
 const MAX_MESSAGE: usize = 64 * 1024 * 1024;
@@ -267,7 +269,7 @@ fn initialize_parameters(root: &Path) -> Result<Value> {
                 "completion": {
                     "contextSupport": false,
                     "completionItem": {
-                        "snippetSupport": false,
+                        "snippetSupport": true,
                         "insertReplaceSupport": false,
                         "documentationFormat": ["markdown", "plaintext"],
                     },
@@ -426,8 +428,14 @@ fn prepare(items: Vec<CompletionItem>, text: &str, offset: usize) -> Vec<Complet
             let rank = text::rank(typed, name)?;
             let new_text = if item.insert_text_format == Some(InsertTextFormat::SNIPPET) {
                 item.insert_text_format = Some(InsertTextFormat::PLAIN_TEXT);
-                text::without_placeholders(&new_text)
+                let line =
+                    &text[text[..range.start].rfind('\n').map_or(0, |it| it + 1)..range.start];
+                let indent = &line[..line.len() - line.trim_start().len()];
+                let snippet = Snippet::parse_indented(&new_text, indent);
+                snippet.attach(&mut item);
+                snippet.text
             } else {
+                item.data = None;
                 new_text
             };
             item.text_edit = Some(CompletionTextEdit::Edit(TextEdit {

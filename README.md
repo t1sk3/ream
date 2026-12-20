@@ -55,6 +55,7 @@ Opening a `.tex` file builds it. Rustex chooses between pdfLaTeX, XeLaTeX and Lu
 | Ctrl+Shift+J | Show the text at the caret in the preview |
 | Double-click in the preview | Go to the source, or follow a link |
 | Ctrl+Space | Show completions |
+| Tab, Shift+Tab | Take a suggestion, then go to the next or previous place to fill in |
 | Ctrl+/ | Make the selected lines comments, or text again |
 | Ctrl+B, Ctrl+I, Ctrl+U | Bold, italic, underline |
 | Ctrl+Shift+M | Formula |

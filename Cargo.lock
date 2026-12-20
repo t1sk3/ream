@@ -9131,6 +9131,7 @@ dependencies = [
  "futures-channel",
  "futures-executor",
  "lsp-types",
+ "serde",
  "serde_json",
  "url",
 ]

@@ -37,7 +37,7 @@ use rustex_typeset::{
 use crate::{
     chats::Chats,
     document::Document,
-    language_server::{self, LanguageFeatures},
+    language_server::{self, LanguageFeatures, Offered},
     languages::language_of,
     logo::{Mood, logo},
     menus::{MenuState, set_menus},
@@ -304,6 +304,7 @@ impl Workspace {
                 file,
                 language,
             },
+            offered: Offered::default(),
         });
         let editor = document.read(cx).editor.clone();
         editor.update(cx, |editor, cx| editor.set_language_features(features, cx));
@@ -427,6 +428,54 @@ impl Workspace {
                 .label(label)
                 .on_click(|_, window, cx| tools::open_dialog(window, cx)),
         )
+    }
+
+    /// Offers the language server, without which there is less completion.
+    fn render_server_offer(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
+        let path = self.active_document()?.read(cx).path()?;
+        let tool = match language_of(path) {
+            "typst" => Tool::Tinymist,
+            "latex" | "bibtex" => Tool::Texlab,
+            _ => return None,
+        };
+        tool.recommended()?;
+        let tools = Tools::shared(cx);
+        if cx.global::<Settings>().no_server_offer
+            || tools.read(cx).path(tool).is_some()
+            // Then that one is offered.
+            || self.versions.get(tool).is_some()
+            || self.render_latex_offer(cx).is_some()
+        {
+            return None;
+        }
+        let is_busy = tools.read(cx).is_downloading(tool);
+        let problem = tools.read(cx).problem(tool);
+        let label = if is_busy {
+            format!("Downloading {}…", tool.name())
+        } else {
+            "Get better suggestions".to_string()
+        };
+        let get = Button::new("get-server")
+            .ghost()
+            .xsmall()
+            .label(label)
+            .disabled(is_busy)
+            .tooltip(format!(
+                "Downloads {}, which knows more commands and explains them",
+                tool.name()
+            ))
+            .on_click(move |_, _, cx| tools.update(cx, |tools, cx| tools.install(tool, cx)));
+        let hide = Button::new("no-server")
+            .ghost()
+            .xsmall()
+            .icon(IconName::Close)
+            .tooltip("Do not offer this again. It stays available in Tools")
+            .on_click(cx.listener(|_, _, _, cx| {
+                Settings::update(cx, |it| it.no_server_offer = true);
+                cx.notify();
+            }));
+        let row = div().flex().items_center().children(problem).child(get);
+        Some(row.when(!is_busy, |row| row.child(hide)))
     }
 
     fn server_for(&mut self, language: &'static str, file: &Path, cx: &App) -> Option<Arc<Server>> {
@@ -2067,6 +2116,7 @@ impl Render for Workspace {
                     .children(self.render_insert(cx))
                     .children(self.render_version_offer(cx))
                     .children(self.render_latex_offer(cx))
+                    .children(self.render_server_offer(cx))
                     .children(self.render_following(cx))
                     .children(self.render_people(cx))
                     .children(self.render_session_chat_button(cx))

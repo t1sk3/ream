@@ -7,9 +7,9 @@ use gpui_kit::{
     MouseMoveEvent, ParentElement as _, Pixels, Point, Render, SharedString,
     StatefulInteractiveElement as _, Styled as _, Subscription, TextAlign, TextRun, Window,
     base::input::{
-        Diagnostic, DiagnosticSeverity, Enter, InputEditsEvent, Position, RangeDecoration,
-        RangeDecorationCollection, RangeDecorationStyle, Redo, RopeExt as _, TextDecoration,
-        TextDecorationCollection, Undo, highlight_characters,
+        Diagnostic, DiagnosticSeverity, Enter, Escape, IndentInline, InputEditsEvent,
+        OutdentInline, Position, RangeDecoration, RangeDecorationCollection, RangeDecorationStyle,
+        Redo, RopeExt as _, TextDecoration, TextDecorationCollection, Undo, highlight_characters,
     },
     canvas,
     component::{
@@ -19,15 +19,18 @@ use gpui_kit::{
     div, fill, point, px, size, white,
 };
 use rustex_collab::SharedText;
+use rustex_language::{Builtin, Snippet};
 use rustex_project::TextEdit;
 use rustex_typeset::Problem;
 
 use crate::{
-    language_server::LanguageFeatures,
+    language_server::{LanguageFeatures, Offered},
     languages::bibtex,
     text_commands::{self, Change, Selection},
     workspace::{AddComment, comment_color},
 };
+
+use stops::Stops;
 
 gpui_kit::actions!(
     editor,
@@ -94,6 +97,10 @@ pub struct SharedEditor {
     read_only: bool,
     language: &'static str,
     colors: TextDecorationCollection,
+    /// What suggestions left to fill in.
+    stops: Stops,
+    offered: Offered,
+    builtin: Option<Builtin>,
     _subscriptions: [Subscription; 3],
 }
 
@@ -148,6 +155,9 @@ impl SharedEditor {
             read_only: false,
             language,
             colors,
+            stops: Stops::default(),
+            offered: Offered::default(),
+            builtin: None,
             _subscriptions: subscriptions,
         };
         this.color_bibliography(cx);
@@ -208,6 +218,11 @@ impl SharedEditor {
         features: Option<LanguageFeatures>,
         cx: &mut Context<Self>,
     ) {
+        self.builtin = features.as_ref().map(|it| it.builtin.clone());
+        self.offered = features
+            .as_ref()
+            .map(|it| it.offered.clone())
+            .unwrap_or_default();
         self.state.update(cx, |state, _| {
             let (completion, hover) = features.map(LanguageFeatures::providers).unzip();
             let lsp = state.lsp_mut();
@@ -513,18 +528,21 @@ impl SharedEditor {
         &mut self,
         _: &Entity<EditorState>,
         event: &InputEditsEvent,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if self.replayed > 0 {
             self.replayed -= 1;
             return;
         }
+        let mut taken = None;
         for (edit, after) in event.edits() {
             let edit = TextEdit::new(
                 edit.start_byte..edit.old_end_byte,
                 after.slice(edit.start_byte..edit.new_end_byte).to_string(),
             );
+            let snippet = self.offered.take(&edit.new_text);
+            taken = snippet.map(|it| (edit.range.start, it));
             if let Err(error) = self.record(edit) {
                 // Only possible if the editor and the document disagree.
                 eprintln!("rustex: lost an edit: {error:#}");
@@ -538,6 +556,66 @@ impl SharedEditor {
         self.color_bibliography(cx);
         cx.emit(Changed);
         cx.notify();
+        if let Some((start, snippet)) = taken {
+            self.fill_in(start, &snippet, window, cx);
+        }
+    }
+
+    /// Goes to the first place of a suggestion that was just taken.
+    fn fill_in(
+        &mut self,
+        start: usize,
+        snippet: &Snippet,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let is_block = snippet.text.contains('\n');
+        if let Some(places) = self.stops.start(start, &snippet.stops, is_block) {
+            self.go_to_places(places, window, cx);
+        }
+    }
+
+    fn go_to_places(
+        &mut self,
+        places: Vec<Range<usize>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let text = self.doc.text();
+        let is_name = places.first().is_some_and(|it| {
+            let builtin = self.builtin.as_ref();
+            it.is_empty() && builtin.is_some_and(|builtin| builtin.expects_name(&text, it.start))
+        });
+        self.state.update(cx, |state, cx| {
+            let places = places.into_iter().map(|it| (it, false));
+            state.set_selections(places.collect(), cx);
+            if is_name {
+                state.show_completions(window, cx);
+            }
+            cx.notify();
+        });
+    }
+
+    /// What Tab does besides indenting: takes the suggestion, or goes to the
+    /// next place to fill in. Returns whether there was any.
+    fn tab(&mut self, back: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let state = self.state.read(cx);
+        if self.read_only || state.is_composing() {
+            return false;
+        }
+        if !back && state.completion_menu_state().open {
+            let enter = Enter {
+                secondary: false,
+                shift: false,
+            };
+            window.dispatch_action(Box::new(enter), cx);
+            return true;
+        }
+        let Some(places) = self.stops.step(state.cursor(), back) else {
+            return false;
+        };
+        self.go_to_places(places, window, cx);
+        true
     }
 
     fn record(&mut self, mut edit: TextEdit) -> Result<()> {
@@ -558,6 +636,7 @@ impl SharedEditor {
     }
 
     fn move_peers(&mut self, edit: &TextEdit) {
+        self.stops.follow(edit);
         for peer in &mut self.peers {
             peer.anchor = edit.map_offset(peer.anchor);
             peer.head = edit.map_offset(peer.head);
@@ -595,6 +674,7 @@ impl SharedEditor {
         if self.read_only || self.state.read(cx).is_composing() {
             return;
         }
+        self.stops.clear();
         match step(&mut self.doc) {
             Ok(edits) => self.replay(edits, true, window, cx),
             Err(error) => eprintln!("rustex: undo failed: {error:#}"),
@@ -762,8 +842,25 @@ impl Render for SharedEditor {
                 this.redo(window, cx);
             }))
             .capture_action(cx.listener(|this, action: &Enter, window, cx| {
-                if !action.secondary && !action.shift && this.close_environment(window, cx) {
+                let is_plain = !action.secondary && !action.shift;
+                let has_menu = this.state.read(cx).completion_menu_state().open;
+                if is_plain && !has_menu && this.close_environment(window, cx) {
                     cx.stop_propagation();
+                }
+            }))
+            .capture_action(cx.listener(|this, _: &IndentInline, window, cx| {
+                if this.tab(false, window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .capture_action(cx.listener(|this, _: &OutdentInline, window, cx| {
+                if this.tab(true, window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .capture_action(cx.listener(|this, _: &Escape, _, cx| {
+                if !this.state.read(cx).completion_menu_state().open {
+                    this.stops.clear();
                 }
             }))
             .on_action(cx.listener(|this, _: &ToggleLineComment, window, cx| {
@@ -857,5 +954,6 @@ impl Render for SharedEditor {
     }
 }
 
+mod stops;
 #[cfg(test)]
 mod tests;

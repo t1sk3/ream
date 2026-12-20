@@ -1,6 +1,6 @@
 //! Connects the editor to the language servers.
 
-use std::{path::Path, rc::Rc, sync::Arc};
+use std::{cell::RefCell, path::Path, rc::Rc, sync::Arc};
 
 use anyhow::Result;
 use gpui_kit::{
@@ -8,7 +8,7 @@ use gpui_kit::{
     base::input::{CompletionProvider, HoverProvider, Rope},
 };
 use lsp_types::{CompletionContext, CompletionResponse, Hover};
-use rustex_language::{Builtin, Server};
+use rustex_language::{Builtin, Server, Snippet};
 use rustex_toolchain::{Tool, Versions};
 
 use crate::tools::Tools;
@@ -37,6 +37,20 @@ pub struct LanguageFeatures {
     /// Without one, only common commands and names in the project are known.
     pub server: Option<Arc<Server>>,
     pub builtin: Builtin,
+    pub offered: Offered,
+}
+
+/// The suggestions on screen that have places to fill in. The editor only says
+/// which text it put in.
+#[derive(Clone, Default)]
+pub struct Offered(Rc<RefCell<Vec<Snippet>>>);
+
+impl Offered {
+    pub fn take(&self, text: &str) -> Option<Snippet> {
+        let mut offered = self.0.borrow_mut();
+        let index = offered.iter().position(|it| it.text == text)?;
+        Some(offered.swap_remove(index))
+    }
 }
 
 impl LanguageFeatures {
@@ -68,14 +82,22 @@ impl CompletionProvider for LanguageFeatures {
         let answer = self.synced(&text).ok().flatten();
         let answer = answer.map(|it| it.completions(&self.builtin.file, &text, offset));
         let builtin = self.builtin.clone();
-        cx.background_spawn(async move {
+        let offered = self.offered.clone();
+        let items = cx.background_spawn(async move {
             let mut items = match answer {
                 Some(answer) => answer.await.unwrap_or_default(),
                 None => Vec::new(),
             };
             if items.is_empty() {
                 items = builtin.completions(&text, offset);
+            } else {
+                builtin.improve(&mut items, &text, offset);
             }
+            items
+        });
+        cx.spawn(async move |_| {
+            let items = items.await;
+            *offered.0.borrow_mut() = items.iter().filter_map(Snippet::of).collect();
             Ok(CompletionResponse::Array(items))
         })
     }

@@ -83,7 +83,7 @@ As you work you should make logical commits at logical snapshots of the project.
 - **Insert from the viewer or by dragging a file in:** writes the right LaTeX or Typst code with a relative path, copies files from outside into the project, and offers to convert what the compiler cannot read, such as SVG or WebP for LaTeX.
 - Templates for papers, theses, slides and letters; multi-file projects with a main-file setting.
 - Git status, diff, commit and push; export to PDF and, for Typst, PNG and SVG.
-- **Code completion, part of 1.0:** without any download for common commands, environments, labels, sources and files; better with tinymist and texlab, which Rustex offers when they are missing. After a suggestion is taken, the caret goes to the first place to fill in and Tab to the next.
+- (done) **Code completion, part of 1.0:** without any download for common commands, environments, labels, sources and files; better with tinymist and texlab, which Rustex offers when they are missing. After a suggestion is taken, the caret goes to the first place to fill in and Tab to the next.
 - **Shortcuts as in other editors, part of 1.0:** comments, moving, copying and deleting lines, several carets, bold, italic and formulas, tabs, lines and problems. They are in the menus, and work on keyboards where `/` needs Shift.
 - (done) Download fonts that a document asks for from Google Fonts, into the project and without installing them, or a free one with the same widths.
 - Settings, more colour themes beyond light and dark, rebindable keys, command palette, optional Vim mode, keyboard and screen-reader review.

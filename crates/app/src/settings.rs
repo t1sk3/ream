@@ -28,6 +28,8 @@ pub struct Settings {
     pub dim_pages: bool,
     /// Save shortly after each change.
     pub autosave: bool,
+    /// Do not offer language servers any more.
+    pub no_server_offer: bool,
     /// Folders that were open before, the last one first.
     pub recent_folders: Vec<PathBuf>,
     /// The chosen main file of each project folder.

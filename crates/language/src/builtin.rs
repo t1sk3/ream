@@ -10,7 +10,9 @@ use std::{
 
 use lsp_types::{CompletionItem, CompletionItemKind, CompletionTextEdit, Range, TextEdit};
 
-use crate::{MAX_COMPLETIONS, text};
+use crate::{MAX_COMPLETIONS, Snippet, text};
+
+mod forms;
 
 const MAX_FILES: usize = 3000;
 const MAX_DEPTH: usize = 8;
@@ -106,15 +108,26 @@ enum Wanted {
 }
 
 impl Builtin {
-    /// Suggestions for a caret in `text`, the best first. Reads files.
-    pub fn completions(&self, text: &str, offset: usize) -> Vec<CompletionItem> {
-        let wanted = match self.language {
+    fn wanted(&self, text: &str, offset: usize) -> Option<(Wanted, Bytes<usize>)> {
+        match self.language {
             "latex" => in_latex(text, offset),
             "typst" => in_typst(text, offset),
             "bibtex" => in_bibtex(text, offset),
             _ => None,
-        };
-        let Some((wanted, range)) = wanted else {
+        }
+    }
+
+    /// Whether only certain names fit here, such as those of labels or files.
+    pub fn expects_name(&self, text: &str, offset: usize) -> bool {
+        match self.wanted(text, offset) {
+            Some((Wanted::Words(words, ..), _)) => [PACKAGES, CLASSES].contains(&words),
+            wanted => wanted.is_some(),
+        }
+    }
+
+    /// Suggestions for a caret in `text`, the best first. Reads files.
+    pub fn completions(&self, text: &str, offset: usize) -> Vec<CompletionItem> {
+        let Some((wanted, range)) = self.wanted(text, offset) else {
             return Vec::new();
         };
         let (names, kind, detail) = match wanted {
@@ -144,27 +157,51 @@ impl Builtin {
             }
         };
         let typed = &text[range.start..offset];
-        let place = Range::new(
-            text::to_editor(text, range.start),
-            text::to_editor(text, range.end),
-        );
         let mut seen = BTreeSet::new();
         let mut ranked: Vec<_> = names
             .into_iter()
-            // What is typed in full needs no help.
-            .filter(|name| name != typed && seen.insert(name.clone()))
-            .filter_map(|name| Some((text::rank(typed, &name)?, name)))
+            .filter(|name| seen.insert(name.clone()))
+            .filter_map(|name| {
+                let rank = text::rank(typed, &name)?;
+                let form = form(&wanted, text, offset, &name);
+                // What is typed in full needs no more help.
+                (name != typed || form.is_some()).then_some((rank, name, form))
+            })
             .collect();
-        ranked.sort_by_key(|it| it.0);
+        ranked.sort_by_key(|it| (it.0, it.1 != typed));
         ranked.truncate(MAX_COMPLETIONS);
-        let item = |(_, name): (u8, String)| CompletionItem {
-            label: name.clone(),
-            kind: Some(kind),
-            detail: Some(detail.to_string()),
-            text_edit: Some(CompletionTextEdit::Edit(TextEdit::new(place, name))),
-            ..CompletionItem::default()
+        let item = |(_, name, form): (u8, String, Option<Form>)| {
+            let mut item = CompletionItem {
+                label: name.clone(),
+                kind: Some(kind),
+                detail: Some(detail.to_string()),
+                ..CompletionItem::default()
+            };
+            match form {
+                Some(form) => form.write(&mut item, text, range.start),
+                None => {
+                    let place = Range::new(
+                        text::to_editor(text, range.start),
+                        text::to_editor(text, range.end),
+                    );
+                    item.text_edit = Some(CompletionTextEdit::Edit(TextEdit::new(place, name)));
+                }
+            }
+            item
         };
         ranked.into_iter().map(item).collect()
+    }
+
+    /// Gives suggestions of a server the places to fill in that they lack.
+    pub fn improve(&self, items: &mut [CompletionItem], text: &str, offset: usize) {
+        let Some((wanted, range)) = self.wanted(text, offset) else {
+            return;
+        };
+        for item in items {
+            if let Some(form) = form(&wanted, text, offset, item.label.trim_start_matches('\\')) {
+                form.write(item, text, range.start);
+            }
+        }
     }
 
     /// Other files of the project with one of these endings.
@@ -249,6 +286,68 @@ impl Builtin {
             })
             .collect()
     }
+}
+
+/// What to write for a name with places to fill in.
+struct Form {
+    /// The source of a [`Snippet`].
+    source: String,
+    /// It replaces the text up to here.
+    end: usize,
+}
+
+impl Form {
+    fn write(self, item: &mut CompletionItem, text: &str, start: usize) {
+        let line = line_before(text, start);
+        let indent = &line[..line.len() - line.trim_start().len()];
+        let snippet = Snippet::parse_indented(&self.source, indent);
+        snippet.attach(item);
+        let place = Range::new(
+            text::to_editor(text, start),
+            text::to_editor(text, self.end),
+        );
+        let edit = TextEdit::new(place, snippet.text);
+        item.text_edit = Some(CompletionTextEdit::Edit(edit));
+    }
+}
+
+/// `None` if the name alone is right, or not known.
+fn form(wanted: &Wanted, text: &str, offset: usize, name: &str) -> Option<Form> {
+    let after = &text[offset..];
+    if let Wanted::Environments { is_end: false } = wanted {
+        let after = after.strip_prefix('}')?;
+        let is_last = after.lines().next().unwrap_or_default().trim().is_empty();
+        // The one at the caret is not complete and does not count.
+        let count = |what| text.matches(&format!("\\{what}{{{name}}}")).count();
+        let is_typed = text[..offset].ends_with(&format!("\\begin{{{name}"));
+        let has_end = count("end") + usize::from(is_typed) > count("begin");
+        return (is_last && !has_end).then(|| Form {
+            source: forms::environment(name),
+            end: offset + 1,
+        });
+    }
+    let Wanted::Words(words, ..) = wanted else {
+        return None;
+    };
+    // There are arguments already, or the caret is inside a word.
+    if after.starts_with(|it: char| it.is_alphanumeric() || "{[(".contains(it)) {
+        return None;
+    }
+    let source = match *words {
+        LATEX => forms::latex_command(name),
+        TYPST => forms::typst(name),
+        TYPST_MATH => forms::typst_math(name),
+        ENTRIES => forms::bibtex_entry(name),
+        FIELDS => {
+            let is_last = after.lines().next().unwrap_or_default().trim().is_empty();
+            is_last.then(|| format!("{name} = {{$1}},$0"))
+        }
+        _ => None,
+    };
+    Some(Form {
+        source: source?,
+        end: offset,
+    })
 }
 
 /// Only for files below or beside `folder`, or a few folders up.
@@ -486,6 +585,84 @@ mod tests {
         for text in ["plain|", "% \\sec|", "a \\\\sec|", "\\textbf{wor|"] {
             assert!(ask(text).is_empty(), "{text}");
         }
+    }
+
+    #[test]
+    fn names_come_with_places_to_fill_in() {
+        let project = Project::new("forms");
+        // `‸` shows the places.
+        let ask = |language, marked: &str, name: &str| {
+            let offset = marked.find('|').unwrap();
+            let text = marked.replacen('|', "", 1);
+            let builtin = Builtin {
+                project: Some(project.0.clone()),
+                file: project.0.join("main"),
+                language,
+            };
+            let mut items = builtin.completions(&text, offset).into_iter();
+            let item = items.find(|it| it.label == name).unwrap();
+            let Some(CompletionTextEdit::Edit(edit)) = &item.text_edit else {
+                panic!("no edit");
+            };
+            let mut new = edit.new_text.clone();
+            if let Some(snippet) = Snippet::of(&item) {
+                assert_eq!(snippet.text, new);
+                let mut places: Vec<_> = snippet.stops.concat();
+                places.sort_by_key(|it| it.start);
+                for place in places.into_iter().rev() {
+                    new.insert(place.start, '‸');
+                }
+            }
+            let [start, end] =
+                [edit.range.start, edit.range.end].map(|it| text::from_server(&text, it));
+            format!("{}{new}{}", &text[..start], &text[end..])
+        };
+        for (text, name, after) in [
+            ("\\fra|", "frac", "\\frac{‸}{‸}‸"),
+            ("\\fra|{a}{b}", "frac", "\\frac{a}{b}"),
+            ("\\section|", "section", "\\section{‸}‸"),
+            ("\\alph|", "alpha", "\\alpha"),
+            (
+                "  \\begin{ite|}\nx",
+                "itemize",
+                "  \\begin{itemize}\n    \\item ‸\n  \\end{itemize}\nx",
+            ),
+            (
+                "\\begin{ite|}\n\\end{itemize}",
+                "itemize",
+                "\\begin{itemize}\n\\end{itemize}",
+            ),
+            ("\\ref{|}", "sec:one", "\\ref{sec:one}"),
+        ] {
+            assert_eq!(ask("latex", text, name), after);
+        }
+        assert_eq!(ask("typst", "#ima|", "image"), "#image(\"‸\")‸");
+        assert_eq!(ask("typst", "$ fra|$", "frac"), "$ frac(‸, ‸)‸$");
+        assert_eq!(
+            ask("bibtex", "@misc|", "misc"),
+            "@misc{‸,\n  author = {‸},\n  title = {‸},\n  year = {‸},\n}‸"
+        );
+        assert_eq!(
+            ask("bibtex", "@misc{a,\n  yea|", "year"),
+            "@misc{a,\n  year = {‸},‸"
+        );
+    }
+
+    #[test]
+    fn suggestions_of_servers_get_places() {
+        let builtin = Builtin {
+            project: None,
+            file: "main.tex".into(),
+            language: "latex",
+        };
+        let item = |label: &str| CompletionItem {
+            label: label.into(),
+            ..CompletionItem::default()
+        };
+        let mut items = [item("begin"), item("begingroup")];
+        builtin.improve(&mut items, "\\beg", 4);
+        assert_eq!(Snippet::of(&items[0]).unwrap().text, "begin{}");
+        assert_eq!(items[1], item("begingroup"));
     }
 
     #[test]
