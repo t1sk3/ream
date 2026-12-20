@@ -2,7 +2,7 @@
 
 <!-- progress -->
 ```text
-Everything   ███████████████████████████░░░  93%  82 of 88 steps
+Everything   ████████████████████████████░░  96%  86 of 89 steps
 
 0 █████████████████░░░  6/7  foundation and risk checks
 1 ████████████████████ 21/21 MVP
@@ -11,7 +11,7 @@ Everything   ██████████████████████�
 4 ████████████████████ 11/11 serverless collaboration
 5 ████████████████████  5/5  always available
 6 ████████████████████ 26/26 complete writing environment
-7 ███░░░░░░░░░░░░░░░░░  1/6  packaging and 1.0
+7 ██████████████░░░░░░  5/7  packaging and 1.0
 ```
 <!-- /progress -->
 
@@ -130,13 +130,18 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 
 - [ ] Linux packages, made by the scripts in `packaging/linux` and `packaging/arch` from programs built on RHEL 9 (AlmaLinux 9). Tried here with x86-64: the `.rpm` installs and starts on Rocky Linux 9 and Fedora, the `.deb` on Debian 12 and Ubuntu 22.04, the AUR package builds and starts on Arch Linux, and the stripped program from the tarball opens its window and shows the preview. The packages are 45 to 80 MB; the program itself is 154 MB unpacked. The AppImage is made only in CI, because making it downloads appimagetool, which was not run here. ARM builds run only once the repository is public, because GitHub has ARM computers for public repositories only. CI has not been seen to pass yet.
 - [x] Tried with the release program from the packages, in a GNOME session without a screen: on Wayland and on X11 (through Xwayland), with the graphics card (NVIDIA, Vulkan), with Mesa's software Vulkan (lavapipe), and with no Vulkan at all, where it draws with OpenGL through EGL. The packages of Rocky Linux 9 (Mesa 26.1) and Ubuntu 22.04 (Mesa 23.2) were installed in containers that drew into that session, without a graphics device; both open the project and show the preview. Not tried: other desktops than GNOME, and real older graphics cards.
-- [ ] macOS: `Rustex.app` in a `.dmg`, with its own icon, and `.tex`, `.typ` and folders open in it from the Finder. Windows: an installer that needs no administrator rights, with a Start menu entry and "Open with" for `.tex` and `.typ`. Both are written and run in CI, unsigned, but not tried on a Mac or a Windows computer yet. winget needs a public release first.
-- [ ] Updates, crash reports that are only sent when the user agrees, and a user guide.
+- [x] macOS: `Rustex.app` in a `.dmg`, with its own icon, and `.tex`, `.typ` and folders open in it from the Finder. The user made it on their Mac with `packaging/macos/bundle.sh` and it works. Windows: an installer that needs no administrator rights, with a Start menu entry and "Open with" for `.tex` and `.typ`. Not tried on Windows yet; the user will later. Both unsigned. winget needs a public release first. CI makes both, but has no minutes left until the repository is public.
+- [x] Updates, crash reports that are only sent when the user agrees, and a user guide.
   - Crash reports: a crash writes a report into Rustex's data folder, with the home folder replaced by `~`. The next start offers in the status bar to report it, which opens a new GitHub issue with the report for the user to read over and send; nothing is sent by Rustex. Tried with a real crash in a window.
-  - Updates: Rustex asks GitHub at each start whether a newer release is out and shows it in the status bar, with its page; "×" skips that version. Installs from `/usr` are left to the package manager. A setting turns it off. Rustex does not download and install the update itself yet, and nothing is signed; that needs a key of the author's. Not tried against a real release, since the repository is private.
+  - Updates: Rustex asks GitHub at each start whether a newer release is out and shows it in the status bar, with its page; "×" skips that version. Installs from `/usr` are left to the package manager. A setting turns it off. Rustex does not download and install the update itself; for 1.0 the notice is enough, and installing by itself, with signed updates, comes after. Not tried against a real release, since the repository is private.
   - The guide is `docs/guide.md`: installing, first steps, all of using Rustex, and what to do when something does not work. *Help* opens it and the issues on GitHub.
-- [ ] Rewrite the README for visitors.
+- [x] Rewrite the README for visitors: what Rustex does, for whom, how to install it, and that it is made with Claude Code because its author wanted and needed it. Building it yourself and the code layout come after that. `SECURITY.md` says how to report a weakness privately, and `docs/security.md` explains for reviewers how shared projects are protected and what they are not protected against. While writing it, sealed projects got a key of their own for each use, derived from the project key, instead of the project key itself for encrypting; sealed projects from before cannot be opened anymore, which matters nobody yet.
 - [ ] Take `PLAN.md` and `PROGRESS.md` out of the repository, but keep them here.
+- [x] A thesis-size project stays responsive. `scripts/big-thesis.py` writes a made-up thesis in Typst and in LaTeX: 12 chapters, 70,000 words, 36 figures, 200 sources, 135 pages. Measured with release builds:
+  - Typst, as chapters: the first build takes 1 s; each key then rebuilds in about 250 ms (layout 165 ms, PDF 85 ms) in the background, and a page draws in 7 to 12 ms. `crates/typeset/tests/big.rs`.
+  - One 420 KB file: a key with its frame takes 7 ms in Typst and 8 ms in LaTeX. Spelling, grammar and the outline wait for a pause and run in the background. `typing_in_a_thesis` in the app's tests.
+  - LaTeX first took 42 ms a key, because the list of problems below the editor made a row for each of the hundreds of warnings at every frame. It now only makes the rows in sight.
+  - Chapters of a Typst thesis showed errors for every citation, because they were built on their own. Rustex now finds the Typst main file that includes them, as it did for LaTeX.
 
 ## Findings
 

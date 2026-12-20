@@ -11183,6 +11183,7 @@ dependencies = [
  "serde",
  "serde_json",
  "spellbook",
+ "tempfile",
  "tex-fmt",
  "typst-syntax",
  "typstyle-core",

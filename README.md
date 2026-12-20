@@ -1,17 +1,31 @@
 # Rustex
 
-A desktop editor for LaTeX and Typst, written in Rust, for Linux, macOS and Windows.
+An editor for LaTeX and Typst documents that runs on your own computer: Linux, macOS and Windows. Free, open source, and without an account.
 
-**Early development.** Today you can open a project folder, edit `.typ` and `.tex` files in tabs with syntax highlighting beside a preview, and see errors marked in the text. Typst previews update while you type. LaTeX is built when you save, with your installed TeX distribution, or with TeX Live or Tectonic, which Rustex can download.
+Rustex is for students who write a paper or a thesis and cannot pay for services such as Overleaf, and for everyone who simply wants a LaTeX and Typst editor that works on their own machine, also without internet.
 
-Planned, in this order:
+## What it does
 
-- completion and hover
-- a download manager for LaTeX and Typst tools
-- AI chat with Claude Code, Devin and other agents over the [Agent Client Protocol](https://agentclientprotocol.com)
-- serverless collaboration by invite, with an optional self-hosted node that keeps a project available
+- **Write with the document beside you.** Typst documents follow your typing; LaTeX is built when you save. Double-click in the preview to get to the text, and back. Errors are marked in the text.
+- **LaTeX without installing LaTeX.** Rustex uses the TeX on your computer if there is one, or downloads Tectonic or TeX Live for you, along with the packages and fonts a document needs.
+- **The help a long document needs:** completion, an outline, spelling and grammar, citations from your bibliography or Zotero, tables, symbols, templates for papers, theses, letters and slides, and Vim keys for those who want them.
+- **Work together, straight between computers,** like in a game with friends: send an invite, and others edit with you live, with their own carets and a chat. No account and no company server in between. A server of your own, even a Raspberry Pi, can keep a project available, encrypted if you like; so can a shared folder in Nextcloud, Syncthing or Dropbox.
+- **Never lose work:** unsaved text survives a crash, the history keeps named versions of the whole project, and Git is built in for those who use it.
+- **AI agents if you want them,** such as Claude, Codex or Devin, through the [Agent Client Protocol](https://agentclientprotocol.com). Their changes are shown to you before they are made, unless you let them go ahead. Nothing about AI runs unless you install an agent.
 
-[PLAN.md](PLAN.md) has the full plan, and [PROGRESS.md](PROGRESS.md) shows what is done and what went wrong.
+## Install
+
+Rustex has packages for Fedora and RHEL, Ubuntu and Debian, Arch Linux (AUR), an AppImage for other Linux systems, a disk image for macOS and an installer for Windows. The [user guide](docs/guide.md) explains how to install them and how to use Rustex.
+
+The programs are not signed with a paid certificate, so macOS and Windows warn before opening them the first time; the guide shows how to open them anyway.
+
+## How Rustex is made
+
+Rustex exists because its author wanted, and needed, an editor like this. Anyone is free to use it.
+
+It is written with [Claude Code](https://claude.com/claude-code), Anthropic's AI for programming. The author decides what Rustex should be and do, and tries it on their own computers. Every feature comes with tests, nearly 300 of them, which run on Linux, macOS and Windows, and the larger features are also tried by hand in real windows.
+
+That still means: please report what does not work, under *Help → Report a Problem…* in Rustex, or as an issue here.
 
 ## Build and run
 
@@ -29,7 +43,7 @@ sudo pacman -S base-devel fontconfig libxcb libxkbcommon libxkbcommon-x11 waylan
 Then:
 
 ```sh
-cargo run                                                       # opens a sample text
+cargo run                                                       # the start page
 cargo run -- crates/typeset/tests/fixtures/sample.typ           # opens a file
 cargo run -- path/to/project                                    # opens a folder
 cargo test --workspace
@@ -42,13 +56,7 @@ cargo test -p rustex downloaded_agents -- --ignored              # downloads rea
 
 The first build compiles several hundred crates and takes a while. In RustRover, open the folder and use the shared run configurations: Rustex, Rustex (Typst sample), Tests and Clippy.
 
-Only Fedora has been tried so far.
-
 Opening a `.tex` file builds it. Rustex chooses between pdfLaTeX, XeLaTeX and LuaLaTeX by itself; `% !TEX program = lualatex` at the top of the main file decides it. It never runs `latexmkrc` files and turns shell escape off, because both can run programs. From a `latexmkrc` it only reads which of the three to use.
-
-## Using Rustex
-
-The [user guide](docs/guide.md) explains how to install Rustex, write and build documents, work together, and what to do when something does not work.
 
 ## Builds
 

@@ -1,0 +1,48 @@
+# How Rustex keeps shared projects safe
+
+This is for people who review the security of Rustex, and for anyone who wants to know what they can rely on. The code is in `crates/collab` and `crates/node`. Report weaknesses as described in [SECURITY.md](../SECURITY.md).
+
+Rustex shares projects in three ways. They protect against different things.
+
+## 1. Live sessions
+
+People edit together while they are online. One of them, the host, has the project; the others join with an invite.
+
+**Connections.** [iroh](https://iroh.computer) connects the computers directly, or through a relay when they cannot reach each other. Every connection is QUIC with TLS 1.3, between keys (Ed25519) that each computer makes for itself, so relays only pass on what they cannot read. The protocol is named `rustex/session/5`.
+
+**Getting in.** An invite holds the host's address and a secret of 16 random bytes. The host lets in whoever shows a secret it knows, compared in constant time, or a friend: someone whose key the user added before. The host is asked about everyone who knocks and decides who comes in; only the server they hand the project to is let in by itself. An invite stays valid, and there is no button yet to take one back, so asking the host is what keeps others out. Waiting people, names and messages have limits (`MAX_WAITING`, `MAX_NAME`, `MAX_HELLO`, `MAX_MESSAGE` in `network.rs` and `wire.rs`), so that a stranger with the address cannot exhaust the host.
+
+**Roles.** The host decides who edits and who only views, and drops changes from viewers. Someone who was just made a viewer has a few seconds in which their last changes still count.
+
+**What it does not protect against.** Everyone in a session sees the whole project. The host can see and change everything, and guests trust what the host sends: a dishonest host can change their text. Someone who had the invite and was removed keeps what they already received. Whoever has an invite can pass it on; the host then still has to let them in.
+
+## 2. A server of one's own, readable
+
+`rustex-node` joins like a guest, keeps a copy of the project, and then hosts it, so that it stays available. Everything about live sessions applies; the server is the host.
+
+**Server.** It has a code made of its address and a secret. Only that code can put projects on it or take them off. It never runs anything from a project.
+
+**People.** Each project has three secrets: for the owner, for editors and for viewers. People are recognized by their key afterwards. Removing someone blocks their key and changes the secrets for editors and viewers, so that the invites they had stop working; the owner secret stays, because owners cannot lock each other out. The server keeps the project in plain text: whoever runs the server can read it.
+
+## 3. Sealed projects: on a server or in a shared folder
+
+The server, or a folder that a sync service such as Nextcloud, Syncthing or Dropbox keeps the same everywhere, only stores and passes on what it cannot read. There is no host: every copy merges the changes by itself.
+
+**Keys.** A project has a key of 32 random bytes and an 8-byte id. From the key, HMAC-SHA256 derives a separate key for each purpose: encryption, names of contents, and access to a server. The key is only in the invite (`rustex-sealed-…`) and on the computers of the people in the project. The invite must be passed on privately.
+
+**Encryption.** Every change and every file content is sealed with ChaCha20-Poly1305 (from `ring`), with a random 96-bit nonce, and with the key's id as associated data. What is stored is the id, the nonce and the sealed bytes. Changes are mergeable documents (Loro); file names are kept in one of them as well, so the storage never sees a name.
+
+**Names in storage.** Changes are called `{writer}-{count}`, with a random number for each copy and a counter. File contents are named by an HMAC of their SHA-256, so that equal contents are stored once without revealing what they are.
+
+**Server access.** The server learns a 16-byte value derived from the key, and lets in those who show it. It cannot derive the key from it. Only the server's code can put a sealed project on it; only the project's owner secret can change its access value. It refuses to overwrite a change that exists.
+
+**A new key.** "Change the key…" makes a new key, seals everything again with it, and, on a server, replaces the access value. Whoever does not get the new invite can no longer read or write what comes after. They keep what they had.
+
+**What storage and others can still learn or do.** It sees how many copies write (the writer numbers), when, how much, how many files there are, and how large they are, roughly. It can delete or hold back changes and contents, which the others then do not get; it cannot change them unnoticed. Replaying old changes does nothing, because merging the same change again changes nothing. Everyone with the key can write and can pretend to be another writer: there is no signature per person. Old keys stay on the computers of those in the project, so that older changes can still be opened.
+
+## Things worth a reviewer's look
+
+- Parsing of everything that comes from the network or from storage: `wire.rs`, `node.rs`, `vault/`. All of it is postcard or Loro data from people who may not be honest.
+- Paths: files arrive with names from others. `is_safe_path` in `project.rs`, used for live sessions and sealed projects alike, checks that they stay inside the project and are not hidden or device names; whether that holds on Windows and macOS file systems that ignore case is one of the things to check.
+- Merging: `random_changes_end_the_same` in `vault/tests.rs` and the tests in `project.rs` run random series of changes between several copies.
+- The server, `crates/node`: which requests need which secret, and what an attacker with only the server's address can do.

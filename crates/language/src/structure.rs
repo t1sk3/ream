@@ -48,16 +48,27 @@ enum Part {
     File(String),
 }
 
-/// Finds the main file of the LaTeX files in a project that other files
-/// include.
+/// Finds the main file of the files in a project that other files include:
+/// LaTeX files without `\documentclass`, and Typst files that another
+/// Typst file includes.
 pub fn main_files(project: &Path) -> HashMap<PathBuf, PathBuf> {
+    let mut mains = main_files_in(project, "latex", &["tex", "ltx"]);
+    mains.extend(main_files_in(project, "typst", &["typ"]));
+    mains
+}
+
+fn main_files_in(
+    project: &Path,
+    language: &'static str,
+    endings: &[&str],
+) -> HashMap<PathBuf, PathBuf> {
     let files = Builtin {
         project: Some(project.to_path_buf()),
         // None to leave out.
         file: PathBuf::new(),
-        language: "latex",
+        language,
     }
-    .files(&["tex", "ltx"]);
+    .files(endings);
     let read = |path: &Path| {
         let is_small = fs::metadata(path).is_ok_and(|it| it.len() < MAX_SOURCE);
         is_small.then(|| fs::read_to_string(path).ok()).flatten()
@@ -66,12 +77,23 @@ pub fn main_files(project: &Path) -> HashMap<PathBuf, PathBuf> {
         .into_iter()
         .filter_map(|it| read(&it).map(|text| (it, text)));
     let texts: BTreeMap<_, _> = texts.collect();
-    let is_main = |text: &str| only_code(text, "latex").contains("\\documentclass");
+    let parts_of = |main: &Path| outline(main, language, &|path| texts.get(path).cloned()).1;
+    // Typst has no mark for a main file: it is one that nothing includes.
+    let included: HashSet<PathBuf> = match language {
+        "typst" => texts
+            .keys()
+            .flat_map(|it| parts_of(it).into_iter().filter(move |part| part != it))
+            .collect(),
+        _ => HashSet::new(),
+    };
+    let is_main = |path: &Path, text: &str| match language {
+        "typst" => !included.contains(path),
+        _ => only_code(text, "latex").contains("\\documentclass"),
+    };
     let mut mains = HashMap::new();
-    for (main, _) in texts.iter().filter(|it| is_main(it.1)) {
-        let (_, parts) = outline(main, "latex", &|path| texts.get(path).cloned());
-        for part in parts {
-            if texts.get(&part).is_some_and(|it| !is_main(it)) {
+    for (main, _) in texts.iter().filter(|it| is_main(it.0, it.1)) {
+        for part in parts_of(main) {
+            if texts.get(&part).is_some_and(|it| !is_main(&part, it)) {
                 mains.entry(part).or_insert_with(|| main.clone());
             }
         }
@@ -537,6 +559,43 @@ mod tests {
             titles(&[("main.typ", main), ("x/y.typ", part)], "typst"),
             ["1 One", "1 Part", "2 Two https://a.b"]
         );
+    }
+
+    #[test]
+    fn parts_know_their_main_file() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path().canonicalize().unwrap();
+        let write = |name: &str, text: &str| {
+            let path = root.join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        };
+        write(
+            "thesis.tex",
+            "\\documentclass{report}\\include{chapters/one}",
+        );
+        write("chapters/one.tex", "\\chapter{One}");
+        write(
+            "main.typ",
+            "#include \"chapters/a.typ\"\n#import \"style.typ\": *",
+        );
+        write("chapters/a.typ", "= A\n#include \"b.typ\"");
+        write("chapters/b.typ", "== B");
+        write("style.typ", "#let x = 1");
+        write("other.typ", "= Alone");
+        let mains = main_files(&root);
+        let main_of = |name: &str| {
+            mains
+                .get(&root.join(name))
+                .map(|it| it.strip_prefix(&root).unwrap().to_path_buf())
+        };
+        assert_eq!(main_of("chapters/one.tex"), Some("thesis.tex".into()));
+        assert_eq!(main_of("chapters/a.typ"), Some("main.typ".into()));
+        assert_eq!(main_of("chapters/b.typ"), Some("main.typ".into()));
+        // Imported, not included, and files on their own.
+        assert_eq!(main_of("style.typ"), None);
+        assert_eq!(main_of("other.typ"), None);
+        assert_eq!(main_of("main.typ"), None);
     }
 
     #[test]

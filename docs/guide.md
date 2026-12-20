@@ -100,7 +100,7 @@ Everything works without a mouse: F6 goes around the parts of the window, Tab to
 
 The outline below the files shows the headings of the whole document.
 
-Parts of a LaTeX document show the preview of the main file that includes them. If Rustex picks the wrong one, or for parts in Typst, right-click the main file in the file tree and choose "Main file"; `% !TEX root = ../thesis.tex` at the top of a LaTeX part works too.
+Parts of a document, such as chapters, show the preview of the main file that includes them, with `\include` or `\input` in LaTeX and `#include` in Typst. If Rustex picks the wrong one, right-click the main file in the file tree and choose "Main file"; `% !TEX root = ../thesis.tex` at the top of a LaTeX part works too.
 
 The buttons above the file tree create files and folders; right-click an entry to rename it or move it to the trash.
 

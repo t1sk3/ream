@@ -224,7 +224,9 @@ fn parts_are_built_through_their_main_file(cx: &mut TestAppContext) {
             this.main_file_of(document.read(cx), cx)
         })
     };
-    assert_eq!(main_of("part.typ", cx), Some(folder.join("part.typ")));
+    // Found by what includes it, in both languages.
+    assert_eq!(main_of("part.typ", cx), Some(folder.join("main.typ")));
+    assert_eq!(main_of("main.typ", cx), Some(folder.join("main.typ")));
     assert_eq!(main_of("chapter.tex", cx), Some(folder.join("thesis.tex")));
     assert_eq!(main_of("notes.txt", cx), None);
     fixture.update(cx, |this, window, cx| {
@@ -2329,4 +2331,52 @@ fn a_newer_version_is_offered_until_skipped(cx: &mut TestAppContext) {
         assert!(this.render_update_offer(cx).is_none());
         assert_eq!(cx.global::<Settings>().skipped_version, "9.1.0");
     });
+}
+
+/// How long typing takes in a whole thesis in one file. Only when asked for:
+///   python3 scripts/big-thesis.py target/big-thesis
+///   cargo test --release -p rustex typing_in_a_thesis -- --ignored --nocapture
+#[gpui_kit::test]
+#[ignore = "needs scripts/big-thesis.py and a release build"]
+fn typing_in_a_thesis(cx: &mut TestAppContext) {
+    use std::time::Instant;
+    let big = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/big-thesis");
+    for (name, ending) in [("typst", "typ"), ("latex", "tex")] {
+        let mut text = String::new();
+        for chapter in 1..=12 {
+            let file = big.join(format!("{name}/chapters/chapter{chapter:02}.{ending}"));
+            text.push_str(&fs::read_to_string(file).expect("run scripts/big-thesis.py first"));
+        }
+        let file = format!("thesis.{ending}");
+        let fixture = Fixture::new(&[(&file, &text)], cx);
+        cx.executor().allow_parking();
+        let start = Instant::now();
+        fixture.open(&file, cx);
+        cx.executor().advance_clock(Duration::from_secs(2));
+        cx.run_until_parked();
+        let opened = start.elapsed();
+        let (mut keys, mut after) = (Vec::new(), Vec::new());
+        for letter in "results".chars() {
+            let start = Instant::now();
+            cx.update_window(fixture.window, |_, window, cx| {
+                window.input(&letter.to_string(), cx);
+                window.render_frame(cx);
+            })
+            .unwrap();
+            keys.push(start.elapsed());
+            let start = Instant::now();
+            cx.executor().advance_clock(Duration::from_secs(1));
+            cx.run_until_parked();
+            after.push(start.elapsed());
+        }
+        keys.sort();
+        after.sort();
+        println!(
+            "{name}: {} KB, opened in {opened:.0?}; a key and its frame {:.1?} (slowest {:.1?}); then in the background {:.0?}",
+            text.len() / 1024,
+            keys[keys.len() / 2],
+            keys.last().unwrap(),
+            after[after.len() / 2],
+        );
+    }
 }

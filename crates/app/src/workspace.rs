@@ -1003,10 +1003,12 @@ impl Workspace {
         {
             return Some(root);
         }
-        if language == "latex"
-            && !text.contains("\\documentclass")
-            && let Some(main) = self.main_files.get(path)
-        {
+        let is_part = match language {
+            "latex" => !text.contains("\\documentclass"),
+            "typst" => true,
+            _ => false,
+        };
+        if is_part && let Some(main) = self.main_files.get(path) {
             return Some(main.clone());
         }
         can_compile(path).then(|| path.to_path_buf())
@@ -2085,75 +2087,100 @@ impl Workspace {
         preview: &Entity<Preview>,
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement + use<>> {
-        let preview = preview.read(cx);
-        if preview.problems.is_empty() {
+        let count = preview.read(cx).problems.len();
+        if count == 0 {
             return None;
         }
-        let has_packages = Tools::shared(cx).read(cx).has_packages();
-        let rows: Vec<_> =
-            preview
-                .problems
-                .iter()
-                .enumerate()
-                .map(|(index, problem)| {
-                    let place = problem.place.as_ref();
-                    let target = place.map(|place| (preview.path_of(place), place.clone()));
-                    let place = place.map(|it| format!("{}:{}", it.file.display(), it.line));
-                    let hints: String = problem.hints.iter().map(|it| format!(" ({it})")).collect();
-                    let missing = missing_file(&problem.message).filter(|_| has_packages);
-                    let install = missing.map(|file| render_install(file, cx));
-                    let font = missing_font(&problem.message)
-                        .and_then(|font| self.render_font_offer(index, font, target.as_ref(), cx));
-                    let biber = needs_biber(&problem.message).then(|| render_biber_offer(cx));
-                    let (icon, color) = if problem.is_error {
-                        (IconName::CircleX, cx.theme().danger)
-                    } else {
-                        (IconName::TriangleAlert, cx.theme().warning)
-                    };
-                    let kind = if problem.is_error { "Error" } else { "Warning" };
-                    let label = format!("{kind}: {}{hints}", problem.message);
-                    let label = match &place {
-                        Some(place) => format!("{label}, {place}"),
-                        None => label,
-                    };
-                    div()
-                        .id(("problem", index))
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .px_3()
-                        .py_0p5()
-                        .text_sm()
-                        .child(Icon::new(icon).small().text_color(color))
-                        .child(format!("{}{hints}", problem.message))
-                        .children(place.map(|place| {
-                            div().text_color(cx.theme().muted_foreground).child(place)
-                        }))
-                        .children(install)
-                        .children(font)
-                        .children(biber.flatten())
-                        .when_some(target, |row, (path, place)| {
-                            row.cursor_pointer()
-                                .hover(|row| row.bg(cx.theme().muted))
-                                .reachable(Role::Button, label, cx)
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    this.open_place(&path, &place, window, cx);
-                                }))
-                        })
+        // A build can report thousands; only those in sight are made.
+        let this = cx.weak_entity();
+        let preview = preview.clone();
+        let rows = uniform_list("problem-rows", count, move |range, _, cx| {
+            range
+                .filter_map(|index| {
+                    this.update(cx, |this, cx| this.render_problem(&preview, index, cx))
+                        .ok()
+                        .flatten()
                 })
-                .collect();
+                .collect()
+        });
+        let height = (count as f32 * PROBLEM_HEIGHT).min(150.);
         Some(
             div()
                 .id("problems")
-                .max_h(px(150.))
-                .overflow_y_scroll()
+                .h(px(height + 8.))
                 .border_t_1()
                 .border_color(cx.theme().border)
                 .py_1()
-                .children(rows),
+                .child(rows.h_full()),
         )
     }
+
+    fn render_problem(
+        &self,
+        preview: &Entity<Preview>,
+        index: usize,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let has_packages = Tools::shared(cx).read(cx).has_packages();
+        let preview = preview.read(cx);
+        let problem = preview.problems.get(index)?;
+        let place = problem.place.as_ref();
+        let target = place.map(|place| (preview.path_of(place), place.clone()));
+        let place = place.map(|it| format!("{}:{}", it.file.display(), it.line));
+        let hints: String = problem.hints.iter().map(|it| format!(" ({it})")).collect();
+        let missing = missing_file(&problem.message).filter(|_| has_packages);
+        let install = missing.map(|file| render_install(file, cx));
+        let font = missing_font(&problem.message)
+            .and_then(|font| self.render_font_offer(index, font, target.as_ref(), cx));
+        let biber = needs_biber(&problem.message).then(|| render_biber_offer(cx));
+        let (icon, color) = if problem.is_error {
+            (IconName::CircleX, cx.theme().danger)
+        } else {
+            (IconName::TriangleAlert, cx.theme().warning)
+        };
+        let kind = if problem.is_error { "Error" } else { "Warning" };
+        let label = format!("{kind}: {}{hints}", problem.message);
+        let label = match &place {
+            Some(place) => format!("{label}, {place}"),
+            None => label,
+        };
+        let row = div()
+            .id(("problem", index))
+            .h(px(PROBLEM_HEIGHT))
+            .flex()
+            .items_center()
+            .gap_2()
+            .px_3()
+            .py_0p5()
+            .text_sm()
+            .child(Icon::new(icon).small().text_color(color))
+            .child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .child(format!("{}{hints}", problem.message)),
+            )
+            .children(place.map(|place| {
+                let muted = div().flex_none().text_color(cx.theme().muted_foreground);
+                muted.child(place)
+            }))
+            .children(install)
+            .children(font)
+            .children(biber.flatten())
+            .when_some(target, |row, (path, place)| {
+                row.cursor_pointer()
+                    .hover(|row| row.bg(cx.theme().muted))
+                    .reachable(Role::Button, label, cx)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.open_place(&path, &place, window, cx);
+                    }))
+            });
+        Some(row.into_any_element())
+    }
 }
+
+/// Of a row in the list of problems.
+const PROBLEM_HEIGHT: f32 = 26.;
 
 /// Offers to install the package with a file that LaTeX did not find.
 fn render_install(file: &str, cx: &App) -> impl IntoElement + use<> {
