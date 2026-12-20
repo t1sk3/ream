@@ -124,7 +124,7 @@ pub fn new_secret() -> Result<Secret> {
 }
 
 /// Takes the same time wherever the first difference is.
-pub(crate) fn is_same_secret(a: &Secret, b: &Secret) -> bool {
+pub fn is_same_secret(a: &Secret, b: &Secret) -> bool {
     a.iter().zip(b).fold(0, |found, (a, b)| found | (a ^ b)) == 0
 }
 

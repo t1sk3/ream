@@ -67,6 +67,7 @@ mod import;
 mod insert_code;
 mod insert_files;
 mod library;
+mod mailbox;
 mod new_project;
 mod outline;
 mod panes;
@@ -74,6 +75,7 @@ mod picker;
 mod preferences;
 mod recent;
 mod rename;
+pub use mailbox::SealedProject;
 mod server;
 mod session_chat;
 mod sharing;
@@ -196,6 +198,8 @@ pub struct Workspace {
     comments: ProjectComments,
     /// Why the last session ended.
     session_problem: Option<SharedString>,
+    /// Shared through a folder.
+    sealed: Option<mailbox::Sealed>,
     /// Goes back to a server later.
     returning: Option<server::Return>,
     title: SharedString,
@@ -242,6 +246,7 @@ impl Workspace {
             cx.observe_window_activation(window, |this, window, cx| {
                 if window.is_window_active() {
                     this.look_for_outside_changes(window, cx);
+                    this.sync_sealed(cx);
                 }
             }),
             cx.observe(&tools, |_, _, cx| cx.notify()),
@@ -278,6 +283,7 @@ impl Workspace {
             comments: ProjectComments::default(),
             session_problem: None,
             returning: None,
+            sealed: None,
             title: "".into(),
             status: "".into(),
             show_log: false,
@@ -796,6 +802,7 @@ impl Workspace {
         // A session belongs to one folder.
         self.end_session(cx);
         self.show_folder(folder, window, cx);
+        self.open_sealed(cx);
         self.return_to_server(window, cx);
     }
 
@@ -1323,7 +1330,7 @@ impl Workspace {
         match &self.session {
             // Files that are being merged must not change.
             Some(open) => open.session.read(cx).is_complete(),
-            None => cx.global::<Settings>().autosave,
+            None => self.is_sealed() || cx.global::<Settings>().autosave,
         }
     }
 
@@ -2584,6 +2591,7 @@ impl Render for Workspace {
                     .children(self.render_count(cx))
                     .children(self.render_following(cx))
                     .children(self.render_people(cx))
+                    .children(self.render_sealed(cx))
                     .children(self.render_session_chat_button(cx))
                     .children(log_button)
                     .children(zoom),

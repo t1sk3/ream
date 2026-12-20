@@ -504,6 +504,12 @@ impl SharingPanel {
             Settings::update(cx, |settings| settings.relay = relay);
         }
         let keeps = matches!(how, Start::Keep);
+        if let Start::Join = how {
+            let invite = self.invite.read(cx).value().to_string();
+            if rustex_collab::vault::Invitation::is_one(&invite) {
+                return self.join_sealed(invite, window, cx);
+            }
+        }
         let door = match how {
             Start::Share | Start::Keep => None,
             Start::Join => Some(Door::Invite(self.invite.read(cx).value().to_string())),
@@ -522,6 +528,20 @@ impl SharingPanel {
 
     fn render_start(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let workspace = self.workspace.read(cx);
+        if workspace.is_sealed() {
+            let problem = Some(self.problem.clone()).filter(|it| !it.is_empty());
+            return div()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .child(self.render_mailbox(cx))
+                .children(
+                    problem.map(|problem| {
+                        div().text_sm().text_color(cx.theme().danger).child(problem)
+                    }),
+                )
+                .into_any_element();
+        }
         let folder = workspace.folder.as_ref().and_then(|it| it.file_name());
         let label = folder.map(|it| format!("Share “{}”", it.to_string_lossy()));
         let muted = cx.theme().muted_foreground;
@@ -591,9 +611,12 @@ impl SharingPanel {
             .children(self.render_friends(cx))
             .child(div().border_t_1().border_color(cx.theme().border))
             .child(self.render_server(cx))
+            .child(div().border_t_1().border_color(cx.theme().border))
+            .child(self.render_mailbox(cx))
             .children(
                 problem.map(|problem| div().text_sm().text_color(cx.theme().danger).child(problem)),
             )
+            .into_any_element()
     }
 
     fn render_session(

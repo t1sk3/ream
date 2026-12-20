@@ -70,6 +70,8 @@ pub struct Settings {
     pub server: String,
     /// Projects on a server, the user's own or someone else's.
     pub server_projects: Vec<ServerProject>,
+    /// Projects shared through a folder.
+    pub sealed: Vec<crate::workspace::SealedProject>,
     /// More AI agents than the ones we know.
     pub agents: Vec<rustex_agents::Command>,
     /// `None` keeps the settings in memory.

@@ -7,7 +7,7 @@ use gpui_kit::{
     AppContext as _, ClipboardItem, Context, Entity, IntoElement, ParentElement as _, SharedString,
     Styled as _, Task, Window,
     component::{
-        ActiveTheme as _, Sizable as _,
+        ActiveTheme as _, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
         input::{Input, InputState},
     },
@@ -263,14 +263,28 @@ impl SharingPanel {
                     cx.listener(|this, _, window, cx| this.start(Start::Keep, window, cx)),
                 )
             });
+            let seal = folder.is_some().then(|| {
+                Button::new("seal")
+                    .label("Keep it sealed")
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        let result = this.workspace.update(cx, Workspace::seal_on_server);
+                        match result {
+                            Ok(()) => window.close_dialog(cx),
+                            Err(error) => this.problem = format!("Not possible: {error:#}").into(),
+                        }
+                        cx.notify();
+                    }))
+            });
             return part
                 .child(note(
-                    "Your server keeps a project available when nobody is online. It can read \
-                     what is in it."
+                    "Your server keeps a project available when nobody is online. Kept as it is, \
+                     you work together live, and the server can read the project. Kept sealed, \
+                     the server cannot read it, and what you save reaches the others within \
+                     seconds."
                         .into(),
                 ))
                 .child(
-                    div().flex().gap_2().children(keep).child(
+                    div().flex().gap_2().children(keep).children(seal).child(
                         Button::new("forget-server")
                             .ghost()
                             .label("Forget the server")

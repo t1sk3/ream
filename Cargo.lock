@@ -11121,6 +11121,7 @@ dependencies = [
  "rustex-agents",
  "rustex-collab",
  "rustex-language",
+ "rustex-node",
  "rustex-project",
  "rustex-toolchain",
  "rustex-typeset",
@@ -11129,6 +11130,7 @@ dependencies = [
  "similar",
  "smallvec",
  "tempfile",
+ "tokio",
  "url",
 ]
 
@@ -11160,6 +11162,7 @@ dependencies = [
  "iroh-relay",
  "loro",
  "postcard",
+ "ring",
  "rustex-project",
  "serde",
  "serde_json",

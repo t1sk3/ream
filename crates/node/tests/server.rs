@@ -345,3 +345,85 @@ fn strangers_get_nothing() {
     let error = server.ask(Request::List).unwrap_err().to_string();
     assert!(error.contains("not valid"), "{error}");
 }
+
+#[test]
+fn a_server_keeps_what_it_cannot_read() {
+    use rustex_collab::{
+        new_secret,
+        node::{NodeStore, place_of},
+        vault::{Key, Vault},
+    };
+    let folder = tempfile::tempdir().unwrap();
+    let [data, ada, bob] = ["data", "ada", "bob"].map(|it| folder.path().join(it));
+    fs::create_dir_all(&ada).unwrap();
+    fs::write(ada.join("main.typ"), "secret plans").unwrap();
+    fs::write(ada.join("plot.png"), b"\0secret picture").unwrap();
+    let server = Running::start(&data);
+    let place = place_of(&server.code).unwrap();
+    assert!(!is_code(&place));
+
+    let key = Key::new().unwrap();
+    let mut at_ada = Vault::create(&ada, &folder.path().join("ada.state"), key.clone()).unwrap();
+    let project = at_ada.project();
+    let store =
+        |key: &Key| NodeStore::new(&place, project, key.access(), Reach::LocalNetwork).unwrap();
+    let ours = store(&key);
+    // Only with the server's code.
+    let owner = new_secret().unwrap();
+    assert!(ours.create(&place, owner).is_err());
+    ours.create(&server.code, owner).unwrap();
+    at_ada.sync(&ours).unwrap();
+
+    let mut at_bob = Vault::join(
+        at_ada.project(),
+        &bob,
+        &folder.path().join("bob.state"),
+        key.clone(),
+    )
+    .unwrap();
+    at_bob.discard = |path| fs::remove_file(path);
+    let theirs = store(&key);
+    at_bob.sync(&theirs).unwrap();
+    assert_eq!(
+        fs::read_to_string(bob.join("main.typ")).unwrap(),
+        "secret plans"
+    );
+    fs::write(bob.join("main.typ"), "secret plans, better").unwrap();
+    at_bob.sync(&theirs).unwrap();
+
+    // The server stops; nothing is lost.
+    drop(server);
+    for entry in walk(&data.join("sealed")) {
+        let bytes = fs::read(entry).unwrap();
+        assert!(!bytes.windows(6).any(|it| it == b"secret"));
+    }
+    let server = Running::start(&data);
+    at_ada.sync(&ours).unwrap();
+    assert_eq!(
+        fs::read_to_string(ada.join("main.typ")).unwrap(),
+        "secret plans, better"
+    );
+
+    // Without the key, or after the key changed, there is no way in.
+    let stranger = store(&Key::new().unwrap());
+    assert!(rustex_collab::vault::Store::changes(&stranger).is_err());
+    let new = Key::new().unwrap();
+    assert!(theirs.rotate(new_secret().unwrap(), new.access()).is_err());
+    ours.rotate(owner, new.access()).unwrap();
+    assert!(at_bob.sync(&theirs).is_err());
+    assert!(rustex_collab::vault::Store::changes(&store(&new)).is_ok());
+    drop(server);
+}
+
+fn walk(folder: &Path) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    for entry in fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            files.extend(walk(&path));
+        } else {
+            files.push(path);
+        }
+    }
+    files
+}

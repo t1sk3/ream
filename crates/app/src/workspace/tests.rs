@@ -2104,3 +2104,154 @@ fn a_project_on_a_server_is_found_again(cx: &mut TestAppContext) {
         assert_eq!(this.status, REFUSED);
     });
 }
+
+#[gpui_kit::test]
+fn a_project_is_shared_through_a_folder(cx: &mut TestAppContext) {
+    use rustex_collab::vault::{FolderStore, Invitation, Vault, mailbox_in};
+    cx.executor().allow_parking();
+    let fixture = Fixture::new(&[("main.typ", "= One\n")], cx);
+    fixture.open("main.typ", cx);
+    let shared = tempfile::tempdir().unwrap();
+    fixture.update(cx, |this, _, cx| {
+        this.share_through(shared.path(), cx).unwrap()
+    });
+    cx.run_until_parked();
+    let invite = fixture.update(cx, |this, _, cx| {
+        assert!(this.saves_by_itself(cx));
+        this.sealed.as_ref().unwrap().invite.clone().unwrap()
+    });
+
+    // Someone else, with the invite and the same folder.
+    let theirs = tempfile::tempdir().unwrap();
+    let invitation = Invitation::parse(&invite).unwrap();
+    let state = theirs.path().join("state");
+    let files = theirs.path().join("files");
+    let mut vault = Vault::join(invitation.project, &files, &state, invitation.key).unwrap();
+    vault.discard = |path| fs::remove_file(path);
+    let store = FolderStore::new(&mailbox_in(shared.path(), invitation.project));
+    vault.sync(&store).unwrap();
+    assert_eq!(
+        fs::read_to_string(files.join("main.typ")).unwrap(),
+        "= One\n"
+    );
+    fs::write(files.join("main.typ"), "= One\nFrom Bob\n").unwrap();
+    fs::write(files.join("bob.typ"), "Bob's").unwrap();
+    vault.sync(&store).unwrap();
+
+    fixture.update(cx, |this, _, cx| this.sync_sealed(cx));
+    cx.run_until_parked();
+    assert_eq!(fixture.disk("bob.typ"), "Bob's");
+    fixture.update(cx, |this, _, cx| {
+        let document = this.active_document().unwrap().read(cx);
+        assert_eq!(document.text(cx), "= One\nFrom Bob\n");
+        assert!(!document.is_dirty());
+    });
+
+    // What is typed here is saved and goes out.
+    fixture.type_text("Ada: ", cx);
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(2));
+    cx.run_until_parked();
+    fixture.update(cx, |this, _, cx| this.sync_sealed(cx));
+    cx.run_until_parked();
+    vault.sync(&store).unwrap();
+    assert!(
+        fs::read_to_string(files.join("main.typ"))
+            .unwrap()
+            .contains("Ada: ")
+    );
+}
+
+#[gpui_kit::test]
+fn a_sealed_project_on_a_server(cx: &mut TestAppContext) {
+    use rustex_collab::{
+        Reach,
+        node::NodeStore,
+        vault::{Invitation, Store as _, Vault},
+    };
+    cx.executor().allow_parking();
+    // A server on this computer.
+    let data = tempfile::tempdir().unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let (ready, code) = std::sync::mpsc::channel();
+    let path = data.path().to_path_buf();
+    let server = std::thread::spawn(move || {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let ready = |code: &str| ready.send(code.to_string()).unwrap();
+        let stopped = async { drop(stopped.await) };
+        let run = rustex_node::Server::run(&path, Reach::LocalNetwork, ready, stopped);
+        runtime.block_on(run).unwrap();
+    });
+    let code = code.recv().unwrap();
+    let mut settings = Settings::default();
+    settings.server = code;
+    let fixture = Fixture::with_settings(settings, &[("main.typ", "= Plans\n")], cx);
+    fixture.update(cx, |this, _, cx| this.seal_on_server(cx).unwrap());
+    let wait = |cx: &mut TestAppContext, what: &str, done: &dyn Fn(&Workspace) -> bool| {
+        for _ in 0..500 {
+            cx.run_until_parked();
+            if fixture.update(cx, |this, _, _| done(this)) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        panic!("no {what}");
+    };
+    let is_idle = |this: &Workspace| this.sealed.as_ref().is_some_and(|it| it.is_idle());
+    wait(cx, "sealed project", &is_idle);
+    let invite = fixture.update(cx, |this, _, _| {
+        this.sealed.as_ref().unwrap().invite.clone()
+    });
+    let invitation = Invitation::parse(invite.as_deref().unwrap()).unwrap();
+    assert!(invitation.server.is_some());
+
+    // Someone else, through the server.
+    let theirs = tempfile::tempdir().unwrap();
+    let files = theirs.path().join("files");
+    let state = theirs.path().join("state");
+    let key = invitation.key.clone();
+    let mut vault = Vault::join(invitation.project, &files, &state, key.clone()).unwrap();
+    let server_place = invitation.server.clone().unwrap();
+    let store = NodeStore::new(
+        &server_place,
+        invitation.project,
+        key.access(),
+        Reach::LocalNetwork,
+    )
+    .unwrap();
+    vault.sync(&store).unwrap();
+    assert_eq!(
+        fs::read_to_string(files.join("main.typ")).unwrap(),
+        "= Plans\n"
+    );
+    fs::write(files.join("main.typ"), "= Plans\nMore\n").unwrap();
+    vault.sync(&store).unwrap();
+    fixture.update(cx, |this, _, cx| this.sync_sealed(cx));
+    wait(cx, "change", &|_| fixture_disk_has(&fixture, "More"));
+
+    // A new key shuts them out.
+    fixture.update(cx, |this, _, cx| this.rotate_key(cx).unwrap());
+    wait(cx, "new key", &|this| {
+        is_idle(this) && this.sealed.as_ref().unwrap().invite != invite
+    });
+    assert!(store.changes().is_err());
+    let new = fixture.update(cx, |this, _, _| {
+        this.sealed.as_ref().unwrap().invite.clone()
+    });
+    let new = Invitation::parse(&new.unwrap()).unwrap();
+    let store = NodeStore::new(
+        &server_place,
+        new.project,
+        new.key.access(),
+        Reach::LocalNetwork,
+    )
+    .unwrap();
+    vault.add_key(new.key).unwrap();
+    vault.sync(&store).unwrap();
+    drop(stop);
+    server.join().unwrap();
+}
+
+fn fixture_disk_has(fixture: &Fixture, text: &str) -> bool {
+    fs::read_to_string(fixture.folder.path().join("main.typ")).is_ok_and(|it| it.contains(text))
+}

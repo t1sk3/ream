@@ -3,6 +3,7 @@
 
 mod keeper;
 mod record;
+mod sealed;
 
 use std::{
     collections::BTreeMap,
@@ -18,12 +19,13 @@ use rustex_collab::{
     node::{Desk, Kept, Reply, Request},
 };
 
-use crate::{keeper::Keeper, record::Place};
+use crate::{keeper::Keeper, record::Place, sealed::Shelf};
 
 pub struct Server {
     data: PathBuf,
     reach: Reach,
     projects: Mutex<BTreeMap<ProjectId, Keeper>>,
+    shelf: Shelf,
     /// One project is added or removed at a time.
     changing: Mutex<()>,
 }
@@ -49,6 +51,7 @@ impl Server {
             data: data.to_path_buf(),
             reach: reach.clone(),
             projects: Mutex::default(),
+            shelf: Shelf::new(data.join("sealed")),
             changing: Mutex::default(),
         });
         fs::create_dir_all(this.folder())
@@ -60,7 +63,7 @@ impl Server {
         tokio::task::spawn_blocking(move || starting.start_missing()).await??;
         ready(&code);
         let answering = this.clone();
-        let work = desk.work(move |request| answering.answer(request));
+        let work = desk.work(move |request, is_owner| answering.answer(request, is_owner));
         let looking_after = async {
             loop {
                 tokio::time::sleep(Duration::from_secs(30)).await;
@@ -76,6 +79,7 @@ impl Server {
             () = looking_after => {}
             () = stop => {}
         }
+        desk.close().await;
         // Writes everything.
         lock(&this.projects).clear();
         Ok(())
@@ -105,8 +109,14 @@ impl Server {
         Ok(())
     }
 
-    fn answer(&self, request: Request) -> Reply {
+    fn answer(&self, request: Request, is_owner: bool) -> Reply {
         let result = match request {
+            Request::Sealed {
+                project,
+                access,
+                op,
+            } => self.shelf.answer(project, access, op, is_owner),
+            _ if !is_owner => Ok(Reply::Failed("this code is not valid".into())),
             Request::Keep { invite } => self.keep(&invite).map(Reply::Kept),
             Request::List => Ok(Reply::Projects(
                 lock(&self.projects)
@@ -134,6 +144,9 @@ impl Server {
 
     fn forget(&self, id: ProjectId) -> Result<()> {
         let _changing = lock(&self.changing);
+        if self.shelf.forget(id)? {
+            return Ok(());
+        }
         let keeper = lock(&self.projects).remove(&id);
         if let Some(keeper) = &keeper {
             println!("{}: removed", keeper.name);

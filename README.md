@@ -141,7 +141,11 @@ A server keeps a shared project available when nobody else is online. Any comput
 
 In Rustex, choose *Use your own server…* under "Work Together…", paste the code, and then *Keep “…” on your server*. The server copies the project, and from then on it is the host. You get two invites, to edit and to view, which work at any time. People who have one come in without waiting for you, and are recognized next time without one. Opening the folder joins the project on the server again; if the server cannot be reached, you can go on, and Rustex tries again later and merges what you changed. Removing someone makes the old invites useless, and you can give out new ones. *Take it off the server* deletes the server's copy; everyone keeps theirs.
 
-The server can read the projects on it. Encrypted projects, for servers run by someone else, come later.
+Kept this way, the server can read the projects on it. *Keep it sealed* is for servers you do not want to trust: the server then keeps only encrypted changes that it cannot read, and only people with the invite can. What you save reaches the others within a few seconds, but you do not see each other type. *Change the key…* shuts out whoever does not get the new invite; they keep what they had.
+
+### Without being online together
+
+*Share through a folder…* shares a project through a folder that a sync program such as Nextcloud, Syncthing or Dropbox keeps the same on everyone's computer. Everything in it is encrypted, so the sync service cannot read it. Send the invite to the others; they paste it under "Work Together…" and choose their own copy of that folder. What you save reaches them when the folder is synced, and theirs reaches you, without anyone needing to be online at the same time.
 
 `packaging/node` has a container file and a systemd service. With a container:
 

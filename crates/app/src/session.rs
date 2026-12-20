@@ -1109,7 +1109,7 @@ fn for_tests(mut project: SharedProject) -> SharedProject {
 }
 
 /// A new folder for a project. Its name comes from someone else.
-fn new_folder(parent: &Path, project: &str) -> Result<PathBuf> {
+pub(crate) fn new_folder(parent: &Path, project: &str) -> Result<PathBuf> {
     let name: String = project
         .chars()
         .filter(|it| it.is_alphanumeric() || " -_".contains(*it))
@@ -1142,7 +1142,7 @@ pub fn color_of(person: Peer) -> Hsla {
 }
 
 /// Where sessions are remembered.
-fn store() -> PathBuf {
+pub(crate) fn store() -> PathBuf {
     let data = dirs::data_local_dir().unwrap_or_else(std::env::temp_dir);
     data.join("rustex").join("sessions")
 }

@@ -37,6 +37,8 @@ embed-resource.workspace = true
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }
 rustex-agents = { workspace = true, features = ["test-support"] }
+rustex-node = { path = "../node" }
+tokio.workspace = true
 
 [lints]
 workspace = true
