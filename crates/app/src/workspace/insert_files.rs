@@ -1,20 +1,24 @@
 //! Files that go into the document, from their viewer or dragged in.
 
-use std::path::{Path, PathBuf};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 use gpui_kit::{
-    App, AppContext as _, Context, Entity, ExternalPaths, Window,
+    App, AppContext as _, Context, Entity, ExternalPaths, Image, ImageFormat, Window,
     component::{
         Sizable as _,
         button::{Button, ButtonVariants as _},
     },
 };
 use rustex_project::manage;
+use tempfile::TempDir;
 
 use super::Workspace;
 use crate::{
     document::Document,
-    insert::{Target, conversion, with_graphicx},
+    insert::{Target, conversion},
     languages::language_of,
     viewer::Kind,
 };
@@ -87,11 +91,57 @@ impl Workspace {
         })
     }
 
+    /// Puts a picture without a file at the caret, such as a screenshot.
+    pub(super) fn insert_picture(
+        &mut self,
+        document: &Entity<Document>,
+        image: &Image,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let ending = match image.format() {
+            ImageFormat::Jpeg => "jpg",
+            ImageFormat::Webp => "webp",
+            ImageFormat::Gif => "gif",
+            ImageFormat::Svg => "svg",
+            ImageFormat::Bmp => "bmp",
+            ImageFormat::Tiff => "tiff",
+            _ => "png",
+        };
+        let file = tempfile::tempdir().and_then(|folder| {
+            let file = folder.path().join(format!("picture.{ending}"));
+            fs::write(&file, image.bytes())?;
+            Ok((folder, file))
+        });
+        match file {
+            Ok((folder, file)) => {
+                // The project gets a copy, as of any file from outside.
+                self.insert_from(document, vec![file], Some(folder), window, cx);
+            }
+            Err(error) => {
+                self.status = format!("Cannot paste the picture: {error}").into();
+                cx.notify();
+            }
+        }
+    }
+
     /// Puts files at the caret, after copying or converting them if needed.
     pub(super) fn insert_files(
         &mut self,
         document: &Entity<Document>,
         files: Vec<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.insert_from(document, files, None, window, cx);
+    }
+
+    /// `temporary` holds the files and is removed afterwards.
+    fn insert_from(
+        &mut self,
+        document: &Entity<Document>,
+        files: Vec<PathBuf>,
+        temporary: Option<TempDir>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -117,6 +167,7 @@ impl Workspace {
                     Err(error) => problems.push(format!("{error:#}")),
                 }
             }
+            drop(temporary);
             (codes.join("\n"), problems.join("; "), others)
         });
         let document = document.downgrade();
@@ -166,14 +217,10 @@ impl Workspace {
         let status = self.status.clone();
         self.activate(index, window, cx);
         self.status = status;
-        editor.update(cx, |editor, cx| {
-            editor.insert(&code, window, cx);
-            if code.contains("\\includegraphics")
-                && let Some(text) = with_graphicx(&editor.text())
-            {
-                editor.replace_text(&text, window, cx);
-            }
-        });
+        editor.update(cx, |editor, cx| editor.insert(&code, window, cx));
+        if code.contains("\\includegraphics") {
+            self.add_package("graphicx", window, cx);
+        }
     }
 
     /// Copies files from outside into a folder of the project.

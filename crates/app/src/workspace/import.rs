@@ -20,7 +20,7 @@ const NEW_FILE: &str = "references.bib";
 
 impl Workspace {
     pub(super) fn pick_from_zotero(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.may_cite(cx) {
+        if !self.may_write(cx) {
             return;
         }
         let hint = "Your Zotero library is empty.";
@@ -58,7 +58,7 @@ impl Workspace {
     }
 
     pub(super) fn ask_for_sources(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.may_cite(cx) {
+        if !self.may_write(cx) {
             return;
         }
         let answer = cx.prompt_for_paths(PathPromptOptions {

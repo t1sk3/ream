@@ -482,7 +482,7 @@ fn between<'a>(text: &'a str, start: &'a str, end: char) -> impl Iterator<Item =
 }
 
 /// Those that have begun and not ended, the innermost last.
-fn open_environments(text: &str) -> Vec<String> {
+pub(crate) fn open_environments(text: &str) -> Vec<String> {
     let mut open: Vec<String> = Vec::new();
     for line in text.lines().filter(|it| !it.trim_start().starts_with('%')) {
         for piece in line.split('\\').skip(1) {

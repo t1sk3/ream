@@ -2,14 +2,16 @@ use std::{iter, ops::Range, path::PathBuf, rc::Rc, time::Duration};
 
 use anyhow::{Context as _, Result};
 use gpui_kit::{
-    App, AppContext as _, Bounds, ContentMask, Context, DragMoveEvent, Entity, EventEmitter,
-    ExternalPaths, FocusHandle, Focusable, Hsla, InteractiveElement as _, IntoElement, MouseButton,
-    MouseDownEvent, MouseMoveEvent, ParentElement as _, Pixels, Point, Render, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Subscription, TextAlign, TextRun, Window,
+    App, AppContext as _, Bounds, ClipboardEntry, ContentMask, Context, DragMoveEvent, Entity,
+    EventEmitter, ExternalPaths, FocusHandle, Focusable, Hsla, Image, InteractiveElement as _,
+    IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement as _, Pixels, Point,
+    Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, TextAlign,
+    TextRun, Window,
     base::input::{
         Diagnostic, DiagnosticSeverity, Enter, Escape, IndentInline, InputEditsEvent,
-        OutdentInline, Position, RangeDecoration, RangeDecorationCollection, RangeDecorationStyle,
-        Redo, RopeExt as _, TextDecoration, TextDecorationCollection, Undo, highlight_characters,
+        OutdentInline, Paste, Position, RangeDecoration, RangeDecorationCollection,
+        RangeDecorationStyle, Redo, RopeExt as _, TextDecoration, TextDecorationCollection, Undo,
+        highlight_characters,
     },
     canvas,
     component::{
@@ -68,6 +70,9 @@ pub enum Pointed {
 
 /// Files were dropped at the caret.
 pub struct Dropped(pub Vec<PathBuf>);
+
+/// A picture came from the clipboard.
+pub struct PastedPicture(pub Image);
 
 /// A file of the project that the mouse carries.
 #[derive(Clone)]
@@ -135,6 +140,7 @@ pub struct SharedEditor {
 impl EventEmitter<Changed> for SharedEditor {}
 impl EventEmitter<Pointed> for SharedEditor {}
 impl EventEmitter<Dropped> for SharedEditor {}
+impl EventEmitter<PastedPicture> for SharedEditor {}
 
 impl SharedEditor {
     pub fn new(
@@ -655,6 +661,59 @@ impl SharedEditor {
         }
     }
 
+    /// Takes pictures and files from the clipboard. Returns whether there was
+    /// one. Text is for the editor itself.
+    fn paste_files(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.read_only || !matches!(self.language, "latex" | "typst") {
+            return false;
+        }
+        let Some(item) = cx.read_from_clipboard() else {
+            return false;
+        };
+        let entries = item.into_entries().collect::<Vec<_>>();
+        // File managers also give the names as text.
+        let files = entries.iter().find_map(|it| match it {
+            ClipboardEntry::ExternalPaths(files) => Some(files.paths().to_vec()),
+            _ => None,
+        });
+        if let Some(files) = files.filter(|it| !it.is_empty()) {
+            cx.emit(Dropped(files));
+            return true;
+        }
+        let has_text = |it: &ClipboardEntry| match it {
+            ClipboardEntry::String(text) => !text.text().is_empty(),
+            _ => false,
+        };
+        if entries.iter().any(has_text) {
+            return false;
+        }
+        let picture = entries.into_iter().find_map(|it| match it {
+            ClipboardEntry::Image(image) => Some(image),
+            _ => None,
+        });
+        let Some(picture) = picture else { return false };
+        cx.emit(PastedPicture(picture));
+        true
+    }
+
+    /// Puts code with places to fill in at the caret, and goes to the first.
+    pub fn insert_form(&mut self, code: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.read_only {
+            return;
+        }
+        let range = self.state.read(cx).selected_range();
+        let text = self.doc.text();
+        let line = &text[text[..range.start].rfind('\n').map_or(0, |it| it + 1)..range.start];
+        let indent = &line[..line.len() - line.trim_start().len()];
+        let snippet = Snippet::parse_indented(code, indent);
+        self.replace_range(range.clone(), &snippet.text, window, cx);
+        self.state.update(cx, |state, cx| state.focus(window, cx));
+        cx.defer_in(window, move |this, window, cx| {
+            // Once the editor has reported the new text.
+            this.fill_in(range.start, &snippet, window, cx);
+        });
+    }
+
     /// Goes to the first place of a suggestion that was just taken.
     fn fill_in(
         &mut self,
@@ -984,6 +1043,11 @@ impl Render for SharedEditor {
                 this.drop_files(vec![file.0.clone()], window, cx);
             }))
             // The editor's own history does not know whose edit is whose.
+            .capture_action(cx.listener(|this, _: &Paste, _, cx| {
+                if this.paste_files(cx) {
+                    cx.stop_propagation();
+                }
+            }))
             .capture_action(cx.listener(|this, _: &Undo, window, cx| {
                 cx.stop_propagation();
                 this.undo(window, cx);

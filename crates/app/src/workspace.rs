@@ -45,7 +45,7 @@ use crate::{
     menus::{MenuState, set_menus},
     preview::{OpenSource, Preview, can_compile},
     settings::{Appearance, Settings, apply_appearance, set_appearance, toggle_appearance},
-    shared_editor::{Changed, DraggedFile, Dropped, Pointed},
+    shared_editor::{Changed, DraggedFile, Dropped, PastedPicture, Pointed},
     spelling::{self, Dictionary, Spelling},
     tools::{self, Tools, ToolsChanged},
     viewer::Kind,
@@ -59,6 +59,7 @@ mod fonts_offer;
 mod friends;
 mod go_to;
 mod import;
+mod insert_code;
 mod insert_files;
 mod library;
 mod outline;
@@ -114,6 +115,9 @@ gpui_kit::actions!(
         InsertCitation,
         InsertReference,
         ToggleOutline,
+        InsertSymbol,
+        InsertTable,
+        InsertEquation,
         Rename,
         NextMistake,
         ShowSpelling,
@@ -133,7 +137,7 @@ const WELCOME: &str =
 struct OpenDocument {
     document: Entity<Document>,
     autosave: Task<()>,
-    _subscriptions: [Subscription; 4],
+    _subscriptions: [Subscription; 5],
 }
 
 struct OpenPreview {
@@ -297,6 +301,14 @@ impl Workspace {
                 this.refresh_preview_of(document, false, cx);
                 this.schedule_autosave(document, cx);
                 this.refresh_outline(cx);
+            }),
+            cx.subscribe_in(&editor, window, {
+                let document = document.downgrade();
+                move |this, _, PastedPicture(image), window, cx| {
+                    if let Some(document) = document.upgrade() {
+                        this.insert_picture(&document, image, window, cx);
+                    }
+                }
             }),
             cx.subscribe_in(&editor, window, {
                 let document = document.downgrade();
@@ -2240,6 +2252,15 @@ impl Render for Workspace {
             }))
             .on_action(after_menu(cx, |this, _: &ImportSources, window, cx| {
                 this.ask_for_sources(window, cx);
+            }))
+            .on_action(after_menu(cx, |this, _: &InsertSymbol, window, cx| {
+                this.pick_symbol(window, cx);
+            }))
+            .on_action(after_menu(cx, |this, _: &InsertTable, window, cx| {
+                this.ask_for_table(window, cx);
+            }))
+            .on_action(after_menu(cx, |this, _: &InsertEquation, window, cx| {
+                this.insert_equation(window, cx);
             }))
             .on_action(after_menu(cx, |this, _: &InsertReference, window, cx| {
                 this.pick_label(window, cx);

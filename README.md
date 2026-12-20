@@ -70,6 +70,8 @@ Opening a `.tex` file builds it. Rustex chooses between pdfLaTeX, XeLaTeX and Lu
 | F7 | Go to the next spelling mistake |
 | Shift+Alt+F | Format the document |
 | Ctrl+Shift+C, Ctrl+Shift+R | Insert a citation, insert a reference |
+| Ctrl+Shift+Y | Insert a symbol or a part of a formula |
+| Ctrl+Shift+E, Ctrl+Shift+T | Insert a numbered equation, insert a table |
 | F8, Shift+F8 | Go to the next or previous problem |
 | Ctrl+Tab, Ctrl+Shift+Tab | Next or previous tab |
 | Ctrl+E | Export the preview as PDF |
@@ -150,7 +152,7 @@ The start page lists the folders that you had open before.
 
 Click an image or a PDF figure in the file list to look at it, with the same zoom keys as the preview. "Insert into …" at the bottom puts it at the caret of the document that was open before. Videos show their length and a still picture, which needs [ffmpeg](https://ffmpeg.org) except on macOS. Sounds show their length. "Play" opens either in another program, as you can with other files.
 
-You can also drag files from the list, or from outside Rustex, into the text. Files from outside are copied into the project, into a folder such as `figures` or `images` if there is one. What the compiler cannot read is converted beside the original: SVG to PDF for LaTeX, for example. Files dropped on the file list are only copied.
+You can also drag files from the list, or from outside Rustex, into the text. Pasting a screenshot or copied files does the same. Files from outside are copied into the project, into a folder such as `figures` or `images` if there is one. What the compiler cannot read is converted beside the original: SVG to PDF for LaTeX, for example. Files dropped on the file list are only copied.
 
 CSV and TSV files open as a table; "Edit as text" opens them in the editor. Inserted into Typst, the table reads the file, so it follows changes. For LaTeX, the cells are copied into the document, up to 200 rows. Fonts show a sample of their letters. EPS figures are shown if [Ghostscript](https://www.ghostscript.com) is installed.
 

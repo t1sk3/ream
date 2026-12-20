@@ -16,6 +16,7 @@ use gpui_kit::{
 use rustex_language::{
     Builtin,
     bibliography::Entry,
+    formulas::Symbol,
     structure::{Heading, Label, Source},
 };
 
@@ -28,6 +29,7 @@ pub(super) enum Pick {
     /// One that is not in the project yet.
     New(Entry),
     Label(String),
+    Symbol(Symbol),
     Heading(Heading),
 }
 
@@ -41,7 +43,7 @@ pub(super) struct Choice {
 }
 
 impl Choice {
-    fn new(title: String, detail: String, pick: Pick) -> Self {
+    pub(super) fn new(title: String, detail: String, pick: Pick) -> Self {
         Self {
             words: format!("{title} {detail}").to_lowercase(),
             title: title.into(),
@@ -158,7 +160,7 @@ impl Workspace {
     }
 
     /// Tells the user if not.
-    pub(super) fn may_cite(&mut self, cx: &mut Context<Self>) -> bool {
+    pub(super) fn may_write(&mut self, cx: &mut Context<Self>) -> bool {
         let language = self.builtin(cx).map(|it| it.0.language);
         let may = matches!(language, Some("latex" | "typst")) && !self.is_viewer(cx);
         if !may {
@@ -186,7 +188,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.may_cite(cx) {
+        if !self.may_write(cx) {
             return;
         }
         let Some((builtin, text)) = self.builtin(cx) else {
@@ -268,6 +270,7 @@ impl Workspace {
     pub(super) fn picked(&mut self, pick: Pick, window: &mut Window, cx: &mut Context<Self>) {
         let (name, is_source) = match pick {
             Pick::Heading(heading) => return self.go_to_heading(&heading, window, cx),
+            Pick::Symbol(symbol) => return self.insert_symbol(&symbol, window, cx),
             Pick::Source(key) => (key, true),
             Pick::New(entry) => match self.import_source(entry, window, cx) {
                 Ok(key) => (key, true),

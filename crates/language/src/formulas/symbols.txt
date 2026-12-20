@@ -1,0 +1,144 @@
+a/b | fraction | \frac{$1}{$2} | frac($1, $2)
+√ | square root | \sqrt{$1} | sqrt($1)
+ⁿ√ | root of degree n | \sqrt[$1]{$2} | root($1, $2)
+xⁿ | power, superscript | $1^{$2} | $1^($2)
+xₙ | index, subscript | $1_{$2} | $1_($2)
+∑ | sum with limits | \sum_{$1}^{$2} $3 | sum_($1)^($2) $3
+∏ | product with limits | \prod_{$1}^{$2} $3 | product_($1)^($2) $3
+∫ | integral with limits | \int_{$1}^{$2} $3 \, d$4 | integral_($1)^($2) $3 dif $4
+lim | limit | \lim_{$1 \to $2} $3 | lim_($1 -> $2) $3
+( ) | matrix, parentheses | \begin{pmatrix} $1 & $2 \\\\ $3 & $4 \end{pmatrix} | mat($1, $2; $3, $4) | amsmath
+[ ] | matrix, brackets | \begin{bmatrix} $1 & $2 \\\\ $3 & $4 \end{bmatrix} | mat(delim: "[", $1, $2; $3, $4) | amsmath
+( ) | column vector | \begin{pmatrix} $1 \\\\ $2 \end{pmatrix} | vec($1, $2) | amsmath
+{ | cases, piecewise | \begin{cases} $1 & \text{if } $2 \\\\ $3 & \text{otherwise} \end{cases} | cases($1 & "if" $2, $3 & "otherwise") | amsmath
+(ⁿₖ) | binomial coefficient | \binom{$1}{$2} | binom($1, $2) | amsmath
+⌊ ⌋ | floor, round down | \lfloor $1 \rfloor | floor($1)
+⌈ ⌉ | ceiling, round up | \lceil $1 \rceil | ceil($1)
+‖ ‖ | norm | \lVert $1 \rVert | norm($1) | amsmath
+x̂ | hat, estimate | \hat{$1} | hat($1)
+x̄ | bar, mean, overline | \bar{$1} | macron($1)
+x̃ | tilde | \tilde{$1} | tilde($1)
+x⃗ | vector arrow | \vec{$1} | arrow($1)
+ẋ | dot, time derivative | \dot{$1} | dot($1)
+⏞ | brace above | \overbrace{$1}^{$2} | overbrace($1, $2)
+⏟ | brace below | \underbrace{$1}_{$2} | underbrace($1, $2)
+abc | text in a formula | \text{$1} | "$1" | amsmath
+α | alpha, Greek | \alpha | alpha
+β | beta, Greek | \beta | beta
+γ | gamma, Greek | \gamma | gamma
+δ | delta, Greek | \delta | delta
+ε | epsilon, Greek | \varepsilon | epsilon
+ϵ | epsilon alternative, Greek | \epsilon | epsilon.alt
+ζ | zeta, Greek | \zeta | zeta
+η | eta, Greek | \eta | eta
+θ | theta, Greek | \theta | theta
+ϑ | theta alternative, Greek | \vartheta | theta.alt
+ι | iota, Greek | \iota | iota
+κ | kappa, Greek | \kappa | kappa
+λ | lambda, Greek | \lambda | lambda
+μ | mu, micro, Greek | \mu | mu
+ν | nu, Greek | \nu | nu
+ξ | xi, Greek | \xi | xi
+π | pi, Greek | \pi | pi
+ρ | rho, Greek | \rho | rho
+σ | sigma, Greek | \sigma | sigma
+τ | tau, Greek | \tau | tau
+υ | upsilon, Greek | \upsilon | upsilon
+φ | phi, Greek | \varphi | phi
+ϕ | phi alternative, Greek | \phi | phi.alt
+χ | chi, Greek | \chi | chi
+ψ | psi, Greek | \psi | psi
+ω | omega, Greek | \omega | omega
+Γ | capital Gamma, Greek | \Gamma | Gamma
+Δ | capital Delta, Greek, difference | \Delta | Delta
+Θ | capital Theta, Greek | \Theta | Theta
+Λ | capital Lambda, Greek | \Lambda | Lambda
+Ξ | capital Xi, Greek | \Xi | Xi
+Π | capital Pi, Greek | \Pi | Pi
+Σ | capital Sigma, Greek | \Sigma | Sigma
+Φ | capital Phi, Greek | \Phi | Phi
+Ψ | capital Psi, Greek | \Psi | Psi
+Ω | capital Omega, Greek, ohm | \Omega | Omega
+± | plus or minus | \pm | plus.minus
+∓ | minus or plus | \mp | minus.plus
+× | times, multiply, cross | \times | times
+÷ | divided by | \div | div
+⋅ | dot, multiply | \cdot | dot.op
+∗ | asterisk, convolution | \ast | ast.op
+∘ | composition, ring | \circ | compose
+⊕ | direct sum, circled plus, xor | \oplus | plus.o
+⊗ | tensor product, circled times | \otimes | times.o
+⊙ | circled dot, elementwise product | \odot | dot.o
+∑ | sum | \sum | sum
+∏ | product | \prod | product
+∫ | integral | \int | integral
+∬ | double integral | \iint | integral.double | amsmath
+∮ | contour integral, closed | \oint | integral.cont
+∂ | partial derivative | \partial | partial
+∇ | nabla, gradient | \nabla | nabla
+∞ | infinity | \infty | infinity
+≠ | not equal | \neq | !=
+≤ | less than or equal | \leq | <=
+≥ | greater than or equal | \geq | >=
+≪ | much less than | \ll | <<
+≫ | much greater than | \gg | >>
+≈ | approximately equal | \approx | approx
+≡ | identical, equivalent, modulo | \equiv | equiv
+≅ | congruent, isomorphic | \cong | tilde.equiv
+∼ | similar, distributed as | \sim | tilde.op
+∝ | proportional to | \propto | prop
+≔ | defined as | := | :=
+∈ | element of, in | \in | in
+∉ | not an element of | \notin | in.not
+∋ | contains | \ni | in.rev
+⊂ | subset | \subset | subset
+⊆ | subset or equal | \subseteq | subset.eq
+⊃ | superset | \supset | supset
+⊇ | superset or equal | \supseteq | supset.eq
+∪ | union | \cup | union
+∩ | intersection | \cap | inter
+∖ | set minus, difference | \setminus | without
+∅ | empty set | \emptyset | emptyset
+ℝ | real numbers | \mathbb{R} | RR | amssymb
+ℕ | natural numbers | \mathbb{N} | NN | amssymb
+ℤ | integers, whole numbers | \mathbb{Z} | ZZ | amssymb
+ℚ | rational numbers | \mathbb{Q} | QQ | amssymb
+ℂ | complex numbers | \mathbb{C} | CC | amssymb
+∀ | for all | \forall | forall
+∃ | there exists | \exists | exists
+∄ | there does not exist | \nexists | exists.not | amssymb
+¬ | not, negation | \neg | not
+∧ | and, wedge | \wedge | and
+∨ | or | \vee | or
+⊢ | proves, turnstile | \vdash | tack.r
+⊨ | models, satisfies | \models | models
+⊤ | top, true | \top | top
+⊥ | bottom, false, perpendicular | \bot | bot
+∴ | therefore | \therefore | therefore | amssymb
+∵ | because | \because | because | amssymb
+→ | right arrow, to | \to | ->
+← | left arrow | \leftarrow | <-
+↔ | arrow both ways | \leftrightarrow | <->
+⇒ | implies, double right arrow | \Rightarrow | =>
+⇐ | implied by, double left arrow | \Leftarrow | arrow.l.double
+⇔ | if and only if, equivalent | \Leftrightarrow | <=>
+↦ | maps to | \mapsto | |->
+↑ | up arrow | \uparrow | arrow.t
+↓ | down arrow | \downarrow | arrow.b
+⇌ | equilibrium, harpoons, reaction | \rightleftharpoons | harpoons.rtlb
+… | dots, and so on | \dots | dots
+⋯ | centred dots | \cdots | dots.c
+⋮ | vertical dots | \vdots | dots.v
+⋱ | diagonal dots | \ddots | dots.down
+∥ | parallel | \parallel | parallel
+∠ | angle | \angle | angle
+△ | triangle | \triangle | triangle.t
+° | degrees | ^\circ | degree
+ℏ | reduced Planck constant, h bar | \hbar | planck
+ℓ | script l | \ell | ell
+′ | prime | ' | prime
+† | dagger, adjoint | \dagger | dagger
+ℜ | real part | \Re | Re
+ℑ | imaginary part | \Im | Im
+⟨ | left angle bracket, bra | \langle | chevron.l
+⟩ | right angle bracket, ket | \rangle | chevron.r

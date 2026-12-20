@@ -2,7 +2,7 @@
 
 <!-- progress -->
 ```text
-Everything   ███████████████████████░░░░░░░  78%  67 of 85 steps
+Everything   ████████████████████████░░░░░░  81%  69 of 85 steps
 
 0 █████████████████░░░  6/7  foundation and risk checks
 1 ████████████████████ 21/21 MVP
@@ -10,7 +10,7 @@ Everything   ██████████████████████�
 3 ████████████████████  7/7  AI chat over ACP
 4 ████████████████████ 11/11 serverless collaboration
 5 ░░░░░░░░░░░░░░░░░░░░  0/5  always available
-6 ██████████████░░░░░░ 17/23 complete writing environment
+6 ████████████████░░░░ 19/23 complete writing environment
 7 ░░░░░░░░░░░░░░░░░░░░  0/6  packaging and 1.0
 ```
 <!-- /progress -->
@@ -109,8 +109,8 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - [x] Spelling in 42 languages, with dictionaries that Rustex downloads. It follows the language that the document states, leaves out commands, formulas and code, and suggests words in the right-click menu. All 42 dictionaries were read once.
 - [x] Word count of the whole document, the file and the selection
 - [ ] Grammar
-- [ ] Symbol picker, table and equation helpers
-- [ ] Pasting images
+- [x] Symbols and parts of formulas from a list that can be searched, tables by size, and numbered equations, with places to fill in. LaTeX documents get the packages that these need. Typst and pdfLaTeX compiled every symbol.
+- [x] Pasting pictures and files: a copy goes into the project, and the code into the text. Not tried yet with a real screenshot in a window.
 - [ ] Templates for papers, theses, slides and letters
 - [ ] Git status, diff, commit and push; export to PNG and SVG for Typst
 - [ ] Settings window, more themes, own shortcuts, command palette, Vim mode, accessibility

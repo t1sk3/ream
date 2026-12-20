@@ -1585,3 +1585,118 @@ fn spelling_is_checked_in_the_language_of_the_document(cx: &mut TestAppContext) 
     fixture.open("none.typ", cx);
     assert!(mistakes(cx).is_empty());
 }
+
+#[gpui_kit::test]
+fn symbols_and_tables_go_into_the_text(cx: &mut TestAppContext) {
+    let files = [
+        (
+            "main.tex",
+            "\\documentclass{article}\n\\begin{document}\n\\input{part}\n\\end{document}",
+        ),
+        ("part.tex", ""),
+    ];
+    let fixture = Fixture::new(&files, cx);
+    fixture.open("part.tex", cx);
+    let symbol = |words: &str, cx: &mut TestAppContext| {
+        fixture.press(key!("shift-y"), cx);
+        fixture.type_text(words, cx);
+        fixture.press("enter", cx);
+    };
+    symbol("fraction", cx);
+    // In the formula that is there now, with the places to fill in.
+    symbol("alpha", cx);
+    fixture.press("tab", cx);
+    fixture.type_text("2", cx);
+    fixture.press(key!("s"), cx);
+    assert_eq!(fixture.disk("part.tex"), "$\\frac{\\alpha}{2}$");
+    assert_eq!(fixture.disk("main.tex"), files[0].1);
+    fixture.press("end", cx);
+    symbol("real numbers", cx);
+    let main = fixture.disk("main.tex");
+    assert!(
+        main.contains("{article}\n\\usepackage{amssymb}\n"),
+        "{main}"
+    );
+    fixture.press("end", cx);
+    fixture.press(key!("shift-t"), cx);
+    for key in ["up", "left", "enter"] {
+        fixture.press(key, cx);
+    }
+    fixture.type_text("A cat", cx);
+    fixture.press(key!("s"), cx);
+    let text = fixture.disk("part.tex");
+    assert!(text.contains("$\n\\begin{table}[ht]"), "{text}");
+    assert!(text.contains("\\caption{A cat}"), "{text}");
+    assert!(text.contains("\\begin{tabular}{ll}"), "{text}");
+}
+
+#[gpui_kit::test]
+fn pictures_are_pasted_into_the_project(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.typ", "")], cx);
+    fixture.open("a.typ", cx);
+    // The same picture again needs no second file.
+    for size in [2, 2, 3] {
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::new(size, size)
+            .write_to(&mut png, image::ImageFormat::Png)
+            .unwrap();
+        let picture = gpui_kit::Image::from_bytes(gpui_kit::ImageFormat::Png, png.into_inner());
+        let item = gpui_kit::ClipboardItem::new_image(&picture);
+        cx.update(|cx| cx.write_to_clipboard(item));
+        fixture.press(key!("v"), cx);
+        fixture.finish_build(cx);
+    }
+    fixture.press(key!("s"), cx);
+    let text = fixture.disk("a.typ");
+    assert_eq!(
+        text,
+        "#image(\"picture.png\")".repeat(2) + "#image(\"picture-2.png\")"
+    );
+    assert!(fixture.folder.path().join("picture-2.png").exists());
+}
+
+/// All symbols as a document.
+fn all_symbols(language: &str) -> String {
+    use rustex_language::{Snippet, formulas};
+    let lines = formulas::symbols().into_iter().map(|it| {
+        let filled = (1..5).fold(it.code(language).to_string(), |code, number| {
+            code.replace(&format!("${number}"), "x")
+        });
+        format!("${}$\n\n", Snippet::parse(&filled).text)
+    });
+    let table = formulas::table(3, 2, language);
+    let equation = formulas::equation(language).replace("$1", "x");
+    let blocks = [table, equation].map(|it| Snippet::parse(&it).text + "\n\n");
+    lines.chain(blocks).collect()
+}
+
+#[test]
+fn typst_knows_all_symbols() {
+    let folder = tempfile::tempdir().unwrap();
+    let main = folder.path().join("a.typ");
+    fs::write(&main, all_symbols("typst")).unwrap();
+    let mut compiler = rustex_typeset::typst::Compiler::new(folder.path(), &main).unwrap();
+    let output = compiler.compile(&[]);
+    assert!(output.problems.is_empty(), "{:?}", output.problems);
+}
+
+#[test]
+#[ignore = "needs pdflatex"]
+fn latex_knows_all_symbols() {
+    let folder = tempfile::tempdir().unwrap();
+    let text = all_symbols("latex");
+    let text = format!(
+        "\\documentclass{{article}}\\usepackage{{amsmath,amssymb}}\\begin{{document}}{text}\\end{{document}}"
+    );
+    fs::write(folder.path().join("a.tex"), text).unwrap();
+    let output = std::process::Command::new("pdflatex")
+        .args(["-halt-on-error", "-interaction=nonstopmode", "a.tex"])
+        .current_dir(folder.path())
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+}

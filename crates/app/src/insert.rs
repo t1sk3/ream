@@ -120,17 +120,25 @@ impl Target {
     }
 }
 
-/// Adds the package that pictures need in LaTeX. `None` if it is there, or if
-/// this is not a main file.
-pub fn with_graphicx(text: &str) -> Option<String> {
+/// Whether LaTeX code loads a package, perhaps through another one.
+pub fn has_package(text: &str, package: &str) -> bool {
+    let others: &[&str] = match package {
+        "amsmath" => &["amsmath", "mathtools", "unicode-math"],
+        "amssymb" => &["amssymb", "unicode-math", "newtxmath", "newpxmath"],
+        "graphicx" => &["graphicx", "{beamer}"],
+        _ => &[],
+    };
+    let mut names = others.iter().copied().chain([package]);
+    names.any(|it| text.contains(it))
+}
+
+/// Makes a main file in LaTeX load a package. `None` if it is another file.
+pub fn with_package(text: &str, package: &str) -> Option<String> {
     let start = text.find("\\documentclass")?;
     let class = &text[start..start + text[start..].find('}')?];
-    if class.ends_with("{beamer") || text.contains("graphicx") {
-        return None;
-    }
     let end = start + class.len() + 1;
     let (before, after) = text.split_at(end);
-    Some(format!("{before}\n\\usepackage{{graphicx}}{after}"))
+    Some(format!("{before}\n\\usepackage{{{package}}}{after}"))
 }
 
 /// How to write the path of `file` in a document in `folder`.
@@ -186,18 +194,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn pictures_bring_their_package() {
-        let add = |text| with_graphicx(text);
+    fn packages_are_added_once() {
         assert_eq!(
-            add("\\documentclass[a4paper]{article}\nx").unwrap(),
+            with_package("\\documentclass[a4paper]{article}\nx", "graphicx").unwrap(),
             "\\documentclass[a4paper]{article}\n\\usepackage{graphicx}\nx"
         );
-        assert_eq!(
-            add("\\documentclass{article}\\usepackage{a,graphicx}"),
-            None
-        );
-        assert_eq!(add("\\documentclass{beamer}"), None);
-        assert_eq!(add("\\section{Part}"), None);
+        assert_eq!(with_package("\\section{Part}", "graphicx"), None);
+        assert!(has_package("\\usepackage{a,graphicx}", "graphicx"));
+        assert!(has_package("\\documentclass{beamer}", "graphicx"));
+        assert!(has_package("\\usepackage{mathtools}", "amsmath"));
+        assert!(!has_package("\\documentclass{article}", "amsmath"));
     }
 
     #[test]

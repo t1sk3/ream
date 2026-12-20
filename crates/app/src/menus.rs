@@ -103,6 +103,10 @@ fn menus(state: &MenuState) -> Vec<Menu> {
                 .disabled(!state.has_document || !state.has_folder),
         ]),
         Menu::new("Insert").items([
+            document(MenuItem::action("Symbol or Formula…", ws::InsertSymbol)),
+            document(MenuItem::action("Equation", ws::InsertEquation)),
+            document(MenuItem::action("Table…", ws::InsertTable)),
+            line(),
             document(MenuItem::action("Citation…", ws::InsertCitation)),
             document(MenuItem::action(
                 "Citation from Zotero…",
