@@ -1,0 +1,336 @@
+//! Lists to search and choose from: sources, labels and headings.
+
+use gpui_kit::{
+    AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
+    Render, ScrollStrategy, SharedString, StatefulInteractiveElement as _, Styled as _,
+    Subscription, UniformListScrollHandle, WeakEntity, Window,
+    base::input::{MoveDown, MoveUp},
+    component::{
+        ActiveTheme as _, WindowExt as _,
+        input::{Input, InputEvent, InputState},
+    },
+    div,
+    prelude::FluentBuilder as _,
+    px, uniform_list,
+};
+use rustex_language::{
+    Builtin,
+    structure::{Heading, Label, Source},
+};
+
+use super::Workspace;
+use crate::languages::language_of;
+
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum Pick {
+    Source(String),
+    Label(String),
+    Heading(Heading),
+}
+
+#[derive(Debug, Clone)]
+struct Choice {
+    title: SharedString,
+    detail: SharedString,
+    /// In small letters, to search in.
+    words: String,
+    pick: Pick,
+}
+
+impl Choice {
+    fn new(title: String, detail: String, pick: Pick) -> Self {
+        Self {
+            words: format!("{title} {detail}").to_lowercase(),
+            title: title.into(),
+            detail: detail.into(),
+            pick,
+        }
+    }
+
+    fn source(source: Source) -> Self {
+        let Source {
+            key,
+            kind,
+            title,
+            authors,
+            year,
+        } = source;
+        let details = [authors, year, kind, key.clone()].into_iter();
+        let details: Vec<_> = details.filter(|it| !it.is_empty()).collect();
+        let title = if title.is_empty() { key.clone() } else { title };
+        Self::new(title, details.join(" · "), Pick::Source(key))
+    }
+
+    fn label(label: Label) -> Self {
+        let Label { name, context } = label;
+        let title = if context.is_empty() {
+            name.clone()
+        } else {
+            context
+        };
+        Self::new(title, name.clone(), Pick::Label(name))
+    }
+}
+
+/// Those that have all words.
+fn search(choices: &[Choice], words: &str) -> Vec<usize> {
+    let words = words.to_lowercase();
+    let has_all = |it: &Choice| words.split_whitespace().all(|word| it.words.contains(word));
+    let found = choices.iter().enumerate().filter(|it| has_all(it.1));
+    found.map(|it| it.0).collect()
+}
+
+pub(super) struct PickList {
+    workspace: WeakEntity<Workspace>,
+    input: Entity<InputState>,
+    /// `None` while they are read.
+    choices: Option<Vec<Choice>>,
+    found: Vec<usize>,
+    selected: usize,
+    /// What to say if there is nothing to choose from.
+    hint: &'static str,
+    scroll: UniformListScrollHandle,
+    _subscription: Subscription,
+}
+
+impl PickList {
+    fn fill(&mut self, choices: Vec<Choice>, cx: &mut Context<Self>) {
+        self.choices = Some(choices);
+        self.search(cx);
+    }
+
+    fn search(&mut self, cx: &mut Context<Self>) {
+        let words = self.input.read(cx).value();
+        self.found = search(self.choices.as_deref().unwrap_or_default(), &words);
+        self.select(0, cx);
+    }
+
+    fn select(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.selected = index.min(self.found.len().saturating_sub(1));
+        let strategy = ScrollStrategy::Nearest;
+        self.scroll.scroll_to_item(self.selected, strategy);
+        cx.notify();
+    }
+
+    /// Returns whether there was one.
+    pub(super) fn choose(&self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let index = self.found.get(self.selected);
+        let choice = index.and_then(|it| self.choices.as_ref()?.get(*it));
+        let Some(pick) = choice.map(|it| it.pick.clone()) else {
+            return false;
+        };
+        let workspace = self.workspace.clone();
+        // Closing the dialog gives the focus back first.
+        window.defer(cx, move |window, cx| {
+            workspace
+                .update(cx, |it, cx| it.picked(pick, window, cx))
+                .ok();
+        });
+        true
+    }
+}
+
+impl Workspace {
+    fn builtin(&self, cx: &Context<Self>) -> Option<(Builtin, String)> {
+        let document = self.active_document()?.read(cx);
+        let file = document.place();
+        let language = language_of(&file);
+        let project = self.folder.clone().filter(|it| file.starts_with(it));
+        let builtin = Builtin {
+            project,
+            file,
+            language,
+        };
+        Some((builtin, document.text(cx)))
+    }
+
+    pub(super) fn pick_source(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let hint = "No sources yet. They come from the .bib files in the project.";
+        self.pick_reference("Insert citation", hint, true, window, cx);
+    }
+
+    pub(super) fn pick_label(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let hint = "No labels yet. Give headings, figures or formulas one to refer to them.";
+        self.pick_reference("Insert reference", hint, false, window, cx);
+    }
+
+    fn pick_reference(
+        &mut self,
+        title: &'static str,
+        hint: &'static str,
+        wants_sources: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((builtin, text)) = self.builtin(cx) else {
+            return;
+        };
+        if !matches!(builtin.language, "latex" | "typst") || self.is_viewer(cx) {
+            self.status = "This only works in LaTeX and Typst documents that you can change".into();
+            return cx.notify();
+        }
+        let list = self.open_picker(title, hint, window, cx);
+        let reading = cx.background_spawn(async move {
+            if wants_sources {
+                let sources = builtin.sources(&text).into_iter();
+                sources.map(Choice::source).collect::<Vec<_>>()
+            } else {
+                let labels = builtin.labels(&text).into_iter();
+                labels.map(Choice::label).collect()
+            }
+        });
+        list.update(cx, |_, cx| {
+            cx.spawn(async move |this, cx| {
+                let choices = reading.await;
+                this.update(cx, |this, cx| this.fill(choices, cx)).ok();
+            })
+            .detach();
+        });
+    }
+
+    pub(super) fn pick_heading(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let hint = "No headings yet.";
+        let list = self.open_picker("Go to heading", hint, window, cx);
+        let headings = self.outline.read(cx).headings.clone().into_iter();
+        let choices = headings.map(|it| {
+            let file = it.file.file_name().unwrap_or_default();
+            let file = file.to_string_lossy().into_owned();
+            Choice::new(it.title.clone(), file, Pick::Heading(it))
+        });
+        let choices = choices.collect();
+        list.update(cx, |list, cx| list.fill(choices, cx));
+    }
+
+    fn open_picker(
+        &self,
+        title: &'static str,
+        hint: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<PickList> {
+        let workspace = cx.weak_entity();
+        let input = cx.new(|cx| InputState::new(window, cx).placeholder("Search"));
+        let list = cx.new(|cx| PickList {
+            workspace,
+            _subscription: cx.subscribe(&input, |this: &mut PickList, _, event, cx| {
+                if matches!(event, InputEvent::Change) {
+                    this.search(cx);
+                }
+            }),
+            input: input.clone(),
+            choices: None,
+            found: Vec::new(),
+            selected: 0,
+            hint,
+            scroll: UniformListScrollHandle::new(),
+        });
+        let shown = list.clone();
+        window.open_dialog(cx, move |dialog, _, _| {
+            let list = shown.clone();
+            dialog
+                .title(title)
+                .w(px(620.))
+                .child(shown.clone())
+                .on_ok(move |_, window, cx| list.update(cx, |it, cx| it.choose(window, cx)))
+        });
+        input.update(cx, |input, cx| input.focus(window, cx));
+        list
+    }
+
+    pub(super) fn picked(&mut self, pick: Pick, window: &mut Window, cx: &mut Context<Self>) {
+        let (name, is_source) = match pick {
+            Pick::Heading(heading) => return self.go_to_heading(&heading, window, cx),
+            Pick::Source(key) => (key, true),
+            Pick::Label(name) => (name, false),
+        };
+        let Some((builtin, text)) = self.builtin(cx) else {
+            return;
+        };
+        let Some(document) = self.active_document() else {
+            return;
+        };
+        let editor = document.read(cx).editor.clone();
+        editor.update(cx, |editor, cx| {
+            let caret = editor.caret(cx).0;
+            let (range, code) = builtin.reference(&text, caret, &name, is_source);
+            editor.replace_range(range, &code, window, cx);
+        });
+        window.focus(&gpui_kit::Focusable::focus_handle(editor.read(cx), cx), cx);
+    }
+}
+
+impl Render for PickList {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let muted = cx.theme().muted_foreground;
+        let active = cx.theme().list_active;
+        let choices = self.choices.as_deref().unwrap_or_default();
+        let found: Vec<_> = self.found.iter().map(|it| choices[*it].clone()).collect();
+        let message = match &self.choices {
+            None => Some("Reading the project…"),
+            Some(all) if all.is_empty() => Some(self.hint),
+            Some(_) if found.is_empty() => Some("Nothing has these words."),
+            Some(_) => None,
+        };
+        let selected = self.selected;
+        let this = cx.weak_entity();
+        let rows = uniform_list("choices", found.len(), move |range, _, _| {
+            let row = |index: usize| {
+                let choice = found[index].clone();
+                let this = this.clone();
+                div()
+                    .id(index)
+                    .w_full()
+                    .h(px(44.))
+                    .px_2()
+                    .rounded_md()
+                    .cursor_pointer()
+                    .flex()
+                    .flex_col()
+                    .justify_center()
+                    .when(index == selected, |it| it.bg(active))
+                    .child(div().truncate().text_sm().child(choice.title))
+                    .child(
+                        div()
+                            .truncate()
+                            .text_xs()
+                            .text_color(muted)
+                            .child(choice.detail),
+                    )
+                    .on_click(move |_, window, cx| {
+                        let is_done = this.update(cx, |this, cx| {
+                            this.selected = index;
+                            this.choose(window, cx)
+                        });
+                        if is_done.unwrap_or(true) {
+                            window.close_dialog(cx);
+                        }
+                    })
+            };
+            range.map(row).collect::<Vec<_>>()
+        });
+        div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            // The input would move its caret.
+            .capture_action(cx.listener(|this, _: &MoveUp, _, cx| {
+                cx.stop_propagation();
+                this.select(this.selected.saturating_sub(1), cx);
+            }))
+            .capture_action(cx.listener(|this, _: &MoveDown, _, cx| {
+                cx.stop_propagation();
+                this.select(this.selected + 1, cx);
+            }))
+            .child(Input::new(&self.input))
+            .child(
+                div()
+                    .h(px(400.))
+                    .flex()
+                    .flex_col()
+                    .when_some(message, |list, message| {
+                        list.child(div().text_sm().text_color(muted).child(message))
+                    })
+                    .child(rows.track_scroll(&self.scroll).flex_1().min_h_0()),
+            )
+    }
+}

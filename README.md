@@ -65,7 +65,8 @@ Opening a `.tex` file builds it. Rustex chooses between pdfLaTeX, XeLaTeX and Lu
 | Alt+Up, Alt+Down | Move the line |
 | Ctrl+Shift+Alt+Up, Ctrl+Shift+Alt+Down | Duplicate the line (Shift+Alt on macOS and Windows) |
 | Ctrl+], Ctrl+[ | Indent, outdent |
-| Ctrl+G | Go to a line |
+| Ctrl+G, Ctrl+Shift+G | Go to a line, go to a heading |
+| Ctrl+Shift+C, Ctrl+Shift+R | Insert a citation, insert a reference |
 | F8, Shift+F8 | Go to the next or previous problem |
 | Ctrl+Tab, Ctrl+Shift+Tab | Next or previous tab |
 | Ctrl+E | Export the preview as PDF |
@@ -79,7 +80,9 @@ Opening a `.tex` file builds it. Rustex chooses between pdfLaTeX, XeLaTeX and Lu
 | Ctrl+0 | Fit the preview to its pane |
 | Ctrl+Shift+D | Switch between light and dark mode |
 
-The menu bar holds all commands. Settings are in its View and File menus, such as following the system theme and saving automatically. To preview a whole document from any of its parts, right-click its main file in the file tree and choose "Main file", or start a LaTeX part with `% !TEX root = ../thesis.tex`.
+The menu bar holds all commands. Settings are in its View and File menus, such as following the system theme and saving automatically. The outline below the files shows the headings of the whole document.
+
+Parts of a LaTeX document show the preview of the main file that includes them. If Rustex picks the wrong one, or for parts in Typst, right-click the main file in the file tree and choose "Main file"; `% !TEX root = ../thesis.tex` at the top of a LaTeX part works too.
 
 The buttons above the file tree create files and folders; right-click an entry to rename it or move it to the trash.
 

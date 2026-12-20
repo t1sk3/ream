@@ -20,6 +20,7 @@ pub struct MenuState {
     pub shows_session_chat: bool,
     pub shows_comments: bool,
     pub shows_log: bool,
+    pub shows_outline: bool,
     pub fits: bool,
     pub autosave: bool,
     pub dim_pages: bool,
@@ -98,7 +99,14 @@ fn menus(state: &MenuState) -> Vec<Menu> {
             document(MenuItem::action("Comment on Selection", ws::AddComment))
                 .disabled(!state.has_document || !state.has_folder),
         ]),
+        Menu::new("Insert").items([
+            document(MenuItem::action("Citation…", ws::InsertCitation)),
+            document(MenuItem::action("Reference…", ws::InsertReference)),
+        ]),
         Menu::new("View").items([
+            MenuItem::action("Outline", ws::ToggleOutline)
+                .checked(state.shows_outline)
+                .disabled(!state.has_folder),
             MenuItem::action("AI Chat", ws::ToggleChat)
                 .checked(state.shows_chat)
                 .disabled(!state.has_folder),
@@ -129,6 +137,7 @@ fn menus(state: &MenuState) -> Vec<Menu> {
             preview(MenuItem::action("Show in Preview", ws::ShowInPreview)),
             line(),
             document(MenuItem::action("Go to Line…", ws::GoToLine)),
+            document(MenuItem::action("Go to Heading…", ws::GoToHeading)),
             preview(MenuItem::action("Next Problem", ws::NextProblem)),
             preview(MenuItem::action("Previous Problem", ws::PreviousProblem)),
             line(),

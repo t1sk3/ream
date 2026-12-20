@@ -1374,3 +1374,72 @@ fn files_are_dropped_into_documents(cx: &mut TestAppContext) {
     );
     assert_eq!(fixture.disk("new.png"), "x");
 }
+
+#[gpui_kit::test]
+fn the_outline_spans_the_whole_document(cx: &mut TestAppContext) {
+    let files = [
+        (
+            "main.tex",
+            "\\documentclass{book}\n\\chapter{One}\n\\input{part}\n\\chapter{Two}",
+        ),
+        ("part.tex", "\\section{Inner}\n"),
+        ("other.tex", "\\section{Alone}"),
+    ];
+    let fixture = Fixture::new(&files, cx);
+    let titles = |cx: &mut TestAppContext| -> Vec<String> {
+        fixture.finish_build(cx);
+        fixture.workspace.read_with(cx, |this, cx| {
+            let headings = this.outline.read(cx).headings.iter();
+            headings.map(|it| it.title.clone()).collect()
+        })
+    };
+    fixture.open("main.tex", cx);
+    assert_eq!(titles(cx), ["One", "Inner", "Two"]);
+    let inner = fixture
+        .workspace
+        .read_with(cx, |this, cx| this.outline.read(cx).headings[1].clone());
+    fixture.update(cx, |this, window, cx| {
+        this.go_to_heading(&inner, window, cx)
+    });
+    assert!(fixture.tabs(cx).contains(&"part.tex".to_string()));
+    fixture.type_text("\\section{Typed}\n", cx);
+    assert_eq!(titles(cx), ["One", "Typed", "Inner", "Two"]);
+    fixture.open("other.tex", cx);
+    assert_eq!(titles(cx), ["Alone"]);
+    let mains = |cx: &mut TestAppContext| -> Vec<String> {
+        fixture.workspace.read_with(cx, |this, _| {
+            let names = this.previews.keys().filter_map(|it| it.file_name());
+            let mut names: Vec<_> = names.map(|it| it.display().to_string()).collect();
+            names.sort();
+            names
+        })
+    };
+    assert_eq!(mains(cx), ["main.tex", "other.tex"]);
+    // Until it becomes a part as well.
+    fixture.open("main.tex", cx);
+    fixture.type_text("%\n\\input{other}\n", cx);
+    fixture.press(key!("s"), cx);
+    assert_eq!(titles(cx), ["Alone", "One", "Typed", "Inner", "Two"]);
+    assert_eq!(mains(cx), ["main.tex"]);
+}
+
+#[gpui_kit::test]
+fn sources_are_picked_from_a_list(cx: &mut TestAppContext) {
+    let sources = "@book{a, title={Cats}, author={Ada B}}\n@book{b, title={Dogs}, year=2001}";
+    let fixture = Fixture::new(&[("a.tex", ""), ("s.bib", sources)], cx);
+    fixture.open("a.tex", cx);
+    let cite = |words: &str, keys: &[&str], cx: &mut TestAppContext| {
+        fixture.press(key!("shift-c"), cx);
+        fixture.type_text(words, cx);
+        for key in keys {
+            fixture.press(key, cx);
+        }
+    };
+    cite("2001 dog", &["enter"], cx);
+    fixture.type_text(" ", cx);
+    cite("", &["down", "up", "down", "down", "enter"], cx);
+    fixture.type_text(".", cx);
+    cite("", &["enter"], cx);
+    fixture.press(key!("s"), cx);
+    assert_eq!(fixture.disk("a.tex"), "\\cite{b} \\cite{b}.\\cite{a}");
+}

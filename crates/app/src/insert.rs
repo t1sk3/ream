@@ -120,6 +120,19 @@ impl Target {
     }
 }
 
+/// Adds the package that pictures need in LaTeX. `None` if it is there, or if
+/// this is not a main file.
+pub fn with_graphicx(text: &str) -> Option<String> {
+    let start = text.find("\\documentclass")?;
+    let class = &text[start..start + text[start..].find('}')?];
+    if class.ends_with("{beamer") || text.contains("graphicx") {
+        return None;
+    }
+    let end = start + class.len() + 1;
+    let (before, after) = text.split_at(end);
+    Some(format!("{before}\n\\usepackage{{graphicx}}{after}"))
+}
+
 /// How to write the path of `file` in a document in `folder`.
 pub fn relative(file: &Path, folder: &Path) -> String {
     let shared = file.iter().zip(folder.iter()).take_while(|it| it.0 == it.1);
@@ -171,6 +184,21 @@ fn to_png(file: &Path) -> Result<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pictures_bring_their_package() {
+        let add = |text| with_graphicx(text);
+        assert_eq!(
+            add("\\documentclass[a4paper]{article}\nx").unwrap(),
+            "\\documentclass[a4paper]{article}\n\\usepackage{graphicx}\nx"
+        );
+        assert_eq!(
+            add("\\documentclass{article}\\usepackage{a,graphicx}"),
+            None
+        );
+        assert_eq!(add("\\documentclass{beamer}"), None);
+        assert_eq!(add("\\section{Part}"), None);
+    }
 
     #[test]
     fn files_become_code() {

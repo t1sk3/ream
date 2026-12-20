@@ -2,6 +2,7 @@
 
 mod builtin;
 mod snippet;
+pub mod structure;
 mod text;
 
 use std::{

@@ -2,7 +2,7 @@
 
 <!-- progress -->
 ```text
-Everything   ███████████████████████░░░░░░░  78%  61 of 78 steps
+Everything   ██████████████████████░░░░░░░░  76%  62 of 81 steps
 
 0 █████████████████░░░  6/7  foundation and risk checks
 1 ████████████████████ 21/21 MVP
@@ -10,7 +10,7 @@ Everything   ██████████████████████�
 3 ████████████████████  7/7  AI chat over ACP
 4 ████████████████████ 11/11 serverless collaboration
 5 ░░░░░░░░░░░░░░░░░░░░  0/5  always available
-6 █████████████░░░░░░░ 11/16 complete writing environment
+6 ████████████░░░░░░░░ 12/19 complete writing environment
 7 ░░░░░░░░░░░░░░░░░░░░  0/6  packaging and 1.0
 ```
 <!-- /progress -->
@@ -102,7 +102,10 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - [x] Viewers for tables (CSV, TSV), fonts and EPS figures. Tables can be put into the document and edited as text. EPS needs Ghostscript on the computer; Rustex does not download it. Tried in the app on Linux, inserting a table with Typst only
 - [x] Video and sound: the length, and a still picture of videos. The picture needs ffmpeg, except on macOS, where the system should make it; that was not tried. Playing happens in the system's program.
 - [x] Insert files by dragging them in, copy those from outside, convert what the compiler cannot read (SVG and EPS to PDF, others to PNG, videos to a still picture with a link). Dragging from the file list was tried in the app on Linux; dragging from another program only in a test
-- [ ] Outline, citation and label pickers, Zotero and BibTeX import, renaming across files, formatting
+- [x] Outline below the files, across all files of a document, and lists to insert citations and references or to go to a heading. LaTeX parts find the main file that includes them by themselves. Inserting a picture adds `graphicx` to a main file that lacks it.
+- [ ] Zotero and BibTeX import
+- [ ] Renaming labels and sources across files
+- [ ] Formatting
 - [ ] Spelling and grammar, word count, symbols, table and equation helpers, pasting images
 - [ ] Templates for papers, theses, slides and letters
 - [ ] Git status, diff, commit and push; export to PNG and SVG for Typst
@@ -176,7 +179,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - Tectonic cannot run LuaLaTeX; Rustex warns and it uses XeLaTeX. Its biblatex 3.17 refuses the Biber of current systems (tried with 2.22). There is no Biber 2.17 for Linux and Windows on ARM. Tectonic cannot use Biber if the name of the main file has spaces, which Rustex says.
 - Tectonic's own package downloads show no progress, only a note that the first build takes long.
 - An edit that was accepted without asking can be undone only in an open document.
-- A chosen completion inserts plain text; there are no placeholders to jump through, and extra edits such as added imports are dropped.
+- Extra edits of a chosen completion, such as added imports, are dropped.
 - In Typst, a double-click has to hit the text itself; LaTeX picks the nearest line.
 - The host cannot hand a session over. It ends when the host leaves.
 - Files renamed or deleted by other programs during a session stay under their old name for the others. Rename and delete in Rustex instead.
@@ -184,7 +187,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - Opening a file that another program changed at that moment, or editing a shared file outside of Rustex, is noticed only when the window gets the focus.
 - A collaborator's edit above the visible part shifts the text on screen.
 - Edits from others are not shown in a read-only editor, which the viewer role will need.
-- Typst packages are downloaded when a document imports them, but cannot be browsed or removed in Rustex.
+- Typst packages are downloaded when a document imports them, but cannot be removed in Rustex.
 - An error that a Typst package only finds during layout has no line in the project; Rustex names the package instead.
 - A crash loses at most the last second of typing. The copies are plain text in the user's data folder, readable only by that user on Linux and macOS.
 - Files cannot be dragged to another folder in the tree. It refreshes when the window gets focus or a file is saved.

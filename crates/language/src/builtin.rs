@@ -10,13 +10,17 @@ use std::{
 
 use lsp_types::{CompletionItem, CompletionItemKind, CompletionTextEdit, Range, TextEdit};
 
-use crate::{MAX_COMPLETIONS, Snippet, text};
+use crate::{
+    MAX_COMPLETIONS, Snippet,
+    structure::{self, Label, Source},
+    text,
+};
 
 mod forms;
 
 const MAX_FILES: usize = 3000;
 const MAX_DEPTH: usize = 8;
-const MAX_SOURCE: u64 = 4_000_000;
+pub(crate) const MAX_SOURCE: u64 = 4_000_000;
 
 const LATEX: &str = "section subsection subsubsection paragraph chapter part begin end item \
 label ref eqref autoref pageref cref Cref nameref cite citep citet parencite textcite autocite footcite \
@@ -144,11 +148,19 @@ impl Builtin {
                 names.extend(ENVIRONMENTS.split_whitespace().map(str::to_string));
                 (names, CompletionItemKind::CLASS, "environment")
             }
-            Wanted::Labels => (self.labels(text), CompletionItemKind::REFERENCE, "label"),
-            Wanted::Sources => (self.sources(text), CompletionItemKind::REFERENCE, "source"),
+            Wanted::Labels => (
+                self.label_names(text),
+                CompletionItemKind::REFERENCE,
+                "label",
+            ),
+            Wanted::Sources => (
+                self.source_keys(text),
+                CompletionItemKind::REFERENCE,
+                "source",
+            ),
             Wanted::LabelsAndSources => {
-                let mut names = self.labels(text);
-                names.extend(self.sources(text));
+                let mut names = self.label_names(text);
+                names.extend(self.source_keys(text));
                 (names, CompletionItemKind::REFERENCE, "label or source")
             }
             Wanted::Files(endings, short) => {
@@ -205,7 +217,7 @@ impl Builtin {
     }
 
     /// Other files of the project with one of these endings.
-    fn files(&self, endings: &[&str]) -> Vec<PathBuf> {
+    pub(crate) fn files(&self, endings: &[&str]) -> Vec<PathBuf> {
         let parent = self.file.parent();
         let (root, depth) = match (&self.project, parent) {
             (Some(project), _) => (project.as_path(), MAX_DEPTH),
@@ -253,22 +265,122 @@ impl Builtin {
             .collect()
     }
 
-    fn labels(&self, text: &str) -> Vec<String> {
-        let (ending, find) = match self.language {
-            "typst" => ("typ", typst_labels as fn(&str) -> Vec<String>),
-            _ => ("tex", latex_labels as _),
+    /// Those of this text and of the other files in the project.
+    pub fn labels(&self, text: &str) -> Vec<Label> {
+        let ending = if self.language == "typst" {
+            "typ"
+        } else {
+            "tex"
         };
-        let mut labels = find(text);
-        labels.extend(self.texts(&[ending]).iter().flat_map(|it| find(it)));
+        let mut labels = structure::labels(text, self.language);
+        for other in self.texts(&[ending]) {
+            labels.extend(structure::labels(&other, self.language));
+        }
         labels
     }
 
-    fn sources(&self, text: &str) -> Vec<String> {
-        let mut keys: Vec<_> = between(text, "\\bibitem{", '}').collect();
+    /// Those of all bibliographies in the project.
+    pub fn sources(&self, text: &str) -> Vec<Source> {
+        let keys = between(text, "\\bibitem{", '}');
+        let mut sources: Vec<_> = keys
+            .map(|key| Source {
+                key,
+                ..Source::default()
+            })
+            .collect();
         for bibliography in self.texts(&["bib"]) {
-            keys.extend(bib_keys(&bibliography));
+            sources.extend(structure::sources(&bibliography));
         }
-        keys
+        sources
+    }
+
+    /// What to write to cite a source or refer to a label at the caret, and
+    /// which part of the text that replaces.
+    pub fn reference(
+        &self,
+        text: &str,
+        offset: usize,
+        name: &str,
+        is_source: bool,
+    ) -> (Bytes<usize>, String) {
+        let here = offset..offset;
+        match self.wanted(text, offset) {
+            Some((Wanted::Sources, range)) if is_source => {
+                let typed = &text[range.clone()];
+                // Behind another key, or while one is typed.
+                let is_key =
+                    !typed.is_empty() && self.source_keys(text).iter().any(|it| it == typed);
+                let (range, before) = if is_key { (here, ", ") } else { (range, "") };
+                let next = text[offset..].trim_start().chars().next();
+                let is_last = next.is_none_or(|it| "},".contains(it));
+                let after = if is_last { "" } else { ", " };
+                return (range, format!("{before}{name}{after}"));
+            }
+            Some((Wanted::Labels, range)) if !is_source => return (range, name.to_string()),
+            // With the sign that is there already.
+            Some((Wanted::LabelsAndSources, range)) => {
+                let range = range.start - 1..range.end;
+                let code = self.new_reference(text, &range, name, is_source);
+                return (range, code);
+            }
+            _ => {}
+        }
+        let code = self.new_reference(text, &here, name, is_source);
+        (here, code)
+    }
+
+    fn new_reference(
+        &self,
+        text: &str,
+        range: &Bytes<usize>,
+        name: &str,
+        is_source: bool,
+    ) -> String {
+        if self.language == "typst" {
+            let fits = |it: char| it.is_alphanumeric() || "_-:.".contains(it);
+            let is_free = !text[range.end..]
+                .starts_with(|it: char| it.is_alphanumeric() || "_-[".contains(it))
+                && !text[..range.start].ends_with(char::is_alphanumeric);
+            return if is_free && name.chars().all(fits) && !name.ends_with([':', '.']) {
+                format!("@{name}")
+            } else if name.chars().all(fits) {
+                let call = if is_source { "cite" } else { "ref" };
+                format!("#{call}(<{name}>)")
+            } else {
+                let call = if is_source { "cite" } else { "ref" };
+                format!("#{call}(label(\"{name}\"))")
+            };
+        }
+        let commands: &[&str] = if is_source {
+            &[
+                "cite",
+                "autocite",
+                "parencite",
+                "citep",
+                "textcite",
+                "citet",
+                "footcite",
+            ]
+        } else if name.starts_with("eq") {
+            &["eqref", "cref"]
+        } else {
+            &["ref", "autoref", "cref"]
+        };
+        // The one that is used most, or else the first.
+        let count = |it: &&&str| {
+            let uses = |open| text.matches(&format!("\\{it}{open}")).count();
+            uses('{') + uses('[')
+        };
+        let command = commands.iter().rev().max_by_key(count).unwrap_or(&"ref");
+        format!("\\{command}{{{name}}}")
+    }
+
+    fn label_names(&self, text: &str) -> Vec<String> {
+        self.labels(text).into_iter().map(|it| it.name).collect()
+    }
+
+    fn source_keys(&self, text: &str) -> Vec<String> {
+        self.sources(text).into_iter().map(|it| it.key).collect()
     }
 
     fn files_with(&self, endings: &[&str], short: bool) -> Vec<String> {
@@ -367,28 +479,6 @@ fn between<'a>(text: &'a str, start: &'a str, end: char) -> impl Iterator<Item =
     names
         .filter(|it| !it.is_empty() && it.len() < 200 && !it.contains('\n'))
         .map(str::to_string)
-}
-
-fn latex_labels(text: &str) -> Vec<String> {
-    between(text, "\\label{", '}').collect()
-}
-
-fn typst_labels(text: &str) -> Vec<String> {
-    let is_label = |char: char| char.is_alphanumeric() || "_-:.".contains(char);
-    let labels = between(text, "<", '>');
-    labels.filter(|it| it.chars().all(is_label)).collect()
-}
-
-fn bib_keys(text: &str) -> Vec<String> {
-    let entries = text.split('@').skip(1).filter_map(|it| {
-        let (kind, rest) = it.split_once('{')?;
-        let (key, _) = rest.split_once(',')?;
-        let key = key.trim();
-        let is_kind = !kind.is_empty() && kind.trim().chars().all(char::is_alphabetic);
-        let is_key = !key.is_empty() && !key.contains(|it: char| it.is_whitespace() || it == '=');
-        (is_kind && is_key).then(|| key.to_string())
-    });
-    entries.collect()
 }
 
 /// Those that have begun and not ended, the innermost last.
@@ -646,6 +736,36 @@ mod tests {
             ask("bibtex", "@misc{a,\n  yea|", "year"),
             "@misc{a,\n  year = {‸},‸"
         );
+    }
+
+    #[test]
+    fn references_fit_their_place() {
+        let project = Project::new("references");
+        let write = |language, marked: &str, name: &str, is_source| {
+            let offset = marked.find('|').unwrap();
+            let mut text = marked.replacen('|', "", 1);
+            let builtin = Builtin {
+                project: Some(project.0.clone()),
+                file: project.0.join("main"),
+                language,
+            };
+            let (range, code) = builtin.reference(&text, offset, name, is_source);
+            text.replace_range(range, &code);
+            text
+        };
+        let cite = |text| write("latex", text, "new", true);
+        assert_eq!(cite("a |"), "a \\cite{new}");
+        assert_eq!(cite("\\citep{a} |"), "\\citep{a} \\citep{new}");
+        assert_eq!(cite("\\cite{|}"), "\\cite{new}");
+        assert_eq!(cite("\\cite{ne|}"), "\\cite{new}");
+        assert_eq!(cite("\\cite{knuth84|}"), "\\cite{knuth84, new}");
+        assert_eq!(cite("\\cite{|knuth84}"), "\\cite{new, knuth84}");
+        assert_eq!(write("latex", "|", "eq:a", false), "\\eqref{eq:a}");
+        assert_eq!(write("latex", "\\ref{|}", "a", false), "\\ref{a}");
+        assert_eq!(write("typst", "see |.", "a", false), "see @a.");
+        assert_eq!(write("typst", "see @b|", "a", false), "see @a");
+        assert_eq!(write("typst", "|word", "a", true), "#cite(<a>)word");
+        assert_eq!(write("typst", "|", "a/b", true), "#cite(label(\"a/b\"))");
     }
 
     #[test]

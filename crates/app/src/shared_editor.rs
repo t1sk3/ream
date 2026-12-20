@@ -282,10 +282,21 @@ impl SharedEditor {
 
     /// Puts text in the place of the selection, as if typed.
     pub fn insert(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.replace_range(self.state.read(cx).selected_range(), text, window, cx);
+    }
+
+    /// Replaces a part of the text and puts the caret behind it.
+    pub fn replace_range(
+        &mut self,
+        range: Range<usize>,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.read_only {
             return;
         }
-        let edit = TextEdit::new(self.state.read(cx).selected_range(), text);
+        let edit = TextEdit::new(range, text);
         self.state.update(cx, |state, cx| {
             let caret = edit.range.start + text.len();
             apply_edit(state, &edit, window, cx);

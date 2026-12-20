@@ -1,0 +1,245 @@
+//! The headings of the active document, below the files.
+
+use std::{
+    collections::HashMap,
+    fs,
+    path::{Path, PathBuf},
+    time::Duration,
+};
+
+use gpui_kit::{
+    App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Subscription, Task,
+    WeakEntity, Window, component::ActiveTheme as _, div, prelude::FluentBuilder as _, px,
+    uniform_list,
+};
+use rustex_language::structure::{Heading, outline};
+use rustex_typeset::Place;
+
+use super::Workspace;
+use crate::{document::Document, languages::language_of, settings::Settings};
+
+/// Not for every key.
+const PAUSE: Duration = Duration::from_millis(250);
+
+pub(super) struct Outline {
+    workspace: WeakEntity<Workspace>,
+    document: Option<WeakEntity<Document>>,
+    pub headings: Vec<Heading>,
+    /// The one above the caret.
+    current: Option<usize>,
+    reading: Task<()>,
+    _caret: Option<Subscription>,
+}
+
+impl Outline {
+    pub fn new(cx: &mut Context<Workspace>) -> Entity<Self> {
+        let workspace = cx.weak_entity();
+        cx.new(|_| Self {
+            workspace,
+            document: None,
+            headings: Vec::new(),
+            current: None,
+            reading: Task::ready(()),
+            _caret: None,
+        })
+    }
+
+    /// Looks at another document. Keeps what is shown until that is read.
+    fn attach(&mut self, document: Option<&Entity<Document>>, cx: &mut Context<Self>) {
+        let new = document.map(Entity::downgrade);
+        if self.document == new {
+            return;
+        }
+        self.document = new;
+        let editor = document.map(|it| it.read(cx).editor.clone());
+        self._caret = editor.map(|it| cx.observe(&it, |this, _, cx| this.find_current(cx)));
+    }
+
+    fn find_current(&mut self, cx: &mut Context<Self>) {
+        let document = self.document.as_ref().and_then(WeakEntity::upgrade);
+        let current = document.and_then(|document| {
+            let document = document.read(cx);
+            let caret = document.editor.read(cx).caret(cx).0;
+            let file = document.place();
+            let is_before = |it: &Heading| it.file == file && it.offset <= caret;
+            self.headings.iter().rposition(is_before)
+        });
+        if self.current != current {
+            self.current = current;
+            cx.notify();
+        }
+    }
+
+    fn show(&mut self, headings: Vec<Heading>, cx: &mut Context<Self>) {
+        if self.headings != headings {
+            self.headings = headings;
+            cx.notify();
+        }
+        self.find_current(cx);
+    }
+}
+
+impl Workspace {
+    /// Reads the headings again, a moment later.
+    pub(super) fn refresh_outline(&self, cx: &mut Context<Self>) {
+        let document = self
+            .documents
+            .get(self.active)
+            .map(|it| it.document.clone());
+        self.outline
+            .update(cx, |outline, cx| outline.attach(document.as_ref(), cx));
+        let Some(document) = document else {
+            return self.outline.update(cx, |outline, cx| {
+                outline.reading = Task::ready(());
+                outline.show(Vec::new(), cx);
+            });
+        };
+        let main = self.main_file_of(document.read(cx), cx);
+        let file = document.read(cx).place();
+        let language = language_of(&file);
+        // Unsaved text counts.
+        let open = self.documents.iter().map(|it| it.document.read(cx));
+        let open = open.filter(|it| language_of(&it.place()) == language);
+        let open: HashMap<_, _> = open.map(|it| (it.place(), it.text(cx))).collect();
+        self.outline.update(cx, |outline, cx| {
+            outline.reading = cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(PAUSE).await;
+                let work = async move { read(main, &file, language, &open) };
+                let headings = cx.background_spawn(work).await;
+                this.update(cx, |this, cx| this.show(headings, cx)).ok();
+            });
+        });
+    }
+
+    pub(super) fn go_to_heading(
+        &mut self,
+        heading: &Heading,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let place = Place {
+            file: heading.file.clone(),
+            line: 1,
+            range: Some(heading.offset..heading.offset),
+        };
+        self.open_place(&heading.file, &place, window, cx);
+    }
+
+    pub(super) fn toggle_outline(&mut self, cx: &mut Context<Self>) {
+        Settings::update(cx, |it| it.hide_outline = !it.hide_outline);
+        cx.notify();
+    }
+}
+
+/// The headings of the whole document, or only of `file` if the document does
+/// not include it.
+fn read(
+    main: Option<PathBuf>,
+    file: &Path,
+    language: &str,
+    open: &HashMap<PathBuf, String>,
+) -> Vec<Heading> {
+    let read = |path: &Path| {
+        let text = open.get(path).cloned();
+        text.or_else(|| fs::read_to_string(path).ok())
+    };
+    if let Some(main) = main {
+        let (headings, files) = outline(&main, language, &read);
+        if files.contains(file) {
+            return headings;
+        }
+    }
+    let only_file = |path: &Path| (path == file).then(|| read(path)).flatten();
+    outline(file, language, &only_file).0
+}
+
+/// How far to indent each heading. Levels that nobody uses take no space.
+fn depths(headings: &[Heading]) -> Vec<usize> {
+    let mut levels: Vec<_> = headings.iter().map(|it| it.level).collect();
+    levels.sort_unstable();
+    levels.dedup();
+    let depth = |it: &Heading| levels.binary_search(&it.level).unwrap_or(0);
+    headings.iter().map(depth).collect()
+}
+
+impl Render for Outline {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let muted = cx.theme().muted_foreground;
+        let (hover, active) = (cx.theme().accent, cx.theme().list_active);
+        let headings = self.headings.clone();
+        let depths = depths(&headings);
+        let current = self.current;
+        let workspace = self.workspace.clone();
+        let rows = uniform_list("headings", headings.len(), move |range, _, _| {
+            let row = |index: usize| {
+                let heading = headings[index].clone();
+                let workspace = workspace.clone();
+                let title = if heading.title.is_empty() {
+                    "…".to_string()
+                } else {
+                    heading.title.clone()
+                };
+                div()
+                    .id(index)
+                    .w_full()
+                    .pl(px(8. + 12. * depths[index] as f32))
+                    .pr_2()
+                    .py_0p5()
+                    .text_sm()
+                    .truncate()
+                    .cursor_pointer()
+                    .hover(|it| it.bg(hover))
+                    .when(current == Some(index), |it| it.bg(active))
+                    .child(title)
+                    .on_click(move |_, window, cx: &mut App| {
+                        workspace
+                            .update(cx, |it, cx| it.go_to_heading(&heading, window, cx))
+                            .ok();
+                    })
+            };
+            range.map(row).collect::<Vec<_>>()
+        });
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .border_t_1()
+            .border_color(cx.theme().border)
+            .child(
+                div()
+                    .flex_none()
+                    .px_2()
+                    .py_1()
+                    .text_sm()
+                    .text_color(muted)
+                    .child("Outline"),
+            )
+            .child(if self.headings.is_empty() {
+                div()
+                    .px_2()
+                    .text_sm()
+                    .text_color(muted)
+                    .child("No headings yet")
+                    .into_any_element()
+            } else {
+                rows.flex_1().min_h_0().into_any_element()
+            })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unused_levels_take_no_space() {
+        let heading = |level| Heading {
+            level,
+            title: String::new(),
+            file: PathBuf::new(),
+            offset: 0,
+        };
+        assert_eq!(depths(&[2, 4, 2, 6].map(heading)), [0, 1, 0, 2]);
+    }
+}

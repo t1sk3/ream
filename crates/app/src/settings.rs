@@ -28,6 +28,7 @@ pub struct Settings {
     pub dim_pages: bool,
     /// Save shortly after each change.
     pub autosave: bool,
+    pub hide_outline: bool,
     /// Do not offer language servers any more.
     pub no_server_offer: bool,
     /// Folders that were open before, the last one first.

@@ -14,7 +14,7 @@ use rustex_project::manage;
 use super::Workspace;
 use crate::{
     document::Document,
-    insert::{Target, conversion},
+    insert::{Target, conversion, with_graphicx},
     languages::language_of,
     viewer::Kind,
 };
@@ -166,7 +166,14 @@ impl Workspace {
         let status = self.status.clone();
         self.activate(index, window, cx);
         self.status = status;
-        editor.update(cx, |editor, cx| editor.insert(&code, window, cx));
+        editor.update(cx, |editor, cx| {
+            editor.insert(&code, window, cx);
+            if code.contains("\\includegraphics")
+                && let Some(text) = with_graphicx(&editor.text())
+            {
+                editor.replace_text(&text, window, cx);
+            }
+        });
     }
 
     /// Copies files from outside into a folder of the project.

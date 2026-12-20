@@ -1,5 +1,6 @@
 use std::{
     collections::HashMap,
+    mem,
     path::{Path, PathBuf},
     rc::Rc,
     sync::Arc,
@@ -17,7 +18,7 @@ use gpui_kit::{
         button::{Button, ButtonVariants as _},
         list::ListItem,
         menu::{AppMenuBar, PopupMenuItem},
-        resizable::{h_resizable, resizable_panel},
+        resizable::{h_resizable, resizable_panel, v_resizable},
         tab::{Tab, TabBar},
         tooltip::Tooltip,
         tree::{TreeEntry, TreeItem, TreeState, tree},
@@ -26,7 +27,7 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     px, uniform_list,
 };
-use rustex_language::{Builtin, Server};
+use rustex_language::{Builtin, Server, structure};
 use rustex_project::{Entry, TextFile, Unsaved, scan};
 use rustex_toolchain::{Tool, Versions};
 use rustex_typeset::{
@@ -58,6 +59,8 @@ mod friends;
 mod go_to;
 mod insert_files;
 mod library;
+mod outline;
+mod picker;
 mod recent;
 mod session_chat;
 mod sharing;
@@ -66,6 +69,7 @@ mod viewers;
 use comments::ProjectComments;
 use files::Naming;
 use fonts_offer::FontDownloads;
+use outline::Outline;
 use sharing::OpenSession;
 use viewers::Viewers;
 
@@ -103,6 +107,10 @@ gpui_kit::actions!(
         ToggleComments,
         AddComment,
         GoToLine,
+        GoToHeading,
+        InsertCitation,
+        InsertReference,
+        ToggleOutline,
         NextTab,
         PreviousTab,
         NextProblem,
@@ -132,6 +140,11 @@ pub struct Workspace {
     /// What the project in the folder asks for.
     versions: Versions,
     files: Entity<TreeState>,
+    outline: Entity<Outline>,
+    /// Of LaTeX files that others include.
+    main_files: HashMap<PathBuf, PathBuf>,
+    /// Documents may have another preview since the last look.
+    main_files_changed: bool,
     documents: Vec<OpenDocument>,
     active: usize,
     viewers: Viewers,
@@ -208,6 +221,9 @@ impl Workspace {
             recent: recent::existing(cx),
             versions: Versions::default(),
             files: cx.new(|cx| TreeState::new(cx)),
+            outline: Outline::new(cx),
+            main_files: HashMap::new(),
+            main_files_changed: false,
             documents: Vec::new(),
             active: 0,
             viewers: Viewers::default(),
@@ -267,6 +283,7 @@ impl Workspace {
                 this.status = "".into();
                 this.refresh_preview_of(document, false, cx);
                 this.schedule_autosave(document, cx);
+                this.refresh_outline(cx);
             }),
             cx.subscribe_in(&editor, window, {
                 let document = document.downgrade();
@@ -518,6 +535,7 @@ impl Workspace {
 
     fn activate(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.active = index;
+        self.refresh_outline(cx);
         self.hide_viewer();
         if let Some(document) = self.active_document().cloned() {
             self.ensure_preview_of(&document, window, cx);
@@ -658,12 +676,19 @@ impl Workspace {
         self.compare_session_with_disk(cx);
         self.follow_documents(cx);
         self.reload_viewers(cx);
+        self.refresh_outline(cx);
         let Some(folder) = self.folder.clone() else {
             return;
         };
         self.scanning = cx.spawn(async move |this, cx| {
-            let entries = cx.background_spawn(async move { scan(&folder) }).await;
+            let work = async move { (scan(&folder), structure::main_files(&folder)) };
+            let (entries, main_files) = cx.background_spawn(work).await;
             this.update(cx, |this, cx| {
+                if this.main_files != main_files {
+                    this.main_files = main_files;
+                    this.main_files_changed = true;
+                    cx.notify();
+                }
                 this.files.update(cx, |files, cx| {
                     let mut expanded = Vec::new();
                     let mut index = 0;
@@ -716,7 +741,24 @@ impl Workspace {
         {
             return Some(root);
         }
+        if language == "latex"
+            && !text.contains("\\documentclass")
+            && let Some(main) = self.main_files.get(path)
+        {
+            return Some(main.clone());
+        }
         can_compile(path).then(|| path.to_path_buf())
+    }
+
+    /// Shows the previews of other main files if necessary.
+    fn use_main_files(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        for index in 0..self.documents.len() {
+            let document = self.documents[index].document.clone();
+            self.ensure_preview_of(&document, window, cx);
+        }
+        self.drop_unused_previews(cx);
+        self.refresh_outline(cx);
+        cx.notify();
     }
 
     fn chosen_main_file<'a>(&self, cx: &'a App) -> Option<&'a PathBuf> {
@@ -1530,6 +1572,7 @@ impl Workspace {
             shows_comments: self.comments.panel.is_some(),
             shows_log: self.show_log,
             fits: preview.is_some_and(Preview::fits),
+            shows_outline: !settings.hide_outline,
             autosave: settings.autosave,
             dim_pages: settings.dim_pages,
             appearance: settings.appearance,
@@ -1855,6 +1898,10 @@ impl Render for Workspace {
             self.title = title;
         }
         self.update_menus(window, cx);
+        if mem::take(&mut self.main_files_changed) && !self.documents.is_empty() {
+            // Not while drawing.
+            cx.defer_in(window, |this, window, cx| this.use_main_files(window, cx));
+        }
         let preview = self.active_preview(cx);
         let problems = preview.as_ref().and_then(|preview| {
             self.render_problems(preview, cx)
@@ -1904,6 +1951,16 @@ impl Render for Workspace {
                 .flex_col()
                 .child(self.render_folder_title(&folder, cx))
                 .child(div().flex_1().min_h_0().child(self.render_files(cx)))
+        });
+        let has_outline = !self.documents.is_empty() && !cx.global::<Settings>().hide_outline;
+        let files = files.map(|files| {
+            if !has_outline {
+                return files.into_any_element();
+            }
+            v_resizable("files-and-outline")
+                .child(resizable_panel().child(files))
+                .child(resizable_panel().child(self.outline.clone()))
+                .into_any_element()
         });
         let empty = div()
             .size_full()
@@ -2063,6 +2120,16 @@ impl Render for Workspace {
             .on_action(after_menu(cx, |this, _: &GoToLine, window, cx| {
                 this.ask_for_line(window, cx);
             }))
+            .on_action(after_menu(cx, |this, _: &GoToHeading, window, cx| {
+                this.pick_heading(window, cx);
+            }))
+            .on_action(after_menu(cx, |this, _: &InsertCitation, window, cx| {
+                this.pick_source(window, cx);
+            }))
+            .on_action(after_menu(cx, |this, _: &InsertReference, window, cx| {
+                this.pick_label(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ToggleOutline, _, cx| this.toggle_outline(cx)))
             .on_action(after_menu(cx, |this, _: &NextTab, window, cx| {
                 this.switch_tab(true, window, cx);
             }))
