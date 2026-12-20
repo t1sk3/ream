@@ -706,7 +706,7 @@ impl SharedProject {
             actual = self.make_room(id, path, &mut taken)?;
             let (from, to) = (self.root.join(&old), self.root.join(&actual));
             if from.exists() {
-                fs::rename(&from, &to)?;
+                rename(&from, &to)?;
                 self.tidy_folders(&from);
             }
             if let Some(file) = self.files.get_mut(&id) {
@@ -1089,6 +1089,18 @@ fn read(file: &Path) -> Result<Option<(Content, Vec<u8>)>> {
     }))
 }
 
+/// Also renames `a.tex` to `A.tex` on disks where those are the same name. Some
+/// systems do nothing then.
+fn rename(from: &Path, to: &Path) -> io::Result<()> {
+    let lower = |it: &Path| it.to_string_lossy().to_lowercase();
+    if from != to && lower(from) == lower(to) && fs::symlink_metadata(to).is_ok() {
+        let between = free_place(from, |_| true);
+        fs::rename(from, &between)?;
+        return fs::rename(between, to);
+    }
+    fs::rename(from, to)
+}
+
 fn new_id() -> Result<FileId> {
     let mut bytes = [0; 8];
     getrandom::fill(&mut bytes).context("no random numbers")?;
@@ -1207,6 +1219,21 @@ mod tests {
 
         fn file(&self, who: usize, name: &str) -> PathBuf {
             self.folders[who].path().join(name)
+        }
+
+        /// The name that a file really has where `a.tex` and `A.tex` are the
+        /// same one. Users pick files by that.
+        fn real_name(&self, who: usize, name: &str) -> String {
+            let path = self.file(who, name);
+            let names = fs::read_dir(path.parent().unwrap()).into_iter().flatten();
+            let names = names.map(|it| it.unwrap().file_name().into_string().unwrap());
+            let wanted = path.file_name().unwrap().to_str().unwrap();
+            let names: Vec<_> = names.collect();
+            if !path.exists() || names.iter().any(|it| it == wanted) {
+                return name.to_string();
+            }
+            let real = names.iter().find(|it| it.eq_ignore_ascii_case(wanted));
+            name.replace(wanted, real.unwrap())
         }
 
         fn send(&mut self, who: usize, messages: Vec<Message>) {
@@ -1382,6 +1409,7 @@ mod tests {
             for step in 0..60 {
                 let who = random(3);
                 let (name, other) = (NAMES[random(6)], NAMES[random(6)]);
+                let name = &trio.real_name(who, name);
                 let exists = trio.file(who, name).exists();
                 match random(8) {
                     0 | 1 => {
