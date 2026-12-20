@@ -1,0 +1,27 @@
+# The PKGBUILD of rustex-bin in the AUR, made by fill.sh for each release.
+pkgname=rustex-bin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='Editor for LaTeX and Typst'
+arch=('x86_64' 'aarch64')
+url='https://github.com/t1sk3/rustex'
+license=('GPL-3.0-or-later')
+depends=('fontconfig' 'gcc-libs' 'glibc' 'hicolor-icon-theme' 'libxcb' 'libxkbcommon'
+         'libxkbcommon-x11' 'vulkan-icd-loader' 'wayland')
+optdepends=('vulkan-driver: drawing with the graphics card'
+            'vulkan-swrast: drawing without a graphics card'
+            'xdg-desktop-portal: the system file dialogs'
+            'git: versions with Git'
+            'libxcrypt-compat: Biber for biblatex')
+provides=('rustex' 'rustex-node')
+conflicts=('rustex' 'rustex-node')
+options=('!strip' '!debug')
+source_x86_64=("$url/releases/download/v$pkgver/rustex-$pkgver-linux-x86_64.tar.gz")
+source_aarch64=("$url/releases/download/v$pkgver/rustex-$pkgver-linux-aarch64.tar.gz")
+sha256sums_x86_64=('@SHA256_X86_64@')
+sha256sums_aarch64=('@SHA256_AARCH64@')
+
+package() {
+    mkdir -p "$pkgdir/usr"
+    cp -a bin lib share "$pkgdir/usr/"
+}

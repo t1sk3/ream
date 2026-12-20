@@ -28,6 +28,7 @@ mod workspace;
 
 use std::{env, io, path::PathBuf, process::ExitCode, sync::Arc};
 
+use futures_util::StreamExt as _;
 use gpui_kit::{
     App, AppContext as _, KeyBinding, TaskExt as _, TitlebarOptions, WindowOptions,
     base::input::{Redo, ShowCompletions},
@@ -64,6 +65,23 @@ fn main() -> ExitCode {
             }
         };
     }
+    match env::args_os().nth(1).as_ref().and_then(|it| it.to_str()) {
+        Some("--version" | "-V") => {
+            println!("rustex {}", env!("CARGO_PKG_VERSION"));
+            return ExitCode::SUCCESS;
+        }
+        Some("--help" | "-h") => {
+            println!(
+                "Rustex {}, an editor for LaTeX and Typst\n\n\
+                 Usage: rustex [FILE OR FOLDER]\n\n\
+                 Opens the file or folder, or the start page without one.\n\n\
+                 Options:\n  -h, --help     Show this\n  -V, --version  Show the version",
+                env!("CARGO_PKG_VERSION")
+            );
+            return ExitCode::SUCCESS;
+        }
+        _ => {}
+    }
     let start = match env::args_os().nth(1).map(PathBuf::from) {
         None => Start::Welcome,
         Some(path) if path.is_dir() => Start::Folder(path),
@@ -75,45 +93,63 @@ fn main() -> ExitCode {
             }
         },
     };
-    gpui_kit::application()
-        .with_assets(assets::AppAssets)
-        .run(move |cx: &mut App| {
-            init(Settings::load(Settings::default_path()), cx);
-            if cfg!(target_os = "linux") {
-                prompt::use_own_prompts(cx);
+    // Files opened from the Finder arrive this way, also while running.
+    let (opened, mut to_open) = futures_channel::mpsc::unbounded::<Vec<String>>();
+    let app = gpui_kit::application().with_assets(assets::AppAssets);
+    app.on_open_urls(move |urls| {
+        opened.unbounded_send(urls).ok();
+    });
+    app.run(move |cx: &mut App| {
+        init(Settings::load(Settings::default_path()), cx);
+        if cfg!(target_os = "linux") {
+            prompt::use_own_prompts(cx);
+        }
+        let (recovery, unsaved) = match start_recovery() {
+            Ok((recovery, unsaved)) => (Some(recovery), unsaved),
+            Err(error) => {
+                eprintln!("rustex: cannot keep copies of unsaved text: {error}");
+                (None, Vec::new())
             }
-            let (recovery, unsaved) = match start_recovery() {
-                Ok((recovery, unsaved)) => (Some(recovery), unsaved),
-                Err(error) => {
-                    eprintln!("rustex: cannot keep copies of unsaved text: {error}");
-                    (None, Vec::new())
-                }
-            };
-            cx.set_global(Backups(recovery));
-            let data = dirs::data_local_dir();
-            let data = data.map(|it| it.join("rustex"));
-            Spelling::init(data.as_ref().map(|it| it.join("dictionaries")), cx);
-            Tools::init(data.map(|it| it.join("tools")), cx);
-            cx.on_window_closed(|cx, _| {
-                if cx.windows().is_empty() {
-                    cx.quit();
-                }
-            })
-            .detach();
-            let options = WindowOptions {
-                titlebar: Some(TitlebarOptions {
-                    title: Some("Rustex".into()),
-                    ..Default::default()
-                }),
-                app_id: Some("rustex".into()),
-                icon: window_icon(),
+        };
+        cx.set_global(Backups(recovery));
+        let data = dirs::data_local_dir();
+        let data = data.map(|it| it.join("rustex"));
+        Spelling::init(data.as_ref().map(|it| it.join("dictionaries")), cx);
+        Tools::init(data.map(|it| it.join("tools")), cx);
+        cx.on_window_closed(|cx, _| {
+            if cx.windows().is_empty() {
+                cx.quit();
+            }
+        })
+        .detach();
+        let options = WindowOptions {
+            titlebar: Some(TitlebarOptions {
+                title: Some("Rustex".into()),
                 ..Default::default()
-            };
-            gpui_kit::open_window(options, cx, |window, cx| {
-                cx.new(|cx| Workspace::new(start, unsaved, window, cx))
-            })
-            .detach_and_log_err(cx);
+            }),
+            app_id: Some("rustex".into()),
+            icon: window_icon(),
+            ..Default::default()
+        };
+        let window = gpui_kit::open_window(options, cx, |window, cx| {
+            cx.new(|cx| Workspace::new(start, unsaved, window, cx))
         });
+        cx.spawn(async move |cx| {
+            let (window, workspace) = window.await?;
+            while let Some(urls) = to_open.next().await {
+                let paths = urls
+                    .iter()
+                    .filter_map(|it| url::Url::parse(it).ok()?.to_file_path().ok());
+                for path in paths {
+                    window.update(cx, |_, window, cx| {
+                        workspace.update(cx, |it, cx| it.open_given(&path, window, cx));
+                    })?;
+                }
+            }
+            anyhow::Ok(())
+        })
+        .detach_and_log_err(cx);
+    });
     ExitCode::SUCCESS
 }
 

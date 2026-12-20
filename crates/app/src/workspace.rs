@@ -711,6 +711,16 @@ impl Workspace {
     }
 
     /// Returns whether the file is open now.
+    /// A file or folder that the system asks to open.
+    pub fn open_given(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        if path.is_dir() {
+            self.open_folder(path.to_path_buf(), window, cx);
+        } else {
+            self.open_path(path, window, cx);
+        }
+        window.activate_window();
+    }
+
     fn open_path(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let path = path.canonicalize().unwrap_or(path.to_path_buf());
         let mut documents = self.documents.iter();

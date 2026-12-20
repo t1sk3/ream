@@ -199,7 +199,13 @@ CSV and TSV files open as a table; "Edit as text" opens them in the editor. Inse
 
 ## Builds
 
-Every push to GitHub that changes more than documents runs the tests and builds Rustex and `rustex-node` for Linux (x86-64, from RHEL 9, Ubuntu 22.04 and Debian 12 on), macOS (Intel and Apple chips) and Windows (x86-64). The programs are under "Artifacts" on the page of the run, for 14 days. They are not signed, so macOS and Windows warn before opening them.
+Every push to GitHub that changes more than documents runs the tests and builds Rustex and `rustex-node` for Linux (x86-64, from RHEL 9, Ubuntu 22.04 and Debian 12 on), macOS (Intel and Apple chips) and Windows (x86-64). The programs and the Linux packages are under "Artifacts" on the page of the run, for 14 days. The Linux packages are installed on clean Fedora, Rocky Linux 9, Ubuntu 22.04, Debian 12 and Arch Linux systems first, to see that they start. They are not signed, so macOS and Windows warn before opening them.
+
+## Installing on macOS and Windows
+
+On macOS, open `Rustex-….dmg` and drag Rustex to Applications. It is not signed with a paid certificate, so the first time, open it from Applications with a right click and "Open". `.tex`, `.typ` and folders can then be opened with Rustex from the Finder.
+
+On Windows, run `Rustex-…-setup.exe`. It installs for your account without administrator rights, unless you choose all users, and can make Rustex the program that opens `.typ` files and offer it for `.tex` files. Windows warns about an unknown publisher first: choose "More info", then "Run anyway".
 
 ## Code layout
 
@@ -214,15 +220,18 @@ Every push to GitHub that changes more than documents runs the tests and builds 
 | `crates/collab` | Mergeable documents (Loro) and peer-to-peer sync (iroh). |
 | `crates/node` | `rustex-node`, the server that keeps projects available. |
 
-## Icon on Linux
+## Installing on Linux
 
-Until there are packages, this shows Rustex with its icon among your applications:
+Each build makes these packages, which run on RHEL 9, Ubuntu 22.04, Debian 12 and anything newer:
 
-```sh
-install -Dm755 target/release/rustex ~/.local/bin/rustex
-install -Dm644 packaging/linux/rustex.desktop ~/.local/share/applications/rustex.desktop
-install -Dm644 crates/app/icon/rustex.svg ~/.local/share/icons/hicolor/scalable/apps/rustex.svg
-```
+| File | For | Install with |
+| --- | --- | --- |
+| `rustex-….rpm` | Fedora, RHEL, Rocky, Alma | `sudo dnf install ./rustex-*.rpm` |
+| `rustex_….deb` | Ubuntu, Debian, Mint, Pop!_OS | `sudo apt install ./rustex_*.deb` |
+| `Rustex-….AppImage` | any other | `chmod +x Rustex-*.AppImage`, then start it |
+| `rustex-…-linux-….tar.gz` | without administrator rights | `tar -xzf rustex-*.tar.gz -C ~/.local` |
+
+The server, `rustex-node`, is a package of its own as `.rpm` and `.deb`, and comes with the tarball. For Arch Linux, `packaging/arch` makes the PKGBUILD of `rustex-bin` for the AUR. The scripts in `packaging/linux` make each kind from programs that are already built, so that they can also be made by hand; build the programs on RHEL 9 or a copy of it, such as AlmaLinux 9, for them to run everywhere.
 
 ## Licence
 

@@ -21,7 +21,7 @@ Follows the milestones in [PLAN.md](PLAN.md). Last updated 2026-12-20.
 
 ## Now
 
-Milestone 0 is done except for the items marked open. All steps of milestone 1, the MVP, are done; the user has tried it on their own machines and reports that everything works. Milestone 4, working together, is done. Milestone 6, the writing environment, is done. Milestone 5, projects that stay available, is done. Next is milestone 7, packaging and 1.0. Milestone 2, the download manager, is done. Milestone 3, AI chat, is done, and will be looked at again before 1.0.
+Milestone 0 is done except for the items marked open. All steps of milestone 1, the MVP, are done; the user has tried it on their own machines and reports that everything works. Milestone 4, working together, is done. Milestone 6, the writing environment, is done. Milestone 5, projects that stay available, is done. Milestone 7, packaging and 1.0, has begun: packages for Linux, macOS and Windows are made in CI. Milestone 2, the download manager, is done. Milestone 3, AI chat, is done, and will be looked at again before 1.0.
 
 ## Milestone 0: foundation and risk checks
 
@@ -91,7 +91,7 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 
 ## Milestone 5: always available
 
-- [x] `rustex-node`, a server for a Raspberry Pi, NAS or rented server, as one program, a container file and a systemd service. It takes part like the host of a session, with the same code. In Rustex, paste its code once, then "Keep on your server" copies the open project there. The owner gets invites to edit and to view, which work at any time; people with an invite come in without approval and are recognized next time. Opening the folder joins again, and a lost connection is tried again, at first after 5 seconds, then less often. The owner can let people only view, remove them, which makes the old invites useless, or take the project off the server. Viewers now go on with their old copy instead of getting a new one; files they changed meanwhile stay under another name. Tested end to end with two people and a restarted server, and tried in two windows over the internet. The container has not been built here, only in CI.
+- [x] `rustex-node`, a server for a Raspberry Pi, NAS or rented server, as one program, a container file and a systemd service. It takes part like the host of a session, with the same code. In Rustex, paste its code once, then "Keep on your server" copies the open project there. The owner gets invites to edit and to view, which work at any time; people with an invite come in without approval and are recognized next time. Opening the folder joins again, and a lost connection is tried again, at first after 5 seconds, then less often. The owner can let people only view, remove them, which makes the old invites useless, or take the project off the server. Viewers now go on with their old copy instead of getting a new one; files they changed meanwhile stay under another name. Tested end to end with two people and a restarted server, and tried in two windows over the internet. The container was built and run here too: 122 MB, it prints its code and stops cleanly.
 - [x] Blind mode: "Keep it sealed" puts a project on the user's server, which keeps only encrypted changes (ChaCha20-Poly1305) and cannot read them. There is no host: file names are kept in a mergeable document too, so every copy works out the same names, whatever order changes arrive in; when two files want one name, the older keeps it. Members get in with a secret that comes from the key, which the server never learns. What is saved reaches the others within seconds; it is not live typing, and there are no carets or chat. Tested with three copies and 400 random series of changes, through the server and its restart, and tried in two windows over the internet. The container was also built and started here.
 - [x] Sharing through a folder that a sync program keeps the same everywhere (Nextcloud, Syncthing, Dropbox), with the same sealed changes. WebDAV and S3 are not spoken directly; their sync programs do that. The system's folder dialog could not be shown here, so this was only tested without a window.
 - [x] A new key shuts people out: "Change the key…" seals everything again, and on a server only the new key gets in. Those who stay need the new invite; pasting it adds the key to their copy. People are not listed in a sealed project, so there is nobody to pick: whoever does not get the new invite is out. They keep what they had.
@@ -125,6 +125,15 @@ Milestone 0 is done except for the items marked open. All steps of milestone 1, 
 - [x] Settings window with nine more colour themes (two of them with high contrast), sizes and the font of the text, and own shortcuts. A list of all commands to search in, with Ctrl+Shift+P
 - [x] Vim mode, as a setting: normal, insert and visual mode, counts, motions, text objects (also for formulas and environments), registers, repeating with `.`, searching, and commands such as `:w`, `:wq` and `:%s/a/b/g`
 - [x] Accessibility: everything can be reached with the keyboard, F6 goes around the parts of the window, and everything has a name for screen readers, which also hear the status. A test looks for things without a name. Not tried with a real screen reader
+
+## Milestone 7: packaging and 1.0
+
+- [ ] Linux packages, made by the scripts in `packaging/linux` and `packaging/arch` from programs built on RHEL 9 (AlmaLinux 9). Tried here with x86-64: the `.rpm` installs and starts on Rocky Linux 9 and Fedora, the `.deb` on Debian 12 and Ubuntu 22.04, the AUR package builds and starts on Arch Linux, and the stripped program from the tarball opens its window and shows the preview. The packages are 45 to 80 MB; the program itself is 154 MB unpacked. The AppImage is made only in CI, because making it downloads appimagetool, which was not run here. ARM builds run only once the repository is public, because GitHub has ARM computers for public repositories only. CI has not been seen to pass yet.
+- [ ] Test with Wayland, X11 and drawing without a graphics card on older systems. So far only GNOME on Wayland, in Fedora.
+- [ ] macOS: `Rustex.app` in a `.dmg`, with its own icon, and `.tex`, `.typ` and folders open in it from the Finder. Windows: an installer that needs no administrator rights, with a Start menu entry and "Open with" for `.tex` and `.typ`. Both are written and run in CI, unsigned, but not tried on a Mac or a Windows computer yet. winget needs a public release first.
+- [ ] Updates, crash reports that are only sent when the user agrees, and a user guide.
+- [ ] Rewrite the README for visitors.
+- [ ] Take `PLAN.md` and `PROGRESS.md` out of the repository, but keep them here.
 
 ## Findings
 

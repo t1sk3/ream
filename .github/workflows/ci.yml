@@ -42,24 +42,101 @@ jobs:
 
   # Programs to try out, attached to the run. They are not signed.
   build-linux:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # GitHub has ARM computers for public repositories only.
+        runner: ${{ fromJSON(github.event.repository.private && '["ubuntu-latest"]' || '["ubuntu-latest", "ubuntu-24.04-arm"]') }}
+    runs-on: ${{ matrix.runner }}
     # An old system library, so that the program also runs on RHEL 9,
     # Ubuntu 22.04, Debian 12 and everything newer.
     container: almalinux:9
     steps:
       - uses: actions/checkout@v7
       - run: scripts/linux-build-tools.sh
+      - run: dnf install -y rpm-build
       - run: echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release --locked -p rustex -p rustex-node
-      - run: tar -czf rustex-linux-x86_64.tar.gz -C target/release rustex rustex-node
+      - run: packaging/linux/tarball.sh target/release dist
+      - run: packaging/linux/rpm.sh target/release dist
+      - run: packaging/linux/appimage.sh target/release dist
+      - run: echo "ARCH=$(uname -m)" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v7
         with:
-          name: rustex-linux-x86_64
-          path: rustex-linux-x86_64.tar.gz
+          name: rustex-linux-${{ env.ARCH }}
+          path: dist/*
           retention-days: 14
           if-no-files-found: error
+
+  # Debian packages are made on Debian's side, which knows its libraries.
+  package-deb:
+    needs: build-linux
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(github.event.repository.private && '["ubuntu-22.04"]' || '["ubuntu-22.04", "ubuntu-22.04-arm"]') }}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: echo "ARCH=$(uname -m)" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v7
+        with:
+          name: rustex-linux-${{ env.ARCH }}
+          path: dist
+      - run: mkdir unpacked && tar -xzf dist/rustex-*.tar.gz -C unpacked
+      - run: sudo apt-get update && sudo apt-get install -y dpkg-dev libxcb1 libxkbcommon0 libxkbcommon-x11-0
+      - run: packaging/linux/deb.sh unpacked/bin debs
+      - name: It installs and starts on Ubuntu 22.04
+        run: |
+          sudo apt-get install -y ./debs/*.deb
+          rustex --version
+          rustex-node --help
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rustex-deb-${{ env.ARCH }}
+          path: debs/*.deb
+          retention-days: 14
+          if-no-files-found: error
+
+  # The packages on clean systems: they install, and the programs start.
+  try-linux:
+    needs: build-linux
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [fedora:latest, rockylinux:9, archlinux:latest, debian:12]
+    container: ${{ matrix.system }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: rustex-linux-x86_64
+          path: dist
+      - name: The .rpm
+        if: startsWith(matrix.system, 'fedora') || startsWith(matrix.system, 'rocky')
+        run: dnf install -y ./dist/rustex-*.rpm
+      - name: The AUR package, from the tarball
+        if: startsWith(matrix.system, 'archlinux')
+        run: |
+          pacman -Syu --noconfirm --needed base-devel
+          useradd -m builder
+          mkdir /home/builder/aur
+          sh packaging/arch/fill.sh dist /home/builder/aur
+          cp dist/rustex-*.tar.gz /home/builder/aur/
+          chown -R builder /home/builder/aur
+          su builder -c 'cd ~/aur && makepkg --noconfirm --nodeps'
+          pacman -U --noconfirm /home/builder/aur/rustex-bin-*.pkg.tar.zst
+      - name: The tarball, as a user would unpack it
+        if: startsWith(matrix.system, 'debian')
+        run: |
+          apt-get update
+          apt-get install -y libxkbcommon-x11-0 libxcb1 libfontconfig1
+          tar -xzf dist/rustex-*.tar.gz -C /usr/local
+      - run: rustex --version
+      - run: rustex-node --help
 
   build-macos:
     runs-on: macos-latest
@@ -73,15 +150,21 @@ jobs:
       - run: cargo build --release --locked -p rustex -p rustex-node --target aarch64-apple-darwin --target x86_64-apple-darwin
       - name: Join both processor types into one program
         run: |
+          mkdir universal
           for program in rustex rustex-node; do
-            lipo -create -output $program target/{aarch64,x86_64}-apple-darwin/release/$program
-            codesign --force --sign - $program
+            lipo -create -output universal/$program target/{aarch64,x86_64}-apple-darwin/release/$program
           done
-          tar -czf rustex-macos.tar.gz rustex rustex-node
+      - run: packaging/macos/bundle.sh universal dist
+      - name: The app opens from the disk image
+        run: |
+          hdiutil attach dist/Rustex-*.dmg -mountpoint /Volumes/Rustex
+          /Volumes/Rustex/Rustex.app/Contents/MacOS/rustex --version
+          codesign --verify --deep /Volumes/Rustex/Rustex.app
+          hdiutil detach /Volumes/Rustex
       - uses: actions/upload-artifact@v7
         with:
           name: rustex-macos
-          path: rustex-macos.tar.gz
+          path: dist/*.dmg
           retention-days: 14
           if-no-files-found: error
 
@@ -92,12 +175,27 @@ jobs:
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release --locked -p rustex -p rustex-node
+      - name: Installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"').Matches[0].Groups[1].Value
+          & $iscc "/DVersion=$version" packaging\windows\rustex.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: It installs without questions and starts
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist\*-setup.exe | Select-Object -First 1
+          Start-Process $setup.FullName -ArgumentList '/VERYSILENT', '/CURRENTUSER', '/TASKS=open' -Wait
+          # A program for windows shows no text in the console.
+          $run = Start-Process "$env:LOCALAPPDATA\Programs\Rustex\rustex.exe" -ArgumentList '--version' -Wait -PassThru
+          if ($run.ExitCode -ne 0) { exit 1 }
+          Compress-Archive -Path target\release\rustex.exe, target\release\rustex-node.exe -DestinationPath dist\rustex-windows-x86_64.zip
       - uses: actions/upload-artifact@v7
         with:
           name: rustex-windows-x86_64
-          path: |
-            target/release/rustex.exe
-            target/release/rustex-node.exe
+          path: dist/*
           retention-days: 14
           if-no-files-found: error
 
@@ -113,3 +211,26 @@ jobs:
           sleep 20
           docker logs node | grep -q rustex-server-
           docker exec node rustex-node code | grep -q rustex-server-
+
+  # A tag such as v1.0.0 makes a draft release with all packages, to look
+  # over before publishing it on GitHub.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, build-linux, package-deb, try-linux, build-macos, build-windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          path: dist
+          merge-multiple: true
+      - run: packaging/arch/fill.sh dist aur && cp aur/PKGBUILD dist/
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sha256sum * > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --draft --title "Rustex ${GITHUB_REF_NAME#v}" --generate-notes ./*
