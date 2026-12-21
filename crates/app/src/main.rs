@@ -12,6 +12,7 @@ mod languages;
 mod logo;
 mod menus;
 mod preview;
+mod print;
 mod prompt;
 mod session;
 mod settings;
@@ -50,9 +51,9 @@ use crate::{
         AddComment, BuildNow, CloseTab, ExportPdf, FitPreview, Format, GoToHeading, GoToLine,
         InsertCitation, InsertEquation, InsertReference, InsertSymbol, InsertTable, NewDocument,
         NewFromTemplate, NextMistake, NextPart, NextProblem, NextTab, OpenFile, OpenFolder,
-        PreviousPart, PreviousProblem, PreviousTab, Quit, Rename, Save, SaveAs, ShowCommands,
-        ShowInPreview, ShowSettings, Start, ToggleAppearance, ToggleChat, ToggleGit, Workspace,
-        ZoomIn, ZoomOut,
+        PreviousPart, PreviousProblem, PreviousTab, Print, Quit, Rename, Save, SaveAs,
+        ShowCommands, ShowInPreview, ShowSettings, Start, ToggleAppearance, ToggleChat, ToggleGit,
+        Workspace, ZoomIn, ZoomOut,
     },
 };
 
@@ -223,6 +224,7 @@ fn usual_keys() -> Vec<KeyBinding> {
         KeyBinding::new(key!("o"), OpenFile, None),
         KeyBinding::new(key!("shift-o"), OpenFolder, None),
         KeyBinding::new(key!("e"), ExportPdf, None),
+        KeyBinding::new(key!("p"), Print, None),
         KeyBinding::new(key!("shift-j"), ShowInPreview, None),
         KeyBinding::new(key!("w"), CloseTab, None),
         KeyBinding::new(key!("q"), Quit, None),

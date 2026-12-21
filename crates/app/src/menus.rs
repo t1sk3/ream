@@ -59,6 +59,7 @@ fn menus(state: &MenuState) -> Vec<Menu> {
         document(MenuItem::action("Save As…", ws::SaveAs)),
         MenuItem::action("Save Automatically", ws::ToggleAutosave).checked(state.autosave),
         line(),
+        preview(MenuItem::action("Print…", ws::Print)),
         preview(MenuItem::action("Export PDF…", ws::ExportPdf)),
         preview(MenuItem::action("Export Pages as PNG…", ws::ExportPng)),
         preview(MenuItem::action("Export Pages as SVG…", ws::ExportSvg)),

@@ -75,6 +75,7 @@ Settings are under *File → Settings…*, or Ctrl+, (*Rustex → Settings…* o
 | F6, Shift+F6 | Next or previous part of the window, such as from the text to the preview. Tab goes on from there |
 | Ctrl+Tab, Ctrl+Shift+Tab | Next or previous tab |
 | Ctrl+E | Export the preview as PDF |
+| Ctrl+P | Print the document |
 | Ctrl+Alt+G | Show what changed, and commit it with Git |
 | Ctrl+N | New file |
 | Ctrl+Shift+S | Save as |
@@ -88,7 +89,7 @@ Settings are under *File → Settings…*, or Ctrl+, (*Rustex → Settings…* o
 
 "New from Template…" in the File menu starts a paper, thesis, presentation or letter in LaTeX or Typst, or any template from Typst Universe, in a folder of its own.
 
-"Versions with Git" in the View menu shows what changed since the last commit, and commits, pushes and pulls. It uses the Git that is installed, with your keys and settings. The File menu also exports the pages as PNG or SVG.
+"Versions with Git" in the View menu shows what changed since the last commit, and commits, pushes and pulls. It uses the Git that is installed, with your keys and settings. The File menu also exports the pages as PNG or SVG, and prints the document: choose the printer, the number of copies, which pages and whether to use both sides of the paper. On Linux and macOS this goes through CUPS, which both have; printers are set up in the settings of the system. On Windows, the document goes to the program that prints PDF files there, or opens in your PDF reader to print it from there.
 
 The menu bar holds all commands. Settings are in its View and File menus, such as following the system theme and saving automatically. Spelling is checked in the language that the document states, with `#set text(lang: "nl")` in Typst or babel and polyglossia in LaTeX. Rustex offers to download the dictionary; "Spelling and Grammar…" in the Tools menu has all languages and sets the one for documents that state none. Right-click a marked word for suggestions. In English, the grammar is checked too, on your own computer; point at a green line to read what may be wrong. The status bar counts the words, without formulas, code and comments.
 

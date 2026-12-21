@@ -74,6 +74,7 @@ mod outline;
 mod panes;
 mod picker;
 mod preferences;
+mod printing;
 mod recent;
 mod rename;
 pub use mailbox::SealedProject;
@@ -97,6 +98,7 @@ gpui_kit::actions!(
         OpenFile,
         OpenFolder,
         ExportPdf,
+        Print,
         ExportPng,
         ExportSvg,
         ToggleGit,
@@ -2503,6 +2505,9 @@ impl Render for Workspace {
             }))
             .on_action(cx.listener(|this, _: &ExportPdf, window, cx| {
                 this.export_pdf(window, cx);
+            }))
+            .on_action(after_menu(cx, |this, _: &Print, window, cx| {
+                this.print(window, cx);
             }))
             .on_action(cx.listener(|this, _: &ShowInPreview, _, cx| this.show_in_preview(cx)))
             .on_action(after_menu(cx, |this, _: &SaveAndClose, window, cx| {
