@@ -334,6 +334,9 @@ impl Workspace {
                 if !synced.changed.is_empty() {
                     self.take_sealed_changes(&synced.changed, cx);
                 }
+                if !synced.comments.is_empty() {
+                    self.take_comments(synced.comments, cx);
+                }
             }
             Err(error) => sealed.state = State::Failed(format!("{error:#}")),
         }

@@ -44,7 +44,15 @@ impl Mailbox {
 
     fn sync(&mut self, who: usize) -> Synced {
         let store = FolderStore::new(self.store.path());
-        self.vaults[who].sync(&store).unwrap()
+        let synced = self.vaults[who].sync(&store).unwrap();
+        // As the editor does.
+        if !synced.comments.is_empty() {
+            let root = self.folders[who].path();
+            let mut comments = crate::comments::Comments::load(root).unwrap();
+            comments.merge(synced.comments.clone());
+            comments.save(root).unwrap();
+        }
+        synced
     }
 
     /// Until nothing changes any more.
@@ -242,4 +250,59 @@ fn a_new_key_shuts_out_who_does_not_get_it() {
     let read = |name| fs::read(folder.path().join("files").join(name)).unwrap();
     assert_eq!(read("a.tex"), b"one two");
     assert_eq!(read("x.png"), b"\0x");
+}
+
+#[test]
+fn comments_travel_too() {
+    use crate::comments::{Comment, Comments, Note, State};
+
+    let mut mailbox = Mailbox::new(2, &[("main.typ", b"Hello world")]);
+    mailbox.sync_all();
+    let roots: Vec<_> = mailbox
+        .folders
+        .iter()
+        .map(|it| it.path().to_path_buf())
+        .collect();
+    let root = |who: usize| roots[who].clone();
+    let note = Note::new("Ada", "Which world?").unwrap();
+    let comment = Comment::new("main.typ".into(), 6, "world", note);
+    let id = comment.id;
+    let mut ours = Comments::default();
+    ours.merge(vec![comment]);
+    ours.save(&root(0)).unwrap();
+
+    assert!(mailbox.sync(0).sent);
+    let synced = mailbox.sync(1);
+    assert_eq!(synced.comments.len(), 1);
+    let theirs = Comments::load(&root(1)).unwrap();
+    assert_eq!(theirs.get(id).unwrap().notes[0].text, "Which world?");
+    // What came in does not go back out.
+    assert!(!mailbox.sync(1).sent);
+
+    // An answer, and a place that moved there, which is theirs alone.
+    let mut theirs = theirs;
+    let comment = theirs.get_mut(id).unwrap();
+    comment.notes.push(Note::new("Bo", "This one").unwrap());
+    comment.start = 0;
+    theirs.save(&root(1)).unwrap();
+    mailbox.sync_all();
+    let ours = Comments::load(&root(0)).unwrap();
+    assert_eq!(ours.get(id).unwrap().notes.len(), 2);
+    assert_eq!(ours.get(id).unwrap().start, 6);
+
+    // Resolving reaches the others, and then everyone is quiet.
+    let mut ours = ours;
+    ours.get_mut(id).unwrap().set_state(State::Resolved);
+    ours.save(&root(0)).unwrap();
+    mailbox.sync_all();
+    let theirs = Comments::load(&root(1)).unwrap();
+    assert_eq!(theirs.get(id).unwrap().state, State::Resolved);
+    assert!(!mailbox.sync(0).sent && !mailbox.sync(1).sent);
+    // Only the sealed changes carry them, not a file of the project.
+    let shared = fs::read_dir(mailbox.store.path()).unwrap();
+    let names: Vec<_> = shared.map(|it| it.unwrap().file_name()).collect();
+    assert!(
+        names.iter().all(|it| it == "changes" || it == "files"),
+        "{names:?}"
+    );
 }

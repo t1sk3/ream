@@ -1,0 +1,32 @@
+# Working together through Dropbox, Google Drive and other synced folders
+
+With *Share through a folder…*, a project reaches the others through a folder that a sync service keeps the same on everyone's computer. Nobody needs to be online at the same time, and the service sees only encrypted files.
+
+## What you get, and what you do not
+
+- What you save, and your comments, reach the others once the folder has synced. Rustex looks every 20 seconds while the project is open. Changes made by two people at once are merged, never overwritten.
+- You do not see each other's carets, and there is no chat. For that, one of you starts a live session (*Work Together…*) while you work at the same time; the folder keeps everyone's copy up to date the rest of the time.
+
+## Step by step
+
+1. Everyone installs the sync program and has the same shared folder on their computer, for example `Dropbox/Thesis-share`. Share that folder with the others in the sync program itself.
+2. One person opens the project in Rustex, chooses *Work Together… → Share through a folder…* and picks the shared folder. Rustex shows an invite.
+3. Send the invite privately, for example in a chat message. Whoever has it can read the project.
+4. The others wait until the sync program has brought the shared folder to their computer, then paste the invite under *Work Together…* and choose their copy of the shared folder. Rustex puts their copy of the project in `Documents/Rustex`.
+
+Keep the project folder itself outside of the synced folder. Only the encrypted files belong there; syncing the project folder as well makes the sync program and Rustex both change the same files.
+
+## Which service
+
+Any program that keeps an ordinary folder the same on every computer works. Rustex has been tried with plain folders, not yet with each of these services.
+
+- **Dropbox, Nextcloud, Syncthing**: programs for Linux, macOS and Windows. Syncthing needs no account at all.
+- **Google Drive**: on Windows and macOS, install Google Drive for desktop and choose its folder (the `G:` drive, or *Google Drive* in the Finder). In its settings, "Mirror files" brings changes faster than "Stream files". Google has no program for Linux: use [rclone](https://rclone.org) (`rclone bisync`) or Insync there. The Google Drive in GNOME's online accounts does not work for this, as it is not an ordinary folder.
+- **OneDrive**: Windows and macOS; on Linux the community program [onedrive](https://github.com/abraunegg/onedrive).
+- **iCloud Drive**: macOS, and Windows with the iCloud program. Turn off "Optimise Mac Storage" for the shared folder, or files may be held back.
+
+## When it does not work
+
+- *"The project is not in this folder"*: the sync program has not brought it yet, or you chose another folder. Wait, then try again.
+- Changes arrive late: the sync program decides when it syncs. Check that it runs and is not paused.
+- Someone should no longer get changes: *Change the key…* makes a new invite. Send it to everyone except them.

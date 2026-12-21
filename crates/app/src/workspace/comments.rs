@@ -157,7 +157,7 @@ impl Workspace {
     }
 
     /// Adds what the user or someone else wrote, and tells the others.
-    fn take_comments(&mut self, news: Vec<Comment>, cx: &mut Context<Self>) {
+    pub(super) fn take_comments(&mut self, news: Vec<Comment>, cx: &mut Context<Self>) {
         let changed = self.comments.all.merge(news);
         if changed.is_empty() {
             return;

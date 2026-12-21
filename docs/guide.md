@@ -127,7 +127,7 @@ Open a folder and choose "Work Together…" in the Tools menu, or the button wit
 
 When someone asks to join, you can also let them in only to view. They see everything and can chat, but change nothing; you can change this during the session. "Follow" takes you wherever someone goes, until you type, click or scroll in the text yourself. "Chat" in the status bar is for writing to everyone in the session; it is not saved. Everyone in a session needs the same version of Rustex.
 
-Select some text, right-click it and choose *Comment…* to comment on it, also without a session. The comment appears when the mouse is on the text, and the Comments panel lists all of them. Comments are kept in the project, in `.rustex/comments.json`. In a session everyone sees them at once, and people who only view can comment as well.
+Select some text, right-click it and choose *Comment…* to comment on it, also without a session. The comment appears when the mouse is on the text, and the Comments panel lists all of them. Comments are kept in the project, in `.rustex/comments.json`. In a session everyone sees them at once, and people who only view can comment as well. On your own server and through a shared folder they travel with the changes.
 
 There is no server: guests connect to your computer, directly or through a public relay that cannot read along. If you run an [iroh relay](https://docs.iroh.computer/concepts/relays) yourself, choose *Use your own relay…* before sharing; the invite then tells your guests to use it as well. People you work with often can become *friends*: once you have added each other during a session, you can ask to join while the other one shares, without an invite. For this, Rustex keeps a secret key on your computer. While you share, anyone who knows your public key, such as people you have worked with, can look up how to reach you; they still need your approval. The session lasts until you stop sharing, and guests keep their copy of the project. Everyone can go on alone; share the folder again, and those who join with the new invite have their changes merged into their old copy and yours. The invite contains your network address, so do not post it in public. While a session runs, files are saved automatically.
 
@@ -151,7 +151,7 @@ podman exec rustex-node rustex-node code
 
 ### Without being online together
 
-*Share through a folder…* shares a project through a folder that a sync program such as Nextcloud, Syncthing or Dropbox keeps the same on everyone's computer. Everything in it is encrypted, so the sync service cannot read it. Send the invite to the others; they paste it under "Work Together…" and choose their own copy of that folder. What you save reaches them when the folder is synced, and theirs reaches you, without anyone needing to be online at the same time.
+*Share through a folder…* shares a project through a folder that a sync program such as Nextcloud, Syncthing or Dropbox keeps the same on everyone's computer. Everything in it is encrypted, so the sync service cannot read it. Send the invite to the others; they paste it under "Work Together…" and choose their own copy of that folder. What you save reaches them when the folder is synced, and theirs reaches you, without anyone needing to be online at the same time. [Working through synced folders](how-to/shared-folders.md) shows how, step by step, for Dropbox, Google Drive, OneDrive, iCloud, Nextcloud and Syncthing.
 
 ### History
 

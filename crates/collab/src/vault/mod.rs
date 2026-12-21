@@ -22,7 +22,11 @@ pub use crypto::{Key, Keyring};
 pub use store::{FolderStore, Store, is_plain};
 use tree::{Blob, Tree};
 
-use crate::{FileId, ProjectId, SharedText, is_safe_path};
+use crate::{
+    FileId, ProjectId, SharedText,
+    comments::{Comment, Comments},
+    is_safe_path,
+};
 
 /// Larger files are left out, as in sessions.
 const MAX_FILE: u64 = 40_000_000;
@@ -39,6 +43,8 @@ struct Written {
 struct Change {
     tree: Option<Vec<u8>>,
     texts: Vec<(FileId, Vec<u8>)>,
+    /// Those that are new or changed here, whole: they merge by themselves.
+    comments: Vec<Comment>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -54,6 +60,7 @@ struct Saved {
     written: BTreeMap<FileId, Written>,
     sent_tree: Vec<u8>,
     sent_texts: Vec<(FileId, Vec<u8>)>,
+    sent_comments: BTreeMap<u64, [u8; 32]>,
 }
 
 const INVITE_PREFIX: &str = "rustex-sealed-";
@@ -103,6 +110,10 @@ pub struct Synced {
     pub changed: Vec<PathBuf>,
     /// Files that are not here yet, because their content is still on its way.
     pub missing: usize,
+    /// Comments that others added or changed, to merge into
+    /// `.rustex/comments.json`. The vault leaves that file to the editor,
+    /// which may be changing it at the same time.
+    pub comments: Vec<Comment>,
 }
 
 /// This computer's copy of a sealed project.
@@ -122,6 +133,8 @@ pub struct Vault {
     written: BTreeMap<FileId, Written>,
     sent_tree: VersionVector,
     sent_texts: BTreeMap<FileId, VersionVector>,
+    /// How each comment was when we last sent or got it.
+    sent_comments: BTreeMap<u64, [u8; 32]>,
     /// Contents to send with the next change.
     pending: Vec<(String, Vec<u8>)>,
     /// Gets rid of a file that someone else deleted.
@@ -153,6 +166,7 @@ impl Vault {
             written: BTreeMap::new(),
             sent_tree: VersionVector::default(),
             sent_texts: BTreeMap::new(),
+            sent_comments: BTreeMap::new(),
             pending: Vec::new(),
             discard: manage::move_to_trash,
         })
@@ -184,6 +198,7 @@ impl Vault {
             written: saved.written,
             sent_tree: VersionVector::decode(&saved.sent_tree).unwrap_or_default(),
             sent_texts: versions(saved.sent_texts),
+            sent_comments: saved.sent_comments,
             pending: Vec::new(),
             discard: manage::move_to_trash,
         })
@@ -210,6 +225,7 @@ impl Vault {
                 .iter()
                 .map(|(id, it)| (*id, it.encode()))
                 .collect(),
+            sent_comments: self.sent_comments.clone(),
         };
         if let Some(folder) = self.state.parent() {
             fs::create_dir_all(folder)?;
@@ -284,7 +300,9 @@ impl Vault {
                 store.add_blob(&name, &key.seal(&content)?)?;
             }
         }
-        if let Some(change) = self.news()? {
+        // Unreadable comments are left alone, and not sent.
+        let mut comments = Comments::load(&self.root).ok();
+        if let Some(change) = self.news(comments.as_ref())? {
             self.count += 1;
             let name = format!("{:016x}-{:08}", self.me, self.count);
             store.add_change(&name, &key.seal(&postcard::to_stdvec(&change)?)?)?;
@@ -298,9 +316,17 @@ impl Vault {
             let sealed = store.read_change(&name)?;
             // Perhaps from before we were let in, or damaged: others go on.
             if let Ok(plain) = self.keys.open(&sealed)
-                && let Ok(change) = postcard::from_bytes::<Change>(&plain)
+                && let Ok(mut change) = postcard::from_bytes::<Change>(&plain)
             {
+                let theirs = std::mem::take(&mut change.comments);
                 self.take(change)?;
+                if let Some(comments) = &mut comments {
+                    // As they will be once merged, so that they do not go back.
+                    for comment in comments.merge(theirs.clone()) {
+                        self.sent_comments.insert(comment.id, fingerprint(&comment));
+                    }
+                }
+                synced.comments.extend(theirs);
             }
             self.seen.insert(name);
         }
@@ -313,6 +339,7 @@ impl Vault {
         };
         let (changed, missing) = self.write_disk(fetch)?;
         (synced.changed, synced.missing) = (changed, missing);
+
         self.save()?;
         Ok(synced)
     }
@@ -333,11 +360,18 @@ impl Vault {
     }
 
     /// What changed here since the last time, for the others.
-    fn news(&mut self) -> Result<Option<Change>> {
+    fn news(&mut self, comments: Option<&Comments>) -> Result<Option<Change>> {
         let mut change = Change {
             tree: self.tree.news_for(&self.sent_tree)?,
             texts: Vec::new(),
+            comments: Vec::new(),
         };
+        for comment in comments.map(Comments::all).unwrap_or_default() {
+            let now = fingerprint(comment);
+            if self.sent_comments.insert(comment.id, now) != Some(now) {
+                change.comments.push(comment.clone());
+            }
+        }
         self.sent_tree = self.tree.version();
         for (id, text) in &self.texts {
             let sent = self.sent_texts.entry(*id).or_default();
@@ -346,7 +380,8 @@ impl Vault {
                 *sent = text.version();
             }
         }
-        let is_empty = change.tree.is_none() && change.texts.is_empty();
+        let is_empty =
+            change.tree.is_none() && change.texts.is_empty() && change.comments.is_empty();
         Ok((!is_empty).then_some(change))
     }
 
@@ -620,6 +655,16 @@ fn free_place(place: &Path) -> PathBuf {
         .map(|number| place.with_file_name(format!("{stem} {number}{end}")))
         .find(|it| fs::symlink_metadata(it).is_err())
         .expect("some number is free")
+}
+
+/// What others need to know of a comment. Where it is in the text changes
+/// with each person's edits and is found again by each.
+fn fingerprint(comment: &Comment) -> [u8; 32] {
+    let comment = Comment {
+        start: 0,
+        ..comment.clone()
+    };
+    hash_of(&postcard::to_stdvec(&comment).unwrap_or_default())
 }
 
 fn hash_of(bytes: &[u8]) -> [u8; 32] {

@@ -2162,6 +2162,32 @@ fn a_project_is_shared_through_a_folder(cx: &mut TestAppContext) {
             .unwrap()
             .contains("Ada: ")
     );
+
+    // Comments from the other one appear here, and answers go back.
+    use rustex_collab::comments::{Comment, Comments, Note};
+    let note = Note::new("Bob", "Which one?").unwrap();
+    let comment = Comment::new("main.typ".into(), 2, "One", note);
+    let id = comment.id;
+    let mut bobs = Comments::default();
+    bobs.merge(vec![comment]);
+    bobs.save(&files).unwrap();
+    vault.sync(&store).unwrap();
+    fixture.update(cx, |this, _, cx| this.sync_sealed(cx));
+    cx.run_until_parked();
+    fixture.update(cx, |this, _, cx| {
+        assert_eq!(
+            this.comments.all.get(id).unwrap().notes[0].text,
+            "Which one?"
+        );
+        let answer = Note::new("Ada", "This one").unwrap();
+        let mut comment = this.comments.all.get(id).unwrap().clone();
+        comment.notes.push(answer);
+        this.take_comments(vec![comment], cx);
+        this.sync_sealed(cx);
+    });
+    cx.run_until_parked();
+    let synced = vault.sync(&store).unwrap();
+    assert_eq!(synced.comments[0].notes.len(), 2);
 }
 
 #[gpui_kit::test]
