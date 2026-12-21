@@ -44,159 +44,178 @@ fn menus(state: &MenuState) -> Vec<Menu> {
     if cfg!(target_os = "macos") {
         // The first menu always has the name of the program.
         menus.push(Menu::new("Ream").items([
-            MenuItem::action("Settings…", ws::ShowSettings),
+            MenuItem::action(tr!("Settings…"), ws::ShowSettings),
             line(),
-            MenuItem::action("Quit Ream", ws::Quit),
+            MenuItem::action(tr!("Quit Ream"), ws::Quit),
         ]));
     }
     let mut file = vec![
-        MenuItem::action("New", ws::NewDocument),
-        MenuItem::action("New from Template…", ws::NewFromTemplate),
-        MenuItem::action("Open File…", ws::OpenFile),
-        MenuItem::action("Open Folder…", ws::OpenFolder),
+        MenuItem::action(tr!("New"), ws::NewDocument),
+        MenuItem::action(tr!("New from Template…"), ws::NewFromTemplate),
+        MenuItem::action(tr!("Open File…"), ws::OpenFile),
+        MenuItem::action(tr!("Open Folder…"), ws::OpenFolder),
         line(),
-        document(MenuItem::action("Save", ws::Save)),
-        document(MenuItem::action("Save As…", ws::SaveAs)),
-        MenuItem::action("Save Automatically", ws::ToggleAutosave).checked(state.autosave),
+        document(MenuItem::action(tr!("Save"), ws::Save)),
+        document(MenuItem::action(tr!("Save As…"), ws::SaveAs)),
+        MenuItem::action(tr!("Save Automatically"), ws::ToggleAutosave).checked(state.autosave),
         line(),
-        preview(MenuItem::action("Print…", ws::Print)),
-        preview(MenuItem::action("Export PDF…", ws::ExportPdf)),
-        preview(MenuItem::action("Export Pages as PNG…", ws::ExportPng)),
-        preview(MenuItem::action("Export Pages as SVG…", ws::ExportSvg)),
-        folder(MenuItem::action("Export Backup…", ws::ExportBackup)),
+        preview(MenuItem::action(tr!("Print…"), ws::Print)),
+        preview(MenuItem::action(tr!("Export PDF…"), ws::ExportPdf)),
+        preview(MenuItem::action(tr!("Export Pages as PNG…"), ws::ExportPng)),
+        preview(MenuItem::action(tr!("Export Pages as SVG…"), ws::ExportSvg)),
+        folder(MenuItem::action(tr!("Export Backup…"), ws::ExportBackup)),
         line(),
-        folder(MenuItem::action("History…", ws::ShowHistory)),
+        folder(MenuItem::action(tr!("History…"), ws::ShowHistory)),
         line(),
-        document(MenuItem::action("Close Tab", ws::CloseTab)),
+        document(MenuItem::action(tr!("Close Tab"), ws::CloseTab)),
     ];
     if !cfg!(target_os = "macos") {
         file.extend([
             line(),
-            MenuItem::action("Settings…", ws::ShowSettings),
-            MenuItem::action("Quit", ws::Quit),
+            MenuItem::action(tr!("Settings…"), ws::ShowSettings),
+            MenuItem::action(tr!("Quit"), ws::Quit),
         ]);
     }
     menus.extend([
-        Menu::new("File").items(file),
-        Menu::new("Edit").items([
-            document(MenuItem::os_action("Undo", Undo, OsAction::Undo)),
-            document(MenuItem::os_action("Redo", Redo, OsAction::Redo)),
+        Menu::new(tr!("File")).items(file),
+        Menu::new(tr!("Edit")).items([
+            document(MenuItem::os_action(tr!("Undo"), Undo, OsAction::Undo)),
+            document(MenuItem::os_action(tr!("Redo"), Redo, OsAction::Redo)),
             line(),
-            document(MenuItem::os_action("Cut", Cut, OsAction::Cut)),
-            document(MenuItem::os_action("Copy", Copy, OsAction::Copy)),
-            document(MenuItem::os_action("Paste", Paste, OsAction::Paste)),
+            document(MenuItem::os_action(tr!("Cut"), Cut, OsAction::Cut)),
+            document(MenuItem::os_action(tr!("Copy"), Copy, OsAction::Copy)),
+            document(MenuItem::os_action(tr!("Paste"), Paste, OsAction::Paste)),
             document(MenuItem::os_action(
-                "Select All",
+                tr!("Select All"),
                 SelectAll,
                 OsAction::SelectAll,
             )),
             line(),
-            document(MenuItem::action("Find…", Search)),
-            document(MenuItem::action("Replace…", Replace)),
+            document(MenuItem::action(tr!("Find…"), Search)),
+            document(MenuItem::action(tr!("Replace…"), Replace)),
             line(),
             document(MenuItem::action(
-                "Make a Comment in the Code",
+                tr!("Make a Comment in the Code"),
                 ed::ToggleLineComment,
             )),
-            document(MenuItem::action("Bold", ed::Bold)),
-            document(MenuItem::action("Italic", ed::Italic)),
-            document(MenuItem::action("Underline", ed::Underline)),
-            document(MenuItem::action("Formula", ed::Formula)),
+            document(MenuItem::action(tr!("Bold"), ed::Bold)),
+            document(MenuItem::action(tr!("Italic"), ed::Italic)),
+            document(MenuItem::action(tr!("Underline"), ed::Underline)),
+            document(MenuItem::action(tr!("Formula"), ed::Formula)),
             line(),
             document(MenuItem::action(
-                "Select Next Occurrence",
+                tr!("Select Next Occurrence"),
                 ed::SelectNextOccurrence,
             )),
-            document(MenuItem::action("Select Line", ed::SelectLine)),
-            document(MenuItem::action("Move Line Up", ed::MoveLineUp)),
-            document(MenuItem::action("Move Line Down", ed::MoveLineDown)),
-            document(MenuItem::action("Duplicate Line", ed::DuplicateLineDown)),
-            document(MenuItem::action("Delete Line", ed::DeleteLine)),
-            line(),
-            document(MenuItem::action("Next Mistake", ws::NextMistake)),
-            document(MenuItem::action("Format Document", ws::Format)),
-            document(MenuItem::action("Rename Label or Source…", ws::Rename)),
-            document(MenuItem::action("Comment on Selection", ws::AddComment))
-                .disabled(!state.has_document || !state.has_folder),
-        ]),
-        Menu::new("Insert").items([
-            document(MenuItem::action("Symbol or Formula…", ws::InsertSymbol)),
-            document(MenuItem::action("Equation", ws::InsertEquation)),
-            document(MenuItem::action("Table…", ws::InsertTable)),
-            line(),
-            document(MenuItem::action("Citation…", ws::InsertCitation)),
+            document(MenuItem::action(tr!("Select Line"), ed::SelectLine)),
+            document(MenuItem::action(tr!("Move Line Up"), ed::MoveLineUp)),
+            document(MenuItem::action(tr!("Move Line Down"), ed::MoveLineDown)),
             document(MenuItem::action(
-                "Citation from Zotero…",
+                tr!("Duplicate Line"),
+                ed::DuplicateLineDown,
+            )),
+            document(MenuItem::action(tr!("Delete Line"), ed::DeleteLine)),
+            line(),
+            document(MenuItem::action(tr!("Next Mistake"), ws::NextMistake)),
+            document(MenuItem::action(tr!("Format Document"), ws::Format)),
+            document(MenuItem::action(tr!("Rename Label or Source…"), ws::Rename)),
+            document(MenuItem::action(
+                tr!("Comment on Selection"),
+                ws::AddComment,
+            ))
+            .disabled(!state.has_document || !state.has_folder),
+        ]),
+        Menu::new(tr!("Insert")).items([
+            document(MenuItem::action(
+                tr!("Symbol or Formula…"),
+                ws::InsertSymbol,
+            )),
+            document(MenuItem::action(tr!("Equation"), ws::InsertEquation)),
+            document(MenuItem::action(tr!("Table…"), ws::InsertTable)),
+            line(),
+            document(MenuItem::action(tr!("Citation…"), ws::InsertCitation)),
+            document(MenuItem::action(
+                tr!("Citation from Zotero…"),
                 ws::CiteFromZotero,
             )),
-            document(MenuItem::action("Reference…", ws::InsertReference)),
+            document(MenuItem::action(tr!("Reference…"), ws::InsertReference)),
             line(),
             document(MenuItem::action(
-                "Import Sources from BibTeX…",
+                tr!("Import Sources from BibTeX…"),
                 ws::ImportSources,
             )),
         ]),
-        Menu::new("View").items([
-            MenuItem::action("All Commands…", ws::ShowCommands),
+        Menu::new(tr!("View")).items([
+            MenuItem::action(tr!("All Commands…"), ws::ShowCommands),
             line(),
-            MenuItem::action("Outline", ws::ToggleOutline)
+            MenuItem::action(tr!("Outline"), ws::ToggleOutline)
                 .checked(state.shows_outline)
                 .disabled(!state.has_folder),
-            MenuItem::action("AI Chat", ws::ToggleChat)
+            MenuItem::action(tr!("AI Chat"), ws::ToggleChat)
                 .checked(state.shows_chat)
                 .disabled(!state.has_folder),
-            MenuItem::action("Session Chat", ws::ToggleSessionChat)
+            MenuItem::action(tr!("Session Chat"), ws::ToggleSessionChat)
                 .checked(state.shows_session_chat)
                 .disabled(!state.has_session),
-            MenuItem::action("Comments", ws::ToggleComments)
+            MenuItem::action(tr!("Comments"), ws::ToggleComments)
                 .checked(state.shows_comments)
                 .disabled(!state.has_folder),
-            MenuItem::action("Versions with Git", ws::ToggleGit)
+            MenuItem::action(tr!("Versions with Git"), ws::ToggleGit)
                 .checked(state.shows_git)
                 .disabled(!state.has_folder),
-            MenuItem::action("LaTeX Log", ws::ToggleLog)
+            MenuItem::action(tr!("LaTeX Log"), ws::ToggleLog)
                 .checked(state.shows_log)
                 .disabled(!state.has_log),
             line(),
-            preview(MenuItem::action("Zoom In", ws::ZoomIn)),
-            preview(MenuItem::action("Zoom Out", ws::ZoomOut)),
-            preview(MenuItem::action("Fit Width", ws::FitPreview)).checked(state.fits),
+            preview(MenuItem::action(tr!("Zoom In"), ws::ZoomIn)),
+            preview(MenuItem::action(tr!("Zoom Out"), ws::ZoomOut)),
+            preview(MenuItem::action(tr!("Fit Width"), ws::FitPreview)).checked(state.fits),
             line(),
             theme(
-                MenuItem::action("Same as System", ws::FollowSystem),
+                MenuItem::action(tr!("Same as System"), ws::FollowSystem),
                 Appearance::System,
             ),
-            theme(MenuItem::action("Light", ws::LightMode), Appearance::Light),
-            theme(MenuItem::action("Dark", ws::DarkMode), Appearance::Dark),
-            MenuItem::action("Dim Pages in Dark Mode", ws::ToggleDimPages).checked(state.dim_pages),
+            theme(
+                MenuItem::action(tr!("Light"), ws::LightMode),
+                Appearance::Light,
+            ),
+            theme(
+                MenuItem::action(tr!("Dark"), ws::DarkMode),
+                Appearance::Dark,
+            ),
+            MenuItem::action(tr!("Dim Pages in Dark Mode"), ws::ToggleDimPages)
+                .checked(state.dim_pages),
         ]),
-        Menu::new("Document").items([
-            preview(MenuItem::action("Build Now", ws::BuildNow)),
-            preview(MenuItem::action("Show in Preview", ws::ShowInPreview)),
+        Menu::new(tr!("Document")).items([
+            preview(MenuItem::action(tr!("Build Now"), ws::BuildNow)),
+            preview(MenuItem::action(tr!("Show in Preview"), ws::ShowInPreview)),
             line(),
-            document(MenuItem::action("Go to Line…", ws::GoToLine)),
-            document(MenuItem::action("Go to Heading…", ws::GoToHeading)),
-            preview(MenuItem::action("Next Problem", ws::NextProblem)),
-            preview(MenuItem::action("Previous Problem", ws::PreviousProblem)),
+            document(MenuItem::action(tr!("Go to Line…"), ws::GoToLine)),
+            document(MenuItem::action(tr!("Go to Heading…"), ws::GoToHeading)),
+            preview(MenuItem::action(tr!("Next Problem"), ws::NextProblem)),
+            preview(MenuItem::action(
+                tr!("Previous Problem"),
+                ws::PreviousProblem,
+            )),
             line(),
-            MenuItem::action("Next Tab", ws::NextTab),
-            MenuItem::action("Previous Tab", ws::PreviousTab),
+            MenuItem::action(tr!("Next Tab"), ws::NextTab),
+            MenuItem::action(tr!("Previous Tab"), ws::PreviousTab),
         ]),
-        Menu::new("Tools").items([
-            MenuItem::action("Work Together…", ws::ShowSharing),
+        Menu::new(tr!("Tools")).items([
+            MenuItem::action(tr!("Work Together…"), ws::ShowSharing),
             line(),
-            MenuItem::action("Typst Packages…", ws::ShowPackages),
-            MenuItem::action("Fonts…", ws::ShowFonts),
-            MenuItem::action("Spelling and Grammar…", ws::ShowSpelling),
+            MenuItem::action(tr!("Typst Packages…"), ws::ShowPackages),
+            MenuItem::action(tr!("Fonts…"), ws::ShowFonts),
+            MenuItem::action(tr!("Spelling and Grammar…"), ws::ShowSpelling),
             line(),
-            MenuItem::action("Programs…", ws::ShowPrograms),
-            MenuItem::action("Versions for This Project…", ws::ShowVersions)
+            MenuItem::action(tr!("Programs…"), ws::ShowPrograms),
+            MenuItem::action(tr!("Versions for This Project…"), ws::ShowVersions)
                 .disabled(!state.has_folder),
-            MenuItem::action("AI Agents…", ws::ShowAgents),
+            MenuItem::action(tr!("AI Agents…"), ws::ShowAgents),
         ]),
-        Menu::new("Help").items([
-            MenuItem::action("User Guide", ws::ShowGuide),
-            MenuItem::action("Report a Problem…", ws::ReportProblem),
+        Menu::new(tr!("Help")).items([
+            MenuItem::action(tr!("User Guide"), ws::ShowGuide),
+            MenuItem::action(tr!("Report a Problem…"), ws::ReportProblem),
         ]),
     ]);
     menus
@@ -246,17 +265,20 @@ pub fn commands(state: &MenuState) -> Vec<Command> {
         }
         let more: Vec<(&str, Box<dyn Action>)> = match name.as_str() {
             "Edit" => vec![
-                ("Duplicate Line Up", Box::new(ed::DuplicateLineUp)),
-                ("New Line Below", Box::new(ed::InsertLineBelow)),
-                ("Show Suggestions", Box::new(ShowCompletions)),
+                (tr!("Duplicate Line Up"), Box::new(ed::DuplicateLineUp)),
+                (tr!("New Line Below"), Box::new(ed::InsertLineBelow)),
+                (tr!("Show Suggestions"), Box::new(ShowCompletions)),
             ],
             "View" => vec![
                 (
-                    "Switch Between Light and Dark",
+                    tr!("Switch Between Light and Dark"),
                     Box::new(ws::ToggleAppearance),
                 ),
-                ("Next Part of the Window", Box::new(ws::NextPart)),
-                ("Previous Part of the Window", Box::new(ws::PreviousPart)),
+                (tr!("Next Part of the Window"), Box::new(ws::NextPart)),
+                (
+                    tr!("Previous Part of the Window"),
+                    Box::new(ws::PreviousPart),
+                ),
             ],
             _ => Vec::new(),
         };

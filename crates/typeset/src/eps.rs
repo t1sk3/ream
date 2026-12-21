@@ -46,8 +46,8 @@ pub fn to_pdf(ghostscript: &Path, file: &Path) -> Result<Vec<u8>> {
         timer.cancel();
     });
     let is_done = run(&mut command, "Ghostscript", &cancel)?;
-    let is_done = is_done.context("Ghostscript took too long")?;
-    ensure!(is_done, "Ghostscript found an error in it");
+    let is_done = is_done.context(tr!("Ghostscript took too long"))?;
+    ensure!(is_done, tr!("Ghostscript found an error in it"));
     Ok(fs::read(target)?)
 }
 

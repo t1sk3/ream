@@ -11,8 +11,8 @@ use crate::access::Reachable as _;
 use gpui_kit::{
     AnyElement, App, AppContext as _, Context, Decorations, Entity, ExternalPaths, FocusHandle,
     Focusable as _, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
-    PathPromptOptions, PromptLevel, Render, Role, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Subscription, Task, Window,
+    PathPromptOptions, PromptButton, PromptLevel, Render, Role, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
     assets::IconName,
     base::actions::Confirm,
     component::{
@@ -429,7 +429,7 @@ impl Workspace {
         let versions = match self.folder.as_deref().map(Versions::read) {
             Some(Ok(versions)) => versions,
             Some(Err(error)) => {
-                self.status = format!("Problem {error:#}").into();
+                self.status = tr!("Problem {error}", error = format!("{:#}", error)).into();
                 // Perhaps it is only half written.
                 return false;
             }
@@ -483,16 +483,24 @@ impl Workspace {
         let is_busy = tools.read(cx).is_downloading(tool);
         let problem = tools.read(cx).problem(tool);
         let label = if is_busy {
-            format!("Downloading {} {version}…", tool.name())
+            tr!(
+                "Downloading {program} {version}…",
+                program = tool.name(),
+                version = version
+            )
         } else {
-            format!("Get {} {version}", tool.name())
+            tr!(
+                "Get {program} {version}",
+                program = tool.name(),
+                version = version
+            )
         };
         let button = Button::new("get-version")
             .primary()
             .xsmall()
             .label(label)
             .disabled(is_busy)
-            .tooltip("This project asks for this version")
+            .tooltip(tr!("This project asks for this version"))
             .on_click(move |_, _, cx| {
                 tools.update(cx, |tools, cx| {
                     tools.install_version(tool, version.clone(), cx);
@@ -520,9 +528,9 @@ impl Workspace {
             return None;
         }
         let label = if tools.is_downloading(Tool::Tectonic) {
-            "Downloading Tectonic…"
+            tr!("Downloading Tectonic…")
         } else {
-            "Get LaTeX…"
+            tr!("Get LaTeX…")
         };
         Some(
             Button::new("get-latex")
@@ -554,25 +562,25 @@ impl Workspace {
         let is_busy = tools.read(cx).is_downloading(tool);
         let problem = tools.read(cx).problem(tool);
         let label = if is_busy {
-            format!("Downloading {}…", tool.name())
+            tr!("Downloading {program}…", program = tool.name())
         } else {
-            "Get better suggestions".to_string()
+            tr!("Get better suggestions").to_string()
         };
         let get = Button::new("get-server")
             .ghost()
             .xsmall()
             .label(label)
             .disabled(is_busy)
-            .tooltip(format!(
-                "Downloads {}, which knows more commands and explains them",
-                tool.name()
+            .tooltip(tr!(
+                "Downloads {program}, which knows more commands and explains them",
+                program = tool.name()
             ))
             .on_click(move |_, _, cx| tools.update(cx, |tools, cx| tools.install(tool, cx)));
         let hide = Button::new("no-server")
             .ghost()
             .xsmall()
             .icon(IconName::Close)
-            .tooltip("Do not offer this again. It stays available in Tools")
+            .tooltip(tr!("Do not offer this again. It stays available in Tools"))
             .on_click(cx.listener(|_, _, _, cx| {
                 Settings::update(cx, |it| it.no_server_offer = true);
                 cx.notify();
@@ -622,14 +630,16 @@ impl Workspace {
         let open = Button::new("newer-ream")
             .ghost()
             .xsmall()
-            .label(format!("Ream {version} is out"))
-            .tooltip("Opens its page, with what changed and the files to download")
+            .label(tr!("Ream {version} is out", version = version))
+            .tooltip(tr!(
+                "Opens its page, with what changed and the files to download"
+            ))
             .on_click(move |_, _, cx| cx.open_url(&page));
         let hide = Button::new("not-newer-ream")
             .ghost()
             .xsmall()
             .icon(IconName::Close)
-            .tooltip("Not this version")
+            .tooltip(tr!("Not this version"))
             .on_click(cx.listener(|this, _, _, cx| this.skip_update(cx)));
         Some(div().flex().items_center().child(open).child(hide))
     }
@@ -639,8 +649,10 @@ impl Workspace {
         let report = Button::new("report-crash")
             .ghost()
             .xsmall()
-            .label("Ream ran into an error last time. Report it…")
-            .tooltip("Opens a new issue on GitHub with the report, for you to read over and send")
+            .label(tr!("Ream ran into an error last time. Report it…"))
+            .tooltip(tr!(
+                "Opens a new issue on GitHub with the report, for you to read over and send"
+            ))
             .on_click(cx.listener(move |this, _, _, cx| {
                 cx.open_url(&url);
                 if let Some(report) = this.crash.take() {
@@ -652,7 +664,7 @@ impl Workspace {
             .ghost()
             .xsmall()
             .icon(IconName::Close)
-            .tooltip("Do not report it")
+            .tooltip(tr!("Do not report it"))
             .on_click(cx.listener(|this, _, _, cx| {
                 if let Some(report) = this.crash.take() {
                     report.looked_at();
@@ -678,22 +690,27 @@ impl Workspace {
             Dictionary::Loading | Dictionary::Ready(_) => return None,
         };
         let label = if is_busy {
-            "Downloading the dictionary…".to_string()
+            tr!("Downloading the dictionary…").to_string()
         } else {
-            format!("Check spelling in {}", language.name)
+            tr!(
+                "Check spelling in {name}",
+                name = ream_i18n::text(language.name)
+            )
         };
         let get = Button::new("get-dictionary")
             .ghost()
             .xsmall()
             .label(label)
             .disabled(is_busy)
-            .tooltip("Downloads a dictionary. Choose another language with Spelling in Tools")
+            .tooltip(tr!(
+                "Downloads a dictionary. Choose another language with Spelling in Tools"
+            ))
             .on_click(move |_, _, cx| shared.update(cx, |it, cx| it.install(language, cx)));
         let hide = Button::new("no-dictionary")
             .ghost()
             .xsmall()
             .icon(IconName::Close)
-            .tooltip("Do not check spelling. It stays available in Tools")
+            .tooltip(tr!("Do not check spelling. It stays available in Tools"))
             .on_click(cx.listener(|_, _, _, cx| {
                 Settings::update(cx, |it| it.no_spelling = true);
                 cx.notify();
@@ -744,11 +761,20 @@ impl Workspace {
         let (all, here) = (outline.count, outline.count_here);
         let label = outline::describe(outline.count_selected, all);
         let characters = outline::with_commas(all.characters);
-        let mut about = format!("{characters} characters without spaces.");
+        let mut about = trn!(
+            all.characters,
+            "{characters} character without spaces.",
+            "{characters} characters without spaces.",
+            characters = characters
+        );
         if here != all {
-            about += &format!(" In this file: {}.", outline::describe(None, here));
+            let here = outline::describe(None, here);
+            about = tr!("{about} In this file: {here}.", about = about, here = here);
         }
-        about += " Formulas, code and comments do not count.";
+        about = tr!(
+            "{about} Formulas, code and comments do not count.",
+            about = about
+        );
         Some(
             div()
                 .id("word-count")
@@ -779,7 +805,7 @@ impl Workspace {
         let server = match language_server::start(key, root, &self.versions, cx)? {
             Ok(server) => Some(Arc::new(server)),
             Err(error) => {
-                self.status = format!("No completion: {error:#}").into();
+                self.status = tr!("No completion: {error}", error = format!("{:#}", error)).into();
                 None
             }
         };
@@ -850,7 +876,12 @@ impl Workspace {
                     return true;
                 }
                 Err(error) => {
-                    self.status = format!("Cannot open {}: {error}", path.display()).into();
+                    self.status = tr!(
+                        "Cannot open {path}: {error}",
+                        path = path.display(),
+                        error = error
+                    )
+                    .into();
                     cx.notify();
                     return false;
                 }
@@ -1073,7 +1104,7 @@ impl Workspace {
         let preview = match Preview::new(self.folder.as_deref(), &main, &self.versions) {
             Ok(preview) => cx.new(|_| preview),
             Err(error) => {
-                self.status = format!("No preview: {error:#}").into();
+                self.status = tr!("No preview: {error}", error = format!("{:#}", error)).into();
                 return;
             }
         };
@@ -1082,7 +1113,7 @@ impl Workspace {
                 let pages = preview.read(cx).page_count();
                 let before = this.page_counts.insert(preview.entity_id(), pages);
                 if start::is_full_ream(before, pages) {
-                    this.status = "That's a full ream.".into();
+                    this.status = tr!("That's a full ream.").into();
                 }
                 this.mark_problems(&preview, cx);
                 cx.notify();
@@ -1260,7 +1291,11 @@ impl Workspace {
                     Ok(Ok(Some(path))) => path,
                     Ok(Err(error)) => {
                         this.update(cx, |this, cx| {
-                            this.status = format!("Cannot show the file dialog: {error:#}").into();
+                            this.status = tr!(
+                                "Cannot show the file dialog: {error}",
+                                error = format!("{:#}", error)
+                            )
+                            .into();
                             cx.notify();
                         })
                         .ok();
@@ -1274,7 +1309,7 @@ impl Workspace {
                         it.document != document && it.document.read(cx).path() == Some(&path)
                     });
                     if is_open {
-                        this.status = "Not saved: that file is open in another tab".into();
+                        this.status = tr!("Not saved: that file is open in another tab").into();
                         cx.notify();
                     }
                     is_open
@@ -1295,9 +1330,12 @@ impl Workspace {
                     let name = document.read(cx).title();
                     window.prompt(
                         PromptLevel::Warning,
-                        &format!("Another program changed {name}."),
-                        Some("Saving replaces that version with yours."),
-                        &["Overwrite", "Cancel"],
+                        &tr!("Another program changed {name}.", name = name),
+                        Some(tr!("Saving replaces that version with yours.")),
+                        &[
+                            PromptButton::new(tr!("Overwrite")),
+                            PromptButton::cancel(tr!("Cancel")),
+                        ],
                         cx,
                     )
                 });
@@ -1351,15 +1389,17 @@ impl Workspace {
                 this.status = match result {
                     // Whoever types now can try again.
                     Ok(_) if document.read(cx).text(cx) != text => {
-                        "Not formatted: the text changed meanwhile".into()
+                        tr!("Not formatted: the text changed meanwhile").into()
                     }
-                    Ok(new) if new == text => "The layout is tidy already".into(),
+                    Ok(new) if new == text => tr!("The layout is tidy already").into(),
                     Ok(new) => {
                         let editor = document.read(cx).editor.clone();
                         editor.update(cx, |it, cx| it.change_lines(&new, window, cx));
-                        "Formatted".into()
+                        tr!("Formatted").into()
                     }
-                    Err(error) => format!("Not formatted: {error:#}").into(),
+                    Err(error) => {
+                        tr!("Not formatted: {error}", error = format!("{:#}", error)).into()
+                    }
                 };
                 cx.notify();
             })
@@ -1389,7 +1429,7 @@ impl Workspace {
         } else {
             self.refresh_preview_of(&document, true, cx);
             if is_live {
-                self.status = "Built. Ream also does this by itself while you type.".into();
+                self.status = tr!("Built. Ream also does this by itself while you type.").into();
                 cx.notify();
             }
         }
@@ -1421,9 +1461,11 @@ impl Workspace {
                 }
                 if document.update(cx, |document, cx| document.conflicts_with_disk(cx)) {
                     let name = document.read(cx).title();
-                    this.status =
-                        format!("Not saved: another program changed {name}. Save it to decide.")
-                            .into();
+                    this.status = tr!(
+                        "Not saved: another program changed {name}. Save it to decide.",
+                        name = name
+                    )
+                    .into();
                     cx.notify();
                 } else if let Err(error) = document.update(cx, |document, cx| document.save(cx)) {
                     this.report_save(Err(error), cx);
@@ -1505,11 +1547,11 @@ impl Workspace {
             .and_then(|document| self.main_file_of(document.read(cx), cx));
         let preview = self.active_preview(cx);
         let Some((main, preview)) = main.zip(preview) else {
-            self.status = "This file has no preview to export".into();
+            self.status = tr!("This file has no preview to export").into();
             return cx.notify();
         };
         let Some(pdf) = preview.read(cx).pdf.clone() else {
-            self.status = "Nothing to export yet: there is no finished preview".into();
+            self.status = tr!("Nothing to export yet: there is no finished preview").into();
             return cx.notify();
         };
         let outdated = preview.read(cx).problems.iter().any(|it| it.is_error);
@@ -1527,17 +1569,25 @@ impl Workspace {
             };
             let status = match answer.await {
                 Ok(Ok(Some(path))) => {
-                    this.update(cx, |this, cx| say(this, "Exporting…".into(), cx))
+                    this.update(cx, |this, cx| say(this, tr!("Exporting…").into(), cx))
                         .ok();
                     match cx.background_spawn(async move { write(pdf, path) }).await {
                         Ok(shown) if outdated => {
-                            format!("Exported {shown}, from before the current errors")
+                            tr!(
+                                "Exported {shown}, from before the current errors",
+                                shown = shown
+                            )
                         }
-                        Ok(shown) => format!("Exported {shown}"),
-                        Err(error) => format!("Could not export: {error:#}"),
+                        Ok(shown) => tr!("Exported {shown}", shown = shown),
+                        Err(error) => {
+                            tr!("Could not export: {error}", error = format!("{:#}", error))
+                        }
                     }
                 }
-                Ok(Err(error)) => format!("Cannot show the file dialog: {error:#}"),
+                Ok(Err(error)) => tr!(
+                    "Cannot show the file dialog: {error}",
+                    error = format!("{:#}", error)
+                ),
                 _ => return,
             };
             this.update(cx, |this, cx| say(this, status, cx)).ok();
@@ -1548,8 +1598,8 @@ impl Workspace {
     fn report_save(&mut self, result: std::io::Result<()>, cx: &mut Context<Self>) {
         self.restored = None;
         self.status = match result {
-            Ok(()) => "Saved".into(),
-            Err(error) => format!("Could not save: {error}").into(),
+            Ok(()) => tr!("Saved").into(),
+            Err(error) => tr!("Could not save: {error}", error = error).into(),
         };
         cx.notify();
     }
@@ -1579,9 +1629,13 @@ impl Workspace {
             .collect();
         let answer = window.prompt(
             PromptLevel::Warning,
-            "Save your changes?",
-            Some(&format!("Not saved yet: {}", names.join(", "))),
-            &["Save", "Discard", "Cancel"],
+            tr!("Save your changes?"),
+            Some(&tr!("Not saved yet: {names}", names = names.join(", "))),
+            &[
+                PromptButton::new(tr!("Save")),
+                PromptButton::new(tr!("Discard")),
+                PromptButton::cancel(tr!("Cancel")),
+            ],
             cx,
         );
         cx.spawn_in(window, async move |this, cx| {
@@ -1681,7 +1735,11 @@ impl Workspace {
                 Ok(Ok(Some(paths))) => paths.into_iter().next(),
                 Ok(Err(error)) => {
                     this.update(cx, |this, cx| {
-                        this.status = format!("Cannot show the file dialog: {error:#}").into();
+                        this.status = tr!(
+                            "Cannot show the file dialog: {error}",
+                            error = format!("{:#}", error)
+                        )
+                        .into();
                         cx.notify();
                     })
                     .ok();
@@ -1775,17 +1833,17 @@ impl Workspace {
             };
             // New things go into a folder, or next to a file.
             let menu = if entry.is_folder() {
-                menu.item(item("New file…", |this, path, window, cx| {
+                menu.item(item(tr!("New file…"), |this, path, window, cx| {
                     this.ask_for_name(Naming::NewFile(path), window, cx);
                 }))
-                .item(item("New folder…", |this, path, window, cx| {
+                .item(item(tr!("New folder…"), |this, path, window, cx| {
                     this.ask_for_name(Naming::NewFolder(path), window, cx);
                 }))
                 .separator()
             } else if can_compile(&path) {
                 let is_main = menu_main.as_ref() == Some(&path);
                 menu.item(
-                    item("Main file", |this, path, window, cx| {
+                    item(tr!("Main file"), |this, path, window, cx| {
                         let is_main = this.chosen_main_file(cx) == Some(&path);
                         this.choose_main_file((!is_main).then_some(path), window, cx);
                     })
@@ -1795,10 +1853,10 @@ impl Workspace {
             } else {
                 menu
             };
-            menu.item(item("Rename…", |this, path, window, cx| {
+            menu.item(item(tr!("Rename…"), |this, path, window, cx| {
                 this.ask_for_name(Naming::Rename(path), window, cx);
             }))
-            .item(item("Move to trash…", Self::delete).danger())
+            .item(item(tr!("Move to trash…"), Self::delete).danger())
         })
         .size_full()
     }
@@ -1822,11 +1880,16 @@ impl Workspace {
                     this.ask_for_name(naming(folder.clone()), window, cx);
                 }))
         };
-        let new_file = button("new-file", IconName::FilePlus, "New file", Naming::NewFile);
+        let new_file = button(
+            "new-file",
+            IconName::FilePlus,
+            tr!("New file"),
+            Naming::NewFile,
+        );
         let new_folder = button(
             "new-folder",
             IconName::FolderPlus,
-            "New folder",
+            tr!("New folder"),
             Naming::NewFolder,
         );
         div()
@@ -1964,7 +2027,7 @@ impl Workspace {
                     .ghost()
                     .xsmall()
                     .icon(Icon::new(IconName::X))
-                    .accessibility_label(format!("Close {title}"))
+                    .accessibility_label(tr!("Close {title}", title = title))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
                         this.close_tab(index, window, cx);
@@ -1990,7 +2053,11 @@ impl Workspace {
     fn render_tools(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let dark = cx.theme().is_dark();
         let icon = if dark { IconName::Sun } else { IconName::Moon };
-        let hint = if dark { "Light mode" } else { "Dark mode" };
+        let hint = if dark {
+            tr!("Light mode")
+        } else {
+            tr!("Dark mode")
+        };
         div()
             .flex()
             .items_center()
@@ -2001,24 +2068,24 @@ impl Workspace {
                     .ghost()
                     .small()
                     .icon(Icon::new(IconName::FolderOpen))
-                    .tooltip("Open folder")
-                    .accessibility_label("Open folder")
+                    .tooltip(tr!("Open folder"))
+                    .accessibility_label(tr!("Open folder"))
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.ask_for_path(true, window, cx);
                     })),
             )
             .children(self.active_preview(cx).map(|preview| {
                 let hint = if preview.read(cx).is_live() {
-                    "Build now. Not needed: the preview follows while you type."
+                    tr!("Build now. Not needed: the preview follows while you type.")
                 } else {
-                    "Save and build now. Not needed: every save builds."
+                    tr!("Save and build now. Not needed: every save builds.")
                 };
                 Button::new("build")
                     .ghost()
                     .small()
                     .icon(Icon::new(IconName::Hammer))
                     .tooltip(hint)
-                    .accessibility_label("Build now")
+                    .accessibility_label(tr!("Build now"))
                     .on_click(cx.listener(|this, _, window, cx| this.build_now(window, cx)))
             }))
             .child(
@@ -2026,8 +2093,8 @@ impl Workspace {
                     .ghost()
                     .small()
                     .icon(Icon::new(IconName::FileDown))
-                    .tooltip("Export PDF")
-                    .accessibility_label("Export PDF")
+                    .tooltip(tr!("Export PDF"))
+                    .accessibility_label(tr!("Export PDF"))
                     .on_click(cx.listener(|this, _, window, cx| this.export_pdf(window, cx))),
             )
             .child(
@@ -2036,8 +2103,8 @@ impl Workspace {
                     .small()
                     .selected(self.chat_is_shown)
                     .icon(Icon::new(IconName::Bot))
-                    .tooltip("AI chat")
-                    .accessibility_label("AI chat")
+                    .tooltip(tr!("AI chat"))
+                    .accessibility_label(tr!("AI chat"))
                     .on_click(cx.listener(|this, _, window, cx| this.toggle_chat(window, cx))),
             )
             .child(
@@ -2046,8 +2113,8 @@ impl Workspace {
                     .small()
                     .selected(self.comments.panel.is_some())
                     .icon(Icon::new(IconName::MessageSquareText))
-                    .tooltip("Comments")
-                    .accessibility_label("Comments")
+                    .tooltip(tr!("Comments"))
+                    .accessibility_label(tr!("Comments"))
                     .on_click(cx.listener(|this, _, window, cx| this.toggle_comments(window, cx))),
             )
             .child(
@@ -2056,8 +2123,8 @@ impl Workspace {
                     .small()
                     .selected(self.git.is_some())
                     .icon(Icon::new(IconName::GitBranch))
-                    .tooltip("Versions with Git")
-                    .accessibility_label("Versions with Git")
+                    .tooltip(tr!("Versions with Git"))
+                    .accessibility_label(tr!("Versions with Git"))
                     .on_click(cx.listener(|this, _, window, cx| this.toggle_git(window, cx))),
             )
             .child(
@@ -2066,8 +2133,8 @@ impl Workspace {
                     .small()
                     .selected(self.session.is_some())
                     .icon(Icon::new(IconName::Users))
-                    .tooltip("Work together")
-                    .accessibility_label("Work together")
+                    .tooltip(tr!("Work together"))
+                    .accessibility_label(tr!("Work together"))
                     .on_click(cx.listener(|this, _, window, cx| this.open_sharing(window, cx))),
             )
             .child(
@@ -2151,7 +2218,11 @@ impl Workspace {
         } else {
             (IconName::TriangleAlert, cx.theme().warning)
         };
-        let kind = if problem.is_error { "Error" } else { "Warning" };
+        let kind = if problem.is_error {
+            tr!("Error")
+        } else {
+            tr!("Warning")
+        };
         let label = format!("{kind}: {}{hints}", problem.message);
         let label = match &place {
             Some(place) => format!("{label}, {place}"),
@@ -2201,9 +2272,9 @@ fn render_install(file: &str, cx: &App) -> impl IntoElement + use<> {
     let is_busy = tools.read(cx).is_changing_texlive();
     let problem = tools.read(cx).package_problem(file);
     let label = if is_busy {
-        "Installing…"
+        tr!("Installing…")
     } else {
-        "Install the package"
+        tr!("Install the package")
     };
     let file = file.to_string();
     div()
@@ -2232,9 +2303,9 @@ fn render_biber_offer(cx: &App) -> Option<impl IntoElement + use<>> {
     let is_busy = tools.read(cx).is_downloading(Tool::Biber);
     let problem = tools.read(cx).problem(Tool::Biber);
     let label = if is_busy {
-        "Downloading Biber…"
+        tr!("Downloading Biber…")
     } else {
-        "Get Biber"
+        tr!("Get Biber")
     };
     let button = Button::new("get-biber")
         .primary()
@@ -2319,7 +2390,7 @@ impl Render for Workspace {
                 .ghost()
                 .xsmall()
                 .selected(self.show_log)
-                .label("Log")
+                .label(tr!("Log"))
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.show_log = !this.show_log;
                     cx.notify();
@@ -2329,7 +2400,11 @@ impl Render for Workspace {
             .filter(|_| self.show_log)
             .map(|log| self.render_log(log, cx));
         let status = if let (true, Some(count)) = (self.status.is_empty(), self.restored) {
-            format!("Ream closed unexpectedly. Restored unsaved changes: {count}").into()
+            tr!(
+                "Ream closed unexpectedly. Restored unsaved changes: {count}",
+                count = count
+            )
+            .into()
         } else if self.status.is_empty() {
             preview
                 .as_ref()
@@ -2425,12 +2500,12 @@ impl Render for Workspace {
                             page.child(note)
                         })
                         .when(typewriter, |page| {
-                            page.child("Clack, clack… ding! Escape brings back this century.")
+                            page.child(tr!("Clack, clack… ding! Escape brings back this century."))
                         });
                     page.child(
                         Button::new("start")
                             .primary()
-                            .label("New document")
+                            .label(tr!("New document"))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.new_document(window, cx);
                             })),
@@ -2438,7 +2513,7 @@ impl Render for Workspace {
                     .children(self.render_recent(cx))
                 } else {
                     page.child(logo(Mood::Calm, px(72.), cx))
-                        .child("Open a file to start writing.")
+                        .child(tr!("Open a file to start writing."))
                 }
             });
         // Nested, so that the files keep their width when a preview comes or
@@ -2656,7 +2731,7 @@ impl Render for Workspace {
                     return;
                 };
                 if !editor.update(cx, |it, cx| it.go_to_mistake(window, cx)) {
-                    this.status = "No mistakes found".into();
+                    this.status = tr!("No mistakes found").into();
                     cx.notify();
                 }
             }))
@@ -2821,16 +2896,20 @@ fn render_zoom(preview: &Entity<Preview>, cx: &App) -> impl IntoElement + use<> 
         .flex_none()
         .items_center()
         .child(
-            button("zoom-out", "−".into(), "Make the preview smaller")
+            button("zoom-out", "−".into(), tr!("Make the preview smaller"))
                 .on_click(act(|it, cx| it.zoom_by(1. / ZOOM_STEP, None, cx))),
         )
         .child(
-            button("zoom-fit", percent.into(), "Fit the preview to its pane")
-                .selected(preview.read(cx).fits())
-                .on_click(act(Preview::fit)),
+            button(
+                "zoom-fit",
+                percent.into(),
+                tr!("Fit the preview to its pane"),
+            )
+            .selected(preview.read(cx).fits())
+            .on_click(act(Preview::fit)),
         )
         .child(
-            button("zoom-in", "+".into(), "Make the preview larger")
+            button("zoom-in", "+".into(), tr!("Make the preview larger"))
                 .on_click(act(|it, cx| it.zoom_by(ZOOM_STEP, None, cx))),
         )
 }

@@ -1,5 +1,8 @@
 //! A client for language servers such as tinymist and texlab.
 
+#[macro_use]
+extern crate ream_i18n;
+
 pub mod bibliography;
 mod builtin;
 pub mod format;

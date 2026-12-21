@@ -216,7 +216,7 @@ pub fn open_dialog(stated: Stated, window: &mut Window, cx: &mut App) {
     });
     window.open_dialog(cx, move |dialog, _, _| {
         dialog
-            .title("Spelling and grammar")
+            .title(tr!("Spelling and grammar"))
             .w(px(560.))
             .child(view.clone())
     });
@@ -241,7 +241,7 @@ impl SpellingDialog {
         let state = self.spelling.read(cx).state(language);
         let (note, is_here) = match &state {
             Dictionary::Missing(problem) => (problem.clone(), false),
-            Dictionary::Downloading => (Some("Downloading…".into()), false),
+            Dictionary::Downloading => (Some(tr!("Downloading…").into()), false),
             Dictionary::Loading | Dictionary::Ready(_) => (None, true),
         };
         let is_busy = matches!(state, Dictionary::Downloading);
@@ -254,7 +254,7 @@ impl SpellingDialog {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .child(language.name)
+                    .child(ream_i18n::text(language.name))
                     .children(note.map(|it| div().text_xs().text_color(muted).child(it))),
             )
             .child(
@@ -263,9 +263,9 @@ impl SpellingDialog {
                     .ghost()
                     .selected(is_usual)
                     .label(if is_usual {
-                        "Usual language"
+                        tr!("Usual language")
                     } else {
-                        "Make usual"
+                        tr!("Make usual")
                     })
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.change(|it| it.spelling = language.code.to_string(), cx);
@@ -274,12 +274,12 @@ impl SpellingDialog {
             .child(if is_here {
                 Button::new(("remove", index))
                     .small()
-                    .label("Remove")
+                    .label(tr!("Remove"))
                     .on_click(move |_, _, cx| spelling.update(cx, |it, cx| it.remove(language, cx)))
             } else {
                 Button::new(("get", index))
                     .small()
-                    .label("Get")
+                    .label(tr!("Get"))
                     .disabled(is_busy)
                     .on_click(move |_, _, cx| {
                         spelling.update(cx, |it, cx| it.install(language, cx))
@@ -296,15 +296,23 @@ impl Render for SpellingDialog {
         let has_grammar = !settings.no_grammar;
         let words = settings.words.clone();
         let accepted = settings.accepted.clone();
-        let usual = usual_language(cx).map_or("", |it| it.name);
+        let usual = usual_language(cx).map_or("", |it| ream_i18n::text(it.name));
         let about = match self.stated {
             Stated::Known(language) => {
-                format!("This document says that it is in {}.", language.name)
+                tr!(
+                    "This document says that it is in {name}.",
+                    name = ream_i18n::text(language.name)
+                )
             }
-            Stated::Unknown => "This document is in a language without a dictionary here.".into(),
-            Stated::Nothing => format!(
+            Stated::Unknown => {
+                tr!("This document is in a language without a dictionary here.").into()
+            }
+            Stated::Nothing => tr!(
                 "Documents that do not say their language are checked as {usual}. To say it, use \
-                 #set text(lang: \"nl\") in Typst or \\usepackage[dutch]{{babel}} in LaTeX."
+                 {typst} in Typst or {latex} in LaTeX.",
+                usual = usual,
+                typst = "#set text(lang: \"nl\")",
+                latex = "\\usepackage[dutch]{babel}"
             ),
         };
         let mut languages: Vec<_> = LANGUAGES.iter().collect();
@@ -321,7 +329,7 @@ impl Render for SpellingDialog {
             Button::new(("word", index))
                 .xsmall()
                 .label(label)
-                .tooltip("Remove from your words")
+                .tooltip(tr!("Remove from your words"))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.change(
                         |it| {
@@ -335,7 +343,7 @@ impl Render for SpellingDialog {
             Button::new(("accepted", index))
                 .xsmall()
                 .label(format!("{context} ×"))
-                .tooltip("Check the grammar of this text again")
+                .tooltip(tr!("Check the grammar of this text again"))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.change(
                         |it| {
@@ -368,9 +376,9 @@ impl Render for SpellingDialog {
                             .small()
                             .selected(is_on)
                             .label(if is_on {
-                                "Spelling is on"
+                                tr!("Spelling is on")
                             } else {
-                                "Spelling is off"
+                                tr!("Spelling is off")
                             })
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.change(|it| it.no_spelling = !it.no_spelling, cx);
@@ -380,11 +388,13 @@ impl Render for SpellingDialog {
                         Button::new("grammar-on")
                             .small()
                             .selected(has_grammar)
-                            .tooltip("For English. It works on this computer, without internet")
+                            .tooltip(tr!(
+                                "For English. It works on this computer, without internet"
+                            ))
                             .label(if has_grammar {
-                                "Grammar is on"
+                                tr!("Grammar is on")
                             } else {
-                                "Grammar is off"
+                                tr!("Grammar is off")
                             })
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.change(|it| it.no_grammar = !it.no_grammar, cx);
@@ -408,7 +418,7 @@ impl Render for SpellingDialog {
                         div()
                             .text_sm()
                             .text_color(muted)
-                            .child("Your words, and text to leave alone"),
+                            .child(tr!("Your words, and text to leave alone")),
                     )
                     .child(
                         div()

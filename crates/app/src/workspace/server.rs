@@ -109,7 +109,11 @@ impl Workspace {
         });
         if let Err(error) = self.join_project(&door, &name, window, cx) {
             self.returning = None;
-            self.status = format!("Cannot go to the server: {error:#}").into();
+            self.status = tr!(
+                "Cannot go to the server: {error}",
+                error = format!("{:#}", error)
+            )
+            .into();
             cx.notify();
         }
     }
@@ -124,7 +128,7 @@ impl Workspace {
         let Some(returning) = &mut self.returning else {
             return;
         };
-        if reason == REFUSED {
+        if reason == ream_i18n::text(REFUSED) {
             self.returning = None;
             return;
         }
@@ -139,9 +143,11 @@ impl Workspace {
             })
             .ok();
         }));
-        self.status = "The server cannot be reached. You can go on, and what you change is \
+        self.status = tr!(
+            "The server cannot be reached. You can go on, and what you change is \
                        merged later."
-            .into();
+        )
+        .into();
     }
 
     /// So that opening the folder is enough next time.
@@ -166,8 +172,8 @@ impl Workspace {
             Button::new("people")
                 .xsmall()
                 .ghost()
-                .label("Server not reached")
-                .tooltip("Ream keeps trying. Click to try now.")
+                .label(tr!("Server not reached"))
+                .tooltip(tr!("Ream keeps trying. Click to try now."))
                 .on_click(cx.listener(|this, _, window, cx| this.return_to_server(window, cx))),
         )
     }
@@ -187,13 +193,17 @@ fn remember(invite: String, folder: std::path::PathBuf, cx: &mut gpui_kit::App) 
 
 pub(super) fn describe(session: &Session) -> &'static str {
     if session.is_in_charge() {
-        "A server keeps this project available. Whoever has an invite can come in at any time, \
+        tr!(
+            "A server keeps this project available. Whoever has an invite can come in at any time, \
          without you, so send invites only to people you trust. Removing someone makes old invites useless. The others who were here can \
          still come back."
+        )
     } else if session.is_viewer() {
-        "A server keeps this project available. You can look at everything, but change nothing."
+        tr!(
+            "A server keeps this project available. You can look at everything, but change nothing."
+        )
     } else {
-        "A server keeps this project available, also when nobody else is here."
+        tr!("A server keeps this project available, also when nobody else is here.")
     }
 }
 
@@ -212,8 +222,12 @@ pub(super) fn render_invites(session: &Session) -> Option<impl IntoElement + use
         div()
             .flex()
             .gap_2()
-            .child(copy("copy-edit", "Copy invite to edit", invites.to_edit).primary())
-            .child(copy("copy-view", "Copy invite to view", invites.to_view)),
+            .child(copy("copy-edit", tr!("Copy invite to edit"), invites.to_edit).primary())
+            .child(copy(
+                "copy-view",
+                tr!("Copy invite to view"),
+                invites.to_view,
+            )),
     )
 }
 
@@ -244,7 +258,8 @@ impl SharingPanel {
             self.problem = SharedString::default();
             Settings::update(cx, |settings| settings.server = code);
         } else {
-            self.problem = "This is not the code of a server. It starts with ream-server-".into();
+            self.problem =
+                tr!("This is not the code of a server. It starts with ream-server-").into();
         }
         cx.notify();
     }
@@ -258,36 +273,43 @@ impl SharingPanel {
         if !cx.global::<Settings>().server.is_empty() {
             let name = folder.and_then(|it| it.file_name());
             let keep = name.map(|name| {
-                let label = format!("Keep “{}” on your server", name.to_string_lossy());
+                let label = tr!(
+                    "Keep “{name}” on your server",
+                    name = name.to_string_lossy()
+                );
                 Button::new("keep").label(label).on_click(
                     cx.listener(|this, _, window, cx| this.start(Start::Keep, window, cx)),
                 )
             });
             let seal = folder.is_some().then(|| {
                 Button::new("seal")
-                    .label("Keep it sealed")
+                    .label(tr!("Keep it sealed"))
                     .on_click(cx.listener(|this, _, window, cx| {
                         let result = this.workspace.update(cx, Workspace::seal_on_server);
                         match result {
                             Ok(()) => window.close_dialog(cx),
-                            Err(error) => this.problem = format!("Not possible: {error:#}").into(),
+                            Err(error) => {
+                                this.problem =
+                                    tr!("Not possible: {error}", error = format!("{:#}", error))
+                                        .into()
+                            }
                         }
                         cx.notify();
                     }))
             });
             return part
                 .child(note(
-                    "Your server keeps a project available when nobody is online. Kept as it is, \
+                    tr!("Your server keeps a project available when nobody is online. Kept as it is, \
                      you work together live, and the server can read the project. Kept sealed, \
                      the server cannot read it, and what you save reaches the others within \
-                     seconds."
+                     seconds.")
                         .into(),
                 ))
                 .child(
                     div().flex().gap_2().children(keep).children(seal).child(
                         Button::new("forget-server")
                             .ghost()
-                            .label("Forget the server")
+                            .label(tr!("Forget the server"))
                             .on_click(|_, _, cx| {
                                 Settings::update(cx, |settings| settings.server.clear());
                                 cx.refresh_windows();
@@ -301,7 +323,7 @@ impl SharingPanel {
                     Button::new("server")
                         .small()
                         .ghost()
-                        .label("Use your own server…")
+                        .label(tr!("Use your own server…"))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.server.is_shown = true;
                             cx.notify();
@@ -310,8 +332,8 @@ impl SharingPanel {
             );
         }
         part.child(note(
-            "A server of your own, such as a Raspberry Pi, keeps projects available when nobody \
-             is online. Run ream-node on it and paste the code that it prints."
+            tr!("A server of your own, such as a Raspberry Pi, keeps projects available when nobody \
+             is online. Run ream-node on it and paste the code that it prints.")
                 .into(),
         ))
         .child(
@@ -321,7 +343,7 @@ impl SharingPanel {
                 .child(div().flex_1().child(Input::new(&self.server.code)))
                 .child(
                     Button::new("use-server")
-                        .label("Use")
+                        .label(tr!("Use"))
                         .on_click(cx.listener(|this, _, _, cx| this.use_server(cx))),
                 ),
         )
@@ -339,9 +361,9 @@ impl SharingPanel {
             return None;
         }
         let label = match (&self.server.work, self.server.is_removal_sure) {
-            (Some(_), _) => "Removing…",
-            (_, true) => "Remove it, also for everyone else",
-            _ => "Take it off the server…",
+            (Some(_), _) => tr!("Removing…"),
+            (_, true) => tr!("Remove it, also for everyone else"),
+            _ => tr!("Take it off the server…"),
         };
         let button = Button::new("take-off").ghost().label(label);
         Some(button.on_click(cx.listener(|this, _, _, cx| this.take_off(cx))))
@@ -375,7 +397,7 @@ impl SharingPanel {
                             projects.retain(|it| Some(&it.folder) != folder.as_ref());
                         });
                         it.end_session(cx);
-                        it.status = "The server has removed its copy. Yours stays.".into();
+                        it.status = tr!("The server has removed its copy. Yours stays.").into();
                     }),
                     Ok(Err(error)) => workspace.update(cx, |it, _| {
                         it.status = format!("{error:#}").into();

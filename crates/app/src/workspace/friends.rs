@@ -36,8 +36,8 @@ pub(super) fn is_friend(key: PersonKey, cx: &App) -> bool {
 pub(super) fn describe(key: Option<PersonKey>, cx: &App) -> String {
     let friends = &cx.global::<Settings>().friends;
     match friends.iter().find(|it| Some(it.key) == key) {
-        Some(friend) => format!("Your friend {}", friend.name),
-        None => "Not in your friends list".into(),
+        Some(friend) => tr!("Your friend {name}", name = friend.name),
+        None => tr!("Not in your friends list").into(),
     }
 }
 
@@ -55,11 +55,11 @@ pub(super) fn add_button(
     Some(
         Button::new(("add-friend", person))
             .small()
-            .label("Add friend")
-            .tooltip(
+            .label(tr!("Add friend"))
+            .tooltip(tr!(
                 "Once you have added each other, you can ask to join their projects without an \
-                 invite, and they yours",
-            )
+                 invite, and they yours"
+            ))
             .on_click(move |_, _, cx| {
                 let friend = friend.clone();
                 change_friends(Some(&session), cx, |friends| friends.push(friend));
@@ -96,7 +96,7 @@ impl SharingPanel {
                         Button::new(("forget-friend", index))
                             .small()
                             .ghost()
-                            .label("Remove")
+                            .label(tr!("Remove"))
                             .on_click(move |_, _, cx| {
                                 change_friends(None, cx, |it| it.retain(|it| it.key != key));
                             }),
@@ -104,7 +104,7 @@ impl SharingPanel {
                     .child(
                         Button::new(("join-friend", index))
                             .small()
-                            .label("Ask to join")
+                            .label(tr!("Ask to join"))
                             .on_click(cx.listener(move |this, _, window: &mut Window, cx| {
                                 this.start(Start::Friend(friend.clone()), window, cx);
                             })),
@@ -120,7 +120,9 @@ impl SharingPanel {
                     div()
                         .text_sm()
                         .text_color(cx.theme().muted_foreground)
-                        .child("Join a friend who is sharing a project. You need no invite."),
+                        .child(tr!(
+                            "Join a friend who is sharing a project. You need no invite."
+                        )),
                 )
                 .children(rows),
         )

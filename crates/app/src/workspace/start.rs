@@ -50,9 +50,12 @@ pub(super) fn day_note((year, month, day): (i64, u32, u32)) -> Option<String> {
         return None;
     }
     Some(match year - 2026 {
-        0 => "Ream 1.0 came out today.".into(),
-        1 => "Happy birthday, Ream! One year old today.".into(),
-        age => format!("Happy birthday, Ream! {age} years old today."),
+        0 => tr!("Ream 1.0 came out today.").into(),
+        age => trn!(
+            age,
+            "Happy birthday, Ream! {n} year old today.",
+            "Happy birthday, Ream! {n} years old today."
+        ),
     })
 }
 

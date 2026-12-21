@@ -40,15 +40,17 @@ impl Workspace {
         let state = self.fonts.get(&wanted);
         let is_busy = matches!(state, Some(None));
         let label = match (is_busy, instead) {
-            (true, _) => "Downloading…".to_string(),
-            (false, Some(other)) => format!("Use {other}, which is free and as wide"),
-            (false, None) => "Get the font".to_string(),
+            (true, _) => tr!("Downloading…").to_string(),
+            (false, Some(other)) => tr!("Use {other}, which is free and as wide", other = other),
+            (false, None) => tr!("Get the font").to_string(),
         };
         let button = Button::new(("get-font", index))
             .primary()
             .xsmall()
             .label(label)
-            .tooltip("From Google Fonts, into the project's folder \"fonts\"")
+            .tooltip(tr!(
+                "From Google Fonts, into the project's folder \"fonts\""
+            ))
             .disabled(is_busy)
             .on_click(cx.listener({
                 let (font, wanted) = (font.to_string(), wanted.clone());
@@ -84,7 +86,7 @@ impl Workspace {
     ) {
         let beside = || Some(file.as_ref()?.parent()?.to_path_buf());
         let Some(folder) = self.folder.clone().or_else(beside) else {
-            self.status = "Save the document first, so that the font has a place".into();
+            self.status = tr!("Save the document first, so that the font has a place").into();
             return cx.notify();
         };
         self.fonts.insert(font.clone(), None);
@@ -130,7 +132,12 @@ impl Workspace {
         let changed = text
             .and_then(|(text, document)| Some((with_font_replaced(&text, old, new)?, document)));
         let Some((text, document)) = changed else {
-            self.status = format!("Write {new} instead of {old} where you set the font").into();
+            self.status = tr!(
+                "Write {new} instead of {old} where you set the font",
+                new = new,
+                old = old
+            )
+            .into();
             return;
         };
         let editor = document.read(cx).editor.clone();

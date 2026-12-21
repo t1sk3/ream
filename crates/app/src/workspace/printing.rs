@@ -43,7 +43,7 @@ impl Workspace {
             Ok(printers) if !printers.is_empty() => printers,
             Ok(_) => {
                 self.status =
-                    "No printer is set up. Add one in the settings of your system.".into();
+                    tr!("No printer is set up. Add one in the settings of your system.").into();
                 return cx.notify();
             }
             Err(error) => {
@@ -53,7 +53,7 @@ impl Workspace {
         };
         let copies = cx.new(|cx| InputState::new(window, cx).default_value("1"));
         let pages =
-            cx.new(|cx| InputState::new(window, cx).placeholder("All, or for example 1-3, 5"));
+            cx.new(|cx| InputState::new(window, cx).placeholder(tr!("All, or for example 1-3, 5")));
         let dialog = cx.new(|_| PrintDialog {
             printers,
             chosen: 0,
@@ -77,7 +77,9 @@ impl Workspace {
                     Ok((printer, id)) => {
                         workspace.update(cx, |it, cx| {
                             let printer = printer.replace('_', " ");
-                            it.status = format!("Sent to {printer} as {id}.").into();
+                            it.status =
+                                tr!("Sent to {printer} as {id}.", printer = printer, id = id)
+                                    .into();
                             cx.notify();
                         });
                         true
@@ -94,17 +96,17 @@ impl Workspace {
         };
         window.open_dialog(cx, move |it, _, _| {
             let (on_enter, on_click) = (send.clone(), send.clone());
-            it.title("Print")
+            it.title(tr!("Print"))
                 .w(px(420.))
                 .child(dialog.clone())
                 .footer(
                     DialogFooter::new()
-                        .child(DialogClose::new().trigger(|button| button.label("Cancel")))
+                        .child(DialogClose::new().trigger(|button| button.label(tr!("Cancel"))))
                         .child(
                             Button::new("print")
                                 .flex_1()
                                 .primary()
-                                .label("Print")
+                                .label(tr!("Print"))
                                 .on_click(move |_, window, cx| {
                                     if on_click(cx) {
                                         window.close_dialog(cx);
@@ -123,11 +125,11 @@ impl Workspace {
             .and_then(|document| self.main_file_of(document.read(cx), cx));
         let preview = self.active_preview(cx);
         let Some((main, preview)) = main.zip(preview) else {
-            self.status = "This file has no preview to print".into();
+            self.status = tr!("This file has no preview to print").into();
             return None;
         };
         let Some(pdf) = preview.read(cx).pdf.clone() else {
-            self.status = "Nothing to print yet: there is no finished preview".into();
+            self.status = tr!("Nothing to print yet: there is no finished preview").into();
             return None;
         };
         let name = main
@@ -140,13 +142,13 @@ impl Workspace {
         let result = keep_for_printing(&pdf, &name)
             .and_then(|file| crate::print::print_on_windows(&file).map(|()| file));
         match result {
-            Ok(_) => self.status = "Sent to the program that prints PDF files.".into(),
+            Ok(_) => self.status = tr!("Sent to the program that prints PDF files.").into(),
             Err(_) => {
                 // At least the reader that opens PDFs can print them.
                 if let Ok(file) = keep_for_printing(&pdf, &name) {
                     cx.open_with_system(&file);
                 }
-                self.status = "Opened in your PDF reader: print it from there.".into();
+                self.status = tr!("Opened in your PDF reader: print it from there.").into();
             }
         }
     }
@@ -198,7 +200,7 @@ impl Render for PrintDialog {
             .flex()
             .flex_col()
             .gap_3()
-            .child(label("Printer"))
+            .child(label(tr!("Printer")))
             .child(printers)
             .child(
                 div()
@@ -210,7 +212,7 @@ impl Render for PrintDialog {
                             .flex()
                             .flex_col()
                             .gap_1()
-                            .child(label("Copies"))
+                            .child(label(tr!("Copies")))
                             .child(Input::new(&self.copies)),
                     )
                     .child(
@@ -219,13 +221,13 @@ impl Render for PrintDialog {
                             .flex()
                             .flex_col()
                             .gap_1()
-                            .child(label("Pages"))
+                            .child(label(tr!("Pages")))
                             .child(Input::new(&self.pages)),
                     ),
             )
             .child(
                 Checkbox::new("two-sided")
-                    .label("Both sides of the paper")
+                    .label(tr!("Both sides of the paper"))
                     .checked(self.two_sided)
                     .on_change(cx.listener(|this, on: &bool, _, cx| {
                         this.two_sided = *on;

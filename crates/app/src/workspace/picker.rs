@@ -177,20 +177,21 @@ impl Workspace {
         let language = self.builtin(cx).map(|it| it.0.language);
         let may = matches!(language, Some("latex" | "typst")) && !self.is_viewer(cx);
         if !may {
-            self.status = "This only works in LaTeX and Typst documents that you can change".into();
+            self.status =
+                tr!("This only works in LaTeX and Typst documents that you can change").into();
             cx.notify();
         }
         may
     }
 
     pub(super) fn pick_source(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let hint = "No sources yet. They come from the .bib files in the project.";
-        self.pick_reference("Insert citation", hint, true, window, cx);
+        let hint = tr!("No sources yet. They come from the .bib files in the project.");
+        self.pick_reference(tr!("Insert citation"), hint, true, window, cx);
     }
 
     pub(super) fn pick_label(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let hint = "No labels yet. Give headings, figures or formulas one to refer to them.";
-        self.pick_reference("Insert reference", hint, false, window, cx);
+        let hint = tr!("No labels yet. Give headings, figures or formulas one to refer to them.");
+        self.pick_reference(tr!("Insert reference"), hint, false, window, cx);
     }
 
     fn pick_reference(
@@ -231,8 +232,8 @@ impl Workspace {
     }
 
     pub(super) fn pick_heading(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let hint = "No headings yet.";
-        let list = self.open_picker("Go to heading", hint, window, cx);
+        let hint = tr!("No headings yet.");
+        let list = self.open_picker(tr!("Go to heading"), hint, window, cx);
         let headings = self.outline.read(cx).headings.clone().into_iter();
         let choices = headings.map(|it| {
             let file = it.file.file_name().unwrap_or_default();
@@ -246,7 +247,7 @@ impl Workspace {
     /// Everything that can be done now.
     pub(super) fn pick_command(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let state = self.menu_state.clone().unwrap_or_default();
-        let list = self.open_picker("All commands", "", window, cx);
+        let list = self.open_picker(tr!("All commands"), "", window, cx);
         let choices = commands(&state)
             .into_iter()
             .filter(|it| it.is_available && !it.action.partial_eq(&super::ShowCommands));
@@ -271,7 +272,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Entity<PickList> {
         let workspace = cx.weak_entity();
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder("Search"));
+        let input = cx.new(|cx| InputState::new(window, cx).placeholder(tr!("Search")));
         let list = cx.new(|cx| PickList {
             workspace,
             _subscription: cx.subscribe(&input, |this: &mut PickList, _, event, cx| {
@@ -284,7 +285,7 @@ impl Workspace {
             found: Vec::new(),
             selected: 0,
             hint,
-            message: "Reading the project…".into(),
+            message: tr!("Reading the project…").into(),
             scroll: UniformListScrollHandle::new(),
         });
         let shown = list.clone();
@@ -321,7 +322,8 @@ impl Workspace {
             Pick::New(entry) => match self.import_source(entry, window, cx) {
                 Ok(key) => (key, true),
                 Err(error) => {
-                    self.status = format!("Not inserted: {error:#}").into();
+                    self.status =
+                        tr!("Not inserted: {error}", error = format!("{:#}", error)).into();
                     return cx.notify();
                 }
             },
@@ -352,7 +354,7 @@ impl Render for PickList {
         let message = match &self.choices {
             None => Some(self.message.clone()),
             Some(all) if all.is_empty() => Some(self.hint.into()),
-            Some(_) if found.is_empty() => Some("Nothing has these words.".into()),
+            Some(_) if found.is_empty() => Some(tr!("Nothing has these words.").into()),
             Some(_) => None,
         };
         let selected = self.selected;

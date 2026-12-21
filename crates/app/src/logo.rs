@@ -32,9 +32,9 @@ impl Mood {
 
     pub fn describe(self) -> &'static str {
         match self {
-            Self::Calm => "Ream: all is well",
-            Self::Busy => "Ream: working…",
-            Self::Trouble => "Ream: the document has errors",
+            Self::Calm => tr!("Ream: all is well"),
+            Self::Busy => tr!("Ream: working…"),
+            Self::Trouble => tr!("Ream: the document has errors"),
         }
     }
 }

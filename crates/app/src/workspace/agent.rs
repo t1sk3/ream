@@ -21,7 +21,7 @@ impl Workspace {
             return;
         }
         let Some(folder) = self.folder.clone() else {
-            self.status = "Open a folder first. An agent works on a whole project.".into();
+            self.status = tr!("Open a folder first. An agent works on a whole project.").into();
             return cx.notify();
         };
         let this = cx.weak_entity();

@@ -45,7 +45,10 @@ pub fn install(family: &str, folder: &Path) -> Result<(String, Vec<PathBuf>)> {
             return Ok((name.clone(), save(&name, &fonts, folder)?));
         }
     }
-    bail!("Google Fonts has no font called {family}")
+    bail!(tr!(
+        "Google Fonts has no font called {family}",
+        family = family
+    ))
 }
 
 /// The service wants the exact name, but compilers may write it in small
@@ -82,7 +85,10 @@ fn find(family: &str) -> Result<Option<Vec<Font>>> {
         match read(&url, MAX_LIST) {
             Ok(sheet) => {
                 let fonts = parse(&String::from_utf8_lossy(&sheet));
-                ensure!(!fonts.is_empty(), "Google Fonts gave an unexpected answer");
+                ensure!(
+                    !fonts.is_empty(),
+                    tr!("Google Fonts gave an unexpected answer")
+                );
                 return Ok(Some(fonts));
             }
             Err(error) if is_unknown(&error) => {}

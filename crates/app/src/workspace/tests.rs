@@ -1608,8 +1608,15 @@ fn spelling_is_checked_in_the_language_of_the_document(cx: &mut TestAppContext) 
         Spelling::shared(cx).update(cx, |it, cx| it.insert("nl", checker, cx));
     });
     assert_eq!(mistakes(cx), ["hond"]);
-    // A word gets its mark once it is finished.
-    fixture.press(key!("end"), cx);
+    // A word gets its mark once it is finished. To the end of the text.
+    fixture.press(
+        if cfg!(target_os = "macos") {
+            "cmd-down"
+        } else {
+            "ctrl-end"
+        },
+        cx,
+    );
     fixture.type_text("\nmuis", cx);
     assert_eq!(mistakes(cx), ["hond"]);
     fixture.type_text(" ", cx);

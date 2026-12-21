@@ -40,15 +40,16 @@ impl Workspace {
             names::name_at(&builtin, &text, caret)
         });
         let Some(name) = found.filter(|_| !self.is_viewer(cx)) else {
-            self.status = "Put the caret on a label, reference or citation to rename it".into();
+            self.status =
+                tr!("Put the caret on a label, reference or citation to rename it").into();
             return cx.notify();
         };
         let input = cx.new(|cx| InputState::new(window, cx).default_value(name.name.clone()));
         let problem = cx.new(|_| SharedString::default());
         let workspace = cx.entity();
         let title = match name.kind {
-            NameKind::Label => "Rename label",
-            NameKind::Source => "Rename source",
+            NameKind::Label => tr!("Rename label"),
+            NameKind::Source => tr!("Rename source"),
         };
         window.open_dialog(cx, {
             let input = input.clone();
@@ -62,7 +63,7 @@ impl Workspace {
                 let note = if says_problem {
                     said
                 } else {
-                    "Changes every place in the project that uses it.".into()
+                    tr!("Changes every place in the project that uses it.").into()
                 };
                 let color = if says_problem {
                     cx.theme().danger
@@ -105,7 +106,7 @@ impl Workspace {
             return Ok(());
         }
         if self.is_viewer(cx) {
-            bail!("You can only view this project");
+            bail!(tr!("You can only view this project"));
         }
         let texts = self.project_texts(cx);
         let all = texts.iter().map(|it| (it.language, it.text.as_str()));
@@ -133,16 +134,16 @@ impl Workspace {
             files += 1;
         }
         self.scan_folder(cx);
-        let count = |count, one, more| format!("{count} {}", if count == 1 { one } else { more });
-        self.status = format!(
-            "Renamed {} to {new}: {} in {}",
-            name.name,
-            count(places, "place", "places"),
-            count(files, "file", "files")
+        self.status = tr!(
+            "Renamed {name} to {new}: {places} in {files}",
+            name = name.name,
+            new = new,
+            places = trn!(places, "{n} place", "{n} places"),
+            files = trn!(files, "{n} file", "{n} files")
         )
         .into();
         cx.notify();
-        result.context("Not changed everywhere")
+        result.context(tr!("Not changed everywhere"))
     }
 
     /// All documents and bibliographies of the project, and the active one.

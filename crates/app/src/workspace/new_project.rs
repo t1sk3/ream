@@ -58,10 +58,11 @@ pub(super) fn universe(typst: Option<&ream_toolchain::Version>) -> Result<Catalo
 
 impl Workspace {
     pub(super) fn pick_template(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let list = self.open_picker("New project from a template", "", window, cx);
+        let list = self.open_picker(tr!("New project from a template"), "", window, cx);
         let own = TEMPLATES.iter().map(|it| {
             let pick = Pick::Template(Start::Own(it));
-            Choice::new(it.title.to_string(), it.about.to_string(), pick)
+            let text = |english| ream_i18n::text(english).to_owned();
+            Choice::new(text(it.title), text(it.about), pick)
         });
         let own = own.collect();
         list.update(cx, |list, cx| list.fill(own, cx));
@@ -71,7 +72,10 @@ impl Workspace {
             let found = catalog.search("").into_iter().filter(|it| it.is_template());
             let choices = found.map(|it| {
                 let (name, spec) = (it.name.clone(), it.spec());
-                let detail = format!("Typst Universe · {}", it.description);
+                let detail = tr!(
+                    "Typst Universe · {description}",
+                    description = it.description
+                );
                 let pick = Pick::Template(Start::Universe {
                     name: name.clone(),
                     spec,
@@ -107,7 +111,11 @@ impl Workspace {
                 Ok(Ok(Some(folder))) => folder,
                 Ok(Err(error)) => {
                     this.update(cx, |this, cx| {
-                        this.status = format!("Cannot show the file dialog: {error:#}").into();
+                        this.status = tr!(
+                            "Cannot show the file dialog: {error}",
+                            error = format!("{:#}", error)
+                        )
+                        .into();
                         cx.notify();
                     })
                     .ok();
@@ -130,7 +138,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.status = format!("Creating {}…", folder.display()).into();
+        self.status = tr!("Creating {folder}…", folder = folder.display()).into();
         cx.notify();
         let author = cx.global::<Settings>().name.clone();
         let english = spelling::usual_language(cx).map_or("en", |it| it.code);
@@ -142,7 +150,8 @@ impl Workspace {
                 let main = match result {
                     Ok(main) => main,
                     Err(error) => {
-                        this.status = format!("No new project: {error:#}").into();
+                        this.status =
+                            tr!("No new project: {error}", error = format!("{:#}", error)).into();
                         return cx.notify();
                     }
                 };
@@ -153,7 +162,7 @@ impl Workspace {
                     let main = main.canonicalize().unwrap_or(main);
                     this.choose_main_file(Some(main), window, cx);
                 }
-                this.status = format!("Created {}", folder.display()).into();
+                this.status = tr!("Created {folder}", folder = folder.display()).into();
                 cx.notify();
             })
             .ok();

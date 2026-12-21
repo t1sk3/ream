@@ -171,7 +171,7 @@ impl Workspace {
                         .ghost()
                         .xsmall()
                         .icon(Icon::new(IconName::X))
-                        .accessibility_label(format!("Close {title}"))
+                        .accessibility_label(tr!("Close {title}", title = title))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             cx.stop_propagation();
                             this.close_viewer(index, window, cx);

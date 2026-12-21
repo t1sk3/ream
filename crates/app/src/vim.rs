@@ -272,7 +272,7 @@ impl Vim {
         if read_only && (!run.edits.is_empty() || self.mode == Mode::Insert) {
             self.mode = Mode::Normal;
             self.inserting = None;
-            self.message = "You can only view this file".into();
+            self.message = tr!("You can only view this file").into();
             run.edits.clear();
             run.caret = caret;
             run.text = text.to_string();
@@ -750,7 +750,7 @@ impl Vim {
     fn put(&mut self, is_before: bool, times: usize, register: char, run: &mut Run) {
         let kept = run.registers.get(&register).cloned().unwrap_or_default();
         if kept.text.is_empty() {
-            self.message = "Nothing to paste".into();
+            self.message = tr!("Nothing to paste").into();
             return;
         }
         let Register { text, is_lines } = kept;
@@ -865,7 +865,7 @@ impl Vim {
         let found = found.and_then(|it| search(&run.text, &it.0, run.caret, back));
         match found {
             Some(at) => run.caret = at,
-            None => self.message = format!("Not found: {what}"),
+            None => self.message = tr!("Not found: {what}", what = what),
         }
     }
 
@@ -902,13 +902,12 @@ impl Vim {
                     let here = line_at(&run.text, run.caret).start;
                     let (first, last) = lines.unwrap_or((here, here));
                     self.message = match it.run(first, last, run) {
-                        0 => "Not found".to_string(),
-                        1 => "1 change".to_string(),
-                        count => format!("{count} changes"),
+                        0 => tr!("Not found").to_string(),
+                        count => trn!(count, "{n} change", "{n} changes"),
                     };
                 }
                 Some(Err(problem)) => self.message = problem,
-                None => self.message = format!("Not a command here: {name}"),
+                None => self.message = tr!("Not a command here: {name}", name = name),
             },
         }
     }
@@ -1024,7 +1023,7 @@ fn substitution(command: &str) -> Option<Result<Substitution, String>> {
             new,
             everywhere: flags.contains('g'),
         }),
-        Err(_) => Err("This is not a valid pattern".into()),
+        Err(_) => Err(tr!("This is not a valid pattern").into()),
     })
 }
 

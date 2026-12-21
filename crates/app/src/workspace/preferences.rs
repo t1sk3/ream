@@ -47,7 +47,7 @@ impl Workspace {
         window.open_dialog(cx, move |dialog, window, _| {
             let room = window.viewport_size();
             dialog
-                .title("Settings")
+                .title(tr!("Settings"))
                 .w((room.width - px(40.)).min(px(860.)))
                 .child(
                     div()
@@ -70,6 +70,32 @@ fn show_appearance(cx: &mut App) {
 }
 
 /// A choice from names.
+/// The language of Ream itself, once there is more than English.
+fn interface_language() -> Option<SettingItem> {
+    let languages = ream_i18n::languages();
+    if languages.is_empty() {
+        return None;
+    }
+    let mut options = vec![
+        ("".into(), tr!("Same as system").into()),
+        ("en".into(), "English".into()),
+    ];
+    options.extend(
+        languages
+            .into_iter()
+            .map(|it| (it.code.into(), it.name.into())),
+    );
+    let field = choice(
+        options,
+        |it| it.language.clone().into(),
+        |it, value| it.language = value,
+    );
+    Some(
+        SettingItem::new(tr!("Language of Ream"), field)
+            .description(tr!("Takes effect when Ream starts again.")),
+    )
+}
+
 fn choice(
     options: Vec<(SharedString, SharedString)>,
     get: fn(&Settings) -> SharedString,
@@ -200,9 +226,9 @@ impl Preferences {
         let keys = shortcuts::keys_of(name, cx);
         let is_recording = self.recording == Some(name);
         let label = if is_recording {
-            "Press the keys…".to_string()
+            tr!("Press the keys…").to_string()
         } else if keys.is_empty() {
-            "None".into()
+            tr!("None").into()
         } else {
             keys.join("  or  ")
         };
@@ -212,7 +238,7 @@ impl Preferences {
             .selected(is_recording)
             .when(keys.is_empty() && !is_recording, |it| it.ghost())
             .label(label)
-            .accessibility_label(format!("Shortcut of {}", self.title_of(name)))
+            .accessibility_label(tr!("Shortcut of {command}", command = self.title_of(name)))
             .on_click(move |_, _, cx| {
                 this.update(cx, |this, cx| {
                     this.note = None;
@@ -224,7 +250,7 @@ impl Preferences {
         let clear = Button::new(SharedString::from(format!("clear-{name}")))
             .xsmall()
             .ghost()
-            .label("Remove")
+            .label(tr!("Remove"))
             .on_click(move |_, _, cx| {
                 this.update(cx, |this, cx| {
                     (this.recording, this.note) = (None, None);
@@ -277,17 +303,19 @@ impl Preferences {
                 groups.push((command.menu.clone(), group.item(item)));
             }
         }
-        SettingPage::new("Shortcuts")
-            .description("Click a shortcut and press the new keys. Escape keeps the old ones.")
+        SettingPage::new(tr!("Shortcuts"))
+            .description(tr!(
+                "Click a shortcut and press the new keys. Escape keeps the old ones."
+            ))
             .groups(groups.into_iter().map(|it| it.1))
     }
 
     fn appearance_page(&self) -> SettingPage {
         let mode = SettingField::dropdown(
             vec![
-                ("system".into(), "Same as system".into()),
-                ("light".into(), "Light".into()),
-                ("dark".into(), "Dark".into()),
+                ("system".into(), tr!("Same as system").into()),
+                ("light".into(), tr!("Light").into()),
+                ("dark".into(), tr!("Dark").into()),
             ],
             |cx| match cx.global::<Settings>().appearance {
                 Appearance::System => "system".into(),
@@ -320,32 +348,32 @@ impl Preferences {
             |it, value| it.dark_theme = value,
         );
         let font = choice(
-            with_usual("Usual", self.fonts.clone()),
+            with_usual(tr!("Usual"), self.fonts.clone()),
             |it| it.font.clone().into(),
             |it, value| it.font = value,
         );
-        SettingPage::new("Appearance")
+        SettingPage::new(tr!("Appearance"))
             .default_open(true)
-            .group(SettingGroup::new().title("Colours").items([
-                SettingItem::new("Appearance", mode),
-                SettingItem::new("Light theme", light),
-                SettingItem::new("Dark theme", dark),
-                SettingItem::new("Dim pages in dark mode", {
+            .group(SettingGroup::new().title(tr!("Colours")).items([
+                SettingItem::new(tr!("Appearance"), mode),
+                SettingItem::new(tr!("Light theme"), light),
+                SettingItem::new(tr!("Dark theme"), dark),
+                SettingItem::new(tr!("Dim pages in dark mode"), {
                     switch(|it| &mut it.dim_pages, false, |cx| cx.refresh_windows())
                 }),
             ]))
             .group(
-                SettingGroup::new().title("Text").items([
-                    SettingItem::new("Font of the source text", font),
+                SettingGroup::new().title(tr!("Text")).items([
+                    SettingItem::new(tr!("Font of the source text"), font),
                     SettingItem::new(
-                        "Size of the source text",
+                        tr!("Size of the source text"),
                         size(TEXT_SIZES, TEXT_SIZE, |it| &mut it.text_size),
                     ),
                     SettingItem::new(
-                        "Size of the interface",
+                        tr!("Size of the interface"),
                         size(INTERFACE_SIZES, INTERFACE_SIZE, |it| &mut it.interface_size),
                     )
-                    .description("Makes menus, buttons and lists larger too."),
+                    .description(tr!("Makes menus, buttons and lists larger too.")),
                 ]),
             )
     }
@@ -358,7 +386,7 @@ impl Preferences {
                 let workspace = workspace.clone();
                 Button::new("dictionaries")
                     .small()
-                    .label("Choose…")
+                    .label(tr!("Choose…"))
                     .on_click(move |_, window, cx| {
                         let stated = workspace.read_with(cx, |it, cx| it.outline.read(cx).stated);
                         if let Ok(stated) = stated {
@@ -368,11 +396,11 @@ impl Preferences {
             })
         };
         let look_again = |cx: &mut App| Spelling::shared(cx).update(cx, |_, cx| cx.notify());
-        SettingPage::new("Writing")
+        SettingPage::new(tr!("Writing"))
             .group(
-                SettingGroup::new().title("Files").items([
+                SettingGroup::new().title(tr!("Files")).items([
                     SettingItem::new(
-                        "Save automatically",
+                        tr!("Save automatically"),
                         switch(
                             |it| &mut it.autosave,
                             false,
@@ -383,59 +411,64 @@ impl Preferences {
                             },
                         ),
                     )
-                    .description("Shortly after every change."),
+                    .description(tr!("Shortly after every change.")),
                     SettingItem::new(
-                        "Vim keys",
+                        tr!("Vim keys"),
                         switch(|it| &mut it.vim, false, |cx| cx.refresh_windows()),
                     )
-                    .description("Edit text as in Vim, with normal, insert and visual mode."),
+                    .description(tr!(
+                        "Edit text as in Vim, with normal, insert and visual mode."
+                    )),
                     SettingItem::new(
-                        "Show the outline",
+                        tr!("Show the outline"),
                         switch(|it| &mut it.hide_outline, true, |cx| cx.refresh_windows()),
                     ),
                 ]),
             )
             .group(
-                SettingGroup::new().title("Language").items([
-                    SettingItem::new(
-                        "Check the spelling",
-                        switch(|it| &mut it.no_spelling, true, look_again),
-                    ),
-                    SettingItem::new(
-                        "Check the grammar",
-                        switch(|it| &mut it.no_grammar, true, look_again),
-                    )
-                    .description("In English only."),
-                    SettingItem::new("Languages and dictionaries", dictionaries),
-                ]),
+                SettingGroup::new()
+                    .title(tr!("Language"))
+                    .items(interface_language())
+                    .items([
+                        SettingItem::new(
+                            tr!("Check the spelling"),
+                            switch(|it| &mut it.no_spelling, true, look_again),
+                        ),
+                        SettingItem::new(
+                            tr!("Check the grammar"),
+                            switch(|it| &mut it.no_grammar, true, look_again),
+                        )
+                        .description(tr!("In English only.")),
+                        SettingItem::new(tr!("Languages and dictionaries"), dictionaries),
+                    ]),
             )
             .group(
-                SettingGroup::new().title("Help while typing").item(
+                SettingGroup::new().title(tr!("Help while typing")).item(
                     SettingItem::new(
-                        "Offer better suggestions",
+                        tr!("Offer better suggestions"),
                         switch(
                             |it| &mut it.no_server_offer,
                             true,
                             |cx| cx.refresh_windows(),
                         ),
                     )
-                    .description("Whether to ask about downloading a language server."),
+                    .description(tr!("Whether to ask about downloading a language server.")),
                 ),
             )
     }
 
     fn updates_page() -> SettingPage {
-        SettingPage::new("Updates").group(
+        SettingPage::new(tr!("Updates")).group(
             SettingGroup::new().items([SettingItem::new(
-                "Look for new versions",
+                tr!("Look for new versions"),
                 switch(|it| &mut it.no_updates, true, |_| {}),
             )
-            .description(
+            .description(tr!(
                 "Asks GitHub at each start whether a newer Ream is out, and says so in the status \
              bar. GitHub sees a question from your computer, as with any web page, and \
              nothing about your projects. Ream from your system's packages is updated with \
-             them instead.",
-            )]),
+             them instead."
+            ))]),
         )
     }
 
@@ -446,15 +479,25 @@ impl Preferences {
                 move |value, cx| Settings::update(cx, |it| set(it, value.trim().to_string())),
             )
         };
-        SettingPage::new("Working together").group(SettingGroup::new().items([
-            SettingItem::new("Your name", text(|it| &it.name, |it, value| it.name = value))
-                .description("Others see it in a shared project and at your comments."),
-            SettingItem::new("Relay", text(|it| &it.relay, |it, value| it.relay = value))
-                .description(
+        SettingPage::new(tr!("Working together")).group(
+            SettingGroup::new().items([
+                SettingItem::new(
+                    tr!("Your name"),
+                    text(|it| &it.name, |it, value| it.name = value),
+                )
+                .description(tr!(
+                    "Others see it in a shared project and at your comments."
+                )),
+                SettingItem::new(
+                    tr!("Relay"),
+                    text(|it| &it.relay, |it, value| it.relay = value),
+                )
+                .description(tr!(
                     "The address of your own relay, for projects that you share. Leave it empty \
-                     to use public ones.",
-                ),
-        ]))
+                     to use public ones."
+                )),
+            ]),
+        )
     }
 }
 

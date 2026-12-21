@@ -129,7 +129,7 @@ async fn ask_for(code: Invite, request: Request, reach: Reach) -> Result<Reply> 
         let connecting = endpoint.connect(code.host, ALPN);
         let connection = timeout(Duration::from_secs(40), connecting).await;
         let connection = connection.ok().and_then(Result::ok);
-        let connection = connection.context("The server cannot be reached")?;
+        let connection = connection.context(tr!("The server cannot be reached"))?;
         let (mut send, mut recv) = connection.open_bi().await?;
         let asked = Asked {
             secret: Some(code.secret),
@@ -138,8 +138,8 @@ async fn ask_for(code: Invite, request: Request, reach: Reach) -> Result<Reply> 
         wire::write(&mut send, &asked).await?;
         send.finish()?;
         let reply = timeout(PATIENCE, wire::read(&mut recv, MAX_WORDS)).await?;
-        match reply.context("The server gave no answer. Is its code still right?")? {
-            Reply::Failed(reason) => bail!("The server says: {reason}"),
+        match reply.context(tr!("The server gave no answer. Is its code still right?"))? {
+            Reply::Failed(reason) => bail!(tr!("The server says: {reason}", reason = reason)),
             reply => Ok(reply),
         }
     };
@@ -285,7 +285,8 @@ impl NodeStore {
                                 let connecting = endpoint.connect(place.host.clone(), ALPN);
                                 let found = timeout(Duration::from_secs(40), connecting).await;
                                 let found = found.ok().and_then(Result::ok);
-                                connection = Some(found.context("The server cannot be reached")?);
+                                connection =
+                                    Some(found.context(tr!("The server cannot be reached"))?);
                             }
                             let connection = connection.as_ref().expect("connected");
                             let (mut send, mut recv) = connection.open_bi().await?;
@@ -293,8 +294,10 @@ impl NodeStore {
                             send.finish()?;
                             let answer =
                                 timeout(PATIENCE, wire::read(&mut recv, MAX_WORDS)).await?;
-                            match answer.context("The server gave no answer")? {
-                                Reply::Failed(reason) => bail!("The server says: {reason}"),
+                            match answer.context(tr!("The server gave no answer"))? {
+                                Reply::Failed(reason) => {
+                                    bail!(tr!("The server says: {reason}", reason = reason))
+                                }
                                 reply => Ok(reply),
                             }
                         }

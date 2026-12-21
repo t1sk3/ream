@@ -32,20 +32,22 @@ macro_rules! files {
 
 pub const TEMPLATES: &[Template] = &[
     Template {
-        title: "Paper in LaTeX",
-        about: "Article with an abstract, sections, a formula, a table and sources",
+        title: tr_mark!("Paper in LaTeX"),
+        about: tr_mark!("Article with an abstract, sections, a formula, a table and sources"),
         name: "paper",
         files: files!("paper-latex": "main.tex"; "references.bib"),
     },
     Template {
-        title: "Paper in Typst",
-        about: "Article with an abstract, sections, a formula, a table and sources",
+        title: tr_mark!("Paper in Typst"),
+        about: tr_mark!("Article with an abstract, sections, a formula, a table and sources"),
         name: "paper",
         files: files!("paper-typst": "main.typ"; "references.bib"),
     },
     Template {
-        title: "Thesis in LaTeX",
-        about: "Report with a title page, contents, an appendix and a file for each chapter",
+        title: tr_mark!("Thesis in LaTeX"),
+        about: tr_mark!(
+            "Report with a title page, contents, an appendix and a file for each chapter"
+        ),
         name: "thesis",
         files: files!(
             "thesis-latex": "main.tex", "chapters/introduction.tex", "chapters/background.tex",
@@ -54,8 +56,10 @@ pub const TEMPLATES: &[Template] = &[
         ),
     },
     Template {
-        title: "Thesis in Typst",
-        about: "Report with a title page, contents, an appendix and a file for each chapter",
+        title: tr_mark!("Thesis in Typst"),
+        about: tr_mark!(
+            "Report with a title page, contents, an appendix and a file for each chapter"
+        ),
         name: "thesis",
         files: files!(
             "thesis-typst": "main.typ", "chapters/introduction.typ", "chapters/background.typ",
@@ -64,26 +68,26 @@ pub const TEMPLATES: &[Template] = &[
         ),
     },
     Template {
-        title: "Slides in LaTeX",
-        about: "Presentation for a talk, with Beamer",
+        title: tr_mark!("Slides in LaTeX"),
+        about: tr_mark!("Presentation for a talk, with Beamer"),
         name: "slides",
         files: files!("slides-latex": "main.tex"),
     },
     Template {
-        title: "Slides in Typst",
-        about: "Presentation for a talk",
+        title: tr_mark!("Slides in Typst"),
+        about: tr_mark!("Presentation for a talk"),
         name: "slides",
         files: files!("slides-typst": "main.typ"),
     },
     Template {
-        title: "Letter in LaTeX",
-        about: "With addresses, a subject and a date, by KOMA-Script",
+        title: tr_mark!("Letter in LaTeX"),
+        about: tr_mark!("With addresses, a subject and a date, by KOMA-Script"),
         name: "letter",
         files: files!("letter-latex": "main.tex"),
     },
     Template {
-        title: "Letter in Typst",
-        about: "With addresses, a subject and a date",
+        title: tr_mark!("Letter in Typst"),
+        about: tr_mark!("With addresses, a subject and a date"),
         name: "letter",
         files: files!("letter-typst": "main.typ"),
     },
@@ -95,7 +99,7 @@ impl Template {
     pub fn create(&self, folder: &Path, author: &str, english: &str) -> Result<PathBuf> {
         prepare(folder)?;
         let author = match author.trim() {
-            "" => "Your Name",
+            "" => tr!("Your Name"),
             author => author,
         };
         let (babel, region) = match english {

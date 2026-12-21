@@ -1,5 +1,8 @@
 //! Turns sources into PDF and PDF into pixels.
 
+#[macro_use]
+extern crate ream_i18n;
+
 pub mod catalog;
 pub mod eps;
 pub mod fonts;

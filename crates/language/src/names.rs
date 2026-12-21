@@ -70,7 +70,7 @@ pub fn problem_with(name: &Name, new: &str, texts: &[(&str, &str)]) -> Option<St
         })
     };
     if new.is_empty() || !fits {
-        let allowed = "Use only letters, digits and the signs - _ : . inside the name.";
+        let allowed = tr!("Use only letters, digits and the signs - _ : . inside the name.");
         return Some(allowed.to_string());
     }
     let wanted = Name {

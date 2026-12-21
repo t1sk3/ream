@@ -197,7 +197,7 @@ impl SharedEditor {
         let mut this = Self {
             state,
             doc,
-            name: "Text".into(),
+            name: tr!("Text").into(),
             replayed: 0,
             waiting: Vec::new(),
             peers: Vec::new(),
@@ -1174,7 +1174,7 @@ impl Render for SharedEditor {
                         let this = this.upgrade();
                         let found = this.and_then(|it| it.read(cx).mistakes.suggestions.clone());
                         let menu = add_suggestions(menu, found);
-                        let menu = menu.menu("Comment…", Box::new(AddComment)).separator();
+                        let menu = menu.menu(tr!("Comment…"), Box::new(AddComment)).separator();
                         default_context_menu(menu, state.context_menu_capabilities())
                     })
                     .bordered(false)

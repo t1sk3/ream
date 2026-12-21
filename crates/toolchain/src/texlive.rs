@@ -50,9 +50,9 @@ impl Scheme {
 
     pub fn purpose(self) -> &'static str {
         match self {
-            Self::Small => "For most texts; other packages can be added",
-            Self::Medium => "More packages, fonts and languages",
-            Self::Full => "Every package there is",
+            Self::Small => tr!("For most texts; other packages can be added"),
+            Self::Medium => tr!("More packages, fonts and languages"),
+            Self::Full => tr!("Every package there is"),
         }
     }
 

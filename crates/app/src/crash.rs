@@ -148,9 +148,9 @@ impl Report {
     /// A new issue on GitHub that holds the report, for the user to look
     /// over and send.
     pub fn issue_url(&self) -> String {
-        let mut body = String::from(
-            "What were you doing when it happened?\n\n\n\nThe report of Ream:\n\n```\n",
-        );
+        let mut body = String::from(tr!(
+            "What were you doing when it happened?\n\n\n\nThe report of Ream:\n\n```\n"
+        ));
         let room = MAX_BODY.saturating_sub(body.len() + 8);
         let mut text: &str = &self.text;
         if text.len() > room {
@@ -162,7 +162,12 @@ impl Report {
         }
         body.push_str(text.trim_end());
         body.push_str("\n```\n");
-        let title = self.text.lines().nth(2).unwrap_or("Ream closed").trim();
+        let title = self
+            .text
+            .lines()
+            .nth(2)
+            .unwrap_or(tr!("Ream closed"))
+            .trim();
         let title: String = title.chars().take(80).collect();
         let mut url = url::Url::parse(ISSUES).expect("a valid address");
         url.query_pairs_mut()

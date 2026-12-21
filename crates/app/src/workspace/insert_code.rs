@@ -28,7 +28,7 @@ impl Workspace {
             return;
         };
         let language = language_of(&document.read(cx).place());
-        let list = self.open_picker("Insert symbol or formula", "", window, cx);
+        let list = self.open_picker(tr!("Insert symbol or formula"), "", window, cx);
         let choices = symbols().into_iter().map(|symbol| {
             let title = format!("{}   {}", symbol.sign, symbol.name);
             Choice::new(title, symbol.example(language), Pick::Symbol(symbol))
@@ -118,7 +118,12 @@ impl Workspace {
             && let Some(text) = with_package(&main.text, package)
             && let Err(error) = self.change_text(main, &text, window, cx)
         {
-            self.status = format!("Your document needs the package {package}: {error:#}").into();
+            self.status = tr!(
+                "Your document needs the package {package}: {error}",
+                package = package,
+                error = format!("{:#}", error)
+            )
+            .into();
         }
     }
 
@@ -137,7 +142,7 @@ impl Workspace {
         window.open_dialog(cx, move |dialog, _, _| {
             let shown = grid.clone();
             dialog
-                .title("Insert table")
+                .title(tr!("Insert table"))
                 .w(px(360.))
                 .child(grid.clone())
                 .on_ok(move |_, window, cx| {
@@ -222,7 +227,7 @@ impl Render for TableGrid {
         div()
             .id("table-size")
             .role(Role::Group)
-            .aria_label("Size of the table. Change it with the arrow keys.")
+            .aria_label(tr!("Size of the table. Change it with the arrow keys."))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key))
             .flex()

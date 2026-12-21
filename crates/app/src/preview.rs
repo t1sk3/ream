@@ -177,7 +177,9 @@ impl Preview {
         }
         match Compiler::new(&self.project, &self.main, versions) {
             Ok(compiler) => self.compiler = compiler,
-            Err(error) => self.status = format!("Preview failed: {error:#}").into(),
+            Err(error) => {
+                self.status = tr!("Preview failed: {error}", error = format!("{:#}", error)).into()
+            }
         }
         self.versions = versions.clone();
     }
@@ -230,8 +232,11 @@ impl Preview {
             let spot = spot.await;
             this.update(cx, |this, cx| match spot {
                 Ok(Some(spot)) => this.show(spot, cx),
-                Ok(None) => this.report("This text is not in the preview", cx),
-                Err(error) => this.report(format!("Cannot jump: {error:#}"), cx),
+                Ok(None) => this.report(tr!("This text is not in the preview"), cx),
+                Err(error) => this.report(
+                    tr!("Cannot jump: {error}", error = format!("{:#}", error)),
+                    cx,
+                ),
             })
             .ok();
         });
@@ -262,7 +267,10 @@ impl Preview {
                 // A shared document must not start other programs.
                 Ok(Some(Target::Url(url))) if is_web_address(&url) => cx.open_url(&url),
                 Ok(_) => {}
-                Err(error) => this.report(format!("Cannot jump: {error:#}"), cx),
+                Err(error) => this.report(
+                    tr!("Cannot jump: {error}", error = format!("{:#}", error)),
+                    cx,
+                ),
             })
             .ok();
         });
@@ -472,11 +480,11 @@ impl Preview {
         let job = self.job(cx);
         if !live {
             self.status = match &job {
-                Ok(Job::Latex(_, Engine::Tectonic { .. })) if self.pages.is_empty() => {
+                Ok(Job::Latex(_, Engine::Tectonic { .. })) if self.pages.is_empty() => tr!(
                     "Building… Tectonic downloads missing packages, so the first time takes minutes"
-                        .into()
-                }
-                _ => "Building…".into(),
+                )
+                .into(),
+                _ => tr!("Building…").into(),
             };
             cx.notify();
         }
@@ -502,7 +510,7 @@ impl Preview {
                 };
                 this.update(cx, mark).ok();
                 if let Some(package) = ream_typeset::downloading() {
-                    let status = format!("Downloading {package}…");
+                    let status = tr!("Downloading {package}…", package = package);
                     this.update(cx, |this, cx| this.report(status, cx)).ok();
                 }
             };
@@ -531,10 +539,17 @@ impl Preview {
                         this.status = if live {
                             "".into()
                         } else {
-                            format!("Built in {:.1} s", start.elapsed().as_secs_f32()).into()
+                            tr!(
+                                "Built in {seconds} s",
+                                seconds = format!("{:.1}", start.elapsed().as_secs_f32())
+                            )
+                            .into()
                         };
                     }
-                    Err(error) => this.status = format!("Preview failed: {error:#}").into(),
+                    Err(error) => {
+                        this.status =
+                            tr!("Preview failed: {error}", error = format!("{:#}", error)).into()
+                    }
                 }
                 this.is_busy = false;
                 for waiting in this.waiting.drain(..) {

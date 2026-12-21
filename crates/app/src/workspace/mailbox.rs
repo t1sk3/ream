@@ -132,7 +132,7 @@ fn state_file(project: &str) -> PathBuf {
 impl Workspace {
     /// Starts to share the open folder through `shared`.
     pub(super) fn share_through(&mut self, shared: &Path, cx: &mut Context<Self>) -> Result<()> {
-        let folder = self.folder.clone().context("Open a folder first")?;
+        let folder = self.folder.clone().context(tr!("Open a folder first"))?;
         let id = format!("{:x}", rand_u64()?);
         let state = state_file(&id);
         let vault = Vault::create(&folder, &state, Key::new()?)?;
@@ -156,7 +156,7 @@ impl Workspace {
     /// Puts the open folder on the user's server, sealed: the server keeps
     /// it, but cannot read it.
     pub(super) fn seal_on_server(&mut self, cx: &mut Context<Self>) -> Result<()> {
-        let folder = self.folder.clone().context("Open a folder first")?;
+        let folder = self.folder.clone().context(tr!("Open a folder first"))?;
         let code = cx.global::<Settings>().server.clone();
         let server = place_of(&code)?;
         let state = state_file(&format!("{:x}", rand_u64()?));
@@ -175,7 +175,7 @@ impl Workspace {
         let store = NodeStore::new(&code, vault.project(), key.access(), reach())?;
         vault.save()?;
         self.sealed = None;
-        self.status = "Putting the project on your server…".into();
+        self.status = tr!("Putting the project on your server…").into();
         cx.spawn(async move |this, cx| {
             let created = cx.background_spawn(async move { store.create(&code, owner) });
             let result = created.await;
@@ -183,12 +183,15 @@ impl Workspace {
                 Ok(()) => {
                     remember(project.clone(), cx);
                     this.start_sealed(project, Some(vault), cx);
-                    this.status = "Sealed on your server. Under Work Together, copy the invite \
+                    this.status = tr!(
+                        "Sealed on your server. Under Work Together, copy the invite \
                                    for the others."
-                        .into();
+                    )
+                    .into();
                 }
                 Err(error) => {
-                    this.status = format!("Not possible: {error:#}").into();
+                    this.status =
+                        tr!("Not possible: {error}", error = format!("{:#}", error)).into();
                     cx.notify();
                 }
             })
@@ -218,7 +221,7 @@ impl Workspace {
             let mut vault = Vault::open(&known.state)?;
             vault.add_key(invitation.key)?;
             self.open_folder(known.folder, window, cx);
-            self.status = "You have the new key of this project.".into();
+            self.status = tr!("You have the new key of this project.").into();
             return Ok(());
         }
         let mailbox = match (&invitation.server, shared) {
@@ -227,12 +230,14 @@ impl Workspace {
                 let mailbox = mailbox_in(shared, invitation.project);
                 anyhow::ensure!(
                     mailbox.is_dir(),
-                    "The project is not in this folder. Choose the folder that it was shared \
+                    tr!(
+                        "The project is not in this folder. Choose the folder that it was shared \
                      through, once your sync program has brought it here."
+                    )
                 );
                 Some(mailbox)
             }
-            (None, None) => anyhow::bail!("Choose the shared folder"),
+            (None, None) => anyhow::bail!(tr!("Choose the shared folder")),
         };
         let folder = new_folder(&default_folder(), &invitation.name)?;
         let state = state_file(&format!("{:x}", rand_u64()?));
@@ -263,7 +268,11 @@ impl Workspace {
             match Vault::open(&project.state) {
                 Ok(vault) => self.start_sealed(project, Some(vault), cx),
                 Err(error) => {
-                    self.status = format!("Cannot go on with the shared folder: {error:#}").into();
+                    self.status = tr!(
+                        "Cannot go on with the shared folder: {error}",
+                        error = format!("{:#}", error)
+                    )
+                    .into();
                 }
             }
         }
@@ -347,9 +356,11 @@ impl Workspace {
                         NearbyEvent::People(people) => sealed.people = people,
                         NearbyEvent::Ended(reason) => {
                             sealed.people = 0;
-                            this.status =
-                                format!("Others who have it open cannot be reached: {reason}")
-                                    .into();
+                            this.status = tr!(
+                                "Others who have it open cannot be reached: {reason}",
+                                reason = reason
+                            )
+                            .into();
                         }
                     }
                     cx.notify();
@@ -471,7 +482,7 @@ impl Workspace {
             .ok();
         self.scan_folder(cx);
         self.refresh_live_previews(cx);
-        self.status = "Changes from the others arrived.".into();
+        self.status = tr!("Changes from the others arrived.").into();
     }
 
     pub(super) fn is_sealed(&self) -> bool {
@@ -485,7 +496,7 @@ impl Workspace {
         let mut vault = sealed
             .vault
             .take()
-            .context("It is syncing. Try again in a moment.")?;
+            .context(tr!("It is syncing. Try again in a moment."))?;
         let project = sealed.project.clone();
         sealed.state = State::Syncing;
         cx.spawn(async move |this, cx| {
@@ -495,7 +506,7 @@ impl Workspace {
                     if let Some(server) = &project.server {
                         let owner = project
                             .owner
-                            .context("Only the one who put it on the server can do this")?;
+                            .context(tr!("Only the one who put it on the server can do this"))?;
                         let access = vault.keys().newest().access();
                         let store = NodeStore::new(server, project.project, access, reach())?;
                         store.rotate(owner, key.access())?;
@@ -512,14 +523,16 @@ impl Workspace {
                 };
                 let rotated = result.is_ok();
                 if let Err(error) = result {
-                    this.status = format!("The key stays: {error:#}").into();
+                    this.status =
+                        tr!("The key stays: {error}", error = format!("{:#}", error)).into();
                 }
                 if rotated {
                     let access = vault.keys().newest().access();
                     sealed.store = sealed.project.store(access).ok();
                     sealed.invite = invite_of(&vault, &sealed.project);
                     this.status =
-                        "The key is new. Send the new invite to everyone who should stay.".into();
+                        tr!("The key is new. Send the new invite to everyone who should stay.")
+                            .into();
                 }
                 let Some(sealed) = &mut this.sealed else {
                     return;
@@ -538,20 +551,20 @@ impl Workspace {
         let sealed = self.sealed.as_ref()?;
         let (label, tooltip) = match &sealed.state {
             State::Syncing => (
-                "Syncing…",
-                "Exchanging saved changes through the shared folder".to_string(),
+                tr!("Syncing…"),
+                tr!("Exchanging saved changes through the shared folder").to_string(),
             ),
             State::Synced if sealed.project.server.is_some() => (
-                "Sealed on the server",
-                "What you save reaches the others through your server, which cannot read it"
+                tr!("Sealed on the server"),
+                tr!("What you save reaches the others through your server, which cannot read it")
                     .to_string(),
             ),
             State::Synced => (
-                "Shared through a folder",
-                "What you save reaches the others through the folder, and theirs reaches you"
+                tr!("Shared through a folder"),
+                tr!("What you save reaches the others through the folder, and theirs reaches you")
                     .to_string(),
             ),
-            State::Failed(error) => ("Not synced", error.clone()),
+            State::Failed(error) => (tr!("Not synced"), error.clone()),
         };
         Some(
             Button::new("sealed")
@@ -601,7 +614,7 @@ fn choose_folder(
         files: false,
         directories: true,
         multiple: false,
-        prompt: Some("Choose the shared folder".into()),
+        prompt: Some(tr!("Choose the shared folder").into()),
     });
     let workspace = panel.workspace.clone();
     cx.spawn_in(window, async move |this, cx| {
@@ -615,7 +628,10 @@ fn choose_folder(
             let result = workspace.update(cx, |it, cx| then(it, path, window, cx));
             match result {
                 Ok(()) => this.problem = Default::default(),
-                Err(error) => this.problem = format!("Not possible: {error:#}").into(),
+                Err(error) => {
+                    this.problem =
+                        tr!("Not possible: {error}", error = format!("{:#}", error)).into()
+                }
             }
             cx.notify();
         })
@@ -646,7 +662,10 @@ impl SharingPanel {
                 .update(cx, |it, cx| it.join_through(&invite, None, window, cx));
             match result {
                 Ok(()) => window.close_dialog(cx),
-                Err(error) => self.problem = format!("Not possible: {error:#}").into(),
+                Err(error) => {
+                    self.problem =
+                        tr!("Not possible: {error}", error = format!("{:#}", error)).into()
+                }
             }
             return cx.notify();
         }
@@ -667,35 +686,41 @@ impl SharingPanel {
             let invite = sealed.invite.clone();
             return part
                 .child(note(if sealed.project.server.is_some() {
-                    "This project is sealed on a server, which cannot read it. What you save \
+                    tr!(
+                        "This project is sealed on a server, which cannot read it. What you save \
                          reaches the others within seconds, also when you are not online at the \
                          same time. Only people with the invite can read it; send it only to \
                          people you trust, as they can change every file."
+                    )
                 } else {
-                    "This project is shared through a folder that a sync program keeps the \
+                    tr!(
+                        "This project is shared through a folder that a sync program keeps the \
                          same on everyone's computer. What you save reaches the others, and \
                          theirs reaches you, also when you are not online at the same time. Only \
                          people with the invite can read it; send it only to people you trust, \
                          as they can change every file. They need the shared folder as well."
+                    )
                 }))
                 .when(sealed.project.mailbox.is_some(), |part| {
                     let people = match sealed.people {
                         _ if !sealed.project.nearby => String::new(),
-                        0 => "Nobody else has it open right now.".into(),
-                        1 => "One other person has it open: changes go straight to them.".into(),
+                        0 => tr!("Nobody else has it open right now.").into(),
+                        1 => {
+                            tr!("One other person has it open: changes go straight to them.").into()
+                        }
                         count => {
                             format!("{count} others have it open: changes go straight to them.")
                         }
                     };
                     part.child(
                         Checkbox::new("nearby")
-                            .label("Connect to others who have it open")
-                            .tooltip(
+                            .label(tr!("Connect to others who have it open"))
+                            .tooltip(tr!(
                                 "Leaves a note in the shared folder that only people with the \
                                  invite can read, with how to reach this computer. While you \
                                  both have the project open, what you save reaches the other \
-                                 within seconds, without waiting for the sync program.",
-                            )
+                                 within seconds, without waiting for the sync program."
+                            ))
                             .checked(sealed.project.nearby)
                             .on_change(cx.listener(|this, on: &bool, _, cx| {
                                 let on = *on;
@@ -712,7 +737,7 @@ impl SharingPanel {
                             Button::new("copy-sealed")
                                 .small()
                                 .primary()
-                                .label("Copy invite")
+                                .label(tr!("Copy invite"))
                                 .on_click(move |_, _, cx| {
                                     cx.write_to_clipboard(ClipboardItem::new_string(
                                         invite.clone(),
@@ -722,7 +747,7 @@ impl SharingPanel {
                         .child(
                             Button::new("sync-sealed")
                                 .small()
-                                .label("Sync now")
+                                .label(tr!("Sync now"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.workspace.update(cx, Workspace::sync_sealed);
                                 })),
@@ -732,14 +757,14 @@ impl SharingPanel {
                                 .small()
                                 .ghost()
                                 .label(if sealed.is_rotation_sure {
-                                    "New key: send it to all who stay"
+                                    tr!("New key: send it to all who stay")
                                 } else {
-                                    "Change the key…"
+                                    tr!("Change the key…")
                                 })
-                                .tooltip(
+                                .tooltip(tr!(
                                     "To shut someone out. They keep what they have, but see \
-                                     nothing new. Everyone else needs the new invite.",
-                                )
+                                     nothing new. Everyone else needs the new invite."
+                                ))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.workspace.update(cx, |it, cx| {
                                         let Some(sealed) = &mut it.sealed else { return };
@@ -758,7 +783,7 @@ impl SharingPanel {
                             Button::new("stop-sealed")
                                 .small()
                                 .ghost()
-                                .label("Stop sharing it")
+                                .label(tr!("Stop sharing it"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.workspace.update(cx, |it, cx| {
                                         let folder = it.folder.clone();
@@ -768,9 +793,10 @@ impl SharingPanel {
                                                 .retain(|it| Some(&it.folder) != folder.as_ref());
                                         });
                                         it.sealed = None;
-                                        it.status =
+                                        it.status = tr!(
                                             "This copy is not shared any more. It stays as it is."
-                                                .into();
+                                        )
+                                        .into();
                                         cx.notify();
                                     });
                                 })),
@@ -780,16 +806,16 @@ impl SharingPanel {
         if workspace.folder.is_none() {
             return part;
         }
-        part.child(note(
+        part.child(note(tr!(
             "Or share it through a folder that Nextcloud, Syncthing, Dropbox or the like keeps \
              the same for everyone. Nobody needs to be online at the same time, and only people \
-             with your invite can read it. Changes arrive when the folder is synced.",
-        ))
+             with your invite can read it. Changes arrive when the folder is synced."
+        )))
         .child(
             div().flex().child(
                 Button::new("share-sealed")
                     .small()
-                    .label("Share through a folder…")
+                    .label(tr!("Share through a folder…"))
                     .on_click(cx.listener(|this, _, window, cx| {
                         choose_folder(
                             this,

@@ -192,7 +192,7 @@ impl Session {
             this.update(cx, |this, cx| match result {
                 Ok(Ok(Reply::Kept(kept))) => cx.emit(SessionEvent::Kept(kept)),
                 Ok(Err(error)) => this.end(format!("{error:#}").into(), cx),
-                _ => this.end("The server gave no useful answer".into(), cx),
+                _ => this.end(tr!("The server gave no useful answer").into(), cx),
             })
             .ok();
         }));
@@ -533,8 +533,10 @@ impl Session {
             }
             Event::Anonymous => {
                 self.problem = Some(
-                    "Another session of yours is open. Friends only recognize you in that one."
-                        .into(),
+                    tr!(
+                        "Another session of yours is open. Friends only recognize you in that one."
+                    )
+                    .into(),
                 );
             }
             Event::Joined(peer) => {
@@ -542,7 +544,13 @@ impl Session {
                     let person = self.asking.remove(index);
                     self.people.push(person);
                     if let Err(error) = self.welcome(peer, cx) {
-                        self.problem = Some(format!("Cannot send the project: {error:#}").into());
+                        self.problem = Some(
+                            tr!(
+                                "Cannot send the project: {error}",
+                                error = format!("{:#}", error)
+                            )
+                            .into(),
+                        );
                     }
                 }
             }
@@ -1067,7 +1075,13 @@ impl Session {
             Ok(true) => cx.emit(SessionEvent::Files),
             Ok(_) => {}
             Err(error) => {
-                self.problem = Some(format!("Cannot write a file: {error:#}").into());
+                self.problem = Some(
+                    tr!(
+                        "Cannot write a file: {error}",
+                        error = format!("{:#}", error)
+                    )
+                    .into(),
+                );
                 cx.notify();
             }
         }
@@ -1135,7 +1149,7 @@ pub(crate) fn new_folder(parent: &Path, project: &str) -> Result<PathBuf> {
         .take(80)
         .collect();
     let name = match name.trim() {
-        "" => "Shared project",
+        "" => tr!("Shared project"),
         name => name,
     };
     std::fs::create_dir_all(parent)?;

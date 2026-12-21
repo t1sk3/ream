@@ -200,7 +200,7 @@ impl Builder {
                 if program == Program::Lua {
                     problems.push(Problem {
                         is_error: false,
-                        message: "Tectonic cannot run LuaLaTeX and used XeLaTeX".into(),
+                        message: tr!("Tectonic cannot run LuaLaTeX and used XeLaTeX").into(),
                         hints: vec!["install TeX Live to use LuaLaTeX".into()],
                         place: None,
                     });
@@ -413,11 +413,13 @@ fn magic_comment<'a>(source: &'a str, keys: &[&str]) -> Option<&'a str> {
 }
 
 /// Tectonic stops at the first error and reports it on the console.
-const NEEDS_BIBER: &str = "The bibliography needs Biber in the version that fits Tectonic";
+fn needs_biber_message() -> &'static str {
+    tr!("The bibliography needs Biber in the version that fits Tectonic")
+}
 
 /// Whether the message says that Biber is missing or does not fit.
 pub fn needs_biber(message: &str) -> bool {
-    message == NEEDS_BIBER
+    message == needs_biber_message()
 }
 
 fn parse_tectonic(console: &str, log: &str, has_biber: bool) -> Vec<Problem> {
@@ -439,13 +441,13 @@ fn parse_tectonic(console: &str, log: &str, has_biber: bool) -> Vec<Problem> {
         }
         let mut message = message.to_string();
         if message.starts_with("can't open path") && message.contains("\".bcf") {
-            message = "Tectonic cannot use Biber if the file name has spaces".into();
+            message = tr!("Tectonic cannot use Biber if the file name has spaces").into();
         }
         if message == "Undefined control sequence"
             && let Some((_, rest)) = log.split_once("! Undefined control sequence.\n")
             && let Some(command) = undefined_command(rest.lines().next())
         {
-            message = format!("Undefined command {command}");
+            message = tr!("Undefined command {command}", command = command);
         }
         problems.push(Problem {
             is_error: true,
@@ -471,7 +473,10 @@ fn parse_tectonic(console: &str, log: &str, has_biber: bool) -> Vec<Problem> {
             let hint = format!("on Fedora, RHEL and Arch Linux, install the package {package}");
             problems.push(Problem {
                 is_error: true,
-                message: format!("Biber needs {library}, which is not on this system"),
+                message: tr!(
+                    "Biber needs {library}, which is not on this system",
+                    library = library
+                ),
                 hints: (!package.is_empty()).then_some(hint).into_iter().collect(),
                 place: None,
             });
@@ -484,10 +489,10 @@ fn parse_tectonic(console: &str, log: &str, has_biber: bool) -> Vec<Problem> {
                 .iter()
                 .any(|it| it.contains("biblatex control file version"));
             let reasons = match reasons.as_slice() {
-                _ if is_unfit && !has_biber => vec![NEEDS_BIBER],
+                _ if is_unfit && !has_biber => vec![needs_biber_message()],
                 [] if !problems.is_empty() => Vec::new(),
-                [] if has_biber => vec!["Biber failed to make the bibliography"],
-                [] => vec![NEEDS_BIBER],
+                [] if has_biber => vec![tr!("Biber failed to make the bibliography")],
+                [] => vec![needs_biber_message()],
                 _ => reasons,
             };
             problems.extend(reasons.into_iter().map(|reason| Problem {
@@ -535,7 +540,7 @@ fn parse_log(log: &str) -> Vec<Problem> {
             if message == "Undefined control sequence."
                 && let Some(command) = undefined_command(lines.peek().copied())
             {
-                message = format!("Undefined command {command}");
+                message = tr!("Undefined command {command}", command = command);
             }
             Problem {
                 is_error: true,

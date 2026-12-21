@@ -19,6 +19,7 @@ regex.workspace = true
 ream-agents.workspace = true
 ream-collab.workspace = true
 ream-language.workspace = true
+ream-i18n.workspace = true
 ream-project.workspace = true
 ream-toolchain.workspace = true
 ream-typeset.workspace = true

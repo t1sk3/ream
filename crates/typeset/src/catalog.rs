@@ -94,7 +94,10 @@ impl Catalog {
             if age.is_none() {
                 return Err(error);
             }
-            problem = Some(format!("This list may be old: {error:#}"));
+            problem = Some(tr!(
+                "This list may be old: {error}",
+                error = format!("{:#}", error)
+            ));
         }
         let text = fs::read(file)?;
         let own = Version::parse(Tool::Typst.version())?;

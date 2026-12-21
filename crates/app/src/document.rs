@@ -163,8 +163,8 @@ impl Document {
     pub fn title(&self) -> SharedString {
         match self.path().and_then(Path::file_name) {
             Some(name) => name.to_string_lossy().into_owned().into(),
-            None if self.number > 1 => format!("Untitled {}", self.number).into(),
-            None => "Untitled".into(),
+            None if self.number > 1 => tr!("Untitled {number}", number = self.number).into(),
+            None => tr!("Untitled").into(),
         }
     }
 
@@ -214,7 +214,7 @@ impl Document {
     pub fn save(&mut self, cx: &mut Context<Self>) -> io::Result<()> {
         let text = self.text(cx);
         let Some(file) = &self.file else {
-            return Err(io::Error::other("the document has no file yet"));
+            return Err(io::Error::other(tr!("the document has no file yet")));
         };
         file.save(&text)?;
         self.saved = text;
@@ -247,7 +247,7 @@ impl Document {
         cx: &mut Context<Self>,
     ) -> io::Result<()> {
         let Some(file) = &self.file else {
-            return Err(io::Error::other("the document has no file yet"));
+            return Err(io::Error::other(tr!("the document has no file yet")));
         };
         file.save(text)?;
         self.saved = text.to_string();

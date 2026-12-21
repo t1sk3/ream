@@ -119,11 +119,11 @@ fn problem(keys: &Keystroke, cx: &App) -> Option<SharedString> {
         && keys.key[1..].bytes().all(|it| it.is_ascii_digit());
     if !(held.control || held.platform || held.alt || is_function_key) {
         let key = if cfg!(target_os = "macos") {
-            "Command"
+            tr!("Command")
         } else {
-            "Ctrl"
+            tr!("Ctrl")
         };
-        return Some(format!("Hold {key} or Alt too, or use a function key.").into());
+        return Some(tr!("Hold {key} or Alt too, or use a function key.", key = key).into());
     }
     let needed: [&dyn Action; 5] = [&Copy, &Cut, &Paste, &SelectAll, &Undo];
     let mut library = cx.global::<Defaults>().library.iter();

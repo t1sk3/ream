@@ -59,7 +59,8 @@ pub struct Git {
 
 impl Git {
     pub fn new(folder: &Path) -> Result<Self> {
-        let program = on_path("git").context("Git is not installed. Get it from git-scm.com")?;
+        let program =
+            on_path("git").context(tr!("Git is not installed. Get it from git-scm.com"))?;
         Ok(Self {
             program,
             folder: folder.to_path_buf(),
@@ -188,7 +189,7 @@ impl Git {
         for (key, value) in [("user.name", name), ("user.email", email)] {
             ensure!(
                 !value.trim().is_empty(),
-                "Fill in both your name and your email address"
+                tr!("Fill in both your name and your email address")
             );
             self.run(&["config", "--global", key, value.trim()], b"")?;
         }
@@ -197,8 +198,8 @@ impl Git {
 
     /// Keeps these files as they are now. Whatever else was staged stays so.
     pub fn commit(&self, changes: &[Change], message: &str, is_merging: bool) -> Result<()> {
-        ensure!(!message.trim().is_empty(), "Say what you changed");
-        ensure!(!changes.is_empty(), "Choose at least one file");
+        ensure!(!message.trim().is_empty(), tr!("Say what you changed"));
+        ensure!(!changes.is_empty(), tr!("Choose at least one file"));
         for change in changes.iter().filter(|it| it.kind == Kind::Conflict) {
             let text = fs::read(self.folder.join(&change.path)).unwrap_or_default();
             let text = String::from_utf8_lossy(&text);
@@ -235,7 +236,10 @@ impl Git {
 
     fn add_remote(&self, address: &str) -> Result<()> {
         let address = address.trim();
-        ensure!(!address.is_empty(), "Paste the address of the repository");
+        ensure!(
+            !address.is_empty(),
+            tr!("Paste the address of the repository")
+        );
         self.run(&["remote", "add", "--", "origin", address], b"")?;
         Ok(())
     }
@@ -243,7 +247,7 @@ impl Git {
     /// Pushes for the first time, to `address`.
     pub fn publish(&self, address: &str) -> Result<()> {
         self.add_remote(address)?;
-        let status = self.status()?.context("There are no versions here")?;
+        let status = self.status()?.context(tr!("There are no versions here"))?;
         self.push(&status).inspect_err(|_| {
             // So that another address can be tried.
             self.run(&["remote", "remove", "origin"], b"").ok();
@@ -254,13 +258,16 @@ impl Git {
         if status.upstream.is_some() {
             return self.run(&["push", "--quiet"], b"").map(|_| ());
         }
-        let branch = status.branch.as_deref().context("No branch is in use")?;
+        let branch = status
+            .branch
+            .as_deref()
+            .context(tr!("No branch is in use"))?;
         let remotes = &status.remotes;
         let origin = remotes
             .iter()
             .find(|it| *it == "origin")
             .or(remotes.first());
-        let remote = origin.context("There is no address to push to")?;
+        let remote = origin.context(tr!("There is no address to push to"))?;
         let arguments = ["push", "--quiet", "--set-upstream", "--", remote, branch];
         self.run(&arguments, b"").map(|_| ())
     }
@@ -273,10 +280,10 @@ impl Git {
             return Ok(());
         }
         if self.status()?.is_some_and(|it| it.is_merging) {
-            bail!(
+            bail!(tr!(
                 "Some files changed here and elsewhere. Choose between <<<<<<< and >>>>>>> \
                  in them, and then commit"
-            );
+            ));
         }
         bail!("{}", problem(&output))
     }
@@ -292,18 +299,20 @@ fn problem(output: &Output) -> String {
     };
     let needs_password = ["terminal prompts disabled", "could not read Username"];
     if needs_password.iter().any(|it| text.contains(it)) {
-        return "Git needs to sign in there. Do that once in a terminal, or use an address \
+        return tr!(
+            "Git needs to sign in there. Do that once in a terminal, or use an address \
                 that works with your SSH key"
-            .into();
+        )
+        .into();
     }
     if text.contains("[rejected]") {
-        return "Others pushed something that is not here yet. Pull first".into();
+        return tr!("Others pushed something that is not here yet. Pull first").into();
     }
     let lines = text.lines().map(str::trim);
     let lines = lines.filter(|it| !it.is_empty() && !it.starts_with("hint:"));
     let lines: Vec<_> = lines.take(6).collect();
     match lines[..] {
-        [] => "Git failed and did not say why".into(),
+        [] => tr!("Git failed and did not say why").into(),
         _ => lines.join(" "),
     }
 }

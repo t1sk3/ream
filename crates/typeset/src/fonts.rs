@@ -151,7 +151,7 @@ pub fn sample(file: &Path) -> Result<(Vec<u8>, String)> {
     fs::create_dir(&folder)?;
     fs::copy(file, folder.join(name))?;
     let fonts: Vec<_> = fonts::scan(&folder).map(|it| it.1).collect();
-    ensure!(!fonts.is_empty(), "Typst cannot read this font");
+    ensure!(!fonts.is_empty(), tr!("Typst cannot read this font"));
     let mut names: Vec<_> = fonts.iter().map(|it| it.family.clone()).collect();
     names.dedup();
     let mut text = "#set page(width: 18cm, height: auto, margin: 1cm)\n".to_string();

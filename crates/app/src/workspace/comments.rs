@@ -66,7 +66,13 @@ impl Workspace {
                 self.comments.problem = None;
             }
             Err(error) => {
-                self.comments.problem = Some(format!("Cannot read the comments: {error:#}").into());
+                self.comments.problem = Some(
+                    tr!(
+                        "Cannot read the comments: {error}",
+                        error = format!("{:#}", error)
+                    )
+                    .into(),
+                );
             }
         }
         self.mark_all_comments(cx);
@@ -152,7 +158,11 @@ impl Workspace {
         if let (Some(root), None) = (&self.folder, &self.comments.problem)
             && let Err(error) = self.comments.all.save(root)
         {
-            self.status = format!("Cannot save the comments: {error:#}").into();
+            self.status = tr!(
+                "Cannot save the comments: {error}",
+                error = format!("{:#}", error)
+            )
+            .into();
         }
     }
 
@@ -244,7 +254,7 @@ impl Workspace {
         let document = document.read(cx);
         let file = document.path().and_then(|it| self.comment_file(it));
         let Some(file) = file else {
-            self.status = "Only files in an open folder can have comments".into();
+            self.status = tr!("Only files in an open folder can have comments").into();
             return cx.notify();
         };
         let text = document.text(cx);
@@ -256,7 +266,7 @@ impl Workspace {
             range
         };
         if range.is_empty() {
-            self.status = "Select the text to comment on".into();
+            self.status = tr!("Select the text to comment on").into();
             return cx.notify();
         }
         if self.comments.panel.is_none() {
@@ -306,7 +316,8 @@ impl Workspace {
             Target::Answer(id) => {
                 let comment = self.comments.all.get(*id);
                 let comment = comment.filter(|it| it.state != State::Removed);
-                let comment = comment.ok_or_else(|| anyhow::anyhow!("The comment was deleted"))?;
+                let comment =
+                    comment.ok_or_else(|| anyhow::anyhow!(tr!("The comment was deleted")))?;
                 Comment {
                     notes: vec![note],
                     ..comment.clone()
@@ -353,7 +364,7 @@ fn author(cx: &App) -> String {
         return name.to_string();
     }
     let account = std::env::var("USER").or_else(|_| std::env::var("USERNAME"));
-    account.unwrap_or_else(|_| "Someone".into())
+    account.unwrap_or_else(|_| tr!("Someone").into())
 }
 
 /// Without the space around it.
@@ -375,7 +386,7 @@ fn line_at(text: &str, offset: usize) -> Range<usize> {
 fn age(time: u64) -> String {
     let minutes = now().saturating_sub(time) / 60_000;
     let (count, unit) = match minutes {
-        0 => return "just now".into(),
+        0 => return tr!("just now").into(),
         1..60 => return format!("{minutes} min ago"),
         60..1440 => (minutes / 60, "hour"),
         _ => (minutes / 1440, "day"),
@@ -408,7 +419,7 @@ impl CommentPanel {
             TextareaState::new(window, cx)
                 .auto_grow(2, 8)
                 .submit_on_enter(true)
-                .placeholder("Write a comment")
+                .placeholder(tr!("Write a comment"))
         });
         let subscriptions = [
             cx.subscribe_in(&input, window, |this, _, event, window, cx| {
@@ -446,7 +457,7 @@ impl CommentPanel {
         let is_done = workspace.update(cx, |it, cx| match it.submit_comment(target, &text, cx) {
             Ok(()) => true,
             Err(error) => {
-                it.status = format!("Not added: {error:#}").into();
+                it.status = tr!("Not added: {error}", error = format!("{:#}", error)).into();
                 false
             }
         });
@@ -477,14 +488,14 @@ impl CommentPanel {
                         Button::new("cancel-comment")
                             .xsmall()
                             .ghost()
-                            .label("Cancel")
+                            .label(tr!("Cancel"))
                             .on_click(cx.listener(|this, _, window, cx| this.stop(window, cx))),
                     )
                     .child(
                         Button::new("add-comment")
                             .xsmall()
                             .primary()
-                            .label("Add")
+                            .label(tr!("Add"))
                             .on_click(cx.listener(|this, _, window, cx| this.submit(window, cx))),
                     ),
             )
@@ -516,19 +527,19 @@ impl CommentPanel {
         let buttons = div()
             .flex()
             .gap_1()
-            .child(
-                act("answer", "Answer").on_click(cx.listener(move |this, _, window, cx| {
+            .child(act("answer", tr!("Answer")).on_click(cx.listener(
+                move |this, _, window, cx| {
                     cx.stop_propagation();
                     this.write(Target::Answer(id), window, cx);
-                })),
-            )
+                },
+            )))
             .when(!is_viewer, |row| {
                 row.child(if is_open {
-                    act("resolve", "Resolve").on_click(set(State::Resolved))
+                    act("resolve", tr!("Resolve")).on_click(set(State::Resolved))
                 } else {
-                    act("reopen", "Open again").on_click(set(State::Open))
+                    act("reopen", tr!("Open again")).on_click(set(State::Open))
                 })
-                .child(act("delete", "Delete").on_click(set(State::Removed)))
+                .child(act("delete", tr!("Delete")).on_click(set(State::Removed)))
             });
         let is_target = matches!(self.target, Some(Target::Answer(it)) if it == id);
         let quote = comment.quote.lines().next().unwrap_or_default().to_string();
@@ -544,7 +555,11 @@ impl CommentPanel {
             .border_color(theme.border)
             .when(!is_open, |card| card.opacity(0.6))
             .hover(|card| card.bg(theme.muted))
-            .reachable(gpui_kit::Role::Button, format!("Comment on “{quote}”"), cx)
+            .reachable(
+                gpui_kit::Role::Button,
+                tr!("Comment on “{quote}”", quote = quote),
+                cx,
+            )
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.workspace
                     .update(cx, |it, cx| it.show_comment(id, window, cx))
@@ -564,7 +579,7 @@ impl CommentPanel {
                     div()
                         .text_xs()
                         .text_color(muted)
-                        .child("This text is no longer in the file."),
+                        .child(tr!("This text is no longer in the file.")),
                 )
             })
             .children(notes)
@@ -660,11 +675,11 @@ impl Render for CommentPanel {
                     .py_2()
                     .flex()
                     .items_center()
-                    .child(div().flex_1().child(note("Comments".into())))
+                    .child(div().flex_1().child(note(tr!("Comments").into())))
                     .child(
                         Button::new("new-comment")
                             .xsmall()
-                            .label("Comment on selection")
+                            .label(tr!("Comment on selection"))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 let workspace = this.workspace.clone();
                                 // It changes this panel, which is in use now.
@@ -710,16 +725,18 @@ impl Render for CommentPanel {
                     .children(cards)
                     .when(is_empty, |list| {
                         list.child(note(
-                            "No comments in this file. Select some text to comment on it. \
+                            tr!(
+                                "No comments in this file. Select some text to comment on it. \
                              Comments are kept in the project, in .ream/comments.json."
-                                .into(),
+                            )
+                            .into(),
                         ))
                     })
                     .when(resolved > 0, |list| {
                         let label = if self.shows_resolved {
-                            "Hide resolved".to_string()
+                            tr!("Hide resolved").to_string()
                         } else {
-                            format!("Show resolved: {resolved}")
+                            tr!("Show resolved: {resolved}", resolved = resolved)
                         };
                         list.child(
                             Button::new("resolved")
@@ -733,7 +750,7 @@ impl Render for CommentPanel {
                         )
                     })
                     .when(!others.is_empty(), |list| {
-                        list.child(note("In other files".into()).mt(px(8.)))
+                        list.child(note(tr!("In other files").into()).mt(px(8.)))
                             .children(others)
                     }),
             )

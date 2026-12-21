@@ -256,7 +256,7 @@ pub fn add_suggestions(mut menu: NativeMenu, suggestions: Option<Suggestions>) -
     };
     for word in &better {
         let label = match word.trim() {
-            "" => "Remove It".to_string(),
+            "" => tr!("Remove It").to_string(),
             word => word.to_string(),
         };
         menu = menu.menu(label, Box::new(Correct { word: word.clone() }));
@@ -266,11 +266,11 @@ pub fn add_suggestions(mut menu: NativeMenu, suggestions: Option<Suggestions>) -
     }
     let menu = match kind {
         Kind::Spelling(word) => {
-            let label = format!("Add “{word}” to Your Words");
+            let label = tr!("Add “{word}” to Your Words", word = word);
             menu.menu(label, Box::new(Learn { word }))
         }
         Kind::Grammar(Advice { context, .. }) => {
-            menu.menu("This Is Right", Box::new(Accept { context }))
+            menu.menu(tr!("This Is Right"), Box::new(Accept { context }))
         }
     };
     menu.separator()

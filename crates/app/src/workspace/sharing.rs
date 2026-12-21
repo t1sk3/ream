@@ -41,7 +41,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Result<()> {
         let folder = self.folder.clone();
-        let folder = folder.ok_or_else(|| anyhow::anyhow!("Open a folder first"))?;
+        let folder = folder.ok_or_else(|| anyhow::anyhow!(tr!("Open a folder first")))?;
         let open = self
             .documents
             .iter()
@@ -173,7 +173,8 @@ impl Workspace {
                 self.forget_deleted(path, window, cx);
                 self.scan_folder(cx);
                 let name = path.file_name().unwrap_or_default().to_string_lossy();
-                self.status = format!("Someone deleted {name}. It is in your trash.").into();
+                self.status =
+                    tr!("Someone deleted {name}. It is in your trash.", name = name).into();
             }
             SessionEvent::Welcomed(peer) => self.send_all_comments(Some(*peer), cx),
             SessionEvent::Comments { from, comments } => {
@@ -217,7 +218,10 @@ impl Workspace {
         }
         let root = root.display();
         self.status = if is_old {
-            format!("Joined with your copy in {root}. Changes made apart were merged.")
+            tr!(
+                "Joined with your copy in {root}. Changes made apart were merged.",
+                root = root
+            )
         } else {
             format!("Joined. Your copy is in {root}")
         }
@@ -249,9 +253,9 @@ impl Workspace {
         self.save_shared(cx);
         if let Some(open) = self.session.take() {
             open.session.update(cx, |session, cx| {
-                session.end("The session ended".into(), cx);
+                session.end(tr!("The session ended").into(), cx);
             });
-            self.status = "The session ended. Everyone keeps their copy.".into();
+            self.status = tr!("The session ended. Everyone keeps their copy.").into();
             cx.notify();
         }
     }
@@ -287,7 +291,11 @@ impl Workspace {
             problem
         });
         if let Some(error) = problem {
-            self.status = format!("This file is not shared: {error:#}").into();
+            self.status = tr!(
+                "This file is not shared: {error}",
+                error = format!("{:#}", error)
+            )
+            .into();
         }
     }
 
@@ -370,8 +378,10 @@ impl Workspace {
         Some(
             Button::new("following")
                 .xsmall()
-                .label(format!("Following {name}"))
-                .tooltip("Stop following. Typing or clicking in the text does so too.")
+                .label(tr!("Following {name}", name = name))
+                .tooltip(tr!(
+                    "Stop following. Typing or clicking in the text does so too."
+                ))
                 .on_click(cx.listener(|this, _, window, cx| this.follow(None, window, cx))),
         )
     }
@@ -403,7 +413,7 @@ impl Workspace {
         let panel = cx.new(|cx| SharingPanel::new(workspace, window, cx));
         window.open_dialog(cx, move |dialog, _, _| {
             dialog
-                .title("Work together")
+                .title(tr!("Work together"))
                 .w(px(600.))
                 .child(panel.clone())
         });
@@ -422,21 +432,21 @@ impl Workspace {
                 .label(format!("{} wants to join", person.name))
         } else {
             let label = match (session.stage(), session.people()) {
-                _ if session.is_handing_over() => "Copying to your server…".to_string(),
-                (Stage::Connecting, _) => "Connecting…".to_string(),
-                (Stage::Receiving(_), _) => "Receiving the project…".to_string(),
+                _ if session.is_handing_over() => tr!("Copying to your server…").to_string(),
+                (Stage::Connecting, _) => tr!("Connecting…").to_string(),
+                (Stage::Receiving(_), _) => tr!("Receiving the project…").to_string(),
                 (Stage::Live, [_]) if session.is_on_server() => {
-                    "On the server, nobody else here".to_string()
+                    tr!("On the server, nobody else here").to_string()
                 }
-                (Stage::Live, [_]) => "Shared, nobody else here".to_string(),
+                (Stage::Live, [_]) => tr!("Shared, nobody else here").to_string(),
                 (Stage::Live, people) => {
                     let others = people.iter().filter(|it| it.id != session.me());
                     let names: Vec<_> = others.map(|it| it.name.as_str()).collect();
                     let names = names.join(", ");
                     if session.is_viewer() {
-                        format!("Only viewing, with {names}")
+                        tr!("Only viewing, with {names}", names = names)
                     } else {
-                        format!("With {names}")
+                        tr!("With {names}", names = names)
                     }
                 }
             };
@@ -480,7 +490,7 @@ impl SharingPanel {
             }),
             name: cx.new(|cx| {
                 InputState::new(window, cx)
-                    .placeholder("Your name, as others see it")
+                    .placeholder(tr!("Your name, as others see it"))
                     .default_value(name)
             }),
             invite: cx.new(|cx| InputState::new(window, cx).placeholder("ream-…")),
@@ -493,7 +503,7 @@ impl SharingPanel {
     pub(super) fn start(&mut self, how: Start, window: &mut Window, cx: &mut Context<Self>) {
         let name = self.name.read(cx).value().trim().to_string();
         if name.is_empty() {
-            self.problem = "Enter your name first".into();
+            self.problem = tr!("Enter your name first").into();
             return cx.notify();
         }
         if cx.global::<Settings>().name != name {
@@ -521,7 +531,7 @@ impl SharingPanel {
             None => workspace.share_folder(&name, window, cx),
         });
         self.problem = result.err().map_or_else(SharedString::default, |error| {
-            format!("Not possible: {error:#}").into()
+            tr!("Not possible: {error}", error = format!("{:#}", error)).into()
         });
         cx.notify();
     }
@@ -543,7 +553,7 @@ impl SharingPanel {
                 .into_any_element();
         }
         let folder = workspace.folder.as_ref().and_then(|it| it.file_name());
-        let label = folder.map(|it| format!("Share “{}”", it.to_string_lossy()));
+        let label = folder.map(|it| tr!("Share “{folder}”", folder = it.to_string_lossy()));
         let muted = cx.theme().muted_foreground;
         let note = |text: String| div().text_sm().text_color(muted).child(text);
         let problem = if self.problem.is_empty() {
@@ -557,9 +567,11 @@ impl SharingPanel {
             .gap_3()
             .child(Input::new(&self.name))
             .child(note(
-                "Share the open folder. People need your invite and your approval, and get a \
+                tr!(
+                    "Share the open folder. People need your invite and your approval, and get a \
                  copy of all files. You decide who can edit them. Hidden files stay out."
-                    .into(),
+                )
+                .into(),
             ))
             .child(match label {
                 Some(label) => Button::new("share")
@@ -569,7 +581,7 @@ impl SharingPanel {
                         cx.listener(|this, _, window, cx| this.start(Start::Share, window, cx)),
                     )
                     .into_any_element(),
-                None => note("Open a folder to share it.".into()).into_any_element(),
+                None => note(tr!("Open a folder to share it.").into()).into_any_element(),
             })
             .child(if self.shows_relay {
                 div()
@@ -577,9 +589,11 @@ impl SharingPanel {
                     .flex_col()
                     .gap_1()
                     .child(note(
-                        "Your own iroh relay, for connections that cannot be direct. Leave it \
+                        tr!(
+                            "Your own iroh relay, for connections that cannot be direct. Leave it \
                          empty to use public ones."
-                            .into(),
+                        )
+                        .into(),
                     ))
                     .child(Input::new(&self.relay))
                     .into_any_element()
@@ -587,7 +601,7 @@ impl SharingPanel {
                 Button::new("relay")
                     .small()
                     .ghost()
-                    .label("Use your own relay…")
+                    .label(tr!("Use your own relay…"))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.shows_relay = true;
                         cx.notify();
@@ -595,16 +609,16 @@ impl SharingPanel {
                     .into_any_element()
             })
             .child(div().border_t_1().border_color(cx.theme().border))
-            .child(note(format!(
-                "Or join someone. The copy goes into {}, unless you have one from before.",
-                default_folder().display()
+            .child(note(tr!(
+                "Or join someone. The copy goes into {folder}, unless you have one from before.",
+                folder = default_folder().display()
             )))
             .child(
                 div()
                     .flex()
                     .gap_2()
                     .child(div().flex_1().child(Input::new(&self.invite)))
-                    .child(Button::new("join").label("Join").on_click(
+                    .child(Button::new("join").label(tr!("Join")).on_click(
                         cx.listener(|this, _, window, cx| this.start(Start::Join, window, cx)),
                     )),
             )
@@ -631,27 +645,35 @@ impl SharingPanel {
         let note = |text: String| div().text_sm().text_color(muted).child(text);
         let hint = match (state.stage(), is_host) {
             _ if state.is_handing_over() => {
-                "Copying the project to your server. It is yours to use in a moment…".into()
+                tr!("Copying the project to your server. It is yours to use in a moment…").into()
             }
-            (Stage::Connecting, true) => "Looking for a way that others can reach you…".into(),
-            (Stage::Connecting, false) => "Waiting until the host lets you in…".into(),
-            (Stage::Receiving(count), _) => format!("Receiving the project: {count} files"),
-            (Stage::Live, true) if state.renewed_invites() > 0 => format!(
-                "This is a new invite ({}), and the one before no longer works. Those already \
+            (Stage::Connecting, true) => tr!("Looking for a way that others can reach you…").into(),
+            (Stage::Connecting, false) => tr!("Waiting until the host lets you in…").into(),
+            (Stage::Receiving(count), _) => {
+                trn!(
+                    *count,
+                    "Receiving the project: {n} file",
+                    "Receiving the project: {n} files"
+                )
+            }
+            (Stage::Live, true) if state.renewed_invites() > 0 => tr!(
+                "This is a new invite ({number}), and the one before no longer works. Those already \
                  in stay.",
-                state.renewed_invites() + 1
+                number = state.renewed_invites() + 1
             ),
-            (Stage::Live, true) => {
+            (Stage::Live, true) => tr!(
                 "Send this invite only to people you trust: they can read and change every \
                  file. It works until you stop sharing, and contains the network address of \
                  this computer."
-                    .into()
-            }
+            )
+            .into(),
             (Stage::Live, false) if state.is_on_server() => server::describe(state).into(),
             (Stage::Live, false) if state.is_viewer() => {
-                "You can look at everything. To change something, ask the host.".into()
+                tr!("You can look at everything. To change something, ask the host.").into()
             }
-            (Stage::Live, false) => "You have a copy of the project and edit it together.".into(),
+            (Stage::Live, false) => {
+                tr!("You have a copy of the project and edit it together.").into()
+            }
         };
         let invite = state.invite().filter(|_| !state.is_handing_over());
         let invite = invite.cloned().map(|invite| {
@@ -672,8 +694,10 @@ impl SharingPanel {
                     let session = session.clone();
                     Button::new("renew-invite")
                         .small()
-                        .label("New invite")
-                        .tooltip("The invite you sent stops working. Those already in stay")
+                        .label(tr!("New invite"))
+                        .tooltip(tr!(
+                            "The invite you sent stops working. Those already in stay"
+                        ))
                         .on_click(move |_, _, cx| {
                             session.update(cx, |session, cx| {
                                 if let Err(error) = session.renew_invite(cx) {
@@ -686,7 +710,7 @@ impl SharingPanel {
                     Button::new("copy")
                         .small()
                         .primary()
-                        .label("Copy invite")
+                        .label(tr!("Copy invite"))
                         .on_click(move |_, _, cx| {
                             cx.write_to_clipboard(ClipboardItem::new_string(invite.to_string()));
                         }),
@@ -722,21 +746,21 @@ impl SharingPanel {
                     .child(
                         Button::new(("refuse", person.id))
                             .small()
-                            .label("Decline")
+                            .label(tr!("Decline"))
                             .on_click(act(Session::refuse)),
                     )
                     .child(
                         Button::new(("admit-viewer", person.id))
                             .small()
-                            .label("Only to view")
-                            .tooltip("They see everything and can chat, but change nothing")
+                            .label(tr!("Only to view"))
+                            .tooltip(tr!("They see everything and can chat, but change nothing"))
                             .on_click(act(|it, id, cx| it.admit(id, Role::Viewer, cx))),
                     )
                     .child(
                         Button::new(("admit", person.id))
                             .small()
                             .primary()
-                            .label("Let in")
+                            .label(tr!("Let in"))
                             .on_click(act(|it, id, cx| it.admit(id, Role::Editor, cx))),
                     )
             })
@@ -762,7 +786,11 @@ impl SharingPanel {
             )
             .child(
                 Button::new("end")
-                    .label(if is_host { "Stop sharing" } else { "Leave" })
+                    .label(if is_host {
+                        tr!("Stop sharing")
+                    } else {
+                        tr!("Leave")
+                    })
                     .on_click(move |_, _, cx| {
                         workspace.update(cx, Workspace::end_session);
                     }),
@@ -789,21 +817,23 @@ impl SharingPanel {
         });
         let workspace = self.workspace.clone();
         let file = file.map(|button| {
-            button.tooltip("Go there").on_click(move |_, window, cx| {
-                window.close_dialog(cx);
-                let workspace = workspace.clone();
-                // Closing gives the focus back first.
-                window.defer(cx, move |window, cx| {
-                    workspace.update(cx, |it, cx| it.go_to_person(id, window, cx));
-                });
-            })
+            button
+                .tooltip(tr!("Go there"))
+                .on_click(move |_, window, cx| {
+                    window.close_dialog(cx);
+                    let workspace = workspace.clone();
+                    // Closing gives the focus back first.
+                    window.defer(cx, move |window, cx| {
+                        workspace.update(cx, |it, cx| it.go_to_person(id, window, cx));
+                    });
+                })
         });
         let follow = (!is_me).then(|| {
             let workspace = self.workspace.clone();
             Button::new(("follow", id))
                 .small()
-                .label("Follow")
-                .tooltip("Go wherever they go")
+                .label(tr!("Follow"))
+                .tooltip(tr!("Go wherever they go"))
                 .on_click(move |_, window, cx| {
                     window.close_dialog(cx);
                     let workspace = workspace.clone();
@@ -816,9 +846,9 @@ impl SharingPanel {
         let role = (state.is_in_charge() && !is_me).then(|| {
             let session = session.clone();
             let (label, role) = if is_viewer {
-                ("Let edit", Role::Editor)
+                (tr!("Let edit"), Role::Editor)
             } else {
-                ("Only view", Role::Viewer)
+                (tr!("Only view"), Role::Viewer)
             };
             Button::new(("role", id))
                 .small()
@@ -846,7 +876,7 @@ impl SharingPanel {
                 row.child(
                     Button::new(("remove", id))
                         .small()
-                        .label("Remove")
+                        .label(tr!("Remove"))
                         .on_click(move |_, _, cx| {
                             session.update(cx, |session, cx| session.remove(id, cx));
                         }),

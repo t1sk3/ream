@@ -101,7 +101,7 @@ impl Workspace {
                 .flex()
                 .flex_col()
                 .gap_1()
-                .child(div().px_3().text_xs().child("Recent projects"))
+                .child(div().px_3().text_xs().child(tr!("Recent projects")))
                 .children(rows),
         )
     }

@@ -73,7 +73,7 @@ impl Builder {
             let last = text.lines().rfind(|line| !line.trim().is_empty());
             problems.push(Problem {
                 is_error: true,
-                message: last.unwrap_or("Typst failed").trim().to_string(),
+                message: last.unwrap_or(tr!("Typst failed")).trim().to_string(),
                 hints: Vec::new(),
                 place: None,
             });

@@ -8,8 +8,8 @@ use std::{
 };
 
 use gpui_kit::{
-    App, AppContext as _, Context, ParentElement as _, PromptLevel, SharedString, Styled as _,
-    Window,
+    App, AppContext as _, Context, ParentElement as _, PromptButton, PromptLevel, SharedString,
+    Styled as _, Window,
     component::{
         ActiveTheme as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
@@ -39,9 +39,9 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let (title, button, name) = match &naming {
-            Naming::NewFile(_) => ("New file", "Create", String::new()),
-            Naming::NewFolder(_) => ("New folder", "Create", String::new()),
-            Naming::Rename(path) => ("Rename", "Rename", name_of(path)),
+            Naming::NewFile(_) => (tr!("New file"), tr!("Create"), String::new()),
+            Naming::NewFolder(_) => (tr!("New folder"), tr!("Create"), String::new()),
+            Naming::Rename(path) => (tr!("Rename"), tr!("Rename"), name_of(path)),
         };
         let input = cx.new(|cx| InputState::new(window, cx).default_value(name));
         let problem = Rc::new(RefCell::new(SharedString::default()));
@@ -61,7 +61,7 @@ impl Workspace {
                         let Ok(Err(error)) = result else {
                             return true;
                         };
-                        *problem.borrow_mut() = format!("Not possible: {error}").into();
+                        *problem.borrow_mut() = tr!("Not possible: {error}", error = error).into();
                         window.refresh();
                         false
                     }
@@ -79,7 +79,7 @@ impl Workspace {
                     )
                     .footer(
                         DialogFooter::new()
-                            .child(DialogClose::new().trigger(|button| button.label("Cancel")))
+                            .child(DialogClose::new().trigger(|button| button.label(tr!("Cancel"))))
                             .child(
                                 Button::new("submit")
                                     .flex_1()
@@ -106,7 +106,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> io::Result<()> {
         if self.is_viewer(cx) {
-            return Err(io::Error::other("you can only view this project"));
+            return Err(io::Error::other(tr!("you can only view this project")));
         }
         match naming {
             Naming::NewFile(folder) => {
@@ -177,14 +177,17 @@ impl Workspace {
 
     pub(super) fn delete(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         if self.is_viewer(cx) {
-            self.status = "You can only view this project".into();
+            self.status = tr!("You can only view this project").into();
             return cx.notify();
         }
         let answer = window.prompt(
             PromptLevel::Warning,
-            &format!("Move {} to the trash?", name_of(&path)),
+            &tr!("Move {path} to the trash?", path = name_of(&path)),
             None,
-            &["Move to trash", "Cancel"],
+            &[
+                PromptButton::new(tr!("Move to trash")),
+                PromptButton::cancel(tr!("Cancel")),
+            ],
             cx,
         );
         cx.spawn_in(window, async move |this, cx| {
@@ -204,9 +207,12 @@ impl Workspace {
                         this.forget_deleted(&path, window, cx);
                     }
                     Err(error) => {
-                        this.status =
-                            format!("Could not move {} to the trash: {error}", name_of(&path))
-                                .into();
+                        this.status = tr!(
+                            "Could not move {path} to the trash: {error}",
+                            path = name_of(&path),
+                            error = error
+                        )
+                        .into();
                     }
                 }
                 this.scan_folder(cx);

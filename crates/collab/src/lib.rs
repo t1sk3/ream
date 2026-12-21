@@ -1,6 +1,9 @@
 //! Shared projects: documents that merge, and the peer-to-peer connection that
 //! carries their changes. No server is needed, but one can take part.
 
+#[macro_use]
+extern crate ream_i18n;
+
 pub mod comments;
 mod identity;
 mod memory;

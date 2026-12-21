@@ -1,5 +1,8 @@
 //! Finds, downloads and removes the programs Ream works with.
 
+#[macro_use]
+extern crate ream_i18n;
+
 mod agents;
 pub mod dictionaries;
 mod downloads;
@@ -84,12 +87,12 @@ impl Tool {
 
     pub fn purpose(self) -> &'static str {
         match self {
-            Self::Typst => "Part of Ream. A project can ask for another version",
-            Self::Tectonic => "Builds LaTeX without a TeX installation",
-            Self::Biber => "Bibliographies with biblatex, when Tectonic builds them",
-            Self::Tinymist => "Completion and help for Typst",
-            Self::Texlab => "Completion and help for LaTeX",
-            Self::Node => "Runs some of the AI agents",
+            Self::Typst => tr!("Part of Ream. A project can ask for another version"),
+            Self::Tectonic => tr!("Builds LaTeX without a TeX installation"),
+            Self::Biber => tr!("Bibliographies with biblatex, when Tectonic builds them"),
+            Self::Tinymist => tr!("Completion and help for Typst"),
+            Self::Texlab => tr!("Completion and help for LaTeX"),
+            Self::Node => tr!("Runs some of the AI agents"),
         }
     }
 

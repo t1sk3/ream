@@ -157,7 +157,9 @@ impl Compiler {
                     .find_map(|point| self.place(point.span.id()?, self.world.range(point.span)?))
             });
         let package = diagnostic.span.id().and_then(|id| match id.root() {
-            VirtualRoot::Package(package) => Some(format!("This comes from {package}")),
+            VirtualRoot::Package(package) => {
+                Some(tr!("This comes from {package}", package = package))
+            }
             VirtualRoot::Project => None,
         });
         Problem {

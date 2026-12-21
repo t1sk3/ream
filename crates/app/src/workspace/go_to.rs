@@ -16,13 +16,13 @@ impl Workspace {
             return;
         };
         let editor = document.read(cx).editor.clone();
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder("Line number"));
+        let input = cx.new(|cx| InputState::new(window, cx).placeholder(tr!("Line number")));
         window.open_dialog(cx, {
             let input = input.clone();
             move |dialog, _, _| {
                 let (input, editor) = (input.clone(), editor.clone());
                 dialog
-                    .title("Go to line")
+                    .title(tr!("Go to line"))
                     .child(Input::new(&input))
                     .on_ok(move |_, window, cx| {
                         let Ok(line) = input.read(cx).value().trim().parse() else {
@@ -77,7 +77,7 @@ impl Workspace {
         match found.cloned() {
             Some((path, place)) => self.open_place(&path, &place, window, cx),
             None => {
-                self.status = "No problems".into();
+                self.status = tr!("No problems").into();
                 cx.notify();
             }
         }

@@ -72,11 +72,11 @@ impl Kind {
             _ if is_table(path) => Self::Table,
             "mp4" | "mkv" | "webm" | "mov" | "avi" | "m4v" => Self::Video,
             "mp3" | "ogg" | "opus" | "wav" | "flac" | "m4a" => Self::Sound,
-            "woff" | "woff2" => Self::Known("Font"),
-            "xlsx" | "ods" => Self::Known("Spreadsheet"),
-            "docx" | "odt" => Self::Known("Text document"),
-            "pptx" | "odp" => Self::Known("Presentation"),
-            "zip" | "gz" | "xz" | "7z" | "tar" => Self::Known("Archive"),
+            "woff" | "woff2" => Self::Known(tr!("Font")),
+            "xlsx" | "ods" => Self::Known(tr!("Spreadsheet")),
+            "docx" | "odt" => Self::Known(tr!("Text document")),
+            "pptx" | "odp" => Self::Known(tr!("Presentation")),
+            "zip" | "gz" | "xz" | "7z" | "tar" => Self::Known(tr!("Archive")),
             _ => Self::Unknown,
         }
     }
@@ -222,7 +222,13 @@ impl Viewer {
                     }
                     Err(error) => {
                         this.table = None;
-                        this.problem = Some(format!("Cannot show this file: {error:#}").into());
+                        this.problem = Some(
+                            tr!(
+                                "Cannot show this file: {error}",
+                                error = format!("{:#}", error)
+                            )
+                            .into(),
+                        );
                         this.pages.take()
                     }
                 };
@@ -299,7 +305,7 @@ impl Viewer {
         let kind = match (&self.pages, self.kind) {
             (Some(pages), _) => pages.info.clone(),
             (None, Kind::Known(name)) => name.to_string(),
-            (None, Kind::Unknown) => "Unknown kind of file".to_string(),
+            (None, Kind::Unknown) => tr!("Unknown kind of file").to_string(),
             (None, _) => return size,
         };
         format!("{kind}, {size}")
@@ -335,7 +341,7 @@ impl Viewer {
                     Button::new("as-text")
                         .ghost()
                         .xsmall()
-                        .label("Edit as text")
+                        .label(tr!("Edit as text"))
                         .on_click(cx.listener(|_, _, _, cx| cx.emit(EditAsText))),
                 )
             })
@@ -345,9 +351,9 @@ impl Viewer {
                         .ghost()
                         .xsmall()
                         .label(if is_media {
-                            "Play"
+                            tr!("Play")
                         } else {
-                            "Open in another program"
+                            tr!("Open in another program")
                         })
                         .on_click(move |_, _, cx| cx.open_with_system(&path)),
                 )
@@ -356,25 +362,25 @@ impl Viewer {
                 Button::new("reveal")
                     .ghost()
                     .xsmall()
-                    .label("Show in folder")
+                    .label(tr!("Show in folder"))
                     .on_click(move |_, _, cx| cx.reveal_path(&folder_path)),
             )
             .when(is_picture, |bar| {
                 bar.child(
-                    button("smaller", "−".into(), "Make it smaller")
+                    button("smaller", "−".into(), tr!("Make it smaller"))
                         .on_click(cx.listener(|this, _, _, cx| this.zoom_by(1. / 1.25, cx))),
                 )
                 .child(
                     button(
                         "fit",
                         format!("{:.0}%", self.zoom() * 100.),
-                        "Fit it into the window",
+                        tr!("Fit it into the window"),
                     )
                     .selected(self.zoom.is_none())
                     .on_click(cx.listener(|this, _, _, cx| this.fit(cx))),
                 )
                 .child(
-                    button("larger", "+".into(), "Make it larger")
+                    button("larger", "+".into(), tr!("Make it larger"))
                         .on_click(cx.listener(|this, _, _, cx| this.zoom_by(1.25, cx))),
                 )
             })
@@ -397,8 +403,10 @@ impl Render for Viewer {
         );
         let text = match (&self.problem, self.kind) {
             (Some(problem), _) => Some(problem.clone()),
-            (None, Kind::Known(_)) => Some("Ream cannot show this kind of file itself.".into()),
-            (None, Kind::Unknown) => Some("This file is not text.".into()),
+            (None, Kind::Known(_)) => {
+                Some(tr!("Ream cannot show this kind of file itself.").into())
+            }
+            (None, Kind::Unknown) => Some(tr!("This file is not text.").into()),
             _ => self
                 .pages
                 .as_ref()
@@ -420,7 +428,15 @@ impl Render for Viewer {
             .pages
             .as_ref()
             .filter(|it| it.count > it.shown.len())
-            .map(|it| format!("The first {} of {} pages", it.shown.len(), it.count));
+            .map(|it| {
+                let shown = it.shown.len();
+                trn!(
+                    it.count,
+                    "The first {shown} of {n} page",
+                    "The first {shown} of {n} pages",
+                    shown = shown
+                )
+            });
         let muted = cx.theme().muted_foreground;
         let view = div()
             .size_full()
@@ -483,7 +499,7 @@ fn read(path: &Path, kind: Kind, scale: f32, svg: &SvgRenderer) -> Result<Conten
             let program = program
                 .context("this needs Ghostscript. LaTeX may still be able to use the figure")?;
             let mut pages = read_pdf(eps::to_pdf(&program, path)?, scale)?;
-            pages.info = pages.info.replacen("PDF, 1 page", "EPS", 1);
+            pages.info = pages.info.replacen("PDF", "EPS", 1);
             pages
         }
         Kind::Video | Kind::Sound => read_media(path, kind, svg)?,
@@ -502,7 +518,7 @@ fn read_media(path: &Path, kind: Kind, svg: &SvgRenderer) -> Result<Pages> {
             size: None,
         }
     };
-    let name = if is_video { "Video" } else { "Sound" };
+    let name = if is_video { tr!("Video") } else { tr!("Sound") };
     let length = info.length.map(media::clock);
     let size = info.size.map(|it| format!("{} × {} pixels", it.0, it.1));
     let parts = [Some(name.to_string()), length, size];
@@ -514,7 +530,7 @@ fn read_media(path: &Path, kind: Kind, svg: &SvgRenderer) -> Result<Pages> {
         note: None,
     };
     if !is_video {
-        pages.note = Some("\"Play\" opens the sound in another program.".into());
+        pages.note = Some(tr!("\"Play\" opens the sound in another program.").into());
         return Ok(pages);
     }
     match media::still(path, info.length) {
@@ -528,7 +544,12 @@ fn read_media(path: &Path, kind: Kind, svg: &SvgRenderer) -> Result<Pages> {
             });
             pages.count = 1;
         }
-        Err(error) => pages.note = Some(format!("No still picture: {error:#}.")),
+        Err(error) => {
+            pages.note = Some(tr!(
+                "No still picture: {error}.",
+                error = format!("{:#}", error)
+            ))
+        }
     }
     Ok(pages)
 }
@@ -552,7 +573,11 @@ fn read_picture(path: &Path, kind: Kind, scale: f32, svg: &SvgRenderer) -> Resul
                 }],
                 count: 1,
                 note: None,
-                info: format!("Vector image, {width:.0} × {height:.0}"),
+                info: tr!(
+                    "Vector image, {width} × {height}",
+                    width = format!("{:.0}", width),
+                    height = format!("{:.0}", height)
+                ),
             })
         }
         Kind::Image(format) => {
@@ -591,12 +616,17 @@ fn read_pdf(bytes: Vec<u8>, scale: f32) -> Result<Pages> {
     });
     let count = sizes.len();
     let [width, height] = [width, height].map(|it| it / 72. * 25.4);
-    let plural = if count == 1 { "" } else { "s" };
     Ok(Pages {
         shown: shown.collect(),
         count,
         note: None,
-        info: format!("PDF, {count} page{plural}, {width:.0} × {height:.0} mm"),
+        info: trn!(
+            count,
+            "PDF, {n} page, {width} × {height} mm",
+            "PDF, {n} pages, {width} × {height} mm",
+            width = format!("{width:.0}"),
+            height = format!("{height:.0}")
+        ),
     })
 }
 
@@ -626,7 +656,7 @@ impl Viewer {
         .then(|| {
             let fits = self.kind.fits_into(language) || conversion(self.kind, language).is_some();
             fits.then_some(())
-                .ok_or("The compiler cannot read this format")
+                .ok_or(tr!("The compiler cannot read this format"))
         })
     }
 

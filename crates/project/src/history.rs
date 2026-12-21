@@ -260,7 +260,7 @@ impl History {
     /// Makes the project as it was. How it is now is kept first, and files
     /// that were not there go to the trash. Returns the files that changed.
     pub fn restore(&self, version: &Version) -> io::Result<Vec<PathBuf>> {
-        let before = format!("Before going back to “{}”", version.name);
+        let before = tr!("Before going back to “{name}”", name = version.name);
         self.keep(&before, true)?;
         let mut changed = Vec::new();
         for (name, difference) in self.compare(version) {

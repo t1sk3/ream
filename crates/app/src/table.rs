@@ -77,22 +77,31 @@ impl Table {
 
     pub fn info(&self) -> String {
         let (rows, columns) = (self.rows.len(), self.widths.len());
-        let cut = if self.is_cut { ", not all shown" } else { "" };
-        format!("Table, {rows} rows × {columns} columns{cut}")
+        let cut = if self.is_cut {
+            tr!(", not all shown")
+        } else {
+            ""
+        };
+        tr!(
+            "Table, {rows} rows × {columns} columns{cut}",
+            rows = rows,
+            columns = columns,
+            cut = cut
+        )
     }
 
     /// Code that puts it into a document, or why there is none.
     pub fn code_for(&self, path: &str, language: &str) -> Result<String, &'static str> {
         if self.is_ragged {
-            return Err("Its rows are not equally long");
+            return Err(tr!("Its rows are not equally long"));
         }
         match language {
             "typst" => Ok(self.typst(path)),
             "latex" if self.is_cut || self.rows.len() > MAX_LATEX_ROWS => {
-                Err("It is too long for a LaTeX table")
+                Err(tr!("It is too long for a LaTeX table"))
             }
             "latex" => Ok(self.latex()),
-            _ => Err("Open a document first"),
+            _ => Err(tr!("Open a document first")),
         }
     }
 

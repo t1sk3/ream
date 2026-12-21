@@ -260,11 +260,17 @@ fn read(
 
 /// `12 of 3,456 words`
 pub(super) fn describe(selected: Option<Count>, all: Count) -> String {
-    let words = if all.words == 1 { "word" } else { "words" };
-    let all = with_commas(all.words);
+    let count = all.words;
+    let all = with_commas(count);
     match selected {
-        Some(selected) => format!("{} of {all} {words}", with_commas(selected.words)),
-        None => format!("{all} {words}"),
+        Some(selected) => trn!(
+            count,
+            "{selected} of {all} word",
+            "{selected} of {all} words",
+            selected = with_commas(selected.words),
+            all = all
+        ),
+        None => trn!(count, "{all} word", "{all} words", all = all),
     }
 }
 
@@ -341,14 +347,14 @@ impl Render for Outline {
                     .py_1()
                     .text_sm()
                     .text_color(muted)
-                    .child("Outline"),
+                    .child(tr!("Outline")),
             )
             .child(if self.headings.is_empty() {
                 div()
                     .px_2()
                     .text_sm()
                     .text_color(muted)
-                    .child("No headings yet")
+                    .child(tr!("No headings yet"))
                     .into_any_element()
             } else {
                 rows.flex_1().min_h_0().into_any_element()

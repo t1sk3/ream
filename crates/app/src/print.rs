@@ -45,7 +45,7 @@ impl Cups {
     /// The printers that are set up, the default one first.
     pub fn printers(&self) -> Result<Vec<Printer>> {
         let names = run(Command::new(&self.lpstat).arg("-e"))
-            .context("Printing needs CUPS, which is not there")?;
+            .context(tr!("Printing needs CUPS, which is not there"))?;
         // Fails when there is none.
         let default = run(Command::new(&self.lpstat).arg("-d")).unwrap_or_default();
         let default = default
@@ -72,16 +72,16 @@ impl Cups {
             .split_whitespace()
             .skip_while(|it| *it != "is")
             .nth(1);
-        Ok(id.unwrap_or("the job").to_string())
+        Ok(id.unwrap_or(tr!("the job")).to_string())
     }
 }
 
 /// For `lp`, without the file.
 pub fn arguments(job: &Job) -> Result<Vec<String>> {
-    ensure!(!job.printer.is_empty(), "Choose a printer");
+    ensure!(!job.printer.is_empty(), tr!("Choose a printer"));
     ensure!(
         (1..=999).contains(&job.copies),
-        "Copies must be between 1 and 999"
+        tr!("Copies must be between 1 and 999")
     );
     let mut arguments = vec![
         "-d".to_string(),
@@ -122,7 +122,7 @@ pub fn tidy_pages(pages: &str) -> Result<String> {
             _ => false,
         };
         if !is_valid {
-            bail!("Write pages as 1-3, 5");
+            bail!(tr!("Write pages as 1-3, 5"));
         }
     }
     Ok(parts
@@ -140,7 +140,7 @@ pub fn print_on_windows(pdf: &Path) -> Result<()> {
     run(Command::new("powershell")
         .args(["-NoProfile", "-NonInteractive", "-Command"])
         .arg(command))
-    .context("No program here prints PDF files")?;
+    .context(tr!("No program here prints PDF files"))?;
     Ok(())
 }
 

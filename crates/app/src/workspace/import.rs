@@ -23,8 +23,8 @@ impl Workspace {
         if !self.may_write(cx) {
             return;
         }
-        let hint = "Your Zotero library is empty.";
-        let list = self.open_picker("Insert citation from Zotero", hint, window, cx);
+        let hint = tr!("Your Zotero library is empty.");
+        let list = self.open_picker(tr!("Insert citation from Zotero"), hint, window, cx);
         // Typst and biblatex know more fields.
         let format = if self.uses_biblatex(cx) {
             "biblatex"
@@ -41,7 +41,7 @@ impl Workspace {
             anyhow::Ok(choices.collect::<Vec<_>>())
         });
         list.update(cx, |list, cx| {
-            list.say("Asking Zotero…");
+            list.say(tr!("Asking Zotero…"));
             cx.spawn(async move |this, cx| {
                 let choices = reading.await;
                 this.update(cx, |this, cx| match choices {
@@ -77,7 +77,9 @@ impl Workspace {
                 let result = files.and_then(|files| this.import_files(&files, window, cx));
                 this.status = match result {
                     Ok(message) => message.into(),
-                    Err(error) => format!("Nothing imported: {error:#}").into(),
+                    Err(error) => {
+                        tr!("Nothing imported: {error}", error = format!("{:#}", error)).into()
+                    }
                 };
                 cx.notify();
             })
@@ -113,9 +115,14 @@ impl Workspace {
         let known = entries.len() - added.count;
         let known = match known {
             0 => String::new(),
-            count => format!(", {count} were there already"),
+            count => trn!(count, ", {n} was there already", ", {n} were there already"),
         };
-        Ok(format!("Sources added to {file}: {}{known}", added.count))
+        Ok(tr!(
+            "Sources added to {file}: {count}{known}",
+            file = file,
+            count = added.count,
+            known = known
+        ))
     }
 
     /// Adds a source to the project if necessary, and returns its key there.
@@ -127,7 +134,7 @@ impl Workspace {
     ) -> Result<String> {
         let (added, file) = self.add_sources(&[], &[entry], window, cx)?;
         if added.count > 0 {
-            self.status = format!("Added to {file}").into();
+            self.status = tr!("Added to {file}", file = file).into();
         }
         added.keys.into_iter().next().context("no source")
     }

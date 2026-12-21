@@ -69,7 +69,7 @@ impl Render for Question {
             .justify_center()
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
-                let cancel = this.answers.iter().position(|it| it.label() == "Cancel");
+                let cancel = this.answers.iter().position(PromptButton::is_cancel);
                 if let ("escape", Some(cancel)) = (event.keystroke.key.as_str(), cancel) {
                     cx.emit(PromptResponse(cancel));
                 }

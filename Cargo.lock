@@ -10683,6 +10683,7 @@ dependencies = [
  "lsp-types",
  "ream-agents",
  "ream-collab",
+ "ream-i18n",
  "ream-language",
  "ream-node",
  "ream-project",
@@ -10726,6 +10727,7 @@ dependencies = [
  "iroh-relay",
  "loro",
  "postcard",
+ "ream-i18n",
  "ream-project",
  "ring",
  "serde",
@@ -10733,6 +10735,15 @@ dependencies = [
  "sha2 0.11.3",
  "tempfile",
  "tokio",
+]
+
+[[package]]
+name = "ream-i18n"
+version = "1.0.0"
+dependencies = [
+ "proc-macro2",
+ "syn 2.0.119",
+ "sys-locale",
 ]
 
 [[package]]
@@ -10744,6 +10755,7 @@ dependencies = [
  "futures-executor",
  "harper-core",
  "lsp-types",
+ "ream-i18n",
  "serde",
  "serde_json",
  "spellbook",
@@ -10774,6 +10786,7 @@ name = "ream-project"
 version = "1.0.0"
 dependencies = [
  "ignore",
+ "ream-i18n",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -10791,6 +10804,7 @@ dependencies = [
  "bzip2",
  "flate2",
  "lzma-rust2",
+ "ream-i18n",
  "ring",
  "rustix",
  "rustls",
@@ -10815,6 +10829,7 @@ dependencies = [
  "hayro-svg 0.10.0",
  "image",
  "lofty",
+ "ream-i18n",
  "ream-toolchain",
  "rustix",
  "serde",

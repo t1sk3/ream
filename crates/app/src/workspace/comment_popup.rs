@@ -75,21 +75,17 @@ impl Workspace {
     pub(super) fn render_comment_popup(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let (about, place) = self.comments.popup.shown.as_ref()?;
         self.active_document()?;
-        let cards = match about {
-            About::Comments(ids) => self.render_comment_cards(ids, cx),
-            About::Grammar(remark) => {
-                let muted = cx.theme().muted_foreground;
-                let how = div().text_xs().text_color(muted);
-                vec![
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap_1()
-                        .child(remark.clone())
-                        .child(how.child("Right-click to correct it or to leave it as it is.")),
-                ]
-            }
-        };
+        let cards =
+            match about {
+                About::Comments(ids) => self.render_comment_cards(ids, cx),
+                About::Grammar(remark) => {
+                    let muted = cx.theme().muted_foreground;
+                    let how = div().text_xs().text_color(muted);
+                    vec![div().flex().flex_col().gap_1().child(remark.clone()).child(
+                        how.child(tr!("Right-click to correct it or to leave it as it is.")),
+                    )]
+                }
+            };
         if cards.is_empty() {
             return None;
         }
@@ -155,9 +151,9 @@ impl Workspace {
                         div()
                             .flex()
                             .gap_1()
-                            .child(button("popup-answer", "Answer").on_click(answer))
+                            .child(button("popup-answer", tr!("Answer")).on_click(answer))
                             .when(!is_viewer, |row| {
-                                row.child(button("popup-resolve", "Resolve").on_click(resolve))
+                                row.child(button("popup-resolve", tr!("Resolve")).on_click(resolve))
                             }),
                     )
             })

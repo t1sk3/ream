@@ -1,5 +1,8 @@
 //! Files and text edits, independent of the user interface.
 
+#[macro_use]
+extern crate ream_i18n;
+
 mod edit;
 mod folder;
 pub mod history;

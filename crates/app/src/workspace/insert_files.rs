@@ -39,13 +39,17 @@ impl Workspace {
         let title = document.read(cx).title();
         let label = match conversion(viewer.kind(), language) {
             Some(_) if viewer.kind() == Kind::Video => {
-                format!("Insert a still picture into {title}")
+                tr!("Insert a still picture into {title}", title = title)
             }
             Some(ending) => {
                 let ending = ending.to_uppercase();
-                format!("Convert to {ending} and insert into {title}")
+                tr!(
+                    "Convert to {ending} and insert into {title}",
+                    ending = ending,
+                    title = title
+                )
             }
-            None => format!("Insert into {title}"),
+            None => tr!("Insert into {title}", title = title),
         };
         let insert = cx.listener(|this, _, window, cx| this.insert_shown(window, cx));
         Some(button.primary().label(label).on_click(insert))
@@ -71,10 +75,12 @@ impl Workspace {
     fn target_for(&self, document: &Entity<Document>, cx: &App) -> Result<Target, &'static str> {
         let document = document.read(cx);
         let path = document.path();
-        let path = path.ok_or("Save the document first, so that it can find the files")?;
+        let path = path.ok_or(tr!(
+            "Save the document first, so that it can find the files"
+        ))?;
         let language = language_of(path);
         if !matches!(language, "latex" | "typst") {
-            return Err("Files can only go into LaTeX and Typst documents");
+            return Err(tr!("Files can only go into LaTeX and Typst documents"));
         }
         // LaTeX looks from the main file, Typst from the one with the code.
         let main = self.main_file_of(document, cx);
@@ -119,7 +125,7 @@ impl Workspace {
                 self.insert_from(document, vec![file], Some(folder), window, cx);
             }
             Err(error) => {
-                self.status = format!("Cannot paste the picture: {error}").into();
+                self.status = tr!("Cannot paste the picture: {error}", error = error).into();
                 cx.notify();
             }
         }
@@ -146,7 +152,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let target = match self.target_for(document, cx) {
-            _ if self.is_viewer(cx) => Err("You can only view this project"),
+            _ if self.is_viewer(cx) => Err(tr!("You can only view this project")),
             target => target,
         };
         let target = match target {
@@ -156,7 +162,7 @@ impl Workspace {
                 return cx.notify();
             }
         };
-        self.status = "Preparing the file…".into();
+        self.status = tr!("Preparing the file…").into();
         cx.notify();
         let work = cx.background_spawn(async move {
             let (mut codes, mut problems, mut others) = (Vec::new(), Vec::new(), 0);
@@ -175,9 +181,9 @@ impl Workspace {
             let (code, problems, others) = work.await;
             this.update_in(cx, |this, window, cx| {
                 this.status = if !problems.is_empty() {
-                    format!("Not inserted: {problems}").into()
+                    tr!("Not inserted: {problems}", problems = problems).into()
                 } else if others > 0 {
-                    "The file is in the project, but there is no code for such files".into()
+                    tr!("The file is in the project, but there is no code for such files").into()
                 } else {
                     "".into()
                 };
@@ -231,7 +237,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         if self.is_viewer(cx) {
-            self.status = "You can only view this project".into();
+            self.status = tr!("You can only view this project").into();
             return cx.notify();
         }
         let files = files.paths().to_vec();
@@ -239,14 +245,14 @@ impl Workspace {
             let results = files.iter().map(|it| manage::copy_into(&folder, it));
             results.filter_map(Result::err).next()
         });
-        self.status = "Copying…".into();
+        self.status = tr!("Copying…").into();
         cx.notify();
         cx.spawn(async move |this, cx| {
             let problem = copying.await;
             this.update(cx, |this, cx| {
                 this.status = match problem {
-                    Some(error) => format!("Cannot copy it: {error}").into(),
-                    None => "Copied into the project".into(),
+                    Some(error) => tr!("Cannot copy it: {error}", error = error).into(),
+                    None => tr!("Copied into the project").into(),
                 };
                 this.scan_folder(cx);
                 cx.notify();

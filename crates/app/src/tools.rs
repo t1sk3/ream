@@ -203,7 +203,10 @@ impl Tools {
                             this.releases.insert(tool, releases);
                         }
                         Err(error) => {
-                            let problem = format!("No list of versions: {error:#}");
+                            let problem = tr!(
+                                "No list of versions: {error}",
+                                error = format!("{:#}", error)
+                            );
                             this.problems.insert(Item::Tool(tool), problem.into());
                         }
                     }
@@ -253,7 +256,7 @@ impl Tools {
     fn remove_spare(&mut self, tool: Tool, cx: &mut Context<Self>) {
         let Some(toolbox) = &self.toolbox else { return };
         if let Err(error) = toolbox.remove_spare(tool) {
-            let problem = format!("Not removed: {error}").into();
+            let problem = tr!("Not removed: {error}", error = error).into();
             self.problems.insert(Item::Tool(tool), problem);
         }
         self.look();
@@ -338,7 +341,7 @@ impl Tools {
         if !self.offers.is_empty() {
             return;
         }
-        self.offers_state = "Asking the registry…".into();
+        self.offers_state = tr!("Asking the registry…").into();
         cx.notify();
         let offers = cx.background_spawn(async { offers() });
         cx.spawn(async move |this, cx| {
@@ -355,7 +358,9 @@ impl Tools {
                         this.offers_state = "".into();
                     }
                     Err(error) => {
-                        this.offers_state = format!("No list of agents: {error:#}").into();
+                        this.offers_state =
+                            tr!("No list of agents: {error}", error = format!("{:#}", error))
+                                .into();
                     }
                 }
                 cx.notify();
@@ -397,8 +402,10 @@ impl Tools {
                     }
                     Err(_) if progress.is_cancelled() => {}
                     Err(error) => {
-                        this.problems
-                            .insert(item, format!("Not installed: {error:#}").into());
+                        this.problems.insert(
+                            item,
+                            tr!("Not installed: {error}", error = format!("{:#}", error)).into(),
+                        );
                     }
                 }
                 cx.notify();
@@ -441,7 +448,7 @@ impl Tools {
         };
         if let Err(error) = removed {
             self.problems
-                .insert(item, format!("Not removed: {error}").into());
+                .insert(item, tr!("Not removed: {error}", error = error).into());
         }
         self.look();
         cx.emit(ToolsChanged);
@@ -458,9 +465,9 @@ fn describe(progress: &Progress) -> String {
         return format!("{done} of {total} packages");
     }
     match (progress.bytes(), progress.total()) {
-        (0, _) => "Installing…".into(),
+        (0, _) => tr!("Installing…").into(),
         (bytes, 0) => format!("{} MB", megabytes(bytes)),
-        (bytes, total) if bytes >= total => "Installing…".into(),
+        (bytes, total) if bytes >= total => tr!("Installing…").into(),
         (bytes, total) => format!("{} of {} MB", megabytes(bytes), megabytes(total)),
     }
 }
@@ -479,12 +486,12 @@ struct ToolList {
 }
 
 pub fn open_dialog(window: &mut Window, cx: &mut App) {
-    open_list("Programs", None, window, cx);
+    open_list(tr!("Programs"), None, window, cx);
 }
 
 /// Lets people bind a project to certain versions.
 pub fn open_versions(folder: PathBuf, window: &mut Window, cx: &mut App) {
-    open_list("Versions for this project", Some(folder), window, cx);
+    open_list(tr!("Versions for this project"), Some(folder), window, cx);
 }
 
 fn open_list(title: &'static str, folder: Option<PathBuf>, window: &mut Window, cx: &mut App) {
@@ -526,30 +533,30 @@ impl ToolList {
         let button = |label: String| Button::new(tool.name()).small().label(label);
         let mut update = None;
         let (state, button) = if tool == Tool::Typst {
-            (format!("Version {}", tool.version()), None)
+            (tr!("Version {version}", version = tool.version()), None)
         } else if let Some(progress) = tools.downloads.get(&item) {
-            let cancel = button("Cancel".into())
+            let cancel = button(tr!("Cancel").into())
                 .on_click(act(|tools, tool, _| tools.cancel(&Item::Tool(tool))));
             (describe(progress), Some(cancel))
         } else if let Some(ours) = ours {
             if let Some(newest) = newest.filter(|it| it.version > ours) {
-                let label = format!("Update to {}", newest.version);
+                let label = tr!("Update to {version}", version = newest.version);
                 let button = Button::new(SharedString::from(format!("update-{}", tool.name())));
                 let button = button.small().primary().label(label);
                 update = Some(button.on_click(act(Tools::install)));
             }
-            let remove = button("Remove".into())
+            let remove = button(tr!("Remove").into())
                 .on_click(act(|tools, tool, cx| tools.remove(Item::Tool(tool), cx)));
-            (format!("Version {ours}"), Some(remove))
+            (tr!("Version {ours}", ours = ours), Some(remove))
         } else if tools.path(tool).is_some() {
-            ("Installed on this system".into(), None)
+            (tr!("Installed on this system").into(), None)
         } else if let Some(newest) = newest {
-            let download = button(format!("Download ({} MB)", megabytes(newest.size)))
+            let download = button(tr!("Download ({size} MB)", size = megabytes(newest.size)))
                 .primary()
                 .on_click(act(Tools::install));
             (String::new(), Some(download))
         } else {
-            ("Not available for this computer".into(), None)
+            (tr!("Not available for this computer").into(), None)
         };
         let muted = cx.theme().muted_foreground;
         let is_spare = tool == Tool::Tectonic && (tools.has_latexmk || tools.texlive.is_some());
@@ -568,14 +575,14 @@ impl ToolList {
                             div()
                                 .text_sm()
                                 .text_color(muted)
-                                .child("Not needed: your installed LaTeX is used"),
+                                .child(tr!("Not needed: your installed LaTeX is used")),
                         )
                     })
                     .when(!spare.is_empty(), |row| {
                         let spare: Vec<_> = spare.iter().map(Version::to_string).collect();
-                        let label = format!("For projects: {}", spare.join(", "));
+                        let label = tr!("For projects: {versions}", versions = spare.join(", "));
                         let id = SharedString::from(format!("spare-{}", tool.name()));
-                        let remove = Button::new(id).xsmall().ghost().label("Remove");
+                        let remove = Button::new(id).xsmall().ghost().label(tr!("Remove"));
                         row.child(
                             div()
                                 .flex()
@@ -605,7 +612,9 @@ impl ToolList {
                 self.versions = versions;
                 self.problem = None;
             }
-            Some(Err(error)) => self.problem = Some(format!("Problem {error:#}").into()),
+            Some(Err(error)) => {
+                self.problem = Some(tr!("Problem {error}", error = format!("{:#}", error)).into())
+            }
             None => {}
         }
     }
@@ -615,7 +624,7 @@ impl ToolList {
         let Some(folder) = &self.folder else { return };
         self.choosing = None;
         if let Err(error) = Versions::set(folder, tool, version.as_ref()) {
-            self.problem = Some(format!("Not changed: {error:#}").into());
+            self.problem = Some(tr!("Not changed: {error}", error = format!("{:#}", error)).into());
             cx.notify();
             return;
         }
@@ -635,21 +644,26 @@ impl ToolList {
     /// Which versions the open project is bound to.
     fn render_project(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let muted = cx.theme().muted_foreground;
-        let hint = format!(
-            "They are kept in {PROJECT_FILE}, so that everyone who \
-             works on it gets the same result."
+        let hint = tr!(
+            "They are kept in {file}, so that everyone who \
+             works on it gets the same result.",
+            file = PROJECT_FILE
         );
         let rows = Tool::FOR_PROJECTS.map(|tool| {
             let chosen = self.versions.get(tool).cloned();
             let is_open = self.choosing == Some(tool);
             let state = match &chosen {
-                Some(version) => format!("Always {version}"),
-                None => "Any".into(),
+                Some(version) => tr!("Always {version}", version = version),
+                None => tr!("Any").into(),
             };
             let id = SharedString::from(format!("choose-{}", tool.name()));
             let toggle = Button::new(id)
                 .small()
-                .label(if is_open { "Close" } else { "Choose…" })
+                .label(if is_open {
+                    tr!("Close")
+                } else {
+                    tr!("Choose…")
+                })
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.choosing = (!is_open).then_some(tool);
                     if !is_open {
@@ -696,12 +710,15 @@ impl ToolList {
         const SHOWN: usize = 12;
         let tools = self.tools.read(cx);
         let releases = tools.releases.get(&tool).cloned().unwrap_or_default();
-        let state = tools.looking.contains(&tool).then_some("Asking GitHub…");
+        let state = tools
+            .looking
+            .contains(&tool)
+            .then_some(tr!("Asking GitHub…"));
         let problem = tools.problem(tool);
         let is_unchecked = releases.iter().take(SHOWN).any(|it| !it.is_checked());
         let any = Button::new("any-version")
             .small()
-            .label("Any")
+            .label(tr!("Any"))
             .selected(chosen.is_none())
             .on_click(cx.listener(move |this, _, _, cx| this.choose(tool, None, cx)));
         let versions: Vec<_> = releases
@@ -735,7 +752,7 @@ impl ToolList {
             .children(state.map(|it| div().text_sm().text_color(muted).child(it)))
             .children(problem.map(|it| div().text_sm().text_color(cx.theme().danger).child(it)))
             .when(is_unchecked, |list| {
-                let hint = "* published without a checksum";
+                let hint = tr!("* published without a checksum");
                 list.child(div().text_xs().text_color(muted).child(hint))
             })
     }
@@ -746,9 +763,9 @@ impl ToolList {
         let is_busy = tools.is_changing_texlive();
         let installed = tools.texlive.as_ref().map(|it| it.scheme);
         let hint = match (installed, tools.has_latexmk) {
-            (Some(_), _) => "Builds your LaTeX documents. Missing packages can be added.",
-            (None, true) => "Not needed: your installed LaTeX is used",
-            (None, false) => "The complete LaTeX. Stays inside Ream, without special rights",
+            (Some(_), _) => tr!("Builds your LaTeX documents. Missing packages can be added."),
+            (None, true) => tr!("Not needed: your installed LaTeX is used"),
+            (None, false) => tr!("The complete LaTeX. Stays inside Ream, without special rights"),
         };
         let rows = Scheme::ALL.map(|scheme| {
             let (download, disk) = scheme.megabytes();
@@ -766,8 +783,8 @@ impl ToolList {
                 };
                 // The size of an extension depends on what is there.
                 let label = match installed {
-                    Some(_) => "Extend".to_string(),
-                    None => format!("Download ({size})"),
+                    Some(_) => tr!("Extend").to_string(),
+                    None => tr!("Download ({size})", size = size),
                 };
                 let button = Button::new(scheme.name()).small().label(label);
                 Some(button.disabled(is_busy).on_click(move |_, _, cx| {
@@ -786,9 +803,9 @@ impl ToolList {
                         .flex_1()
                         .min_w_0()
                         .child(match scheme {
-                            Scheme::Small => "Small",
-                            Scheme::Medium => "Medium",
-                            Scheme::Full => "Full",
+                            Scheme::Small => tr!("Small"),
+                            Scheme::Medium => tr!("Medium"),
+                            Scheme::Full => tr!("Full"),
                         })
                         .child(div().text_sm().text_color(muted).child(purpose)),
                 )
@@ -804,7 +821,7 @@ impl ToolList {
                 .child(
                     Button::new("cancel-texlive")
                         .small()
-                        .label("Cancel")
+                        .label(tr!("Cancel"))
                         .on_click(move |_, _, cx| tools.read(cx).cancel(&Item::TexLive)),
                 )
         });
@@ -821,7 +838,7 @@ impl ToolList {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .child("TeX Live")
+                            .child(tr!("TeX Live"))
                             .child(div().text_sm().text_color(muted).child(hint)),
                     )
                     .children(progress),
@@ -849,9 +866,9 @@ impl Render for ToolList {
         let look = Button::new("look-for-updates")
             .small()
             .label(match (is_looking, has_looked) {
-                (true, _) => "Looking for updates…",
-                (_, true) => "Looked for updates",
-                _ => "Look for updates",
+                (true, _) => tr!("Looking for updates…"),
+                (_, true) => tr!("Looked for updates"),
+                _ => tr!("Look for updates"),
             })
             .disabled(is_looking || has_looked)
             .on_click({
@@ -876,7 +893,9 @@ impl Render for ToolList {
                 div()
                     .text_sm()
                     .text_color(cx.theme().muted_foreground)
-                    .child("Downloads come from each project's own page and are checked."),
+                    .child(tr!(
+                        "Downloads come from each project's own page and are checked."
+                    )),
             )
             .into_any_element()
     }
@@ -896,7 +915,10 @@ pub fn open_agents(window: &mut Window, cx: &mut App) {
         tools,
     });
     window.open_dialog(cx, move |dialog, _, _| {
-        dialog.title("AI agents").w(px(620.)).child(list.clone())
+        dialog
+            .title(tr!("AI agents"))
+            .w(px(620.))
+            .child(list.clone())
     });
 }
 
@@ -909,7 +931,7 @@ fn remove_button(tools: Entity<Tools>, item: Item) -> Button {
     };
     Button::new(SharedString::from(format!("remove-{id}")))
         .small()
-        .label("Remove")
+        .label(tr!("Remove"))
         .on_click(move |_, _, cx| {
             tools.update(cx, |tools, cx| tools.remove(item.clone(), cx));
         })
@@ -921,7 +943,7 @@ impl AgentList {
     fn render_unlisted(&self, agent: &InstalledAgent, cx: &App) -> impl IntoElement + use<> {
         let item = Item::Agent(agent.id.clone());
         let problem = self.tools.read(cx).problems.get(&item).cloned();
-        let version = format!("Version {}", agent.version);
+        let version = tr!("Version {version}", version = agent.version);
         let muted = cx.theme().muted_foreground;
         div()
             .flex()
@@ -959,30 +981,30 @@ impl AgentList {
             buttons.push(
                 Button::new(id("cancel"))
                     .small()
-                    .label("Cancel")
+                    .label(tr!("Cancel"))
                     .on_click(move |_, _, cx| tools.read(cx).cancel(&item)),
             );
         } else if let Some(installed) = installed {
             if installed.version != offer.version {
                 let update = Button::new(id("update")).small().primary();
-                buttons.push(update.label("Update").on_click(install()));
+                buttons.push(update.label(tr!("Update")).on_click(install()));
             }
             let (tools, item) = (self.tools.clone(), item.clone());
             buttons.push(remove_button(tools, item));
         } else {
             let button = Button::new(id("install")).small();
-            buttons.push(button.label("Install").on_click(install()));
+            buttons.push(button.label(tr!("Install")).on_click(install()));
         }
         let version = installed.map_or(&offer.version, |it| &it.version);
-        let mut details = vec![format!("Version {version}")];
+        let mut details = vec![tr!("Version {version}", version = version)];
         if !offer.license.is_empty() {
             details.push(format!("licence: {}", offer.license));
         }
         if offer.needs_node() {
-            details.push("uses Node".into());
+            details.push(tr!("uses Node").into());
         }
         if !offer.is_checked() {
-            details.push("its maker publishes no checksum".into());
+            details.push(tr!("its maker publishes no checksum").into());
         }
         let muted = cx.theme().muted_foreground;
         div()
@@ -1013,8 +1035,10 @@ impl Render for AgentList {
         let tools = self.tools.read(cx);
         let muted = cx.theme().muted_foreground;
         let state = tools.offers_state.clone();
-        let hint = "From the public registry of the Agent Client Protocol. Agents are made by \
-            others, run with your rights, and mostly need an account with their maker.";
+        let hint = tr!(
+            "From the public registry of the Agent Client Protocol. Agents are made by \
+            others, run with your rights, and mostly need an account with their maker."
+        );
         let rows: Vec<_> = tools
             .offers
             .iter()

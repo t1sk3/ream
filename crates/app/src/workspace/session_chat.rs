@@ -33,7 +33,7 @@ impl SessionChat {
             TextareaState::new(window, cx)
                 .auto_grow(1, 6)
                 .submit_on_enter(true)
-                .placeholder("Write to everyone")
+                .placeholder(tr!("Write to everyone"))
         });
         let subscriptions = [
             cx.subscribe_in(&input, window, |this, _, event, window, cx| {
@@ -87,7 +87,7 @@ impl Render for SessionChat {
             .iter()
             .map(|remark| {
                 let name = if remark.person == session.me() {
-                    "You".to_string()
+                    tr!("You").to_string()
                 } else {
                     remark.name.clone()
                 };
@@ -123,7 +123,7 @@ impl Render for SessionChat {
                     .py_2()
                     .text_sm()
                     .text_color(theme.muted_foreground)
-                    .child("Session chat"),
+                    .child(tr!("Session chat")),
             )
             .child(
                 div()
@@ -142,7 +142,7 @@ impl Render for SessionChat {
                             div()
                                 .text_sm()
                                 .text_color(theme.muted_foreground)
-                                .child("Everyone in the session reads this. It is not saved."),
+                                .child(tr!("Everyone in the session reads this. It is not saved.")),
                         )
                     }),
             )
@@ -157,7 +157,7 @@ impl Render for SessionChat {
                     .child(
                         Button::new("say")
                             .small()
-                            .label("Send")
+                            .label(tr!("Send"))
                             .on_click(cx.listener(|this, _, window, cx| this.submit(window, cx))),
                     ),
             )
@@ -195,9 +195,14 @@ impl Workspace {
         };
         let button = Button::new("session-chat").xsmall();
         let button = if unseen > 0 {
-            button.primary().label(format!("Chat: {unseen} new"))
+            button
+                .primary()
+                .label(tr!("Chat: {unseen} new", unseen = unseen))
         } else {
-            button.ghost().label("Chat").selected(open.chat_is_shown)
+            button
+                .ghost()
+                .label(tr!("Chat"))
+                .selected(open.chat_is_shown)
         };
         Some(button.on_click(cx.listener(|this, _, window, cx| {
             this.toggle_session_chat(window, cx);

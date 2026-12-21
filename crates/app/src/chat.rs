@@ -190,7 +190,7 @@ impl Chat {
             TextareaState::new(window, cx)
                 .auto_grow(2, 8)
                 .submit_on_enter(true)
-                .placeholder("Ask or describe a change")
+                .placeholder(tr!("Ask or describe a change"))
         });
         let subscription = cx.subscribe_in(&input, window, |this, _, event, window, cx| {
             if let InputEvent::PressEnter { shift: false, .. } = event {
@@ -253,7 +253,7 @@ impl Chat {
         });
         match asked {
             Some(asked) => asked.to_string().into(),
-            None if matches!(self.state, State::Choosing) => "New".into(),
+            None if matches!(self.state, State::Choosing) => tr!("New").into(),
             None => self.name.clone(),
         }
     }
@@ -409,7 +409,11 @@ impl Chat {
                     match sessions {
                         Ok(sessions) => this.earlier = Some(sessions),
                         Err(error) => {
-                            this.problem = format!("No earlier conversations: {error:#}").into();
+                            this.problem = tr!(
+                                "No earlier conversations: {error}",
+                                error = format!("{:#}", error)
+                            )
+                            .into();
                         }
                     }
                     cx.notify();
@@ -459,7 +463,11 @@ impl Chat {
                 }
                 Err(error) => {
                     this.open_session(window, cx);
-                    this.problem = format!("Could not open the conversation: {error:#}").into();
+                    this.problem = tr!(
+                        "Could not open the conversation: {error}",
+                        error = format!("{:#}", error)
+                    )
+                    .into();
                 }
             })
             .ok();
@@ -476,7 +484,8 @@ impl Chat {
             this.update_in(cx, |this, window, cx| match answer {
                 Ok(_) => this.open_session(window, cx),
                 Err(error) => {
-                    this.problem = format!("Could not log in: {error:#}").into();
+                    this.problem =
+                        tr!("Could not log in: {error}", error = format!("{:#}", error)).into();
                     this.state = State::Login(this.login_methods.clone());
                     cx.notify();
                 }
@@ -565,13 +574,16 @@ impl Chat {
         let note = match result {
             Ok(StopReason::EndTurn) => None,
             Ok(StopReason::Cancelled) => Some("Stopped.".to_string()),
-            Ok(StopReason::Refusal) => Some("The agent declined to continue.".to_string()),
-            Ok(_) => Some("The agent reached a limit and stopped early.".to_string()),
+            Ok(StopReason::Refusal) => Some(tr!("The agent declined to continue.").to_string()),
+            Ok(_) => Some(tr!("The agent reached a limit and stopped early.").to_string()),
             Err(error) if needs_login(&error) => {
                 self.state = State::Login(self.login_methods.clone());
                 None
             }
-            Err(error) => Some(format!("Something went wrong: {error:#}")),
+            Err(error) => Some(tr!(
+                "Something went wrong: {error}",
+                error = format!("{:#}", error)
+            )),
         };
         self.conversation.entries.extend(note.map(Entry::Note));
         self.entries_changed(cx);
@@ -762,7 +774,7 @@ impl Chat {
             }
             Question::Write { path, .. } => {
                 let name = path.strip_prefix(&self.root).unwrap_or(path);
-                let note = format!("Edited {}", name.display());
+                let note = tr!("Edited {name}", name = name.display());
                 self.questions.push(question);
                 if self.decide(index, true, window, cx) {
                     self.conversation.entries.push(Entry::Note(note));
@@ -901,7 +913,7 @@ impl Chat {
                         true
                     }
                     Ok(Err(error)) => {
-                        self.problem = format!("Not changed: {error}").into();
+                        self.problem = tr!("Not changed: {error}", error = error).into();
                         reply.refuse(&error.to_string());
                         false
                     }
@@ -970,7 +982,7 @@ impl Chat {
         let title = if has_agent {
             self.name.clone()
         } else {
-            "AI chat".into()
+            tr!("AI chat").into()
         };
         let button = |id, icon, label: &'static str| {
             Button::new(id)
@@ -994,39 +1006,47 @@ impl Chat {
                 self.can_load && matches!(self.state, State::Ready(_)) && self.agent.is_some(),
                 |row| {
                     row.child(
-                        button("earlier", IconName::ClockArrowLeft, "Earlier conversations")
-                            .selected(self.earlier.is_some())
-                            .on_click(cx.listener(|this, _, _, cx| this.toggle_earlier(cx))),
+                        button(
+                            "earlier",
+                            IconName::ClockArrowLeft,
+                            tr!("Earlier conversations"),
+                        )
+                        .selected(self.earlier.is_some())
+                        .on_click(cx.listener(|this, _, _, cx| this.toggle_earlier(cx))),
                     )
                 },
             )
             .when(has_agent, |row| {
                 row.child(
-                    button("new-chat", IconName::Plus, "New conversation").on_click(cx.listener(
-                        |_, _, _, cx| {
+                    button("new-chat", IconName::Plus, tr!("New conversation")).on_click(
+                        cx.listener(|_, _, _, cx| {
                             cx.emit(ChatEvent::Open(Opening::Empty));
-                        },
-                    )),
+                        }),
+                    ),
                 )
             })
             .when(has_agent, |row| {
                 row.child(
-                    button("other-agent", IconName::Bot, "Ask another agent")
+                    button("other-agent", IconName::Bot, tr!("Ask another agent"))
                         .on_click(cx.listener(|_, _, _, cx| cx.emit(ChatEvent::Choose))),
                 )
             })
             .child(
-                button("close-chat", IconName::X, "Close this conversation")
+                button("close-chat", IconName::X, tr!("Close this conversation"))
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(ChatEvent::Close))),
             )
     }
 
     fn render_choice(&self, cx: &mut Context<Self>) -> AnyElement {
         let hint = if self.choices.is_empty() {
-            "Get an agent to start, such as Claude or Devin. Most need an account with their maker."
+            tr!(
+                "Get an agent to start, such as Claude or Devin. Most need an account with their maker."
+            )
         } else {
-            "Choose an agent. It can read this project, and asks before it changes files \
+            tr!(
+                "Choose an agent. It can read this project, and asks before it changes files \
              through Ream. It runs with your own rights and login."
+            )
         };
         let buttons = self.choices.iter().enumerate().map(|(index, choice)| {
             Button::new(("agent", index))
@@ -1049,7 +1069,7 @@ impl Chat {
                 Button::new("get-agents")
                     .when(self.choices.is_empty(), Button::primary)
                     .when(!self.choices.is_empty(), Button::ghost)
-                    .label("Get agents…")
+                    .label(tr!("Get agents…"))
                     .on_click(|_, window, cx| open_agents(window, cx)),
             )
             .into_any_element()
@@ -1057,15 +1077,15 @@ impl Chat {
 
     fn render_earlier(&self, sessions: &[SessionInfo], cx: &mut Context<Self>) -> AnyElement {
         let hint = if sessions.is_empty() {
-            "There are no earlier conversations about this project."
+            tr!("There are no earlier conversations about this project.")
         } else {
-            "Choose a conversation to continue."
+            tr!("Choose a conversation to continue.")
         };
         let theme = cx.theme();
         let (muted, hover, radius) = (theme.muted_foreground, theme.accent, theme.radius);
         let rows = sessions.iter().enumerate().map(|(index, session)| {
             let title = session.title.as_deref().unwrap_or_default().trim();
-            let title = title.lines().next().unwrap_or("Untitled").to_string();
+            let title = title.lines().next().unwrap_or(tr!("Untitled")).to_string();
             // Such as 2026-12-19T10:00:00Z.
             let day = session.updated_at.as_deref().and_then(|it| it.get(..10));
             let id = session.session_id.clone();
@@ -1128,7 +1148,7 @@ impl Chat {
             .children(buttons)
             .child(
                 Button::new("try-again")
-                    .label("Try again")
+                    .label(tr!("Try again"))
                     .on_click(cx.listener(|this, _, window, cx| this.open_session(window, cx))),
             )
             .into_any_element()
@@ -1190,11 +1210,15 @@ impl Chat {
                             .child(call.title.clone()),
                     )
                     .when(has_changes, |row| {
-                        let label = format!("Changes: {}", call.title);
+                        let label = tr!("Changes: {title}", title = call.title);
                         row.cursor_pointer()
                             .reachable(Role::Button, label, cx)
                             .aria_expanded(changes.is_some())
-                            .child(if changes.is_some() { "Hide" } else { "Changes" })
+                            .child(if changes.is_some() {
+                                tr!("Hide")
+                            } else {
+                                tr!("Changes")
+                            })
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.toggle_changes(index, cx);
                             }))
@@ -1302,10 +1326,13 @@ impl Chat {
                     .title
                     .clone()
                     .or_else(|| Some(known?.title.clone()))
-                    .unwrap_or_else(|| "The agent asks for permission".into())
+                    .unwrap_or_else(|| tr!("The agent asks for permission").into())
             }
             Question::Read { path, .. } => {
-                format!("Read {}, outside of this project?", path.display())
+                tr!(
+                    "Read {path}, outside of this project?",
+                    path = path.display()
+                )
             }
             Question::Write {
                 path,
@@ -1317,9 +1344,13 @@ impl Chat {
                 details.push(
                     render_changes(("write", index), changes, px(260.), cx).into_any_element(),
                 );
-                let action = if old.is_some() { "Change" } else { "Create" };
+                let action = if old.is_some() {
+                    tr!("Change")
+                } else {
+                    tr!("Create")
+                };
                 let place = if *outside {
-                    ", outside of this project"
+                    tr!(", outside of this project")
                 } else {
                     ""
                 };
@@ -1327,7 +1358,10 @@ impl Chat {
             }
         };
         if buttons.is_empty() {
-            for (id, label, agreed) in [("accept", "Accept", true), ("reject", "Reject", false)] {
+            for (id, label, agreed) in [
+                ("accept", tr!("Accept"), true),
+                ("reject", tr!("Reject"), false),
+            ] {
                 buttons.push(
                     Button::new((id, index))
                         .small()
@@ -1358,15 +1392,15 @@ impl Chat {
         let button = if self.working {
             Button::new("stop")
                 .label(if self.cancelling {
-                    "Stopping…"
+                    tr!("Stopping…")
                 } else {
-                    "Stop"
+                    tr!("Stop")
                 })
                 .on_click(cx.listener(|this, _, _, cx| this.cancel(cx)))
         } else {
             Button::new("send")
                 .primary()
-                .label("Send")
+                .label(tr!("Send"))
                 .on_click(cx.listener(|this, _, window, cx| this.send(window, cx)))
         };
         div()
@@ -1381,9 +1415,9 @@ impl Chat {
                 LiveRegion::new(
                     "state",
                     match (self.working, self.conversation.entries.is_empty()) {
-                        (true, _) => "The agent is working",
+                        (true, _) => tr!("The agent is working"),
                         (false, true) => "",
-                        (false, false) => "The agent has finished",
+                        (false, false) => tr!("The agent has finished"),
                     },
                 )
                 .absolute()
@@ -1401,18 +1435,18 @@ impl Chat {
                     .child(
                         div().flex_1().child(
                             Checkbox::new("accept-edits")
-                                .label("Accept edits")
-                                .tooltip(
+                                .label(tr!("Accept edits"))
+                                .tooltip(tr!(
                                     "Project files change without asking. Commands, hidden \
-                                     files and files elsewhere still ask.",
-                                )
+                                     files and files elsewhere still ask."
+                                ))
                                 .checked(self.accepts_edits(cx))
                                 .on_change(cx.listener(|this, accept: &bool, window, cx| {
                                     this.accept_edits(*accept, window, cx);
                                 })),
                         ),
                     )
-                    .when(self.working, |row| row.child("Working…"))
+                    .when(self.working, |row| row.child(tr!("Working…")))
                     .child(button.small()),
             )
     }
@@ -1440,7 +1474,7 @@ impl Render for Chat {
                 .p_3()
                 .text_sm()
                 .text_color(cx.theme().muted_foreground)
-                .child("Starting…")
+                .child(tr!("Starting…"))
                 .into_any_element(),
             State::Ready(_) => {
                 let this = cx.entity();

@@ -41,17 +41,17 @@ const ALL: [Pane; 11] = [
 impl Pane {
     fn name(self) -> &'static str {
         match self {
-            Self::Files => "Files",
-            Self::Outline => "Outline",
-            Self::Text => "Text",
-            Self::Preview => "Preview",
-            Self::Comments => "Comments",
-            Self::Git => "Versions with Git",
-            Self::Chat => "AI chat",
-            Self::SessionChat => "Chat with the others",
-            Self::Problems => "Problems",
-            Self::Tabs => "Open files and tools",
-            Self::Menus => "Menus",
+            Self::Files => tr!("Files"),
+            Self::Outline => tr!("Outline"),
+            Self::Text => tr!("Text"),
+            Self::Preview => tr!("Preview"),
+            Self::Comments => tr!("Comments"),
+            Self::Git => tr!("Versions with Git"),
+            Self::Chat => tr!("AI chat"),
+            Self::SessionChat => tr!("Chat with the others"),
+            Self::Problems => tr!("Problems"),
+            Self::Tabs => tr!("Open files and tools"),
+            Self::Menus => tr!("Menus"),
         }
     }
 }

@@ -26,6 +26,8 @@ pub enum Appearance {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    /// Of the interface, such as `nl`. Empty for that of the system.
+    pub language: String,
     pub appearance: Appearance,
     /// Names of themes. Empty for the usual ones.
     pub light_theme: String,

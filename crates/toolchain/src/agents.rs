@@ -296,7 +296,8 @@ impl Toolbox {
                     Some(node) => node,
                     None => {
                         self.install(Tool::Node, progress)?;
-                        self.node().context("Node does not run on this computer")?
+                        self.node()
+                            .context(tr!("Node does not run on this computer"))?
                     }
                 };
                 // npm does not say how far it is.

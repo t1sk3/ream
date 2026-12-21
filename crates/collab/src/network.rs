@@ -112,7 +112,8 @@ pub type Events = events::UnboundedReceiver<Event>;
 type EventSender = events::UnboundedSender<Event>;
 
 /// Why a session ended for someone who may not take part.
-pub const REFUSED: &str = "The host did not let you in";
+/// Sent in English, as all reasons for refusing, and translated where shown.
+pub const REFUSED: &str = tr_mark!("The host did not let you in");
 
 /// Whoever knows one may ask to join.
 pub type Secret = [u8; 16];
@@ -385,7 +386,7 @@ fn run(events: EventSender, session: impl Future<Output = Result<()>> + Send + '
             Err(error) => Err(error.into()),
         };
         let reason = match result {
-            Ok(()) => "The session ended".to_string(),
+            Ok(()) => tr!("The session ended").to_string(),
             Err(error) => format!("{error:#}"),
         };
         events.unbounded_send(Event::Ended(reason)).ok();
@@ -510,7 +511,7 @@ pub(crate) async fn wait_until_reachable(endpoint: &Endpoint, reach: &Reach) -> 
     // chose a relay should know that it does not.
     if let (Reach::Relay(relay), Err(_)) = (reach, &online) {
         endpoint.close().await;
-        bail!("The relay {relay} cannot be reached");
+        bail!(tr!("The relay {relay} cannot be reached", relay = relay));
     }
     Ok(())
 }
@@ -539,9 +540,9 @@ async fn receive_guest(
     });
     if !is_friend && secret.is_none() {
         let reason = if hello.secret.is_some() {
-            "The invite is no longer valid"
+            tr_mark!("The invite is no longer valid")
         } else {
-            "They do not have you as a friend yet. Ask them for an invite"
+            tr_mark!("They do not have you as a friend yet. Ask them for an invite")
         };
         return refuse(&mut send, reason).await;
     }
@@ -556,7 +557,7 @@ async fn receive_guest(
         is_full
     };
     if is_full {
-        return refuse(&mut send, "Too many people are waiting to join").await;
+        return refuse(&mut send, tr_mark!("Too many people are waiting to join")).await;
     }
     let name = tidy_name(&hello.name);
     let asks = Event::Asks {
@@ -609,7 +610,9 @@ async fn visit(
         .await
         .ok()
         .and_then(Result::ok)
-        .context("The host cannot be reached. Is the session still open?")?;
+        .context(tr!(
+            "The host cannot be reached. Is the session still open?"
+        ))?;
     let (mut send, mut recv) = connection.open_bi().await?;
     wire::write(&mut send, hello).await?;
     let answer = tokio::select! {
@@ -617,12 +620,12 @@ async fn visit(
         // The user may give up while the host thinks about it.
         () = until_dropped(&outgoing) => return Ok(()),
     };
-    match answer.context("The host ended the session")? {
+    match answer.context(tr!("The host ended the session"))? {
         Answer::Admitted { is_lasting } => {
             let host = is_lasting.then(|| connection.remote_id());
             events.unbounded_send(Event::Admitted { host, relay }).ok();
         }
-        Answer::Refused(reason) => bail!(reason),
+        Answer::Refused(reason) => bail!("{}", ream_i18n::lookup(&reason)),
     }
     talk(&connection, send, recv, outgoing, events, 0).await
 }

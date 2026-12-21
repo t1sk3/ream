@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[macro_use]
+extern crate ream_i18n;
 mod access;
 mod assets;
 mod chat;
@@ -107,7 +109,10 @@ fn main() -> ExitCode {
         opened.unbounded_send(urls).ok();
     });
     app.run(move |cx: &mut App| {
-        init(Settings::load(Settings::default_path()), cx);
+        let settings = Settings::load(Settings::default_path());
+        // Before any text is shown.
+        ream_i18n::set_language(Some(settings.language.as_str()).filter(|it| !it.is_empty()));
+        init(settings, cx);
         if cfg!(target_os = "linux") {
             prompt::use_own_prompts(cx);
         }
@@ -131,7 +136,7 @@ fn main() -> ExitCode {
         .detach();
         let options = WindowOptions {
             titlebar: Some(TitlebarOptions {
-                title: Some("Ream".into()),
+                title: Some(tr!("Ream").into()),
                 ..Default::default()
             }),
             app_id: Some("ream".into()),
@@ -172,7 +177,7 @@ fn window_icon() -> Option<Arc<image::RgbaImage>> {
 }
 
 fn start_recovery() -> io::Result<(Recovery, Vec<(u64, Unsaved)>)> {
-    let data = dirs::data_local_dir().ok_or_else(|| io::Error::other("no data folder"))?;
+    let data = dirs::data_local_dir().ok_or_else(|| io::Error::other(tr!("no data folder")))?;
     Recovery::start(&data.join("ream").join("recovery"))
 }
 

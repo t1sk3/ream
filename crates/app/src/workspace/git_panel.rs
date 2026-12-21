@@ -59,7 +59,7 @@ impl Workspace {
     pub(super) fn toggle_git(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.git.take().is_none() {
             let Some(folder) = self.folder.clone() else {
-                self.status = "Open a folder first to keep versions of it".into();
+                self.status = tr!("Open a folder first to keep versions of it").into();
                 return cx.notify();
             };
             let workspace = cx.entity();
@@ -120,10 +120,10 @@ impl GitPanel {
         let mut input =
             |hint: &'static str| cx.new(|cx| InputState::new(window, cx).placeholder(hint));
         let address = input("git@github.com:you/thesis.git");
-        let (name, email) = (input("Your name"), input("Your email address"));
+        let (name, email) = (input(tr!("Your name")), input(tr!("Your email address")));
         let message = cx.new(|cx| {
             let state = TextareaState::new(window, cx).auto_grow(2, 8);
-            state.placeholder("What did you change?")
+            state.placeholder(tr!("What did you change?"))
         });
         Self {
             _subscriptions: [
@@ -196,7 +196,7 @@ impl GitPanel {
                 let work = async move { work(&Git::new(&folder)?) };
                 cx.background_spawn(work).await
             } else {
-                Err(anyhow::anyhow!("Not all documents could be saved"))
+                Err(anyhow::anyhow!(tr!("Not all documents could be saved")))
             };
             this.update_in(cx, |this, window, cx| {
                 this.busy = None;
@@ -205,7 +205,7 @@ impl GitPanel {
                     Ok(()) => (done.into(), false),
                     Err(error) => (format!("{error:#}").into(), true),
                 });
-                if is_done && busy == COMMITTING {
+                if is_done && busy == committing() {
                     this.message
                         .update(cx, |it, cx| it.set_value("", window, cx));
                 }
@@ -249,7 +249,7 @@ impl GitPanel {
                     }
                     git.commit(&chosen, &message, is_merging)
                 };
-                this.act(COMMITTING, "Committed", work, window, cx);
+                this.act(committing(), tr!("Committed"), work, window, cx);
             })
             .ok();
         })
@@ -267,13 +267,13 @@ impl GitPanel {
             }
             git.push(&status)
         };
-        self.act("Pushing…", "Pushed", work, window, cx);
+        self.act(tr!("Pushing…"), tr!("Pushed"), work, window, cx);
     }
 
     fn pull(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.act(
-            "Pulling…",
-            "Everything from there is here now",
+            tr!("Pulling…"),
+            tr!("Everything from there is here now"),
             Git::pull,
             window,
             cx,
@@ -300,7 +300,7 @@ impl GitPanel {
                         let shown = if lines.is_empty() {
                             div()
                                 .text_sm()
-                                .child("There is no text to compare in this file.")
+                                .child(tr!("There is no text to compare in this file."))
                                 .into_any_element()
                         } else {
                             let height = px(460.);
@@ -311,18 +311,21 @@ impl GitPanel {
                             .w(px(760.))
                             .child(shown)
                             .when(can_open, |dialog| {
-                                dialog.child(div().pt_3().flex().justify_end().child(
-                                    Button::new("open-changed").small().label("Open").on_click(
-                                        move |_, window, cx| {
-                                            window.close_dialog(cx);
-                                            workspace
-                                                .update(cx, |it, cx| {
-                                                    it.open_path(&file, window, cx)
-                                                })
-                                                .ok();
-                                        },
+                                dialog.child(
+                                    div().pt_3().flex().justify_end().child(
+                                        Button::new("open-changed")
+                                            .small()
+                                            .label(tr!("Open"))
+                                            .on_click(move |_, window, cx| {
+                                                window.close_dialog(cx);
+                                                workspace
+                                                    .update(cx, |it, cx| {
+                                                        it.open_path(&file, window, cx)
+                                                    })
+                                                    .ok();
+                                            }),
                                     ),
-                                ))
+                                )
                             })
                     });
                 }
@@ -367,7 +370,7 @@ impl GitPanel {
                 Checkbox::new(("chosen", index))
                     .checked(is_chosen)
                     .disabled(is_merging)
-                    .accessibility_label(format!("Include {path}"))
+                    .accessibility_label(tr!("Include {path}", path = path))
                     .on_change(cx.listener(move |this, is_chosen: &bool, _, cx| {
                         if *is_chosen {
                             this.left_out.remove(&path);
@@ -424,17 +427,11 @@ impl GitPanel {
             .map(|(index, it)| self.render_change(index, it, is_merging, cx))
             .collect();
         let hidden = status.changes.len().saturating_sub(MAX_SHOWN);
-        let commit = match chosen {
-            1 => "Commit 1 file".to_string(),
-            count => format!("Commit {count} files"),
-        };
-        let commits = |count| match count {
-            1 => "1 commit".to_string(),
-            count => format!("{count} commits"),
-        };
+        let commit = trn!(chosen, "Commit {n} file", "Commit {n} files");
+        let commits = |count: usize| trn!(count, "{n} commit", "{n} commits");
         let place = match (&status.upstream, status.ahead, status.behind) {
-            (None, ..) => "Not pushed anywhere yet.".into(),
-            (Some(name), 0, 0) => format!("Same as {name} when last compared."),
+            (None, ..) => tr!("Not pushed anywhere yet.").into(),
+            (Some(name), 0, 0) => tr!("Same as {name} when last compared.", name = name),
             (Some(name), ahead, 0) => format!("{} not in {name} yet.", commits(ahead)),
             (Some(name), 0, behind) => format!("{name} has {} more.", commits(behind)),
             (Some(name), ahead, behind) => format!(
@@ -450,22 +447,22 @@ impl GitPanel {
             .gap_3()
             .when(is_merging, |panel| {
                 panel.child(note(
-                    "Changes from elsewhere are being put together with yours. Look through the \
-                     files with a conflict, and commit when they are right."
+                    tr!("Changes from elsewhere are being put together with yours. Look through the \
+                     files with a conflict, and commit when they are right.")
                         .into(),
                 ))
             })
             .when(has_unsaved, |panel| {
                 panel.child(note(
-                    "Some documents are not saved. Save them to see their changes here.".into(),
+                    tr!("Some documents are not saved. Save them to see their changes here.").into(),
                 ))
             })
             .when(status.changes.is_empty() && !has_unsaved, |panel| {
-                panel.child(note("Nothing changed since the last commit.".into()))
+                panel.child(note(tr!("Nothing changed since the last commit.").into()))
             })
             .child(div().flex().flex_col().gap_1().children(changes))
             .when(hidden > 0, |panel| {
-                panel.child(note(format!("And {hidden} more files.")))
+                panel.child(note(trn!(hidden, "And {n} more file.", "And {n} more files.")))
             })
             .when(!status.changes.is_empty() || is_merging, |panel| {
                 panel
@@ -473,8 +470,8 @@ impl GitPanel {
                     .when(self.asks_for_user, |panel| {
                         panel
                             .child(note(
-                                "Git puts your name and email address into every commit, where \
-                                 others can read them. It asks this once, for all projects."
+                                tr!("Git puts your name and email address into every commit, where \
+                                 others can read them. It asks this once, for all projects.")
                                     .into(),
                             ))
                             .child(Input::new(&self.name).small())
@@ -494,8 +491,8 @@ impl GitPanel {
             .when(needs_address, |panel| {
                 panel
                     .child(note(
-                        "To keep a copy online, make an empty repository there, for example on \
-                         GitHub, and paste its address."
+                        tr!("To keep a copy online, make an empty repository there, for example on \
+                         GitHub, and paste its address.")
                             .into(),
                     ))
                     .child(Input::new(&self.address).small())
@@ -508,7 +505,7 @@ impl GitPanel {
                         .child(
                             Button::new("push")
                                 .small()
-                                .label("Push")
+                                .label(tr!("Push"))
                                 .disabled(is_busy || status.branch.is_none())
                                 .on_click(cx.listener(|this, _, window, cx| this.push(window, cx))),
                         )
@@ -516,7 +513,7 @@ impl GitPanel {
                             row.child(
                                 Button::new("pull")
                                     .small()
-                                    .label("Pull")
+                                    .label(tr!("Pull"))
                                     .disabled(is_busy || is_merging)
                                     .on_click(
                                         cx.listener(|this, _, window, cx| this.pull(window, cx)),
@@ -528,7 +525,9 @@ impl GitPanel {
     }
 }
 
-const COMMITTING: &str = "Committing…";
+fn committing() -> &'static str {
+    tr!("Committing…")
+}
 
 /// More would be slow to draw.
 const MAX_SHOWN: usize = 300;
@@ -561,31 +560,31 @@ impl Render for GitPanel {
         let muted = cx.theme().muted_foreground;
         let note = |text: SharedString| div().text_sm().text_color(muted).child(text);
         let title = match self.status().map(|it| &it.branch) {
-            Some(Some(branch)) => format!("Git · {branch}"),
-            Some(None) => "Git · no branch".into(),
-            None => "Git".into(),
+            Some(Some(branch)) => tr!("Git · {branch}", branch = branch),
+            Some(None) => tr!("Git · no branch").into(),
+            None => tr!("Git").into(),
         };
         let content = match &self.state {
-            None => note("Looking for changes…".into()).into_any_element(),
+            None => note(tr!("Looking for changes…").into()).into_any_element(),
             Some(State::Broken(problem)) => note(problem.clone()).into_any_element(),
             Some(State::Nothing) => div()
                 .flex()
                 .flex_col()
                 .gap_3()
                 .child(note(
-                    "Git remembers every version of your project that you commit, and can keep a \
-                     copy online. This folder does not use it yet."
+                    tr!("Git remembers every version of your project that you commit, and can keep a \
+                     copy online. This folder does not use it yet.")
                         .into(),
                 ))
                 .child(
                     Button::new("init")
                         .small()
                         .primary()
-                        .label("Start using Git here")
+                        .label(tr!("Start using Git here"))
                         .disabled(self.busy.is_some())
                         .on_click(cx.listener(|this, _, window, cx| {
-                            let done = "Now make the first commit";
-                            this.act("Starting…", done, Git::init, window, cx);
+                            let done = tr!("Now make the first commit");
+                            this.act(tr!("Starting…"), done, Git::init, window, cx);
                         })),
                 )
                 .into_any_element(),
@@ -645,7 +644,7 @@ impl GitPanel {
     }
 
     pub(super) fn start(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.act("Starting…", "", Git::init, window, cx);
+        self.act(tr!("Starting…"), "", Git::init, window, cx);
     }
 }
 

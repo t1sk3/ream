@@ -74,6 +74,11 @@ Every push to GitHub that changes more than documents runs the tests and builds 
 | `crates/toolchain` | Finds, downloads and removes the programs Ream uses. |
 | `crates/collab` | Mergeable documents (Loro) and peer-to-peer sync (iroh). |
 | `crates/node` | `ream-node`, the server that keeps projects available. |
+| `crates/i18n` | Translations of the interface: the `tr!` macros and the `.po` files. |
+
+## Translating
+
+Every text of the interface can be translated, with Poedit or any other program for `.po` files. [docs/translating.md](docs/translating.md) explains how.
 
 ## Licence
 

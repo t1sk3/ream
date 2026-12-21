@@ -32,17 +32,17 @@ fn library_at(address: &str, format: &str) -> Result<String> {
         let answer = agent.get(format!("{address}/{path}")).call();
         let mut answer = match answer {
             Ok(answer) => answer,
-            Err(ureq::Error::StatusCode(403)) => bail!(
+            Err(ureq::Error::StatusCode(403)) => bail!(tr!(
                 "Zotero does not allow it yet. In Zotero's settings, under Advanced, turn on \
                  “Allow other applications on this computer to communicate with Zotero”."
-            ),
+            )),
             Err(ureq::Error::StatusCode(404)) => {
-                bail!("This Zotero is too old. Please update it.")
+                bail!(tr!("This Zotero is too old. Please update it."))
             }
             Err(ureq::Error::ConnectionFailed | ureq::Error::Io(_)) => {
-                bail!("Zotero is not running. Please start it and try again.")
+                bail!(tr!("Zotero is not running. Please start it and try again."))
             }
-            Err(error) => return Err(error).context("Zotero did not answer as expected"),
+            Err(error) => return Err(error).context(tr!("Zotero did not answer as expected")),
         };
         let body = answer.body_mut().with_config().limit(MAX_LIBRARY);
         Ok(body.read_to_string()?)

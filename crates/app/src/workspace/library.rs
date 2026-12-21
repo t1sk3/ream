@@ -36,7 +36,7 @@ impl Workspace {
         let input = list.read(cx).input.clone();
         window.open_dialog(cx, move |dialog, _, _| {
             dialog
-                .title("Typst packages")
+                .title(tr!("Typst packages"))
                 .w(px(620.))
                 .child(list.clone())
         });
@@ -49,7 +49,7 @@ impl Workspace {
         let list = cx.new(|cx| FontList::new(workspace, folder, window, cx));
         let input = list.read(cx).input.clone();
         window.open_dialog(cx, move |dialog, _, _| {
-            dialog.title("Fonts").w(px(620.)).child(list.clone())
+            dialog.title(tr!("Fonts")).w(px(620.)).child(list.clone())
         });
         input.update(cx, |input, cx| input.focus(window, cx));
     }
@@ -146,7 +146,11 @@ impl PackageList {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let input = input("Search, for example: diagram, thesis, chart", window, cx);
+        let input = input(
+            tr!("Search, for example: diagram, thesis, chart"),
+            window,
+            cx,
+        );
         let subscription = cx.subscribe(&input, |this, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
                 this.search(cx);
@@ -161,7 +165,13 @@ impl PackageList {
                         this.state = catalog.problem.take().unwrap_or_default().into();
                         this.catalog = Some(catalog);
                     }
-                    Err(error) => this.state = format!("No list of packages: {error:#}").into(),
+                    Err(error) => {
+                        this.state = tr!(
+                            "No list of packages: {error}",
+                            error = format!("{:#}", error)
+                        )
+                        .into()
+                    }
                 }
                 this.search(cx);
             })
@@ -174,7 +184,7 @@ impl PackageList {
             catalog: None,
             found: Vec::new(),
             count: 0,
-            state: "Asking Typst Universe…".into(),
+            state: tr!("Asking Typst Universe…").into(),
             _subscription: subscription,
         }
     }
@@ -198,8 +208,8 @@ impl PackageList {
                 "{} is now imported at the top of your document",
                 package.name
             ),
-            Ok(false) => format!("Your document uses {} already", package.name),
-            Err(error) => format!("Not possible: {error:#}"),
+            Ok(false) => tr!("Your document uses {name} already", name = package.name),
+            Err(error) => tr!("Not possible: {error}", error = format!("{:#}", error)),
         }
         .into();
         cx.notify();
@@ -222,7 +232,7 @@ impl Render for PackageList {
                     details.push("template".into());
                 }
                 if *is_here {
-                    details.push("on this computer".into());
+                    details.push(tr!("on this computer").into());
                 }
                 let page = package.page();
                 let chosen = package.clone();
@@ -242,13 +252,13 @@ impl Render for PackageList {
                         Button::new(("page", index))
                             .small()
                             .ghost()
-                            .label("Read more")
+                            .label(tr!("Read more"))
                             .on_click(move |_, _, cx| cx.open_url(&page)),
                     )
                     .child(
                         Button::new(("use", index))
                             .small()
-                            .label("Import")
+                            .label(tr!("Import"))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.choose(&chosen, window, cx);
                             })),
@@ -298,7 +308,7 @@ impl FontList {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let input = input("Search", window, cx);
+        let input = input(tr!("Search"), window, cx);
         let mut this = Self {
             workspace,
             folder,
@@ -330,9 +340,9 @@ impl FontList {
             .workspace
             .update(cx, |it, cx| it.use_font(family, window, cx));
         self.state = match result {
-            Ok(true) => format!("Your document now uses {family}"),
-            Ok(false) => format!("Your document uses {family} already"),
-            Err(error) => format!("Not possible: {error:#}"),
+            Ok(true) => tr!("Your document now uses {family}", family = family),
+            Ok(false) => tr!("Your document uses {family} already", family = family),
+            Err(error) => tr!("Not possible: {error}", error = format!("{:#}", error)),
         }
         .into();
         cx.notify();
@@ -357,9 +367,14 @@ impl FontList {
                         .update(cx, |workspace, cx| workspace.add_fonts(&files, cx))
                 });
                 this.state = match added {
-                    Ok(0) => "No new fonts. They end in .ttf, .otf, .ttc or .otc".into(),
-                    Ok(count) => format!("Added {count} files to the project").into(),
-                    Err(error) => format!("Not added: {error:#}").into(),
+                    Ok(0) => tr!("No new fonts. They end in .ttf, .otf, .ttc or .otc").into(),
+                    Ok(count) => trn!(
+                        count,
+                        "Added {n} file to the project",
+                        "Added {n} files to the project"
+                    )
+                    .into(),
+                    Err(error) => tr!("Not added: {error}", error = format!("{:#}", error)).into(),
                 };
                 this.look(cx);
                 cx.notify();
@@ -388,9 +403,9 @@ impl Render for FontList {
             .enumerate()
             .map(|(index, (family, origin))| {
                 let origin = match origin {
-                    Origin::Project => "In this project",
-                    Origin::Typst => "Part of Typst, the same on every computer",
-                    Origin::System => "Only on this computer, so others may see another font",
+                    Origin::Project => tr!("In this project"),
+                    Origin::Typst => tr!("Part of Typst, the same on every computer"),
+                    Origin::System => tr!("Only on this computer, so others may see another font"),
                 };
                 let chosen = family.clone();
                 div()
@@ -413,15 +428,20 @@ impl Render for FontList {
                             })
                             .child("Aa Bb 123"),
                     )
-                    .child(Button::new(("use", index)).small().label("Use").on_click(
-                        cx.listener(move |this, _, window, cx| this.choose(&chosen, window, cx)),
-                    ))
+                    .child(
+                        Button::new(("use", index))
+                            .small()
+                            .label(tr!("Use"))
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.choose(&chosen, window, cx)
+                            })),
+                    )
             })
             .collect();
-        let hint = format!(
-            "Font files in the project's “{}” folder are used without installing them, also by \
+        let hint = tr!(
+            "Font files in the project's “{folder}” folder are used without installing them, also by \
              the people you work with.",
-            fonts::FOLDER
+            folder = fonts::FOLDER
         );
         div()
             .flex()
@@ -444,7 +464,7 @@ impl Render for FontList {
                     .child(
                         Button::new("add-fonts")
                             .small()
-                            .label("Add font files…")
+                            .label(tr!("Add font files…"))
                             .disabled(self.folder.is_none())
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.ask_for_files(window, cx);

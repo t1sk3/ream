@@ -26,7 +26,7 @@ const DAILY: u64 = 24 * 60 * 60 * 1000;
 impl Workspace {
     pub(super) fn open_history(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.folder.is_none() {
-            self.status = "Open a folder to keep versions of it".into();
+            self.status = tr!("Open a folder to keep versions of it").into();
             return cx.notify();
         }
         self.save_all(cx);
@@ -34,7 +34,10 @@ impl Workspace {
         let folder = self.folder.clone().unwrap_or_default();
         let panel = cx.new(|cx| HistoryPanel::new(workspace, folder, window, cx));
         window.open_dialog(cx, move |dialog, _, _| {
-            dialog.title("History").w(px(680.)).child(panel.clone())
+            dialog
+                .title(tr!("History"))
+                .w(px(680.))
+                .child(panel.clone())
         });
     }
 
@@ -66,7 +69,7 @@ impl Workspace {
                 .and_then(|it| it.first().map(|it| it.time));
             // Only for projects that have a history: any folder can be opened.
             if last.is_some_and(|it| now().saturating_sub(it) > DAILY) {
-                history.keep("Automatic", true).ok();
+                history.keep(tr!("Automatic"), true).ok();
             }
         })
         .detach();
@@ -74,7 +77,7 @@ impl Workspace {
 
     pub(super) fn export_backup(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(folder) = self.folder.clone() else {
-            self.status = "Open a folder to export it".into();
+            self.status = tr!("Open a folder to export it").into();
             return cx.notify();
         };
         self.save_all(cx);
@@ -89,11 +92,14 @@ impl Workspace {
                     let shown = path.display().to_string();
                     let work = async move { History::new(&folder).export(&path) };
                     match cx.background_spawn(work).await {
-                        Ok(()) => format!("The backup is in {shown}"),
-                        Err(error) => format!("Could not export: {error}"),
+                        Ok(()) => tr!("The backup is in {shown}", shown = shown),
+                        Err(error) => tr!("Could not export: {error}", error = error),
                     }
                 }
-                Ok(Err(error)) => format!("Cannot show the file dialog: {error:#}"),
+                Ok(Err(error)) => tr!(
+                    "Cannot show the file dialog: {error}",
+                    error = format!("{:#}", error)
+                ),
                 _ => return,
             };
             this.update(cx, |this, cx| {
@@ -140,7 +146,7 @@ impl HistoryPanel {
             folder,
             versions: Vec::new(),
             name: cx.new(|cx| {
-                InputState::new(window, cx).placeholder("Such as “Sent to my supervisor”")
+                InputState::new(window, cx).placeholder(tr!("Such as “Sent to my supervisor”"))
             }),
             comparison: None,
             sure: None,
@@ -154,14 +160,16 @@ impl HistoryPanel {
     fn reload(&mut self) {
         match self.history.versions() {
             Ok(versions) => self.versions = versions,
-            Err(error) => self.problem = format!("Cannot read the history: {error}").into(),
+            Err(error) => {
+                self.problem = tr!("Cannot read the history: {error}", error = error).into()
+            }
         }
     }
 
     pub(super) fn keep(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let name = self.name.read(cx).value().trim().to_string();
         let name = if name.is_empty() {
-            "Version".to_string()
+            tr!("Version").to_string()
         } else {
             name
         };
@@ -170,7 +178,7 @@ impl HistoryPanel {
                 self.name.update(cx, |it, cx| it.set_value("", window, cx));
                 self.problem = SharedString::default();
             }
-            Err(error) => self.problem = format!("Not kept: {error}").into(),
+            Err(error) => self.problem = tr!("Not kept: {error}", error = error).into(),
         }
         self.reload();
         cx.notify();
@@ -201,7 +209,7 @@ impl HistoryPanel {
             .unwrap_or_default();
         let new = std::fs::read(folder.join(&name)).unwrap_or_default();
         let (Ok(old), Ok(new)) = (String::from_utf8(old), String::from_utf8(new)) else {
-            self.problem = "Only the changes of text files can be shown".into();
+            self.problem = tr!("Only the changes of text files can be shown").into();
             return cx.notify();
         };
         comparison.shown = Some((name, compare(&old, &new)));
@@ -239,7 +247,7 @@ impl HistoryPanel {
             ream_project::manage::move_to_trash(&self.folder.clone().join(&name))
         };
         if let Err(error) = result {
-            self.problem = format!("Not restored: {error}").into();
+            self.problem = tr!("Not restored: {error}", error = error).into();
         }
         self.after_change(window, cx);
     }
@@ -259,23 +267,20 @@ impl HistoryPanel {
             Ok(_) => {
                 if let Some(workspace) = self.workspace.upgrade() {
                     workspace.update(cx, |it, _| {
-                        it.status = format!(
-                            "The project is as in “{}” again. How it was is kept in the history.",
-                            version.name
-                        )
+                        it.status = tr!("The project is as in “{name}” again. How it was is kept in the history.", name = version.name)
                         .into();
                     });
                 }
                 window.close_dialog(cx);
             }
-            Err(error) => self.problem = format!("Not restored: {error}").into(),
+            Err(error) => self.problem = tr!("Not restored: {error}", error = error).into(),
         }
         self.after_change(window, cx);
     }
 
     fn remove(&mut self, id: String, cx: &mut Context<Self>) {
         if let Err(error) = self.history.remove(&id) {
-            self.problem = format!("Not removed: {error}").into();
+            self.problem = tr!("Not removed: {error}", error = error).into();
         }
         if self
             .comparison
@@ -294,7 +299,7 @@ impl HistoryPanel {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let muted = cx.theme().muted_foreground;
-        let title = format!("Changed since “{}”", comparison.version.name);
+        let title = tr!("Changed since “{name}”", name = comparison.version.name);
         let rows: Vec<_> = comparison
             .differences
             .iter()
@@ -306,8 +311,8 @@ impl HistoryPanel {
                     Difference::Changed => "changed",
                 };
                 let restore = match difference {
-                    Difference::Added => "Remove",
-                    _ => "Restore",
+                    Difference::Added => tr!("Remove"),
+                    _ => tr!("Restore"),
                 };
                 let (show_name, restore_name) = (name.clone(), name.clone());
                 let shown = comparison.shown.as_ref().filter(|it| it.0 == *name);
@@ -327,7 +332,11 @@ impl HistoryPanel {
                                     Button::new(("show", index))
                                         .small()
                                         .ghost()
-                                        .label(if shown.is_some() { "Hide" } else { "Show" })
+                                        .label(if shown.is_some() {
+                                            tr!("Hide")
+                                        } else {
+                                            tr!("Show")
+                                        })
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             this.show(show_name.clone(), cx);
                                         })),
@@ -363,7 +372,7 @@ impl HistoryPanel {
                         Button::new("close-comparison")
                             .small()
                             .ghost()
-                            .label("Close")
+                            .label(tr!("Close"))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.comparison = None;
                                 cx.notify();
@@ -375,7 +384,7 @@ impl HistoryPanel {
                     div()
                         .text_sm()
                         .text_color(muted)
-                        .child("Nothing has changed since."),
+                        .child(tr!("Nothing has changed since.")),
                 )
             })
             .children(rows)
@@ -393,7 +402,7 @@ impl Render for HistoryPanel {
             .enumerate()
             .map(|(index, version)| {
                 let name = if version.name.is_empty() {
-                    "Version"
+                    tr!("Version")
                 } else {
                     &version.name
                 };
@@ -410,7 +419,7 @@ impl Render for HistoryPanel {
                     .child(
                         Button::new(("compare", index))
                             .small()
-                            .label("Compare")
+                            .label(tr!("Compare"))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.compare(to_compare.clone(), cx);
                             })),
@@ -420,13 +429,13 @@ impl Render for HistoryPanel {
                             .small()
                             .when(is_sure, |it| it.danger())
                             .label(if is_sure {
-                                "Go back: sure?"
+                                tr!("Go back: sure?")
                             } else {
-                                "Go back…"
+                                tr!("Go back…")
                             })
-                            .tooltip(
-                                "Makes the whole project as it was. How it is now is kept first.",
-                            )
+                            .tooltip(tr!(
+                                "Makes the whole project as it was. How it is now is kept first."
+                            ))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.go_back(to_restore.clone(), window, cx);
                             })),
@@ -435,7 +444,7 @@ impl Render for HistoryPanel {
                         Button::new(("remove-version", index))
                             .small()
                             .ghost()
-                            .label("Remove")
+                            .label(tr!("Remove"))
                             .on_click(
                                 cx.listener(move |this, _, _, cx| this.remove(id.clone(), cx)),
                             ),
@@ -450,11 +459,11 @@ impl Render for HistoryPanel {
             .flex()
             .flex_col()
             .gap_3()
-            .child(div().text_sm().text_color(muted).child(
+            .child(div().text_sm().text_color(muted).child(tr!(
                 "Keep a version before big changes, to compare with it or go back to it later. \
                  Ream also keeps one by itself when you open a project that has changed for a \
-                 day. Versions are kept in the project, in .ream/history.",
-            ))
+                 day. Versions are kept in the project, in .ream/history."
+            )))
             .child(
                 div()
                     .flex()
@@ -463,12 +472,17 @@ impl Render for HistoryPanel {
                     .child(
                         Button::new("keep-version")
                             .primary()
-                            .label("Keep this version")
+                            .label(tr!("Keep this version"))
                             .on_click(cx.listener(|this, _, window, cx| this.keep(window, cx))),
                     ),
             )
             .when(self.versions.is_empty(), |it| {
-                it.child(div().text_sm().text_color(muted).child("No versions yet."))
+                it.child(
+                    div()
+                        .text_sm()
+                        .text_color(muted)
+                        .child(tr!("No versions yet.")),
+                )
             })
             .child(
                 div()
