@@ -642,8 +642,9 @@ impl SharingPanel {
                 state.renewed_invites() + 1
             ),
             (Stage::Live, true) => {
-                "Send this invite to people you trust. It works until you stop sharing, and \
-                 contains the network address of this computer."
+                "Send this invite only to people you trust: they can read and change every \
+                 file. It works until you stop sharing, and contains the network address of \
+                 this computer."
                     .into()
             }
             (Stage::Live, false) if state.is_on_server() => server::describe(state).into(),

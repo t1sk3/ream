@@ -669,13 +669,14 @@ impl SharingPanel {
                 .child(note(if sealed.project.server.is_some() {
                     "This project is sealed on a server, which cannot read it. What you save \
                          reaches the others within seconds, also when you are not online at the \
-                         same time. Only people with the invite can read it."
+                         same time. Only people with the invite can read it; send it only to \
+                         people you trust, as they can change every file."
                 } else {
                     "This project is shared through a folder that a sync program keeps the \
                          same on everyone's computer. What you save reaches the others, and \
                          theirs reaches you, also when you are not online at the same time. Only \
-                         people with the invite can read it. They need the shared folder as \
-                         well."
+                         people with the invite can read it; send it only to people you trust, \
+                         as they can change every file. They need the shared folder as well."
                 }))
                 .when(sealed.project.mailbox.is_some(), |part| {
                     let people = match sealed.people {

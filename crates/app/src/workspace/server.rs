@@ -188,7 +188,7 @@ fn remember(invite: String, folder: std::path::PathBuf, cx: &mut gpui_kit::App) 
 pub(super) fn describe(session: &Session) -> &'static str {
     if session.is_in_charge() {
         "A server keeps this project available. Whoever has an invite can come in at any time, \
-         without you. Removing someone makes old invites useless. The others who were here can \
+         without you, so send invites only to people you trust. Removing someone makes old invites useless. The others who were here can \
          still come back."
     } else if session.is_viewer() {
         "A server keeps this project available. You can look at everything, but change nothing."

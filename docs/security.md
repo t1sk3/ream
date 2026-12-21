@@ -1,6 +1,15 @@
 # How Rustex keeps shared projects safe
 
-This is for people who review the security of Rustex, and for anyone who wants to know what they can rely on. The code is in `crates/collab` and `crates/node`. Report weaknesses as described in [SECURITY.md](../SECURITY.md).
+**Share a project only with people you trust.** Everyone you let in can read and change every file of the project, and Rustex does not protect you from them. What it does protect against is everyone else: people without the invite, the relays and sync services in between, and a server that keeps a sealed project.
+
+Some easy checks still apply to everything that others send, so that a mistake or a broken copy cannot reach the rest of your computer:
+
+- File names stay inside the project: no `..`, no absolute paths, no hidden files or folders such as `.git`, and no names that Windows reserves.
+- Nothing is written through a link, which could lead out of the project.
+- Files have a size limit, and so does every message.
+- Nothing that arrives is run: LaTeX builds without shell escape, `latexmkrc` files are only read for the engine, and Typst cannot run programs.
+
+The code is in `crates/collab` and `crates/node`. Report weaknesses as described in [SECURITY.md](../SECURITY.md).
 
 Rustex shares projects in three ways. They protect against different things.
 
@@ -42,7 +51,7 @@ The server, or a folder that a sync service such as Nextcloud, Syncthing or Drop
 
 **What storage and others can still learn or do.** It sees how many copies write (the writer numbers), when, how much, how many files there are, and how large they are, roughly. It can delete or hold back changes and contents, which the others then do not get; it cannot change them unnoticed. Replaying old changes does nothing, because merging the same change again changes nothing. Everyone with the key can write and can pretend to be another writer: there is no signature per person. Old keys stay on the computers of those in the project, so that older changes can still be opened.
 
-## Things worth a reviewer's look
+## For anyone who wants to look closer
 
 - Parsing of everything that comes from the network or from storage: `wire.rs`, `node.rs`, `vault/`. All of it is postcard or Loro data from people who may not be honest.
 - Paths: files arrive with names from others. `is_safe_path` in `project.rs`, used for live sessions and sealed projects alike, checks that they stay inside the project and are not hidden or device names; whether that holds on Windows and macOS file systems that ignore case is one of the things to check.

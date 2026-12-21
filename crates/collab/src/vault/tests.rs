@@ -434,3 +434,25 @@ fn those_who_have_it_open_pass_changes_straight_on() {
     assert!(!note(&at_bo, bo.writer()).exists());
     drop(ada_near);
 }
+
+/// Someone with the key sends a file into a folder that is a link here.
+#[cfg(unix)]
+#[test]
+fn links_lead_nowhere() {
+    let mut mailbox = Mailbox::new(2, &[("main.typ", b"a")]);
+    mailbox.sync_all();
+    let outside = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(outside.path(), mailbox.path(1, "out")).unwrap();
+    std::os::unix::fs::symlink(outside.path().join("x.typ"), mailbox.path(1, "x.typ")).unwrap();
+    mailbox.write(0, "out/evil.typ", "evil");
+    mailbox.write(0, "x.typ", "evil");
+    mailbox.sync_all();
+    assert_eq!(fs::read_dir(outside.path()).unwrap().count(), 0);
+    // The rest still arrives.
+    mailbox.write(0, "main.typ", "b");
+    mailbox.sync_all();
+    assert_eq!(
+        fs::read_to_string(mailbox.path(1, "main.typ")).unwrap(),
+        "b"
+    );
+}

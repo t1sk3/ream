@@ -542,13 +542,16 @@ impl Vault {
         &mut self,
         fetch: impl Fn(&str) -> Result<Option<Vec<u8>>>,
     ) -> Result<(Vec<PathBuf>, usize)> {
-        let layout = self.tree.layout();
+        // Nothing from others reaches outside of the project through a link.
+        let is_safe = |path: &str| !is_behind_link(&self.root, path);
+        let mut layout = self.tree.layout();
+        layout.retain(|_, path| is_safe(path));
         let entries = self.tree.entries();
         let mut changed = Vec::new();
         let mut missing = 0;
         // Gone ones first, so that their names are free.
         for (id, written) in self.written.clone() {
-            if layout.contains_key(&id) {
+            if layout.contains_key(&id) || !is_safe(&written.path) {
                 continue;
             }
             let place = self.root.join(&written.path);
@@ -562,7 +565,8 @@ impl Vault {
         // Then the moved ones, out of the way.
         let mut moving = Vec::new();
         for (id, path) in &layout {
-            if let Some(written) = self.written.get(id).filter(|it| it.path != *path) {
+            let written = self.written.get(id);
+            if let Some(written) = written.filter(|it| it.path != *path && is_safe(&it.path)) {
                 let from = self.root.join(&written.path);
                 if fs::read(&from).is_ok_and(|it| hash_of(&it) == written.hash) {
                     // Hidden, and in nobody's way.
@@ -668,6 +672,16 @@ impl Vault {
 }
 
 /// Moves what is at `place` to a free name next to it.
+/// Whether the file, or a folder on the way to it, is a link, which may lead
+/// out of the project.
+fn is_behind_link(root: &Path, path: &str) -> bool {
+    let mut place = root.to_path_buf();
+    path.split('/').any(|part| {
+        place.push(part);
+        fs::symlink_metadata(&place).is_ok_and(|it| it.is_symlink())
+    })
+}
+
 fn make_room(place: &Path) -> Result<()> {
     if fs::symlink_metadata(place).is_ok() {
         if fs::symlink_metadata(place)?.is_dir() {
