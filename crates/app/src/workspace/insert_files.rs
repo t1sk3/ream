@@ -12,7 +12,7 @@ use gpui_kit::{
         button::{Button, ButtonVariants as _},
     },
 };
-use rustex_project::manage;
+use ream_project::manage;
 use tempfile::TempDir;
 
 use super::Workspace;

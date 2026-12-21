@@ -22,8 +22,8 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     px, white,
 };
-use rustex_toolchain::on_path;
-use rustex_typeset::{eps, fonts, media, pdf::Document};
+use ream_toolchain::on_path;
+use ream_typeset::{eps, fonts, media, pdf::Document};
 
 use crate::{
     insert::conversion,
@@ -81,7 +81,7 @@ impl Kind {
         }
     }
 
-    /// Whether Rustex draws it. The others may turn out to be text.
+    /// Whether Ream draws it. The others may turn out to be text.
     pub fn is_shown(self) -> bool {
         !matches!(self, Self::Known(_) | Self::Unknown)
     }
@@ -397,7 +397,7 @@ impl Render for Viewer {
         );
         let text = match (&self.problem, self.kind) {
             (Some(problem), _) => Some(problem.clone()),
-            (None, Kind::Known(_)) => Some("Rustex cannot show this kind of file itself.".into()),
+            (None, Kind::Known(_)) => Some("Ream cannot show this kind of file itself.".into()),
             (None, Kind::Unknown) => Some("This file is not text.".into()),
             _ => self
                 .pages

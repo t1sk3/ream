@@ -1,5 +1,5 @@
 [package]
-name = "rustex-collab"
+name = "ream-collab"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -15,7 +15,7 @@ iroh.workspace = true
 loro.workspace = true
 postcard.workspace = true
 ring.workspace = true
-rustex-project.workspace = true
+ream-project.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

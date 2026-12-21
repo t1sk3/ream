@@ -2,8 +2,8 @@ use gpui_kit::{
     AppContext as _, Entity, EntityInputHandler as _, TestAppContext, WindowHandle, base::Root,
     red, test::TestWindowExt as _,
 };
-use rustex_collab::SharedText;
-use rustex_project::TextEdit;
+use ream_collab::SharedText;
+use ream_project::TextEdit;
 
 use super::{PeerCaret, SharedEditor};
 

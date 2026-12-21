@@ -8,8 +8,8 @@ use gpui_kit::{
     App, AppContext as _, Context, Entity, EventEmitter, Global, SharedString, Subscription, Task,
     Window,
 };
-use rustex_collab::{SharedText, merge_texts};
-use rustex_project::{Recovery, TextFile, Unsaved};
+use ream_collab::{SharedText, merge_texts};
+use ream_project::{Recovery, TextFile, Unsaved};
 
 use crate::{
     languages::language_of,
@@ -129,7 +129,7 @@ impl Document {
         };
         let id = *self.backup_id.get_or_insert_with(|| recovery.new_id());
         if let Err(error) = recovery.keep(id, &unsaved) {
-            eprintln!("rustex: cannot back up unsaved text: {error}");
+            eprintln!("ream: cannot back up unsaved text: {error}");
         }
     }
 

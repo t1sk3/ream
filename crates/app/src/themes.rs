@@ -332,10 +332,10 @@ impl Palette {
 
 pub fn load(cx: &mut App) {
     let themes: Vec<_> = PALETTES.iter().map(Palette::theme).collect();
-    let themes = json!({ "name": "Rustex", "themes": themes }).to_string();
+    let themes = json!({ "name": "Ream", "themes": themes }).to_string();
     let loaded = ThemeRegistry::global_mut(cx).load_themes_from_str(&themes);
     if let Err(error) = loaded {
-        eprintln!("rustex: cannot load the themes: {error}");
+        eprintln!("ream: cannot load the themes: {error}");
     }
 }
 

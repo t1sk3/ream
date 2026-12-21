@@ -1,5 +1,5 @@
 #!/bin/sh
-# Makes Rustex-VERSION-ARCH.AppImage from programs that are built already:
+# Makes Ream-VERSION-ARCH.AppImage from programs that are built already:
 # appimage.sh BINARIES OUT. It holds no libraries of its own, so like the
 # other packages it runs on RHEL 9, Ubuntu 22.04, Debian 12 and later.
 set -eu
@@ -35,12 +35,12 @@ printf '%s  %s\n' "$tool_sum" "$work/appimagetool" "$runtime_sum" "$work/runtime
 chmod +x "$work/appimagetool"
 
 sh packaging/linux/stage.sh "$bin" "$work/staged"
-dir=$work/Rustex.AppDir
+dir=$work/Ream.AppDir
 cp -a "$work/staged/app" "$dir"
-cp packaging/linux/rustex.desktop crates/app/icon/rustex.svg "$dir/"
-cp crates/app/icon/rustex-256.png "$dir/.DirIcon"
-ln -s usr/bin/rustex "$dir/AppRun"
+cp packaging/linux/ream.desktop crates/app/icon/ream.svg "$dir/"
+cp crates/app/icon/ream-256.png "$dir/.DirIcon"
+ln -s usr/bin/ream "$dir/AppRun"
 # Without FUSE, as in a container, the tool unpacks itself first.
 ARCH=$arch APPIMAGE_EXTRACT_AND_RUN=1 "$work/appimagetool" --no-appstream \
-    --runtime-file "$work/runtime" "$dir" "$out/Rustex-$version-$arch.AppImage"
+    --runtime-file "$work/runtime" "$dir" "$out/Ream-$version-$arch.AppImage"
 ls "$out"

@@ -13,7 +13,7 @@ use gpui_kit::{
     },
     div,
 };
-use rustex_collab::{
+use ream_collab::{
     REFUSED, Reach,
     node::{Kept, Reply, Request, ask, is_code},
     relay_address,
@@ -167,7 +167,7 @@ impl Workspace {
                 .xsmall()
                 .ghost()
                 .label("Server not reached")
-                .tooltip("Rustex keeps trying. Click to try now.")
+                .tooltip("Ream keeps trying. Click to try now.")
                 .on_click(cx.listener(|this, _, window, cx| this.return_to_server(window, cx))),
         )
     }
@@ -229,7 +229,7 @@ pub(super) struct ServerPart {
 impl ServerPart {
     pub fn new(window: &mut Window, cx: &mut Context<SharingPanel>) -> Self {
         Self {
-            code: cx.new(|cx| InputState::new(window, cx).placeholder("rustex-server-…")),
+            code: cx.new(|cx| InputState::new(window, cx).placeholder("ream-server-…")),
             is_shown: false,
             is_removal_sure: false,
             work: None,
@@ -244,7 +244,7 @@ impl SharingPanel {
             self.problem = SharedString::default();
             Settings::update(cx, |settings| settings.server = code);
         } else {
-            self.problem = "This is not the code of a server. It starts with rustex-server-".into();
+            self.problem = "This is not the code of a server. It starts with ream-server-".into();
         }
         cx.notify();
     }
@@ -311,7 +311,7 @@ impl SharingPanel {
         }
         part.child(note(
             "A server of your own, such as a Raspberry Pi, keeps projects available when nobody \
-             is online. Run rustex-node on it and paste the code that it prints."
+             is online. Run ream-node on it and paste the code that it prints."
                 .into(),
         ))
         .child(

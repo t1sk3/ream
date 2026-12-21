@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use rustex_project::TextEdit;
+use ream_project::TextEdit;
 
 /// The places of one suggestion.
 #[derive(Debug)]

@@ -18,7 +18,7 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     px,
 };
-use rustex_toolchain::git::{Change, Git, Kind, Status};
+use ream_toolchain::git::{Change, Git, Kind, Status};
 
 use super::Workspace;
 use crate::{

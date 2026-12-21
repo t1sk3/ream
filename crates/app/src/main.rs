@@ -35,8 +35,8 @@ use gpui_kit::{
     App, AppContext as _, KeyBinding, TaskExt as _, TitlebarOptions, WindowOptions,
     base::input::{Redo, ShowCompletions},
 };
-use rustex_agents::tools::{ARGUMENT, connect};
-use rustex_project::{Recovery, TextFile, Unsaved};
+use ream_agents::tools::{ARGUMENT, connect};
+use ream_project::{Recovery, TextFile, Unsaved};
 
 use crate::{
     document::Backups,
@@ -62,20 +62,20 @@ fn main() -> ExitCode {
         return match connect() {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
-                eprintln!("rustex: cannot reach the window: {error}");
+                eprintln!("ream: cannot reach the window: {error}");
                 ExitCode::FAILURE
             }
         };
     }
     match env::args_os().nth(1).as_ref().and_then(|it| it.to_str()) {
         Some("--version" | "-V") => {
-            println!("rustex {}", env!("CARGO_PKG_VERSION"));
+            println!("ream {}", env!("CARGO_PKG_VERSION"));
             return ExitCode::SUCCESS;
         }
         Some("--help" | "-h") => {
             println!(
-                "Rustex {}, an editor for LaTeX and Typst\n\n\
-                 Usage: rustex [FILE OR FOLDER]\n\n\
+                "Ream {}, an editor for LaTeX and Typst\n\n\
+                 Usage: ream [FILE OR FOLDER]\n\n\
                  Opens the file or folder, or the start page without one.\n\n\
                  Options:\n  -h, --help     Show this\n  -V, --version  Show the version",
                 env!("CARGO_PKG_VERSION")
@@ -84,7 +84,7 @@ fn main() -> ExitCode {
         }
         _ => {}
     }
-    let crashes = dirs::data_local_dir().map(|it| it.join("rustex").join("crashes"));
+    let crashes = dirs::data_local_dir().map(|it| it.join("ream").join("crashes"));
     let crashed = crashes.as_deref().and_then(crash::left_behind);
     if let Some(folder) = crashes {
         crash::watch(folder);
@@ -95,7 +95,7 @@ fn main() -> ExitCode {
         Some(path) => match TextFile::open(&path) {
             Ok((file, _)) => Start::File(file.path().to_path_buf()),
             Err(error) => {
-                eprintln!("rustex: cannot open {}: {error}", path.display());
+                eprintln!("ream: cannot open {}: {error}", path.display());
                 return ExitCode::FAILURE;
             }
         },
@@ -114,13 +114,13 @@ fn main() -> ExitCode {
         let (recovery, unsaved) = match start_recovery() {
             Ok((recovery, unsaved)) => (Some(recovery), unsaved),
             Err(error) => {
-                eprintln!("rustex: cannot keep copies of unsaved text: {error}");
+                eprintln!("ream: cannot keep copies of unsaved text: {error}");
                 (None, Vec::new())
             }
         };
         cx.set_global(Backups(recovery));
         let data = dirs::data_local_dir();
-        let data = data.map(|it| it.join("rustex"));
+        let data = data.map(|it| it.join("ream"));
         Spelling::init(data.as_ref().map(|it| it.join("dictionaries")), cx);
         Tools::init(data.map(|it| it.join("tools")), cx);
         cx.on_window_closed(|cx, _| {
@@ -131,10 +131,10 @@ fn main() -> ExitCode {
         .detach();
         let options = WindowOptions {
             titlebar: Some(TitlebarOptions {
-                title: Some("Rustex".into()),
+                title: Some("Ream".into()),
                 ..Default::default()
             }),
-            app_id: Some("rustex".into()),
+            app_id: Some("ream".into()),
             icon: window_icon(),
             ..Default::default()
         };
@@ -167,13 +167,13 @@ fn main() -> ExitCode {
 
 /// For Linux without Wayland. Elsewhere the system knows the icon of a program.
 fn window_icon() -> Option<Arc<image::RgbaImage>> {
-    let icon = include_bytes!("../icon/rustex-256.png");
+    let icon = include_bytes!("../icon/ream-256.png");
     Some(Arc::new(image::load_from_memory(icon).ok()?.into_rgba8()))
 }
 
 fn start_recovery() -> io::Result<(Recovery, Vec<(u64, Unsaved)>)> {
     let data = dirs::data_local_dir().ok_or_else(|| io::Error::other("no data folder"))?;
-    Recovery::start(&data.join("rustex").join("recovery"))
+    Recovery::start(&data.join("ream").join("recovery"))
 }
 
 /// A key with Command on macOS and Control elsewhere.

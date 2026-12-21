@@ -1,26 +1,26 @@
 //! Need an installed LaTeX:
 //! `cargo test --workspace --test latex -- --ignored`
 //!
-//! They also run with Tectonic if `RUSTEX_TECTONIC` is the path of its program
-//! (and `RUSTEX_BIBER` that of a Biber that fits), and with another TeX Live if `RUSTEX_TEXLIVE` is the folder of its programs.
+//! They also run with Tectonic if `REAM_TECTONIC` is the path of its program
+//! (and `REAM_BIBER` that of a Biber that fits), and with another TeX Live if `REAM_TEXLIVE` is the folder of its programs.
 
 use std::{
     env, fs, thread,
     time::{Duration, Instant},
 };
 
-use rustex_typeset::{
+use ream_typeset::{
     Target,
     latex::{Builder, Cancel, Engine},
     pdf::render_pages,
 };
 
 fn engines() -> Vec<Engine> {
-    let tectonic = env::var_os("RUSTEX_TECTONIC").map(|path| Engine::Tectonic {
+    let tectonic = env::var_os("REAM_TECTONIC").map(|path| Engine::Tectonic {
         program: path.into(),
-        biber: env::var_os("RUSTEX_BIBER").map(Into::into),
+        biber: env::var_os("REAM_BIBER").map(Into::into),
     });
-    let texlive = env::var_os("RUSTEX_TEXLIVE").map(|path| Engine::Latexmk(Some(path.into())));
+    let texlive = env::var_os("REAM_TEXLIVE").map(|path| Engine::Latexmk(Some(path.into())));
     [Engine::Latexmk(None)]
         .into_iter()
         .chain(tectonic)
@@ -28,7 +28,7 @@ fn engines() -> Vec<Engine> {
         .collect()
 }
 
-fn build(engine: &Engine, text: &str) -> (rustex_typeset::Output, tempfile::TempDir) {
+fn build(engine: &Engine, text: &str) -> (ream_typeset::Output, tempfile::TempDir) {
     build_named("main file.tex", engine, text)
 }
 
@@ -36,7 +36,7 @@ fn build_named(
     name: &str,
     engine: &Engine,
     text: &str,
-) -> (rustex_typeset::Output, tempfile::TempDir) {
+) -> (ream_typeset::Output, tempfile::TempDir) {
     let folder = tempfile::tempdir().unwrap();
     let main = folder.path().join(name);
     fs::write(&main, text).unwrap();
@@ -112,14 +112,14 @@ fn tries_again_after_an_error() {
         let folder = tempfile::tempdir().unwrap();
         let main = folder.path().join("main.tex");
         let text =
-            "\\documentclass{article}\\usepackage{rustexnew}\\begin{document}Hi\\end{document}";
+            "\\documentclass{article}\\usepackage{reamnew}\\begin{document}Hi\\end{document}";
         fs::write(&main, text).unwrap();
         let builder = Builder::new(folder.path(), &main).unwrap();
         let build = || builder.build(&engine, &Cancel::default()).unwrap().unwrap();
         let message = build().problems[0].message.clone();
-        assert!(message.contains("rustexnew.sty"), "{message}");
+        assert!(message.contains("reamnew.sty"), "{message}");
         // The document stays as it is.
-        fs::write(folder.path().join("rustexnew.sty"), "").unwrap();
+        fs::write(folder.path().join("reamnew.sty"), "").unwrap();
         assert!(build().pdf.is_some());
     }
 }
@@ -146,8 +146,8 @@ fn finds_the_program_that_packages_need() {
 #[ignore = "needs LaTeX and fonts"]
 fn uses_fonts_of_the_project() {
     // Any font that LaTeX does not find by itself: renamed, and elsewhere.
-    let font = env::var_os("RUSTEX_TEST_FONT").expect("the path of an .otf file");
-    let family = env::var("RUSTEX_TEST_FAMILY").unwrap_or_default();
+    let font = env::var_os("REAM_TEST_FONT").expect("the path of an .otf file");
+    let family = env::var("REAM_TEST_FAMILY").unwrap_or_default();
     for program in ["xelatex", "lualatex"] {
         for by_name in [false, true] {
             if by_name && family.is_empty() {

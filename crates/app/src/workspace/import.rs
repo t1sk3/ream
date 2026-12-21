@@ -4,9 +4,9 @@ use std::{fs, path::PathBuf};
 
 use anyhow::{Context as _, Result, bail};
 use gpui_kit::{AppContext as _, Context, PathPromptOptions, Window};
-use rustex_language::bibliography::{self, Added, Entry};
-use rustex_project::TextFile;
-use rustex_toolchain::zotero;
+use ream_language::bibliography::{self, Added, Entry};
+use ream_project::TextFile;
+use ream_toolchain::zotero;
 
 use super::{
     Workspace,

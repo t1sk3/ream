@@ -1,6 +1,6 @@
 <component name="ProjectRunConfigurationManager">
-  <configuration default="false" name="Rustex (Typst sample)" type="CargoCommandRunConfiguration" factoryName="Cargo Command">
-    <option name="command" value="run --package rustex -- crates/typeset/tests/fixtures/sample.typ" />
+  <configuration default="false" name="Ream (Typst sample)" type="CargoCommandRunConfiguration" factoryName="Cargo Command">
+    <option name="command" value="run --package ream -- crates/typeset/tests/fixtures/sample.typ" />
     <option name="workingDirectory" value="file://$PROJECT_DIR$" />
     <option name="channel" value="DEFAULT" />
     <option name="requiredFeatures" value="true" />

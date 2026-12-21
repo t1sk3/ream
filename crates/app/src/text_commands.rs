@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use rustex_project::TextEdit;
+use ream_project::TextEdit;
 
 /// A selection and whether its caret is at the start.
 pub type Selection = (Range<usize>, bool);
@@ -299,7 +299,7 @@ pub fn close_environment(text: &str, at: usize) -> Option<Change> {
 
 #[cfg(test)]
 mod tests {
-    use rustex_project::apply_edits;
+    use ream_project::apply_edits;
 
     use super::*;
 

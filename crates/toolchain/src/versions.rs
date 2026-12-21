@@ -1,4 +1,4 @@
-//! Other versions of the tools than the one Rustex brings or recommends, and
+//! Other versions of the tools than the one Ream brings or recommends, and
 //! the versions that a project is bound to.
 
 use std::{collections::BTreeMap, env::consts, fs, io, path::Path};
@@ -11,7 +11,7 @@ use toml_edit::{DocumentMut, Item, Table, value};
 use crate::{Tool, http};
 
 /// In the folder of a project. Meant to be shared along with its files.
-pub const PROJECT_FILE: &str = "rustex.toml";
+pub const PROJECT_FILE: &str = "ream.toml";
 
 /// One version of a tool for this computer.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -82,7 +82,7 @@ impl Tool {
             };
             return Some(format!("typst-{arch}-{system}.{ending}"));
         }
-        // Named like the one that Rustex knows.
+        // Named like the one that Ream knows.
         let known = self.download(os, arch)?.url.rsplit('/').next()?;
         Some(known.replace(self.version(), &version.to_string()))
     }
@@ -102,7 +102,7 @@ impl Tool {
         Ok(releases)
     }
 
-    /// A certain version. Asks GitHub unless Rustex knows it.
+    /// A certain version. Asks GitHub unless Ream knows it.
     pub fn release(self, version: &Version) -> Result<Release> {
         if let Some(recommended) = self.recommended()
             && recommended.version == *version
@@ -144,7 +144,7 @@ fn ask(tool: Tool, what: &str) -> Result<String> {
     let response = http()
         .get(url)
         .header("Accept", "application/vnd.github+json")
-        .header("User-Agent", "rustex")
+        .header("User-Agent", "ream")
         .call();
     match response {
         Ok(mut response) => {

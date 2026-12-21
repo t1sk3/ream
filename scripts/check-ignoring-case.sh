@@ -5,7 +5,7 @@
 # Arguments go to cargo, such as -j4.
 set -eu
 cd "$(dirname "$0")/.."
-cargo test -p rustex-collab --lib --locked --no-run "$@"
+cargo test -p ream-collab --lib --locked --no-run "$@"
 folder=$(mktemp -d)
 trap 'rmdir "$folder"' EXIT
 unshare -Urm sh -euc '
@@ -16,5 +16,5 @@ unshare -Urm sh -euc '
     chattr +F "$folder/t"
     touch "$folder/t/a"
     test -e "$folder/t/A"
-    TMPDIR="$folder/t" cargo test -p rustex-collab --lib --locked "$@"
+    TMPDIR="$folder/t" cargo test -p ream-collab --lib --locked "$@"
 ' sh "$folder" "$@"

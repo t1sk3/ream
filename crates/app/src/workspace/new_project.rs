@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
 use gpui_kit::{AppContext as _, Context, Window};
-use rustex_toolchain::Tool;
-use rustex_typeset::{catalog::Catalog, template};
+use ream_toolchain::Tool;
+use ream_typeset::{catalog::Catalog, template};
 
 use super::{
     Workspace,
@@ -50,9 +50,9 @@ impl Start {
 }
 
 /// The list of Typst Universe. Slow.
-pub(super) fn universe(typst: Option<&rustex_toolchain::Version>) -> Result<Catalog> {
+pub(super) fn universe(typst: Option<&ream_toolchain::Version>) -> Result<Catalog> {
     let folder = dirs::cache_dir().context("there is no place for the list")?;
-    let file = folder.join("rustex").join("typst-packages.json");
+    let file = folder.join("ream").join("typst-packages.json");
     Catalog::load(&file, typst)
 }
 

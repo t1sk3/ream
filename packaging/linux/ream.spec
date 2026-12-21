@@ -4,8 +4,8 @@
 %global debug_package %{nil}
 %global __brp_strip_static_archive %{nil}
 
-Name:           rustex
-Version:        %{rustex_version}
+Name:           ream
+Version:        %{ream_version}
 Release:        1%{?dist}
 Summary:        Editor for LaTeX and Typst
 License:        GPL-3.0-or-later
@@ -25,32 +25,32 @@ Recommends:     mesa-vulkan-drivers
 Recommends:     xdg-desktop-portal
 
 %description
-Rustex writes LaTeX and Typst documents with a live preview, builds LaTeX
+Ream writes LaTeX and Typst documents with a live preview, builds LaTeX
 without a TeX installation, chats with AI agents, and lets people work on a
 project together, straight between their computers.
 
-%package -n rustex-node
-Summary:        Server that keeps Rustex projects available
+%package -n ream-node
+Summary:        Server that keeps Ream projects available
 License:        GPL-3.0-or-later
 
-%description -n rustex-node
-rustex-node keeps Rustex projects available when nobody who works on them is
+%description -n ream-node
+ream-node keeps Ream projects available when nobody who works on them is
 online, on a Raspberry Pi, a NAS or a rented server.
 
 %install
 cp -a %{staged}/app/. %{buildroot}/
 cp -a %{staged}/node/. %{buildroot}/
 install -Dm644 %{licence} %{buildroot}%{_licensedir}/%{name}/LICENSE
-install -Dm644 %{licence} %{buildroot}%{_licensedir}/rustex-node/LICENSE
+install -Dm644 %{licence} %{buildroot}%{_licensedir}/ream-node/LICENSE
 
 %files
 %{_licensedir}/%{name}/LICENSE
-%{_bindir}/rustex
-%{_datadir}/applications/rustex.desktop
-%{_datadir}/icons/hicolor/scalable/apps/rustex.svg
-%{_datadir}/icons/hicolor/256x256/apps/rustex.png
+%{_bindir}/ream
+%{_datadir}/applications/ream.desktop
+%{_datadir}/icons/hicolor/scalable/apps/ream.svg
+%{_datadir}/icons/hicolor/256x256/apps/ream.png
 
-%files -n rustex-node
-%{_licensedir}/rustex-node/LICENSE
-%{_bindir}/rustex-node
-%{_prefix}/lib/systemd/system/rustex-node.service
+%files -n ream-node
+%{_licensedir}/ream-node/LICENSE
+%{_bindir}/ream-node
+%{_prefix}/lib/systemd/system/ream-node.service

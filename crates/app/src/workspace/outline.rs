@@ -14,12 +14,12 @@ use gpui_kit::{
     Task, WeakEntity, Window, component::ActiveTheme as _, div, prelude::FluentBuilder as _, px,
     uniform_list,
 };
-use rustex_language::{
+use ream_language::{
     prose::{Count, Word, words},
     spelling::{Stated, stated},
     structure::{Heading, outline},
 };
-use rustex_typeset::Place;
+use ream_typeset::Place;
 
 use super::Workspace;
 use crate::{

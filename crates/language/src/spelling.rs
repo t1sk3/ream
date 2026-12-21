@@ -278,8 +278,8 @@ mod tests {
             "5\ncat/S\nthe\netc.\nsees\nGödel\n",
         )
         .unwrap();
-        let text = "The cats sees teh cat etc. DNA LaTeX H2O G\\\"odel G\\\"odle Rustex.";
-        let own = BTreeSet::from(["rustex".to_string()]);
+        let text = "The cats sees teh cat etc. DNA LaTeX H2O G\\\"odel G\\\"odle Ream.";
+        let own = BTreeSet::from(["ream".to_string()]);
         let found = checker.mistakes(text, &words(text, "latex"), &own);
         let found: Vec<_> = found.into_iter().map(|it| &text[it]).collect();
         assert_eq!(found, ["teh", "G\\\"odle"]);
@@ -327,9 +327,9 @@ mod tests {
 
     /// Reads all dictionaries below a folder, as `dictionary-*` packages.
     #[test]
-    #[ignore = "needs downloaded dictionaries in RUSTEX_DICTIONARIES"]
+    #[ignore = "needs downloaded dictionaries in REAM_DICTIONARIES"]
     fn real_dictionaries_work() {
-        let folder = std::env::var("RUSTEX_DICTIONARIES").unwrap();
+        let folder = std::env::var("REAM_DICTIONARIES").unwrap();
         let mut failed = 0;
         for entry in fs::read_dir(folder).unwrap().flatten() {
             let start = std::time::Instant::now();

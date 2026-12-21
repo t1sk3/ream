@@ -1,5 +1,5 @@
-use rustex_collab::SharedText;
-use rustex_project::{TextEdit, apply_edits};
+use ream_collab::SharedText;
+use ream_project::{TextEdit, apply_edits};
 
 /// A peer with a stand-in editor that only sees the edits it is told about.
 struct Peer {
@@ -151,6 +151,6 @@ fn anchors_stay_with_their_text() {
 
 #[test]
 fn two_versions_of_a_text_become_one() {
-    let merged = rustex_collab::merge_texts("one two", "zero one two", "one two three");
+    let merged = ream_collab::merge_texts("one two", "zero one two", "one two three");
     assert_eq!(merged.unwrap(), "zero one two three");
 }

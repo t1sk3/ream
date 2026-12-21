@@ -9,7 +9,7 @@ use std::{
 };
 
 use anyhow::{Context as _, Result};
-use rustex_toolchain::{Tool, Version, open_url};
+use ream_toolchain::{Tool, Version, open_url};
 use serde::Deserialize;
 
 use crate::packages::Packages;

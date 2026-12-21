@@ -1,5 +1,5 @@
 #!/bin/sh
-# Makes the .deb packages of Rustex on Debian or Ubuntu with dpkg-dev, from
+# Makes the .deb packages of Ream on Debian or Ubuntu with dpkg-dev, from
 # programs that are built already: deb.sh BINARIES OUT. The libraries the
 # programs link to have to be installed, so that their packages are known:
 #   apt-get install dpkg-dev libxcb1 libxkbcommon0 libxkbcommon-x11-0
@@ -17,7 +17,7 @@ licence=$PWD/LICENSE
 # The libraries a program links to, as Debian packages.
 depends_of() {
     mkdir -p "$work/shlibs/debian"
-    printf 'Source: rustex\n\nPackage: rustex\nArchitecture: any\n' >"$work/shlibs/debian/control"
+    printf 'Source: ream\n\nPackage: ream\nArchitecture: any\n' >"$work/shlibs/debian/control"
     found=$(cd "$work/shlibs" && dpkg-shlibdeps -O "$1")
     echo "$found" | sed -n 's/^shlibs:Depends=//p'
 }
@@ -33,7 +33,7 @@ package() {
         echo "Package: $name"
         echo "Version: $version"
         echo "Architecture: $arch"
-        echo "Maintainer: Rustex developers"
+        echo "Maintainer: Ream developers"
         echo "Installed-Size: $size"
         echo "Depends: $3"
         [ -z "$4" ] || echo "Recommends: $4"
@@ -45,17 +45,17 @@ package() {
     dpkg-deb --root-owner-group --build "$root" "$out/${name}_${version}_$arch.deb"
 }
 
-app=$(depends_of "$work/staged/app/usr/bin/rustex") || exit 1
-node=$(depends_of "$work/staged/node/usr/bin/rustex-node") || exit 1
+app=$(depends_of "$work/staged/app/usr/bin/ream") || exit 1
+node=$(depends_of "$work/staged/node/usr/bin/ream-node") || exit 1
 # Loaded while running, so dpkg-shlibdeps does not see them.
-package app rustex "$app, fonts-dejavu-core, hicolor-icon-theme, libegl1, libvulkan1, libwayland-client0" \
+package app ream "$app, fonts-dejavu-core, hicolor-icon-theme, libegl1, libvulkan1, libwayland-client0" \
     "libegl-mesa0, mesa-vulkan-drivers, xdg-desktop-portal" \
     "Editor for LaTeX and Typst
- Rustex writes LaTeX and Typst documents with a live preview, builds LaTeX
+ Ream writes LaTeX and Typst documents with a live preview, builds LaTeX
  without a TeX installation, chats with AI agents, and lets people work on a
  project together, straight between their computers." editors
-package node rustex-node "$node" "" \
-    "Server that keeps Rustex projects available
- rustex-node keeps Rustex projects available when nobody who works on them is
+package node ream-node "$node" "" \
+    "Server that keeps Ream projects available
+ ream-node keeps Ream projects available when nobody who works on them is
  online, on a Raspberry Pi, a NAS or a rented server." net
 ls "$out"

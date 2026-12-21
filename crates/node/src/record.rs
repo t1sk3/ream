@@ -6,7 +6,7 @@ use std::{
 };
 
 use anyhow::{Context as _, Result};
-use rustex_collab::{PersonKey, ProjectId, Remark, Role, Secret, new_secret};
+use ream_collab::{PersonKey, ProjectId, Remark, Role, Secret, new_secret};
 use serde::{Deserialize, Serialize};
 
 /// Someone who was here before and can be recognized.
@@ -226,7 +226,7 @@ pub fn set_aside(path: &Path) -> io::Result<()> {
     let name = path.strip_prefix(files).map_err(io::Error::other)?;
     let target = files
         .with_file_name("deleted")
-        .join(rustex_collab::comments::now().to_string())
+        .join(ream_collab::comments::now().to_string())
         .join(name);
     if let Some(folder) = target.parent() {
         fs::create_dir_all(folder)?;

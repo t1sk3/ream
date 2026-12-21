@@ -9,9 +9,9 @@ use std::{
 
 use anyhow::{Context as _, Result, ensure};
 use gpui_kit::ImageFormat;
-use rustex_project::manage;
-use rustex_toolchain::on_path;
-use rustex_typeset::{eps, media, svg};
+use ream_project::manage;
+use ream_toolchain::on_path;
+use ream_typeset::{eps, media, svg};
 
 use crate::{languages::language_of, table::Table, viewer::Kind};
 
@@ -156,7 +156,7 @@ fn quote(path: &str) -> String {
 }
 
 /// Writes it beside the original. A file of that name which is not older was
-/// made from it before, by Rustex or by the user, and is used as it is.
+/// made from it before, by Ream or by the user, and is used as it is.
 fn convert(file: &Path, kind: Kind, ending: &str) -> Result<PathBuf> {
     let changed = |path: &Path| fs::metadata(path).and_then(|it| it.modified()).ok();
     let target = file.with_extension(ending);

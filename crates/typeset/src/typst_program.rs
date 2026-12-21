@@ -1,4 +1,4 @@
-//! Builds Typst documents with another version than the one in Rustex.
+//! Builds Typst documents with another version than the one in Ream.
 
 use std::{
     ffi::OsString,
@@ -27,7 +27,7 @@ impl Builder {
         Ok(Self {
             root: root.to_path_buf(),
             main: main.to_path_buf(),
-            build_dir: Mutex::new(tempfile::Builder::new().prefix("rustex-").tempdir()?),
+            build_dir: Mutex::new(tempfile::Builder::new().prefix("ream-").tempdir()?),
         })
     }
 
@@ -163,11 +163,11 @@ error: failed to load file (error: access denied)
         );
     }
 
-    /// `RUSTEX_TYPST` is the path of a Typst program.
+    /// `REAM_TYPST` is the path of a Typst program.
     #[test]
     #[ignore = "needs a Typst program"]
     fn builds_with_a_typst_program() {
-        let program = PathBuf::from(std::env::var_os("RUSTEX_TYPST").unwrap());
+        let program = PathBuf::from(std::env::var_os("REAM_TYPST").unwrap());
         let folder = tempfile::tempdir().unwrap();
         let root = folder.path().canonicalize().unwrap();
         fs::create_dir(root.join("a part")).unwrap();

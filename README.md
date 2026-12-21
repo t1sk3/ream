@@ -1,13 +1,13 @@
-# Rustex
+# Ream
 
 An editor for LaTeX and Typst documents that runs on your own computer: Linux, macOS and Windows. Free, open source, and without an account.
 
-Rustex is for students who write a paper or a thesis and cannot pay for services such as Overleaf, and for everyone who simply wants a LaTeX and Typst editor that works on their own machine, also without internet.
+Ream is for students who write a paper or a thesis and cannot pay for services such as Overleaf, and for everyone who simply wants a LaTeX and Typst editor that works on their own machine, also without internet.
 
 ## What it does
 
 - **Write with the document beside you.** Typst documents follow your typing; LaTeX is built when you save. Double-click in the preview to get to the text, and back. Errors are marked in the text.
-- **LaTeX without installing LaTeX.** Rustex uses the TeX on your computer if there is one, or downloads Tectonic or TeX Live for you, along with the packages and fonts a document needs.
+- **LaTeX without installing LaTeX.** Ream uses the TeX on your computer if there is one, or downloads Tectonic or TeX Live for you, along with the packages and fonts a document needs.
 - **The help a long document needs:** completion, an outline, spelling and grammar, citations from your bibliography or Zotero, tables, symbols, templates for papers, theses, letters and slides, and Vim keys for those who want them.
 - **Work together, straight between computers,** like in a game with friends: send an invite, and others edit with you live, with their own carets and a chat. No account and no company server in between. A server of your own, even a Raspberry Pi, can keep a project available, encrypted if you like; so can a shared folder in Nextcloud, Syncthing or Dropbox.
 - **Never lose work:** unsaved text survives a crash, the history keeps named versions of the whole project, and Git is built in for those who use it.
@@ -15,17 +15,17 @@ Rustex is for students who write a paper or a thesis and cannot pay for services
 
 ## Install
 
-Rustex has packages for Fedora and RHEL, Ubuntu and Debian, Arch Linux (AUR), an AppImage for other Linux systems, a disk image for macOS and an installer for Windows. The [user guide](docs/guide.md) explains how to install them and how to use Rustex, and the [how-to guides](docs/how-to/README.md) help step by step with LaTeX, moving from Overleaf, working together, your own server, AI agents and Git.
+Ream has packages for Fedora and RHEL, Ubuntu and Debian, Arch Linux (AUR), an AppImage for other Linux systems, a disk image for macOS and an installer for Windows. The [user guide](docs/guide.md) explains how to install them and how to use Ream, and the [how-to guides](docs/how-to/README.md) help step by step with LaTeX, moving from Overleaf, working together, your own server, AI agents and Git.
 
 The programs are not signed with a paid certificate, so macOS and Windows warn before opening them the first time; the guide shows how to open them anyway.
 
-## How Rustex is made
+## How Ream is made
 
-Rustex exists because its author wanted, and needed, an editor like this. Anyone is free to use it.
+Ream exists because its author wanted, and needed, an editor like this. Anyone is free to use it.
 
-It is written with [Claude Code](https://claude.com/claude-code), Anthropic's AI for programming. The author decides what Rustex should be and do, and tries it on their own computers. Every feature comes with tests, nearly 300 of them, which run on Linux, macOS and Windows, and the larger features are also tried by hand in real windows.
+It is written with [Claude Code](https://claude.com/claude-code), Anthropic's AI for programming. The author decides what Ream should be and do, and tries it on their own computers. Every feature comes with tests, nearly 300 of them, which run on Linux, macOS and Windows, and the larger features are also tried by hand in real windows.
 
-That still means: please report what does not work, under *Help → Report a Problem…* in Rustex, or as an issue here.
+That still means: please report what does not work, under *Help → Report a Problem…* in Ream, or as an issue here.
 
 ## Build and run
 
@@ -50,17 +50,17 @@ cargo test --workspace
 scripts/check-ignoring-case.sh                                  # sharing, on a disk like those of macOS and Windows
 cargo test --workspace --test latex -- --ignored                 # needs latexmk
 cargo test --workspace --test download -- --ignored              # downloads 120 MB
-cargo test -p rustex-collab --test session -- --ignored           # needs internet
-cargo test -p rustex downloaded_agents -- --ignored              # downloads real agents and says hello
+cargo test -p ream-collab --test session -- --ignored           # needs internet
+cargo test -p ream downloaded_agents -- --ignored              # downloads real agents and says hello
 ```
 
-The first build compiles several hundred crates and takes a while. In RustRover, open the folder and use the shared run configurations: Rustex, Rustex (Typst sample), Tests and Clippy.
+The first build compiles several hundred crates and takes a while. In RustRover, open the folder and use the shared run configurations: Ream, Ream (Typst sample), Tests and Clippy.
 
-Opening a `.tex` file builds it. Rustex chooses between pdfLaTeX, XeLaTeX and LuaLaTeX by itself; `% !TEX program = lualatex` at the top of the main file decides it. It never runs `latexmkrc` files and turns shell escape off, because both can run programs. From a `latexmkrc` it only reads which of the three to use.
+Opening a `.tex` file builds it. Ream chooses between pdfLaTeX, XeLaTeX and LuaLaTeX by itself; `% !TEX program = lualatex` at the top of the main file decides it. It never runs `latexmkrc` files and turns shell escape off, because both can run programs. From a `latexmkrc` it only reads which of the three to use.
 
 ## Builds
 
-Every push to GitHub that changes more than documents runs the tests and builds Rustex and `rustex-node` for Linux (x86-64, from RHEL 9, Ubuntu 22.04 and Debian 12 on), macOS (Intel and Apple chips) and Windows (x86-64). The programs and the Linux packages are under "Artifacts" on the page of the run, for 14 days. The Linux packages are installed on clean Fedora, Rocky Linux 9, Ubuntu 22.04, Debian 12 and Arch Linux systems first, to see that they start. They are not signed, so macOS and Windows warn before opening them.
+Every push to GitHub that changes more than documents runs the tests and builds Ream and `ream-node` for Linux (x86-64, from RHEL 9, Ubuntu 22.04 and Debian 12 on), macOS (Intel and Apple chips) and Windows (x86-64). The programs and the Linux packages are under "Artifacts" on the page of the run, for 14 days. The Linux packages are installed on clean Fedora, Rocky Linux 9, Ubuntu 22.04, Debian 12 and Arch Linux systems first, to see that they start. They are not signed, so macOS and Windows warn before opening them.
 
 ## Code layout
 
@@ -71,10 +71,10 @@ Every push to GitHub that changes more than documents runs the tests and builds 
 | `crates/typeset` | Typst compiler, LaTeX builds through latexmk or Tectonic, and PDF rendering. |
 | `crates/language` | Language server client for completion and hover. |
 | `crates/agents` | Client for AI agents that speak the Agent Client Protocol. |
-| `crates/toolchain` | Finds, downloads and removes the programs Rustex uses. |
+| `crates/toolchain` | Finds, downloads and removes the programs Ream uses. |
 | `crates/collab` | Mergeable documents (Loro) and peer-to-peer sync (iroh). |
-| `crates/node` | `rustex-node`, the server that keeps projects available. |
+| `crates/node` | `ream-node`, the server that keeps projects available. |
 
 ## Licence
 
-Rustex is free software under the [GNU General Public License](LICENSE), version 3 or any later version.
+Ream is free software under the [GNU General Public License](LICENSE), version 3 or any later version.

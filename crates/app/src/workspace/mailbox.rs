@@ -20,7 +20,7 @@ use gpui_kit::{
     div,
     prelude::FluentBuilder as _,
 };
-use rustex_collab::{
+use ream_collab::{
     ProjectId, Reach, Secret, new_secret,
     node::{NodeStore, place_of},
     vault::{
@@ -121,7 +121,7 @@ enum State {
 fn state_file(project: &str) -> PathBuf {
     if cfg!(test) {
         return std::env::temp_dir()
-            .join("rustex-tests")
+            .join("ream-tests")
             .join(format!("{project}.state"));
     }
     store()
@@ -578,7 +578,7 @@ fn invite_of(vault: &Vault, project: &SealedProject) -> Option<String> {
 }
 
 fn rand_u64() -> Result<u64> {
-    let secret = rustex_collab::new_secret()?;
+    let secret = ream_collab::new_secret()?;
     Ok(u64::from_le_bytes(secret[..8].try_into()?))
 }
 

@@ -1,6 +1,6 @@
-# How Rustex keeps shared projects safe
+# How Ream keeps shared projects safe
 
-**Share a project only with people you trust.** Everyone you let in can read and change every file of the project, and Rustex does not protect you from them. What it does protect against is everyone else: people without the invite, the relays and sync services in between, and a server that keeps a sealed project.
+**Share a project only with people you trust.** Everyone you let in can read and change every file of the project, and Ream does not protect you from them. What it does protect against is everyone else: people without the invite, the relays and sync services in between, and a server that keeps a sealed project.
 
 Some easy checks still apply to everything that others send, so that a mistake or a broken copy cannot reach the rest of your computer:
 
@@ -11,13 +11,13 @@ Some easy checks still apply to everything that others send, so that a mistake o
 
 The code is in `crates/collab` and `crates/node`. Report weaknesses as described in [SECURITY.md](../SECURITY.md).
 
-Rustex shares projects in three ways. They protect against different things.
+Ream shares projects in three ways. They protect against different things.
 
 ## 1. Live sessions
 
 People edit together while they are online. One of them, the host, has the project; the others join with an invite.
 
-**Connections.** [iroh](https://iroh.computer) connects the computers directly, or through a relay when they cannot reach each other. Every connection is QUIC with TLS 1.3, between keys (Ed25519) that each computer makes for itself, so relays only pass on what they cannot read. The protocol is named `rustex/session/5`.
+**Connections.** [iroh](https://iroh.computer) connects the computers directly, or through a relay when they cannot reach each other. Every connection is QUIC with TLS 1.3, between keys (Ed25519) that each computer makes for itself, so relays only pass on what they cannot read. The protocol is named `ream/session/5`.
 
 **Getting in.** An invite holds the host's address and a secret of 16 random bytes. The host lets in whoever shows a secret it knows, compared in constant time, or a friend: someone whose key the user added before. The host is asked about everyone who knocks and decides who comes in; only the server they hand the project to is let in by itself. An invite works until the session ends, or until the host makes a new one, which makes the old one useless; those already in stay. Waiting people, names and messages have limits (`MAX_WAITING`, `MAX_NAME`, `MAX_HELLO`, `MAX_MESSAGE` in `network.rs` and `wire.rs`), so that a stranger with the address cannot exhaust the host.
 
@@ -27,7 +27,7 @@ People edit together while they are online. One of them, the host, has the proje
 
 ## 2. A server of one's own, readable
 
-`rustex-node` joins like a guest, keeps a copy of the project, and then hosts it, so that it stays available. Everything about live sessions applies; the server is the host.
+`ream-node` joins like a guest, keeps a copy of the project, and then hosts it, so that it stays available. Everything about live sessions applies; the server is the host.
 
 **Server.** It has a code made of its address and a secret. Only that code can put projects on it or take them off. It never runs anything from a project.
 
@@ -37,7 +37,7 @@ People edit together while they are online. One of them, the host, has the proje
 
 The server, or a folder that a sync service such as Nextcloud, Syncthing or Dropbox keeps the same everywhere, only stores and passes on what it cannot read. There is no host: every copy merges the changes by itself.
 
-**Keys.** A project has a key of 32 random bytes and an 8-byte id. From the key, HMAC-SHA256 derives a separate key for each purpose: encryption, names of contents, and access to a server. The key is only in the invite (`rustex-sealed-…`) and on the computers of the people in the project. The invite must be passed on privately.
+**Keys.** A project has a key of 32 random bytes and an 8-byte id. From the key, HMAC-SHA256 derives a separate key for each purpose: encryption, names of contents, and access to a server. The key is only in the invite (`ream-sealed-…`) and on the computers of the people in the project. The invite must be passed on privately.
 
 **Encryption.** Every change and every file content is sealed with ChaCha20-Poly1305 (from `ring`), with a random 96-bit nonce, and with the key's id as associated data. What is stored is the id, the nonce and the sealed bytes. Changes are mergeable documents (Loro); file names are kept in one of them as well, so the storage never sees a name.
 
@@ -47,7 +47,7 @@ The server, or a folder that a sync service such as Nextcloud, Syncthing or Drop
 
 **A new key.** "Change the key…" makes a new key, seals everything again with it, and, on a server, replaces the access value. Whoever does not get the new invite can no longer read or write what comes after. They keep what they had.
 
-**Connecting to those who have it open.** This is optional, per project and per person. A note in `here/` holds the writer number, network address and time, sealed with the project key; it is written again every minute and removed on closing. Those who read it connect over iroh (QUIC, TLS 1.3, protocol `rustex/nearby/1`) and both first send a hello sealed with the key, with a label of its own so that a note copied from storage is no hello. Only then are changes passed on: the same sealed changes that go into storage, which merge the same way however often they arrive. Storage then also learns that someone has the project open, and when.
+**Connecting to those who have it open.** This is optional, per project and per person. A note in `here/` holds the writer number, network address and time, sealed with the project key; it is written again every minute and removed on closing. Those who read it connect over iroh (QUIC, TLS 1.3, protocol `ream/nearby/1`) and both first send a hello sealed with the key, with a label of its own so that a note copied from storage is no hello. Only then are changes passed on: the same sealed changes that go into storage, which merge the same way however often they arrive. Storage then also learns that someone has the project open, and when.
 
 **What storage and others can still learn or do.** It sees how many copies write (the writer numbers), when, how much, how many files there are, and how large they are, roughly. It can delete or hold back changes and contents, which the others then do not get; it cannot change them unnoticed. Replaying old changes does nothing, because merging the same change again changes nothing. Everyone with the key can write and can pretend to be another writer: there is no signature per person. Old keys stay on the computers of those in the project, so that older changes can still be opened.
 

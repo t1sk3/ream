@@ -268,7 +268,7 @@ fn initialize_parameters(root: &Path) -> Result<Value> {
         .map_err(|()| anyhow!("{} is not absolute", root.display()))?;
     Ok(json!({
         "processId": std::process::id(),
-        "clientInfo": { "name": "Rustex" },
+        "clientInfo": { "name": "Ream" },
         "rootUri": uri,
         "workspaceFolders": [{ "uri": uri, "name": "project" }],
         "capabilities": {
@@ -377,7 +377,7 @@ fn read_messages(
                     waiting.send(result).ok();
                 }
             }
-            // Progress, logs and diagnostics. Rustex gets errors from the
+            // Progress, logs and diagnostics. Ream gets errors from the
             // compilers themselves.
             _ => {}
         }

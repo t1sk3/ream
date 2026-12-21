@@ -1,7 +1,7 @@
 //! Lets an agent look at the finished document.
 //!
 //! Agents get tools through the Model Context Protocol: they start a program
-//! and talk to it. That program is Rustex itself, which then only connects the
+//! and talk to it. That program is Ream itself, which then only connects the
 //! agent to the window it belongs to.
 
 use std::{
@@ -20,10 +20,10 @@ use serde_json::{Value, json};
 
 use crate::protocol::{EnvVariable, McpServer, McpServerStdio};
 
-const ADDRESS: &str = "RUSTEX_TOOLS_ADDRESS";
-const TOKEN: &str = "RUSTEX_TOOLS_TOKEN";
+const ADDRESS: &str = "REAM_TOOLS_ADDRESS";
+const TOKEN: &str = "REAM_TOOLS_TOKEN";
 
-/// The argument that makes the Rustex program call [`connect`].
+/// The argument that makes the Ream program call [`connect`].
 pub const ARGUMENT: &str = "--agent-tools";
 
 /// No request is this long.
@@ -178,7 +178,7 @@ impl ToolServer {
 
     /// What tells an agent how to get the tools.
     pub fn describe(&self, program: &Path) -> McpServer {
-        let server = McpServerStdio::new("rustex", program)
+        let server = McpServerStdio::new("ream", program)
             .args(vec![ARGUMENT.to_string()])
             .env(vec![
                 EnvVariable::new(ADDRESS, self.address.to_string()),
@@ -259,13 +259,13 @@ fn respond(request: &Value, looks: &Requests) -> Option<Value> {
     let file = json!({
         "type": "string",
         "description": "A Typst or LaTeX file of the project. Without it, the document that is \
-            open in Rustex is meant. A part is built with its main file.",
+            open in Ream is meant. A part is built with its main file.",
     });
     match request["method"].as_str()? {
         "initialize" => Some(json!({
             "protocolVersion": parameters["protocolVersion"].as_str().unwrap_or("2025-06-18"),
             "capabilities": { "tools": {} },
-            "serverInfo": { "name": "rustex", "version": env!("CARGO_PKG_VERSION") },
+            "serverInfo": { "name": "ream", "version": env!("CARGO_PKG_VERSION") },
         })),
         "ping" => Some(json!({})),
         "tools/list" => Some(json!({ "tools": [
@@ -360,7 +360,7 @@ fn respond(request: &Value, looks: &Requests) -> Option<Value> {
             looks.unbounded_send((request, sender)).ok();
             let answer = answer
                 .recv()
-                .unwrap_or_else(|_| Err("Rustex did not answer".to_string()));
+                .unwrap_or_else(|_| Err("Ream did not answer".to_string()));
             Some(match answer {
                 Ok(Sight::Text(text)) => json!({ "content": [{ "type": "text", "text": text }] }),
                 Ok(Sight::Png(image)) => json!({ "content": [{

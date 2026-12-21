@@ -18,7 +18,7 @@ use gpui_kit::{
     },
     div,
 };
-use rustex_project::manage;
+use ream_project::manage;
 
 use super::Workspace;
 use crate::settings::Settings;

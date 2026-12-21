@@ -15,7 +15,7 @@ use std::{
 
 use anyhow::{Context as _, Result, bail};
 use loro::VersionVector;
-use rustex_project::{Entry as DiskEntry, TextFile, manage, scan};
+use ream_project::{Entry as DiskEntry, TextFile, manage, scan};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 
@@ -64,7 +64,7 @@ struct Saved {
     sent_comments: BTreeMap<u64, [u8; 32]>,
 }
 
-const INVITE_PREFIX: &str = "rustex-sealed-";
+const INVITE_PREFIX: &str = "ream-sealed-";
 
 /// Lets someone into a sealed project. Whoever has it can read everything, so
 /// it goes only to people the project is shared with.
@@ -112,7 +112,7 @@ pub struct Synced {
     /// Files that are not here yet, because their content is still on its way.
     pub missing: usize,
     /// Comments that others added or changed, to merge into
-    /// `.rustex/comments.json`. The vault leaves that file to the editor,
+    /// `.ream/comments.json`. The vault leaves that file to the editor,
     /// which may be changing it at the same time.
     pub comments: Vec<Comment>,
     /// The change that went out, by its name, for [`nearby::Nearby::pass`].
@@ -570,7 +570,7 @@ impl Vault {
                 let from = self.root.join(&written.path);
                 if fs::read(&from).is_ok_and(|it| hash_of(&it) == written.hash) {
                     // Hidden, and in nobody's way.
-                    let between = self.root.join(format!(".rustex-moving-{id:x}"));
+                    let between = self.root.join(format!(".ream-moving-{id:x}"));
                     fs::rename(&from, &between)?;
                     self.tidy_folders(&from);
                     moving.push((*id, between));
@@ -730,7 +730,7 @@ fn write_private(path: &Path, bytes: &[u8]) -> Result<()> {
 }
 
 pub fn mailbox_in(shared: &Path, project: ProjectId) -> PathBuf {
-    shared.join(format!("rustex-{}", crypto::hex(&project)))
+    shared.join(format!("ream-{}", crypto::hex(&project)))
 }
 
 #[cfg(test)]

@@ -41,7 +41,7 @@ impl Key {
     }
 
     fn cipher(&self) -> Result<aead::LessSafeKey> {
-        let derived = self.derive(b"rustex seal");
+        let derived = self.derive(b"ream seal");
         let key = aead::UnboundKey::new(&aead::CHACHA20_POLY1305, derived.as_ref());
         Ok(aead::LessSafeKey::new(key.map_err(|_| anyhow!("bad key"))?))
     }
@@ -75,13 +75,13 @@ impl Key {
 
     /// Lets those with the key in at a server, which never learns the key.
     pub fn access(&self) -> [u8; 16] {
-        let tag = self.derive(b"rustex access");
+        let tag = self.derive(b"ream access");
         tag.as_ref()[..16].try_into().expect("long enough")
     }
 
     /// A name that tells nothing about the content to those without the key.
     pub fn name_of(&self, content_hash: &[u8]) -> String {
-        let derived = self.derive(b"rustex names");
+        let derived = self.derive(b"ream names");
         let key = hmac::Key::new(hmac::HMAC_SHA256, derived.as_ref());
         hex(&hmac::sign(&key, content_hash).as_ref()[..16])
     }

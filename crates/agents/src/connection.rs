@@ -129,7 +129,7 @@ pub struct FakeAgent {
 
 #[cfg(feature = "test-support")]
 impl FakeAgent {
-    /// The next message that Rustex sent.
+    /// The next message that Ream sent.
     pub fn receive(&self) -> Option<Value> {
         self.messages.try_recv().ok()
     }
@@ -241,7 +241,7 @@ impl Agent {
             .write_text_file(true);
         let request = InitializeRequest::new(ProtocolVersion::V1)
             .client_capabilities(ClientCapabilities::new().fs(files))
-            .client_info(Implementation::new("rustex", env!("CARGO_PKG_VERSION")).title("Rustex"));
+            .client_info(Implementation::new("ream", env!("CARGO_PKG_VERSION")).title("Ream"));
         let answer = self.ask::<InitializeResponse, _>("initialize", &request);
         async move {
             let answer = answer.await?;

@@ -78,7 +78,7 @@ pub struct TexLive {
 impl Toolbox {
     /// Written when the installation is complete.
     fn texlive_mark(&self) -> PathBuf {
-        self.texlive_folder().join("rustex-scheme")
+        self.texlive_folder().join("ream-scheme")
     }
 
     fn texlive_folder(&self) -> PathBuf {
@@ -136,7 +136,7 @@ impl Toolbox {
         let folder = self.texlive_folder();
         fs::create_dir_all(&self.root)?;
         for old in fs::read_dir(&self.root)?.flatten() {
-            // From when Rustex was closed during an installation.
+            // From when Ream was closed during an installation.
             if old.file_name().to_string_lossy().starts_with(STAGING) {
                 fs::remove_dir_all(old.path()).ok();
             }
@@ -636,7 +636,7 @@ multirow:
 
         let package = texlive.install_file("quoting.sty", &progress);
         assert_eq!(package.unwrap(), "quoting");
-        let nothing = texlive.install_file("rustex-nonsense.sty", &progress);
+        let nothing = texlive.install_file("ream-nonsense.sty", &progress);
         assert!(nothing.unwrap_err().to_string().contains("no package"));
         assert!(texlive.install_file("../a.sty", &progress).is_err());
     }

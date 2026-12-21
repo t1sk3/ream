@@ -10667,6 +10667,168 @@ dependencies = [
 ]
 
 [[package]]
+name = "ream"
+version = "1.0.0"
+dependencies = [
+ "anyhow",
+ "codebook-tree-sitter-latex",
+ "codebook-tree-sitter-typst",
+ "csv",
+ "dirs 7.0.0",
+ "embed-resource",
+ "futures-channel",
+ "futures-util",
+ "gpui-kit",
+ "image",
+ "lsp-types",
+ "ream-agents",
+ "ream-collab",
+ "ream-language",
+ "ream-node",
+ "ream-project",
+ "ream-toolchain",
+ "ream-typeset",
+ "regex",
+ "serde",
+ "serde_json",
+ "similar",
+ "smallvec",
+ "tempfile",
+ "tokio",
+ "url",
+]
+
+[[package]]
+name = "ream-agents"
+version = "1.0.0"
+dependencies = [
+ "agent-client-protocol-schema",
+ "anyhow",
+ "base64 0.22.1",
+ "futures-channel",
+ "futures-executor",
+ "getrandom 0.4.4",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "ream-collab"
+version = "1.0.0"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "futures-channel",
+ "getrandom 0.4.4",
+ "iroh",
+ "iroh-relay",
+ "loro",
+ "postcard",
+ "ream-project",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "ream-language"
+version = "1.0.0"
+dependencies = [
+ "anyhow",
+ "futures-channel",
+ "futures-executor",
+ "harper-core",
+ "lsp-types",
+ "serde",
+ "serde_json",
+ "spellbook",
+ "tempfile",
+ "tex-fmt",
+ "typst-syntax",
+ "typstyle-core",
+ "unicode-normalization",
+ "url",
+]
+
+[[package]]
+name = "ream-node"
+version = "1.0.0"
+dependencies = [
+ "anyhow",
+ "futures-util",
+ "ream-collab",
+ "ream-project",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "ream-project"
+version = "1.0.0"
+dependencies = [
+ "ignore",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+ "trash",
+ "zip 9.10.0",
+]
+
+[[package]]
+name = "ream-toolchain"
+version = "1.0.0"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "bzip2",
+ "flate2",
+ "lzma-rust2",
+ "ring",
+ "rustix",
+ "rustls",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tar",
+ "tempfile",
+ "toml_edit 0.25.22+spec-1.1.0",
+ "ureq",
+ "zip 9.10.0",
+]
+
+[[package]]
+name = "ream-typeset"
+version = "1.0.0"
+dependencies = [
+ "anyhow",
+ "flate2",
+ "hayro 0.10.0",
+ "hayro-svg 0.10.0",
+ "image",
+ "lofty",
+ "ream-toolchain",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "toml 1.2.3+spec-1.1.0",
+ "typst",
+ "typst-ide",
+ "typst-kit",
+ "typst-layout",
+ "typst-pdf",
+]
+
+[[package]]
 name = "reborrow"
 version = "0.5.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -11100,168 +11262,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cfcb3a22ef46e85b45de6ee7e79d063319ebb6594faafcf1c225ea92ab6e9b92"
 dependencies = [
  "semver",
-]
-
-[[package]]
-name = "rustex"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "codebook-tree-sitter-latex",
- "codebook-tree-sitter-typst",
- "csv",
- "dirs 7.0.0",
- "embed-resource",
- "futures-channel",
- "futures-util",
- "gpui-kit",
- "image",
- "lsp-types",
- "regex",
- "rustex-agents",
- "rustex-collab",
- "rustex-language",
- "rustex-node",
- "rustex-project",
- "rustex-toolchain",
- "rustex-typeset",
- "serde",
- "serde_json",
- "similar",
- "smallvec",
- "tempfile",
- "tokio",
- "url",
-]
-
-[[package]]
-name = "rustex-agents"
-version = "0.1.0"
-dependencies = [
- "agent-client-protocol-schema",
- "anyhow",
- "base64 0.22.1",
- "futures-channel",
- "futures-executor",
- "getrandom 0.4.4",
- "rustix",
- "serde",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
-name = "rustex-collab"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "base64 0.22.1",
- "futures-channel",
- "getrandom 0.4.4",
- "iroh",
- "iroh-relay",
- "loro",
- "postcard",
- "ring",
- "rustex-project",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "tempfile",
- "tokio",
-]
-
-[[package]]
-name = "rustex-language"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "futures-channel",
- "futures-executor",
- "harper-core",
- "lsp-types",
- "serde",
- "serde_json",
- "spellbook",
- "tempfile",
- "tex-fmt",
- "typst-syntax",
- "typstyle-core",
- "unicode-normalization",
- "url",
-]
-
-[[package]]
-name = "rustex-node"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "futures-util",
- "rustex-collab",
- "rustex-project",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
-]
-
-[[package]]
-name = "rustex-project"
-version = "0.1.0"
-dependencies = [
- "ignore",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "tempfile",
- "trash",
- "zip 9.10.0",
-]
-
-[[package]]
-name = "rustex-toolchain"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "base64 0.22.1",
- "bzip2",
- "flate2",
- "lzma-rust2",
- "ring",
- "rustix",
- "rustls",
- "semver",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "tar",
- "tempfile",
- "toml_edit 0.25.22+spec-1.1.0",
- "ureq",
- "zip 9.10.0",
-]
-
-[[package]]
-name = "rustex-typeset"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "flate2",
- "hayro 0.10.0",
- "hayro-svg 0.10.0",
- "image",
- "lofty",
- "rustex-toolchain",
- "rustix",
- "serde",
- "serde_json",
- "tempfile",
- "toml 1.2.3+spec-1.1.0",
- "typst",
- "typst-ide",
- "typst-kit",
- "typst-layout",
- "typst-pdf",
 ]
 
 [[package]]

@@ -19,7 +19,7 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     px,
 };
-use rustex_collab::{
+use ream_collab::{
     Peer, Role,
     comments::{Comment, Comments, Note, State, now},
 };
@@ -711,7 +711,7 @@ impl Render for CommentPanel {
                     .when(is_empty, |list| {
                         list.child(note(
                             "No comments in this file. Select some text to comment on it. \
-                             Comments are kept in the project, in .rustex/comments.json."
+                             Comments are kept in the project, in .ream/comments.json."
                                 .into(),
                         ))
                     })

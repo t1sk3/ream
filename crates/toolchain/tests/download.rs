@@ -2,7 +2,7 @@
 
 use std::process::Command;
 
-use rustex_toolchain::{Progress, Tool, Toolbox, Version};
+use ream_toolchain::{Progress, Tool, Toolbox, Version};
 
 #[test]
 #[ignore = "downloads about 200 MB"]

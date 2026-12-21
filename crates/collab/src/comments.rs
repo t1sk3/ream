@@ -132,7 +132,7 @@ pub struct Comments(Vec<Comment>);
 
 impl Comments {
     fn path(root: &Path) -> PathBuf {
-        root.join(".rustex").join("comments.json")
+        root.join(".ream").join("comments.json")
     }
 
     pub fn load(root: &Path) -> Result<Self> {

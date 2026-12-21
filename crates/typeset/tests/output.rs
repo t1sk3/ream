@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use rustex_typeset::{
+use ream_typeset::{
     Spot, Target,
     pdf::{PageImage, render_pages},
     typst::Compiler,
@@ -10,7 +10,7 @@ fn fixtures() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures"))
 }
 
-fn compile(text: &str) -> rustex_typeset::Output {
+fn compile(text: &str) -> ream_typeset::Output {
     let main = fixtures().join("sample.typ");
     let mut compiler = Compiler::new(fixtures(), &main).unwrap();
     compiler.compile(&[(main, text.to_string())])

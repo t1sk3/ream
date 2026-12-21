@@ -20,10 +20,10 @@ use gpui_kit::{
     },
     div, fill, point, px, size, white,
 };
-use rustex_collab::SharedText;
-use rustex_language::{Builtin, Snippet};
-use rustex_project::TextEdit;
-use rustex_typeset::Problem;
+use ream_collab::SharedText;
+use ream_language::{Builtin, Snippet};
+use ream_project::TextEdit;
+use ream_typeset::Problem;
 use similar::{DiffTag, TextDiff};
 
 use crate::vim::Vim;
@@ -640,7 +640,7 @@ impl SharedEditor {
         for update in std::mem::take(&mut self.waiting) {
             match self.doc.import(&update) {
                 Ok(edits) => self.replay(edits, false, window, cx),
-                Err(error) => eprintln!("rustex: ignored an update: {error:#}"),
+                Err(error) => eprintln!("ream: ignored an update: {error:#}"),
             }
         }
     }
@@ -666,7 +666,7 @@ impl SharedEditor {
             taken = snippet.map(|it| (edit.range.start, it));
             if let Err(error) = self.record(edit) {
                 // Only possible if the editor and the document disagree.
-                eprintln!("rustex: lost an edit: {error:#}");
+                eprintln!("ream: lost an edit: {error:#}");
                 debug_assert!(false, "the editor and the document disagree");
             }
         }
@@ -857,7 +857,7 @@ impl SharedEditor {
                 start
             }
             Err(error) => {
-                eprintln!("rustex: undo failed: {error:#}");
+                eprintln!("ream: undo failed: {error:#}");
                 None
             }
         }

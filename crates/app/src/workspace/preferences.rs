@@ -310,12 +310,12 @@ impl Preferences {
             options
         };
         let light = choice(
-            with_usual("Rustex Light", themes::names(ThemeMode::Light)),
+            with_usual("Ream Light", themes::names(ThemeMode::Light)),
             |it| it.light_theme.clone().into(),
             |it, value| it.light_theme = value,
         );
         let dark = choice(
-            with_usual("Rustex Dark", themes::names(ThemeMode::Dark)),
+            with_usual("Ream Dark", themes::names(ThemeMode::Dark)),
             |it| it.dark_theme.clone().into(),
             |it, value| it.dark_theme = value,
         );
@@ -425,16 +425,18 @@ impl Preferences {
     }
 
     fn updates_page() -> SettingPage {
-        SettingPage::new("Updates").group(SettingGroup::new().items([SettingItem::new(
-            "Look for new versions",
-            switch(|it| &mut it.no_updates, true, |_| {}),
-        )
-        .description(
-            "Asks GitHub at each start whether a newer Rustex is out, and says so in the status \
+        SettingPage::new("Updates").group(
+            SettingGroup::new().items([SettingItem::new(
+                "Look for new versions",
+                switch(|it| &mut it.no_updates, true, |_| {}),
+            )
+            .description(
+                "Asks GitHub at each start whether a newer Ream is out, and says so in the status \
              bar. GitHub sees a question from your computer, as with any web page, and \
-             nothing about your projects. Rustex from your system's packages is updated with \
+             nothing about your projects. Ream from your system's packages is updated with \
              them instead.",
-        )]))
+            )]),
+        )
     }
 
     fn sharing_page() -> SettingPage {

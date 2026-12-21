@@ -1,5 +1,5 @@
 [package]
-name = "rustex-agents"
+name = "ream-agents"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

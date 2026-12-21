@@ -1,4 +1,4 @@
-//! What can be downloaded. The checksums are part of Rustex, so a changed file
+//! What can be downloaded. The checksums are part of Ream, so a changed file
 //! on the server is refused. Linux builds are static where available, because
 //! those run on every distribution. The musl build of Biber is not static and
 //! needs musl on the system, so the usual one is used.

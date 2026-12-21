@@ -1,5 +1,5 @@
 [package]
-name = "rustex-language"
+name = "ream-language"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

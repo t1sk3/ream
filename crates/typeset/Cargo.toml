@@ -1,5 +1,5 @@
 [package]
-name = "rustex-typeset"
+name = "ream-typeset"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,7 +13,7 @@ hayro.workspace = true
 hayro-svg.workspace = true
 image.workspace = true
 lofty.workspace = true
-rustex-toolchain.workspace = true
+ream-toolchain.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true

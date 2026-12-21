@@ -11,7 +11,7 @@ use std::{
 
 use anyhow::{Context as _, Result, ensure};
 use lofty::file::AudioFile as _;
-use rustex_toolchain::on_path;
+use ream_toolchain::on_path;
 
 use crate::{latex::Cancel, process::run};
 

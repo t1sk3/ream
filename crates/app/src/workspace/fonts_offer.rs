@@ -13,8 +13,8 @@ use gpui_kit::{
     },
     div,
 };
-use rustex_toolchain::fonts::{install, similar};
-use rustex_typeset::{Place, fonts::FOLDER};
+use ream_toolchain::fonts::{install, similar};
+use ream_typeset::{Place, fonts::FOLDER};
 
 use super::Workspace;
 use crate::languages::language_of;

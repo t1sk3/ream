@@ -1,5 +1,5 @@
 //! Versions of a project that the user keeps, to compare with and go back
-//! to. They are in the project, in `.rustex/history`, so they move with it.
+//! to. They are in the project, in `.ream/history`, so they move with it.
 //! Each content is kept only once, however many versions have it.
 
 use std::{
@@ -26,7 +26,7 @@ pub struct Version {
     pub name: String,
     /// Milliseconds since 1970.
     pub time: u64,
-    /// Made by Rustex, not by the user.
+    /// Made by Ream, not by the user.
     pub automatic: bool,
     /// Path, with `/`, and the hash of the content.
     pub files: BTreeMap<String, String>,
@@ -54,7 +54,7 @@ impl History {
     }
 
     fn folder(&self) -> PathBuf {
-        self.root.join(".rustex").join("history")
+        self.root.join(".ream").join("history")
     }
 
     fn objects(&self) -> PathBuf {
@@ -284,9 +284,9 @@ impl History {
         let options = zip::write::SimpleFileOptions::default()
             .compression_method(zip::CompressionMethod::Deflated);
         let mut files = self.files_now();
-        let comments = self.root.join(".rustex").join("comments.json");
+        let comments = self.root.join(".ream").join("comments.json");
         if comments.is_file() {
-            files.insert(".rustex/comments.json".into(), comments);
+            files.insert(".ream/comments.json".into(), comments);
         }
         let top = self.root.file_name().unwrap_or_default().to_string_lossy();
         for (name, path) in files {
@@ -400,7 +400,7 @@ mod tests {
         // The content of "two" goes when no version has it.
         history.remove(&versions[0].id).unwrap();
         history.remove(&second.id).unwrap();
-        let objects = fs::read_dir(root.join(".rustex/history/objects")).unwrap();
+        let objects = fs::read_dir(root.join(".ream/history/objects")).unwrap();
         assert_eq!(objects.count(), 2);
 
         let zip_file = folder.path().join("backup.zip");

@@ -6,7 +6,7 @@ use loro::{
     cursor::{Cursor, PosType, Side},
     event::Diff,
 };
-use rustex_project::TextEdit;
+use ream_project::TextEdit;
 
 const CONTENT: &str = "content";
 
@@ -146,7 +146,7 @@ impl SharedText {
         let mut edits = Vec::new();
         for delta in deltas {
             let batch = delta_to_edits(&before, &delta)?;
-            rustex_project::apply_edits(&mut before, &batch)?;
+            ream_project::apply_edits(&mut before, &batch)?;
             edits.extend(batch);
         }
         Ok(edits)

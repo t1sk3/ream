@@ -8,28 +8,28 @@ use gpui_kit::{
     component::{ActiveTheme as _, native_menu::NativeMenu},
     px,
 };
-use rustex_language::{grammar::Advice, prose::words, spelling::Checker};
+use ream_language::{grammar::Advice, prose::words, spelling::Checker};
 
 use super::SharedEditor;
 use crate::spelling::Spelling;
 
 /// Writes this in place of the mistake at the caret.
 #[derive(Debug, Clone, PartialEq, Action)]
-#[action(namespace = rustex, no_json)]
+#[action(namespace = ream, no_json)]
 pub struct Correct {
     word: String,
 }
 
 /// Never marks the word again.
 #[derive(Debug, Clone, PartialEq, Action)]
-#[action(namespace = rustex, no_json)]
+#[action(namespace = ream, no_json)]
 pub struct Learn {
     word: String,
 }
 
 /// Never finds the grammar of this text wrong again.
 #[derive(Debug, Clone, PartialEq, Action)]
-#[action(namespace = rustex, no_json)]
+#[action(namespace = ream, no_json)]
 pub struct Accept {
     context: String,
 }

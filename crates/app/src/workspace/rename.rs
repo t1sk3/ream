@@ -11,8 +11,8 @@ use gpui_kit::{
     },
     div, px,
 };
-use rustex_language::names::{self, Name, NameKind};
-use rustex_project::TextFile;
+use ream_language::names::{self, Name, NameKind};
+use ream_project::TextFile;
 
 use super::Workspace;
 use crate::{document::Document, languages::language_of};

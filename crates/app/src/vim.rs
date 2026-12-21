@@ -3,8 +3,8 @@
 
 use std::{collections::BTreeMap, ops::Range};
 
+use ream_project::TextEdit;
 use regex::{Captures, Regex, RegexBuilder};
-use rustex_project::TextEdit;
 
 use crate::text_commands::{Selection, line_at};
 

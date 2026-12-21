@@ -293,9 +293,9 @@ mod tests {
 
     /// Prints all advice about a file, to look for wrong ones.
     #[test]
-    #[ignore = "needs RUSTEX_PROSE, a file"]
+    #[ignore = "needs REAM_PROSE, a file"]
     fn looks_at_a_file() {
-        let path = std::env::var("RUSTEX_PROSE").unwrap();
+        let path = std::env::var("REAM_PROSE").unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
         let language = if path.ends_with(".tex") {
             "latex"

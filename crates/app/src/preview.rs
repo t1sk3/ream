@@ -16,8 +16,8 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled as _, Task, Window, black, canvas,
     component::ActiveTheme as _, div, img, px, rgba, white,
 };
-use rustex_toolchain::{Tool, Version, Versions};
-use rustex_typeset::{
+use ream_toolchain::{Tool, Version, Versions};
+use ream_typeset::{
     Output, Place, Problem, Spot, Target,
     latex::{self, Cancel, Engine},
     pdf::{Document, PageImage},
@@ -66,7 +66,7 @@ impl Compiler {
     }
 }
 
-const NO_JUMPS: &str = "only the Typst that is part of Rustex knows where text ended up";
+const NO_JUMPS: &str = "only the Typst that is part of Ream knows where text ended up";
 
 /// A compiler with the program it needs.
 enum Job {
@@ -501,7 +501,7 @@ impl Preview {
                     }
                 };
                 this.update(cx, mark).ok();
-                if let Some(package) = rustex_typeset::downloading() {
+                if let Some(package) = ream_typeset::downloading() {
                     let status = format!("Downloading {package}…");
                     this.update(cx, |this, cx| this.report(status, cx)).ok();
                 }

@@ -1,7 +1,7 @@
 //! How long a thesis of about 150 pages takes. Only when asked for:
 //!
 //!   python3 scripts/big-thesis.py target/big-thesis
-//!   cargo test --release -p rustex-typeset --test big -- --ignored --nocapture
+//!   cargo test --release -p ream-typeset --test big -- --ignored --nocapture
 
 use std::{
     path::{Path, PathBuf},
@@ -9,7 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use rustex_typeset::{pdf::Document, typst::Compiler};
+use ream_typeset::{pdf::Document, typst::Compiler};
 
 fn thesis() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/big-thesis/typst")

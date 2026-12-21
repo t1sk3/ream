@@ -13,11 +13,11 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     px,
 };
-use rustex_language::{
+use ream_language::{
     grammar::Grammar,
     spelling::{Checker, LANGUAGES, Language, Stated, language_for},
 };
-use rustex_toolchain::dictionaries;
+use ream_toolchain::dictionaries;
 
 use crate::settings::Settings;
 

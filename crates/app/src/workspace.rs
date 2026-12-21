@@ -31,10 +31,10 @@ use gpui_kit::{
     px, uniform_list,
 };
 use panes::{Pane, Panes};
-use rustex_language::{Builtin, Server, structure};
-use rustex_project::{Entry, TextFile, Unsaved, scan};
-use rustex_toolchain::{Tool, Versions, updates};
-use rustex_typeset::{
+use ream_language::{Builtin, Server, structure};
+use ream_project::{Entry, TextFile, Unsaved, scan};
+use ream_toolchain::{Tool, Versions, updates};
+use ream_typeset::{
     Place, Problem,
     latex::{missing_file, needs_biber, root_comment},
     missing_font, pictures,
@@ -92,7 +92,7 @@ use sharing::OpenSession;
 use viewers::Viewers;
 
 gpui_kit::actions!(
-    rustex,
+    ream,
     [
         Save,
         OpenFile,
@@ -160,7 +160,7 @@ gpui_kit::actions!(
 );
 
 const WELCOME: &str =
-    "= Welcome to Rustex\n\nEdit this text and watch the page change: $e^(i pi) + 1 = 0$\n";
+    "= Welcome to Ream\n\nEdit this text and watch the page change: $e^(i pi) + 1 = 0$\n";
 
 struct OpenDocument {
     document: Entity<Document>,
@@ -217,10 +217,10 @@ pub struct Workspace {
     menu_state: Option<MenuState>,
     /// How many documents a crash left unsaved, until the next save.
     restored: Option<usize>,
-    /// What ended Rustex last time, to offer to report.
+    /// What ended Ream last time, to offer to report.
     pub crash: Option<crate::crash::Report>,
-    /// A newer Rustex that is out.
-    newer: Option<rustex_toolchain::updates::Newer>,
+    /// A newer Ream that is out.
+    newer: Option<ream_toolchain::updates::Newer>,
     scanning: Task<()>,
     /// A question about unsaved changes is on screen.
     asking: bool,
@@ -575,7 +575,7 @@ impl Workspace {
         Some(row.when(!is_busy, |row| row.child(hide)))
     }
 
-    /// Asks GitHub in the background whether a newer Rustex is out.
+    /// Asks GitHub in the background whether a newer Ream is out.
     pub fn look_for_updates(&mut self, cx: &mut Context<Self>) {
         let settings = cx.global::<Settings>();
         let program = std::env::current_exe().unwrap_or_default();
@@ -613,13 +613,13 @@ impl Workspace {
         let newer = self.newer.as_ref()?;
         let page = newer.page.clone();
         let version = &newer.version;
-        let open = Button::new("newer-rustex")
+        let open = Button::new("newer-ream")
             .ghost()
             .xsmall()
-            .label(format!("Rustex {version} is out"))
+            .label(format!("Ream {version} is out"))
             .tooltip("Opens its page, with what changed and the files to download")
             .on_click(move |_, _, cx| cx.open_url(&page));
-        let hide = Button::new("not-newer-rustex")
+        let hide = Button::new("not-newer-ream")
             .ghost()
             .xsmall()
             .icon(IconName::Close)
@@ -633,7 +633,7 @@ impl Workspace {
         let report = Button::new("report-crash")
             .ghost()
             .xsmall()
-            .label("Rustex ran into an error last time. Report it…")
+            .label("Ream ran into an error last time. Report it…")
             .tooltip("Opens a new issue on GitHub with the report, for you to read over and send")
             .on_click(cx.listener(move |this, _, _, cx| {
                 cx.open_url(&url);
@@ -1332,7 +1332,7 @@ impl Workspace {
         let language = language_of(&document.read(cx).place());
         let work = cx.background_spawn({
             let text = text.clone();
-            async move { rustex_language::format::format(&text, language) }
+            async move { ream_language::format::format(&text, language) }
         });
         cx.spawn_in(window, async move |this, cx| {
             let result = work.await;
@@ -1358,7 +1358,7 @@ impl Workspace {
     }
 
     fn new_document(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // The first one shows what Rustex does.
+        // The first one shows what Ream does.
         let text = if self.is_start_page() { WELCOME } else { "" };
         self.close_untouched_welcome(cx);
         let document = cx.new(|cx| Document::untitled(text, window, cx));
@@ -1378,7 +1378,7 @@ impl Workspace {
         } else {
             self.refresh_preview_of(&document, true, cx);
             if is_live {
-                self.status = "Built. Rustex also does this by itself while you type.".into();
+                self.status = "Built. Ream also does this by itself while you type.".into();
                 cx.notify();
             }
         }
@@ -1853,12 +1853,12 @@ impl Workspace {
         }
     }
 
-    /// Such as `paper.tex – thesis – Rustex`.
+    /// Such as `paper.tex – thesis – Ream`.
     fn title(&self, cx: &App) -> SharedString {
         let document = self.active_document().map(|it| it.read(cx).title());
         let folder = self.folder.as_deref().and_then(Path::file_name);
         let folder = folder.map(|it| it.to_string_lossy().into_owned().into());
-        let parts: Vec<SharedString> = [document, folder, Some("Rustex".into())]
+        let parts: Vec<SharedString> = [document, folder, Some("Ream".into())]
             .into_iter()
             .flatten()
             .collect();
@@ -2318,7 +2318,7 @@ impl Render for Workspace {
             .filter(|_| self.show_log)
             .map(|log| self.render_log(log, cx));
         let status = if let (true, Some(count)) = (self.status.is_empty(), self.restored) {
-            format!("Rustex closed unexpectedly. Restored unsaved changes: {count}").into()
+            format!("Ream closed unexpectedly. Restored unsaved changes: {count}").into()
         } else if self.status.is_empty() {
             preview
                 .as_ref()
@@ -2750,8 +2750,8 @@ pub fn comment_color() -> Hsla {
 }
 
 /// The user guide, as GitHub shows it.
-const GUIDE: &str = "https://github.com/t1sk3/rustex/blob/HEAD/docs/guide.md";
-const ISSUES: &str = "https://github.com/t1sk3/rustex/issues/new";
+const GUIDE: &str = "https://github.com/t1sk3/ream/blob/HEAD/docs/guide.md";
+const ISSUES: &str = "https://github.com/t1sk3/ream/issues/new";
 
 /// How much a press of a button enlarges the preview.
 const ZOOM_STEP: f32 = 1.15;

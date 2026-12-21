@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
-use rustex_collab::{Event, Events, Message, Reach, SharedText, host, join};
-use rustex_project::TextEdit;
+use ream_collab::{Event, Events, Message, Reach, SharedText, host, join};
+use ream_project::TextEdit;
 
 fn next(events: &mut Events) -> Event {
     let start = Instant::now();
@@ -109,7 +109,7 @@ fn people_meet_directly() {
     meet(Reach::LocalNetwork);
 }
 
-/// `cargo test -p rustex-collab --test session -- --ignored`
+/// `cargo test -p ream-collab --test session -- --ignored`
 #[test]
 #[ignore = "needs internet and the public iroh services"]
 fn people_meet_over_the_internet() {

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Writes a thesis of about 150 pages, in Typst and in LaTeX, to see whether
-Rustex stays quick with documents that size:
+Ream stays quick with documents that size:
 
     python3 scripts/big-thesis.py target/big-thesis
 

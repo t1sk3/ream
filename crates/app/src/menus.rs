@@ -43,10 +43,10 @@ fn menus(state: &MenuState) -> Vec<Menu> {
     let mut menus = Vec::new();
     if cfg!(target_os = "macos") {
         // The first menu always has the name of the program.
-        menus.push(Menu::new("Rustex").items([
+        menus.push(Menu::new("Ream").items([
             MenuItem::action("Settings…", ws::ShowSettings),
             line(),
-            MenuItem::action("Quit Rustex", ws::Quit),
+            MenuItem::action("Quit Ream", ws::Quit),
         ]));
     }
     let mut file = vec![
@@ -216,7 +216,7 @@ impl Command {
     /// The rest has keys that everyone knows, from the interface library.
     pub fn is_ours(&self) -> bool {
         let name = self.action.name();
-        let is_ours = name.starts_with("rustex::") || name.starts_with("editor::");
+        let is_ours = name.starts_with("ream::") || name.starts_with("editor::");
         is_ours || self.action.partial_eq(&ShowCompletions)
     }
 }

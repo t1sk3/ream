@@ -66,9 +66,9 @@ impl Workspace {
         let mut places: Vec<_> = places.map(|it| (preview.path_of(&it), it)).collect();
         places.sort_by(|(file, a), (other, b)| (file, a.line).cmp(&(other, b.line)));
         let is_after =
-            |(file, place): &(_, rustex_typeset::Place)| (file, place.line) > (&here.0, here.1);
+            |(file, place): &(_, ream_typeset::Place)| (file, place.line) > (&here.0, here.1);
         let is_before =
-            |(file, place): &(_, rustex_typeset::Place)| (file, place.line) < (&here.0, here.1);
+            |(file, place): &(_, ream_typeset::Place)| (file, place.line) < (&here.0, here.1);
         let found = if next {
             places.iter().find(|it| is_after(it)).or(places.first())
         } else {

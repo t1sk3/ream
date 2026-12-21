@@ -273,7 +273,7 @@ mod tests {
         let code = Table::read(text.as_bytes()).unwrap();
         let code = code.code_for("x.csv", "typst").unwrap();
         let main = folder.path().join("main.typ");
-        let mut compiler = rustex_typeset::typst::Compiler::new(folder.path(), &main).unwrap();
+        let mut compiler = ream_typeset::typst::Compiler::new(folder.path(), &main).unwrap();
         let output = compiler.compile(&[(main, code)]);
         assert_eq!(output.problems, []);
         assert!(output.pdf.is_some());

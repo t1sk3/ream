@@ -7,7 +7,7 @@ use gpui_kit::{
     component::{ActiveTheme as _, WindowExt as _, live_region::LiveRegion},
     div, px,
 };
-use rustex_language::formulas::{self, Symbol, symbols};
+use ream_language::formulas::{self, Symbol, symbols};
 
 use super::{
     Workspace,

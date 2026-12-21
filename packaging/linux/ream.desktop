@@ -1,12 +1,12 @@
 [Desktop Entry]
 Type=Application
-Name=Rustex
+Name=Ream
 GenericName=LaTeX and Typst editor
 Comment=Write LaTeX and Typst documents, alone or together
-Exec=rustex %f
-Icon=rustex
+Exec=ream %f
+Icon=ream
 Terminal=false
 Categories=Office;Publishing;
 MimeType=text/x-tex;text/x-typst;
 Keywords=LaTeX;TeX;Typst;PDF;thesis;paper;
-StartupWMClass=rustex
+StartupWMClass=ream

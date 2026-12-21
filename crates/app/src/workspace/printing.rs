@@ -155,7 +155,7 @@ impl Workspace {
 /// CUPS reads the file while it takes the job; other programs later, so it
 /// stays until the next time.
 fn keep_for_printing(pdf: &[u8], name: &str) -> anyhow::Result<PathBuf> {
-    let folder = std::env::temp_dir().join("rustex-print");
+    let folder = std::env::temp_dir().join("ream-print");
     std::fs::create_dir_all(&folder)?;
     let file = folder.join(format!("{name}.pdf"));
     std::fs::write(&file, pdf)?;

@@ -3,7 +3,7 @@
 use std::{fs, path::PathBuf};
 
 use anyhow::{Context as _, Result, bail, ensure};
-use rustex_collab::{
+use ream_collab::{
     ProjectId, Secret, is_same_secret,
     node::{Reply, Sealed},
     vault::{FolderStore, Store as _},

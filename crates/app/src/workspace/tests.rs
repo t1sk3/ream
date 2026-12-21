@@ -8,12 +8,12 @@ use gpui_kit::{
 use super::*;
 use crate::session::{Session, Stage};
 use crate::{document::Backups, key, shared_editor::About};
-use rustex_collab::comments::State;
-use rustex_collab::{
+use ream_collab::comments::State;
+use ream_collab::{
     Caret, Event, FileId, Invites, Manage, Message, Person, REFUSED, Remark, Role, SharedProject,
     SharedText,
 };
-use rustex_project::{Recovery, TextEdit};
+use ream_project::{Recovery, TextEdit};
 
 struct Fixture {
     folder: tempfile::TempDir,
@@ -438,7 +438,7 @@ fn preview_follows_its_pane(cx: &mut TestAppContext) {
     // Jump far down; the same text stays at the top when the size changes.
     preview.update(cx, |it, cx| {
         it.show(
-            rustex_typeset::Spot {
+            ream_typeset::Spot {
                 page: 20,
                 x: 0.,
                 y: 400.,
@@ -861,7 +861,7 @@ fn following_leads_to_the_caret_of_someone_else(cx: &mut TestAppContext) {
             let anchor = project.text(file).unwrap().anchor(offset).unwrap();
             Caret {
                 person: 1,
-                place: Some(rustex_collab::Place {
+                place: Some(ream_collab::Place {
                     file,
                     head: anchor.clone(),
                     anchor,
@@ -939,7 +939,7 @@ fn people_in_a_session_can_talk(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn projects_can_ask_for_versions(cx: &mut TestAppContext) {
     let wanted = "[versions]\ntypst = \"0.1.0\"\n";
-    let files = [("a.typ", "Hello"), ("rustex.toml", wanted)];
+    let files = [("a.typ", "Hello"), ("ream.toml", wanted)];
     let fixture = Fixture::new(&files, cx);
     fixture.open("a.typ", cx);
     fixture.finish_build(cx);
@@ -960,7 +960,7 @@ fn projects_can_ask_for_versions(cx: &mut TestAppContext) {
     assert!(status.contains("typst 0.1.0 is not installed"), "{status}");
 
     // Saving the file is enough to change it.
-    fixture.open("rustex.toml", cx);
+    fixture.open("ream.toml", cx);
     fixture.press(key!("a"), cx);
     fixture.type_text("# nothing", cx);
     fixture.press(key!("s"), cx);
@@ -974,7 +974,7 @@ fn projects_can_ask_for_versions(cx: &mut TestAppContext) {
 fn friends_are_kept_and_recognized(cx: &mut TestAppContext) {
     let fixture = Fixture::new(&[("a.txt", "one")], cx);
     let session = share(&fixture, cx);
-    let key: rustex_collab::PersonKey = format!("58{}", "66".repeat(31)).parse().unwrap();
+    let key: ream_collab::PersonKey = format!("58{}", "66".repeat(31)).parse().unwrap();
     let describe =
         |cx: &mut TestAppContext| cx.update(|cx| friends::describe(session.read(cx).key_of(2), cx));
     let asks = |peer, key| Event::Asks {
@@ -1000,7 +1000,7 @@ fn friends_are_kept_and_recognized(cx: &mut TestAppContext) {
     assert_eq!(describe(cx), "Your friend Ada");
 
     // A friend who got a relay of their own is still found.
-    let relay = rustex_collab::relay_address("relay.example.org").ok();
+    let relay = ream_collab::relay_address("relay.example.org").ok();
     fixture.update(cx, |_, window, cx| {
         session.update(cx, |it, cx| {
             let (host, relay) = (Some(key), relay.clone());
@@ -1043,7 +1043,7 @@ fn comments_stay_with_their_text(cx: &mut TestAppContext) {
     fixture.open("a.txt", cx);
     comment(&fixture, "Why one?", cx);
     assert_eq!(marked(&fixture, cx), ["one"]);
-    let saved = || rustex_collab::comments::Comments::load(fixture.folder.path()).unwrap();
+    let saved = || ream_collab::comments::Comments::load(fixture.folder.path()).unwrap();
     assert_eq!(saved().all()[0].notes[0].text, "Why one?");
 
     // Typing in front of it, then saving, opening again and renaming.
@@ -1083,7 +1083,7 @@ fn comments_stay_with_their_text(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn comments_reach_everyone(cx: &mut TestAppContext) {
-    use rustex_collab::comments::{Comment, Note};
+    use ream_collab::comments::{Comment, Note};
 
     let fixture = Fixture::new(&[("a.txt", "one two")], cx);
     let session = share(&fixture, cx);
@@ -1119,7 +1119,7 @@ fn comments_reach_everyone(cx: &mut TestAppContext) {
 fn files_that_are_not_text_open_in_a_viewer(cx: &mut TestAppContext) {
     let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="30" height="20"/>"#;
     let fixture = Fixture::new(&[("a.typ", "Text"), ("b.svg", svg), ("bad.pdf", "no")], cx);
-    let png = include_bytes!("../../icon/rustex-256.png");
+    let png = include_bytes!("../../icon/ream-256.png");
     fs::create_dir(fixture.folder.path().join("img")).unwrap();
     fs::write(fixture.folder.path().join("img/logo.png"), png).unwrap();
     fs::write(fixture.folder.path().join("data.bin"), [0xff, 0xfe, 0]).unwrap();
@@ -1542,7 +1542,7 @@ fn sources_come_into_the_project(cx: &mut TestAppContext) {
     );
     assert_eq!(fixture.disk("main.tex"), main);
 
-    let new = rustex_language::bibliography::entries("@misc{a, title={C}}");
+    let new = ream_language::bibliography::entries("@misc{a, title={C}}");
     fixture.update(cx, |this, window, cx| {
         this.picked(picker::Pick::New(new[0].clone()), window, cx);
     });
@@ -1554,7 +1554,7 @@ fn sources_come_into_the_project(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn spelling_is_checked_in_the_language_of_the_document(cx: &mut TestAppContext) {
-    use rustex_language::spelling::Checker;
+    use ream_language::spelling::Checker;
 
     let files = [
         ("main.typ", "#set text(lang: \"nl\")\nkat hond\n"),
@@ -1664,7 +1664,7 @@ fn pictures_are_pasted_into_the_project(cx: &mut TestAppContext) {
 
 /// All symbols as a document.
 fn all_symbols(language: &str) -> String {
-    use rustex_language::{Snippet, formulas};
+    use ream_language::{Snippet, formulas};
     let lines = formulas::symbols().into_iter().map(|it| {
         let filled = (1..5).fold(it.code(language).to_string(), |code, number| {
             code.replace(&format!("${number}"), "x")
@@ -1682,7 +1682,7 @@ fn typst_knows_all_symbols() {
     let folder = tempfile::tempdir().unwrap();
     let main = folder.path().join("a.typ");
     fs::write(&main, all_symbols("typst")).unwrap();
-    let mut compiler = rustex_typeset::typst::Compiler::new(folder.path(), &main).unwrap();
+    let mut compiler = ream_typeset::typst::Compiler::new(folder.path(), &main).unwrap();
     let output = compiler.compile(&[]);
     assert!(output.problems.is_empty(), "{:?}", output.problems);
 }
@@ -1842,10 +1842,10 @@ fn shortcuts_can_be_changed(cx: &mut TestAppContext) {
         preferences.read_with(cx, |it, _| it.note().unwrap_or_default().to_string())
     };
     // Only writes.
-    assert!(record("rustex::Save", "j", cx).starts_with("Hold "));
-    assert!(record("rustex::Save", key!("c"), cx).ends_with("needed for writing."));
+    assert!(record("ream::Save", "j", cx).starts_with("Hold "));
+    assert!(record("ream::Save", key!("c"), cx).ends_with("needed for writing."));
     assert_eq!(
-        record("rustex::Save", key!("b"), cx),
+        record("ream::Save", key!("b"), cx),
         "Bold now has no shortcut."
     );
     fixture.type_text("new ", cx);
@@ -1855,13 +1855,10 @@ fn shortcuts_can_be_changed(cx: &mut TestAppContext) {
     assert_eq!(fixture.disk("note.txt"), "new text");
     cx.update(|cx| {
         assert!(crate::shortcuts::keys_of("editor::Bold", cx).is_empty());
-        assert_eq!(crate::shortcuts::keys_of("rustex::Save", cx).len(), 1);
+        assert_eq!(crate::shortcuts::keys_of("ream::Save", cx).len(), 1);
         // It takes its own keys back.
-        assert_eq!(
-            crate::shortcuts::reset("editor::Bold", cx),
-            ["rustex::Save"]
-        );
-        assert!(crate::shortcuts::reset("rustex::Save", cx).is_empty());
+        assert_eq!(crate::shortcuts::reset("editor::Bold", cx), ["ream::Save"]);
+        assert!(crate::shortcuts::reset("ream::Save", cx).is_empty());
     });
     fixture.type_text("er", cx);
     fixture.press(key!("s"), cx);
@@ -2109,7 +2106,7 @@ fn a_project_on_a_server_is_found_again(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_project_is_shared_through_a_folder(cx: &mut TestAppContext) {
-    use rustex_collab::vault::{FolderStore, Invitation, Vault, mailbox_in};
+    use ream_collab::vault::{FolderStore, Invitation, Vault, mailbox_in};
     cx.executor().allow_parking();
     let fixture = Fixture::new(&[("main.typ", "= One\n")], cx);
     fixture.open("main.typ", cx);
@@ -2164,7 +2161,7 @@ fn a_project_is_shared_through_a_folder(cx: &mut TestAppContext) {
     );
 
     // Comments from the other one appear here, and answers go back.
-    use rustex_collab::comments::{Comment, Comments, Note};
+    use ream_collab::comments::{Comment, Comments, Note};
     let note = Note::new("Bob", "Which one?").unwrap();
     let comment = Comment::new("main.typ".into(), 2, "One", note);
     let id = comment.id;
@@ -2192,7 +2189,7 @@ fn a_project_is_shared_through_a_folder(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_sealed_project_on_a_server(cx: &mut TestAppContext) {
-    use rustex_collab::{
+    use ream_collab::{
         Reach,
         node::NodeStore,
         vault::{Invitation, Store as _, Vault},
@@ -2207,7 +2204,7 @@ fn a_sealed_project_on_a_server(cx: &mut TestAppContext) {
         let runtime = tokio::runtime::Runtime::new().unwrap();
         let ready = |code: &str| ready.send(code.to_string()).unwrap();
         let stopped = async { drop(stopped.await) };
-        let run = rustex_node::Server::run(&path, Reach::LocalNetwork, ready, stopped);
+        let run = ream_node::Server::run(&path, Reach::LocalNetwork, ready, stopped);
         runtime.block_on(run).unwrap();
     });
     let code = code.recv().unwrap();
@@ -2335,7 +2332,7 @@ fn versions_of_a_project(cx: &mut TestAppContext) {
         let document = this.active_document().unwrap().read(cx);
         assert_eq!(document.text(cx), "first");
     });
-    let versions = rustex_project::history::History::new(fixture.folder.path())
+    let versions = ream_project::history::History::new(fixture.folder.path())
         .versions()
         .unwrap();
     assert_eq!(versions.len(), 2);
@@ -2344,13 +2341,13 @@ fn versions_of_a_project(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_newer_version_is_offered_until_skipped(cx: &mut TestAppContext) {
-    use rustex_toolchain::updates::Newer;
+    use ream_toolchain::updates::Newer;
     let fixture = Fixture::new(&[("main.typ", "")], cx);
     fixture.update(cx, |this, _, cx| {
         assert!(this.render_update_offer(cx).is_none());
         this.newer = Some(Newer {
             version: "9.1.0".parse().unwrap(),
-            page: "https://github.com/t1sk3/rustex/releases/tag/v9.1.0".into(),
+            page: "https://github.com/t1sk3/ream/releases/tag/v9.1.0".into(),
         });
         assert!(this.render_update_offer(cx).is_some());
         this.skip_update(cx);
@@ -2361,7 +2358,7 @@ fn a_newer_version_is_offered_until_skipped(cx: &mut TestAppContext) {
 
 /// How long typing takes in a whole thesis in one file. Only when asked for:
 ///   python3 scripts/big-thesis.py target/big-thesis
-///   cargo test --release -p rustex typing_in_a_thesis -- --ignored --nocapture
+///   cargo test --release -p ream typing_in_a_thesis -- --ignored --nocapture
 #[gpui_kit::test]
 #[ignore = "needs scripts/big-thesis.py and a release build"]
 fn typing_in_a_thesis(cx: &mut TestAppContext) {
@@ -2409,8 +2406,8 @@ fn typing_in_a_thesis(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn changes_go_straight_to_those_who_have_it_open(cx: &mut TestAppContext) {
-    use rustex_collab::Reach;
-    use rustex_collab::vault::{
+    use ream_collab::Reach;
+    use ream_collab::vault::{
         FolderStore, Invitation, Vault, mailbox_in,
         nearby::{NearbyEvent, nearby},
     };

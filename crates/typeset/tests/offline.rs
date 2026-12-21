@@ -1,16 +1,16 @@
-//! Run twice with the same `XDG_CACHE_HOME` and `RUSTEX_TEST_LIST`, the second
-//! time without a network and with `RUSTEX_TEST_OFFLINE` set:
+//! Run twice with the same `XDG_CACHE_HOME` and `REAM_TEST_LIST`, the second
+//! time without a network and with `REAM_TEST_OFFLINE` set:
 //! `cargo test --test offline -- --ignored`, then the same in `unshare -rn`.
 
 use std::{env, fs, path::PathBuf};
 
-use rustex_typeset::{catalog::Catalog, typst::Compiler};
+use ream_typeset::{catalog::Catalog, typst::Compiler};
 
 #[test]
 #[ignore = "needs two runs"]
 fn saved_packages_need_no_network() {
-    let is_offline = env::var_os("RUSTEX_TEST_OFFLINE").is_some();
-    let list = PathBuf::from(env::var_os("RUSTEX_TEST_LIST").unwrap());
+    let is_offline = env::var_os("REAM_TEST_OFFLINE").is_some();
+    let list = PathBuf::from(env::var_os("REAM_TEST_LIST").unwrap());
     if is_offline {
         // As if it was saved long ago.
         let file = fs::File::options().write(true).open(&list).unwrap();

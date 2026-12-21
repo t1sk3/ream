@@ -14,7 +14,7 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     px,
 };
-use rustex_collab::comments::State;
+use ream_collab::comments::State;
 
 use super::{Workspace, comments::render_notes};
 use crate::shared_editor::{About, Pointed};

@@ -1,22 +1,22 @@
 use std::{path::PathBuf, process::ExitCode};
 
 use anyhow::{Context as _, Result, bail};
-use rustex_collab::{Reach, relay_address};
-use rustex_node::{Server, code_file};
+use ream_collab::{Reach, relay_address};
+use ream_node::{Server, code_file};
 
 const HELP: &str = "\
-Keeps Rustex projects available when nobody is online.
+Keeps Ream projects available when nobody is online.
 
-rustex-node [--data FOLDER] [--relay ADDRESS]
-    Runs the server. The first time, it prints a code to paste into Rustex.
-rustex-node code [--data FOLDER]
+ream-node [--data FOLDER] [--relay ADDRESS]
+    Runs the server. The first time, it prints a code to paste into Ream.
+ream-node code [--data FOLDER]
     Prints that code again. Keep it to yourself: whoever has it can use the
     server and change all projects on it.
 
---data FOLDER      Where everything is kept. Usually rustex-node-data in this
-                   folder, or what RUSTEX_NODE_DATA says.
+--data FOLDER      Where everything is kept. Usually ream-node-data in this
+                   folder, or what REAM_NODE_DATA says.
 --relay ADDRESS    Your own iroh relay, instead of the public ones. Also
-                   RUSTEX_NODE_RELAY.
+                   REAM_NODE_RELAY.
 --local            Only for the same network, without any relay.
 ";
 
@@ -24,7 +24,7 @@ fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("rustex-node: {error:#}");
+            eprintln!("ream-node: {error:#}");
             ExitCode::FAILURE
         }
     }
@@ -32,8 +32,8 @@ fn main() -> ExitCode {
 
 fn run() -> Result<()> {
     let env = |name| std::env::var(name).ok().filter(|it| !it.is_empty());
-    let mut data = PathBuf::from(env("RUSTEX_NODE_DATA").unwrap_or("rustex-node-data".into()));
-    let mut relay = env("RUSTEX_NODE_RELAY");
+    let mut data = PathBuf::from(env("REAM_NODE_DATA").unwrap_or("ream-node-data".into()));
+    let mut relay = env("REAM_NODE_RELAY");
     let (mut is_local, mut wants_code) = (false, false);
     let mut arguments = std::env::args().skip(1);
     while let Some(argument) = arguments.next() {
@@ -51,7 +51,7 @@ fn run() -> Result<()> {
                 return Ok(());
             }
             "-V" | "--version" => {
-                println!("rustex-node {}", env!("CARGO_PKG_VERSION"));
+                println!("ream-node {}", env!("CARGO_PKG_VERSION"));
                 return Ok(());
             }
             _ => bail!("unknown option {argument}\n\n{HELP}"),
@@ -69,11 +69,11 @@ fn run() -> Result<()> {
     };
     let is_first = !code_file(&data).exists();
     let ready = |code: &str| {
-        println!("Rustex server, with its data in {}", data.display());
+        println!("Ream server, with its data in {}", data.display());
         if is_first {
-            println!("Paste this code into Rustex, and keep it to yourself:\n\n{code}\n");
+            println!("Paste this code into Ream, and keep it to yourself:\n\n{code}\n");
         } else {
-            println!("\"rustex-node code\" prints the code for Rustex.");
+            println!("\"ream-node code\" prints the code for Ream.");
         }
     };
     let runtime = tokio::runtime::Runtime::new()?;

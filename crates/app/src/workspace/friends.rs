@@ -8,7 +8,7 @@ use gpui_kit::{
     },
     div,
 };
-use rustex_collab::{Friend, PersonKey};
+use ream_collab::{Friend, PersonKey};
 
 use super::sharing::{SharingPanel, Start};
 use crate::{session::Session, settings::Settings};

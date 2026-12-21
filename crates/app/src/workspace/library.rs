@@ -16,8 +16,8 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     px,
 };
-use rustex_toolchain::{Tool, Version};
-use rustex_typeset::{
+use ream_toolchain::{Tool, Version};
+use ream_typeset::{
     catalog::{Catalog, Package, with_import},
     fonts::{self, Origin, families, is_font},
 };

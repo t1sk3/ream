@@ -1,31 +1,31 @@
 # Setting up an AI agent
 
-Rustex can talk to AI agents such as Claude, Codex, Gemini, GitHub Copilot and others that speak the [Agent Client Protocol](https://agentclientprotocol.com). Nothing about AI runs until you install one.
+Ream can talk to AI agents such as Claude, Codex, Gemini, GitHub Copilot and others that speak the [Agent Client Protocol](https://agentclientprotocol.com). Nothing about AI runs until you install one.
 
 ## Install one
 
 1. Open your project folder, then the robot button at the top right, or *Tools → AI Agents…*.
-2. Choose *Get agents…* and install the one you want. Rustex downloads it from the public list of the protocol and checks the download where the list gives a checksum.
-3. Some agents are a package for Node. If your computer has no Node 22 or newer, Rustex downloads its own copy for them; you do not need to install Node yourself.
+2. Choose *Get agents…* and install the one you want. Ream downloads it from the public list of the protocol and checks the download where the list gives a checksum.
+3. Some agents are a package for Node. If your computer has no Node 22 or newer, Ream downloads its own copy for them; you do not need to install Node yourself.
 
 Agents you already installed yourself, such as `claude-agent-acp`, `codex-acp`, `gemini`, `copilot`, `cursor-agent`, `opencode` or `goose`, are found on your `PATH` and listed as well.
 
 ## Log in
 
-Each agent belongs to a company or project and uses its own account; Rustex never sees your password. The first time, the chat shows the ways the agent offers to log in, as buttons. If none of them works, open a terminal, start the agent's own program there (for example `claude`, `codex` or `gemini`), log in, and choose *Try again* in Rustex. Whether it costs money, and how much, is between you and that company; some have a free plan.
+Each agent belongs to a company or project and uses its own account; Ream never sees your password. The first time, the chat shows the ways the agent offers to log in, as buttons. If none of them works, open a terminal, start the agent's own program there (for example `claude`, `codex` or `gemini`), log in, and choose *Try again* in Ream. Whether it costs money, and how much, is between you and that company; some have a free plan.
 
 ## Let it work
 
-- The agent sees the files of the open project. It can propose changes, which Rustex shows as a comparison first, and you accept or reject them.
+- The agent sees the files of the open project. It can propose changes, which Ream shows as a comparison first, and you accept or reject them.
 - *Accept edits* below the input lets it change ordinary project files without asking, for this project. Commands, hidden files such as those in `.git`, and files outside of the project still ask.
-- It can build the document and look at a finished page through two tools that Rustex gives it, so it can check its own work.
+- It can build the document and look at a finished page through two tools that Ream gives it, so it can check its own work.
 - The plus button starts another conversation beside the current one; the robot button starts one with another agent.
 
 ## When it does not work
 
 - **"Could not log in"**: log in with the agent's own program in a terminal, as above.
-- **An agent does not start**: remove it under *Tools → AI Agents…* and install it again. Agents that need Node fetch Rustex's own Node again if it is missing.
-- **Your own agent**: add it in the settings file, `rustex/settings.json` in your configuration folder:
+- **An agent does not start**: remove it under *Tools → AI Agents…* and install it again. Agents that need Node fetch Ream's own Node again if it is missing.
+- **Your own agent**: add it in the settings file, `ream/settings.json` in your configuration folder:
 
   ```json
   "agents": [{ "name": "My agent", "program": "/path/to/agent", "arguments": ["--acp"] }]

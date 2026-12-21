@@ -8,11 +8,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-use rustex_collab::{
+use ream_collab::{
     Event, Events, Invites, Link, Manage, Message, Person, Reach, Role, SharedProject, host, join,
     node::{Kept, Reply, Request, ask, is_code},
 };
-use rustex_node::{Server, code_file};
+use ream_node::{Server, code_file};
 use tokio::sync::oneshot;
 
 fn wait<T>(what: &str, mut look: impl FnMut() -> Option<T>) -> T {
@@ -76,7 +76,7 @@ impl Drop for Running {
     }
 }
 
-/// Someone with a copy of the project, like Rustex without its window.
+/// Someone with a copy of the project, like Ream without its window.
 struct Guest {
     folder: PathBuf,
     link: Link,
@@ -254,7 +254,7 @@ fn a_server_keeps_a_project_available() {
     at_ada.until("invites", |it| it.invites.is_some());
     let invites = at_ada.invites.clone().unwrap();
     at_ada.write("main.tex", "one\ntwo\nthree\n");
-    at_ada.link.send(Message::Remark(rustex_collab::Remark {
+    at_ada.link.send(Message::Remark(ream_collab::Remark {
         person: 0,
         name: String::new(),
         text: "Please read it".into(),
@@ -348,7 +348,7 @@ fn strangers_get_nothing() {
 
 #[test]
 fn a_server_keeps_what_it_cannot_read() {
-    use rustex_collab::{
+    use ream_collab::{
         new_secret,
         node::{NodeStore, place_of},
         vault::{Key, Vault},
@@ -406,12 +406,12 @@ fn a_server_keeps_what_it_cannot_read() {
 
     // Without the key, or after the key changed, there is no way in.
     let stranger = store(&Key::new().unwrap());
-    assert!(rustex_collab::vault::Store::changes(&stranger).is_err());
+    assert!(ream_collab::vault::Store::changes(&stranger).is_err());
     let new = Key::new().unwrap();
     assert!(theirs.rotate(new_secret().unwrap(), new.access()).is_err());
     ours.rotate(owner, new.access()).unwrap();
     assert!(at_bob.sync(&theirs).is_err());
-    assert!(rustex_collab::vault::Store::changes(&store(&new)).is_ok());
+    assert!(ream_collab::vault::Store::changes(&store(&new)).is_ok());
     drop(server);
 }
 

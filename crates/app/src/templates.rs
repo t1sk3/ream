@@ -151,7 +151,7 @@ mod tests {
         for template in TEMPLATES.iter().filter(|it| it.title.ends_with("Typst")) {
             let folder = tempfile::tempdir().unwrap();
             let main = template.create(folder.path(), AUTHOR, "en-gb").unwrap();
-            let mut compiler = rustex_typeset::typst::Compiler::new(folder.path(), &main).unwrap();
+            let mut compiler = ream_typeset::typst::Compiler::new(folder.path(), &main).unwrap();
             let output = compiler.compile(&[]);
             assert!(
                 output.problems.is_empty(),
@@ -200,7 +200,7 @@ mod tests {
 
     /// For looking at them.
     fn keep(template: &Template, ending: &str, data: &[u8]) {
-        if let Ok(folder) = std::env::var("RUSTEX_TEMPLATES") {
+        if let Ok(folder) = std::env::var("REAM_TEMPLATES") {
             let name = format!("{}.{ending}", template.title.replace(' ', "-"));
             fs::write(Path::new(&folder).join(name), data).unwrap();
         }
@@ -208,7 +208,7 @@ mod tests {
 
     #[test]
     fn templates_have_no_mistakes() {
-        let grammar = rustex_language::grammar::Grammar::for_language("en-gb").unwrap();
+        let grammar = ream_language::grammar::Grammar::for_language("en-gb").unwrap();
         for (name, text) in TEMPLATES.iter().flat_map(|it| it.files) {
             let language = if name.ends_with(".tex") {
                 "latex"

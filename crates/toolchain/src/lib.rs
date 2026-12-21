@@ -1,4 +1,4 @@
-//! Finds, downloads and removes the programs Rustex works with.
+//! Finds, downloads and removes the programs Ream works with.
 
 mod agents;
 pub mod dictionaries;
@@ -35,7 +35,7 @@ pub use versions::{PROJECT_FILE, Release, Versions};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Tool {
-    /// Part of Rustex. Downloaded only for projects that need another version.
+    /// Part of Ream. Downloaded only for projects that need another version.
     Typst,
     Tectonic,
     /// Only for Tectonic. TeX Live brings its own.
@@ -84,7 +84,7 @@ impl Tool {
 
     pub fn purpose(self) -> &'static str {
         match self {
-            Self::Typst => "Part of Rustex. A project can ask for another version",
+            Self::Typst => "Part of Ream. A project can ask for another version",
             Self::Tectonic => "Builds LaTeX without a TeX installation",
             Self::Biber => "Bibliographies with biblatex, when Tectonic builds them",
             Self::Tinymist => "Completion and help for Typst",
@@ -93,7 +93,7 @@ impl Tool {
         }
     }
 
-    /// The version that this Rustex was tried with, or `None` if there is no
+    /// The version that this Ream was tried with, or `None` if there is no
     /// build for this computer.
     pub fn recommended(self) -> Option<Release> {
         let download = self.download(consts::OS, consts::ARCH)?;
@@ -114,7 +114,7 @@ impl Tool {
 
     /// Whether this version can be used where no project asks for a certain one.
     pub fn suits(self, version: &Version) -> bool {
-        // tinymist contains a Typst, which must be like the one in Rustex.
+        // tinymist contains a Typst, which must be like the one in Ream.
         let Ok(typst) = Version::parse(Self::Typst.version()) else {
             return false;
         };
@@ -220,7 +220,7 @@ impl Toolbox {
         self.downloaded(tool).or_else(on_system)
     }
 
-    /// The newest one that suits this Rustex.
+    /// The newest one that suits this Ream.
     pub fn downloaded(&self, tool: Tool) -> Option<PathBuf> {
         let newest = self.versions(tool).into_iter().find(|it| tool.suits(it))?;
         self.version(tool, &newest)
@@ -320,7 +320,7 @@ impl Toolbox {
     }
 
     /// Removes the versions that only projects can use: all except the newest,
-    /// or all of a tool that is part of Rustex.
+    /// or all of a tool that is part of Ream.
     pub fn remove_spare(&self, tool: Tool) -> io::Result<()> {
         for version in self.spare(tool) {
             fs::remove_dir_all(self.folder(tool, &version))?;

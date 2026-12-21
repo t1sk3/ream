@@ -1,6 +1,6 @@
 # Running your own server
 
-A server of your own keeps shared projects available when nobody else is online, so that people can work at any time without a host. Any computer that is always on will do: a Raspberry Pi, a NAS, an old laptop, or a small rented server. It needs no open ports: it reaches others the same way Rustex does.
+A server of your own keeps shared projects available when nobody else is online, so that people can work at any time without a host. Any computer that is always on will do: a Raspberry Pi, a NAS, an old laptop, or a small rented server. It needs no open ports: it reaches others the same way Ream does.
 
 There are two kinds of projects on a server:
 
@@ -9,38 +9,38 @@ There are two kinds of projects on a server:
 
 ## Install it
 
-**Fedora, RHEL, Debian, Ubuntu**: install the `rustex-node` package that comes with each release, then start it:
+**Fedora, RHEL, Debian, Ubuntu**: install the `ream-node` package that comes with each release, then start it:
 
 ```sh
-sudo dnf install ./rustex-node-*.rpm      # or: sudo apt install ./rustex-node_*.deb
-sudo systemctl enable --now rustex-node
-sudo cat /var/lib/rustex-node/code.txt
+sudo dnf install ./ream-node-*.rpm      # or: sudo apt install ./ream-node_*.deb
+sudo systemctl enable --now ream-node
+sudo cat /var/lib/ream-node/code.txt
 ```
 
-**Elsewhere, with a container** (Podman or Docker), from the source of Rustex:
+**Elsewhere, with a container** (Podman or Docker), from the source of Ream:
 
 ```sh
-podman build -f packaging/node/Containerfile -t rustex-node .
-podman run -d --name rustex-node --network host -v rustex-node:/data rustex-node
-podman exec rustex-node rustex-node code
+podman build -f packaging/node/Containerfile -t ream-node .
+podman run -d --name ream-node --network host -v ream-node:/data ream-node
+podman exec ream-node ream-node code
 ```
 
-**By hand**: put the `rustex-node` program from the release tarball in `/usr/local/bin`, and use `packaging/node/rustex-node.service` as the systemd service.
+**By hand**: put the `ream-node` program from the release tarball in `/usr/local/bin`, and use `packaging/node/ream-node.service` as the systemd service.
 
 The last command of each prints the server's code. Keep it to yourself: whoever has it can put projects on the server.
 
-Packages for ARM, such as a Raspberry Pi, come once Rustex is published; until then, build `rustex-node` on the Pi with `cargo build --release -p rustex-node`.
+Packages for ARM, such as a Raspberry Pi, come once Ream is published; until then, build `ream-node` on the Pi with `cargo build --release -p ream-node`.
 
 ## Use it
 
-1. In Rustex, open the project and choose *Work Together… → Use your own server…*, and paste the code.
+1. In Ream, open the project and choose *Work Together… → Use your own server…*, and paste the code.
 2. Choose *Keep “…” on your server*, or *Keep it sealed*.
 3. Copy the invites and send them privately: one to edit and one to view for a kept project, one for a sealed project.
 
-Opening the folder again later connects to the server again. If it cannot be reached, keep working; Rustex merges what you did once it can.
+Opening the folder again later connects to the server again. If it cannot be reached, keep working; Ream merges what you did once it can.
 
 ## Look after it
 
-- Everything the server keeps is in `/var/lib/rustex-node`, or in the container's volume. Back that folder up.
-- `rustex-node --help` lists the options: `--data` for another folder, `--relay` for your own relay, `--local` to only work in the same network.
-- *Take it off the server* in Rustex deletes the server's copy; everyone keeps theirs.
+- Everything the server keeps is in `/var/lib/ream-node`, or in the container's volume. Back that folder up.
+- `ream-node --help` lists the options: `--data` for another folder, `--relay` for your own relay, `--local` to only work in the same network.
+- *Take it off the server* in Ream deletes the server's copy; everyone keeps theirs.

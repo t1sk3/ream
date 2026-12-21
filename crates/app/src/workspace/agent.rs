@@ -7,8 +7,8 @@ use std::{
 
 use gpui_kit::{App, AppContext as _, Context, Entity, Focusable as _, Task, Window};
 use image::{ExtendedColorType, ImageEncoder as _, codecs::png::PngEncoder};
-use rustex_agents::tools::{Answer, LogKind, Look, Request, Sight};
-use rustex_project::TextFile;
+use ream_agents::tools::{Answer, LogKind, Look, Request, Sight};
+use ream_project::TextFile;
 
 use super::Workspace;
 use crate::{chat::Chat, chats::Chats, document::Document, preview::Preview};
@@ -148,7 +148,7 @@ impl Workspace {
         let preview = match &file {
             Some(file) => self.preview_for_agent(file, cx),
             None => self.active_preview(cx).ok_or_else(|| {
-                "No Typst or LaTeX document is open in Rustex. Name a file.".to_string()
+                "No Typst or LaTeX document is open in Ream. Name a file.".to_string()
             }),
         };
         let preview = match preview {
@@ -210,7 +210,7 @@ impl Workspace {
         file: &Path,
         cx: &mut Context<Self>,
     ) -> Result<Entity<Preview>, String> {
-        let folder = self.folder.clone().ok_or("No folder is open in Rustex")?;
+        let folder = self.folder.clone().ok_or("No folder is open in Ream")?;
         let path = folder.join(file).canonicalize();
         let path = path.map_err(|error| format!("{}: {error}", file.display()))?;
         if !path.starts_with(&folder) {

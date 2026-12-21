@@ -3,7 +3,7 @@
 use std::{env, fs, path::PathBuf, time::Instant};
 
 use anyhow::{Context as _, Result};
-use rustex_typeset::{pdf, typst::Compiler};
+use ream_typeset::{pdf, typst::Compiler};
 
 fn main() -> Result<()> {
     let mut args = env::args().skip(1);

@@ -1,4 +1,4 @@
-//! Reports of errors that ended Rustex. They stay on this computer: the next
+//! Reports of errors that ended Ream. They stay on this computer: the next
 //! start offers to report one, and the user sends it from the browser, where
 //! they see what it says.
 
@@ -11,13 +11,13 @@ use std::{
 };
 
 /// Where people report problems.
-const ISSUES: &str = "https://github.com/t1sk3/rustex/issues/new";
+const ISSUES: &str = "https://github.com/t1sk3/ream/issues/new";
 /// Browsers and GitHub refuse longer addresses.
 const MAX_BODY: usize = 5000;
 /// Older reports are let go.
 const KEPT: usize = 10;
 
-/// Writes a report into `folder` when Rustex panics, then lets the usual
+/// Writes a report into `folder` when Ream panics, then lets the usual
 /// message be printed.
 pub fn watch(folder: PathBuf) {
     let usual = panic::take_hook();
@@ -68,7 +68,7 @@ fn report(message: &str, place: &str, thread: &str, backtrace: &str) -> String {
         .copied()
         .collect();
     let text = format!(
-        "Rustex {} on {} {}\n\n{message}\n\nat {place}, in the thread {thread}\n\n{}\n",
+        "Ream {} on {} {}\n\n{message}\n\nat {place}, in the thread {thread}\n\n{}\n",
         env!("CARGO_PKG_VERSION"),
         std::env::consts::OS,
         std::env::consts::ARCH,
@@ -77,7 +77,7 @@ fn report(message: &str, place: &str, thread: &str, backtrace: &str) -> String {
     without_home(&text)
 }
 
-/// Such as "  12: rustex::main".
+/// Such as "  12: ream::main".
 fn is_frame(line: &str) -> bool {
     let line = line.trim_start();
     line.split_once(": ").is_some_and(|(number, _)| {
@@ -149,7 +149,7 @@ impl Report {
     /// over and send.
     pub fn issue_url(&self) -> String {
         let mut body = String::from(
-            "What were you doing when it happened?\n\n\n\nThe report of Rustex:\n\n```\n",
+            "What were you doing when it happened?\n\n\n\nThe report of Ream:\n\n```\n",
         );
         let room = MAX_BODY.saturating_sub(body.len() + 8);
         let mut text: &str = &self.text;
@@ -162,7 +162,7 @@ impl Report {
         }
         body.push_str(text.trim_end());
         body.push_str("\n```\n");
-        let title = self.text.lines().nth(2).unwrap_or("Rustex closed").trim();
+        let title = self.text.lines().nth(2).unwrap_or("Ream closed").trim();
         let title: String = title.chars().take(80).collect();
         let mut url = url::Url::parse(ISSUES).expect("a valid address");
         url.query_pairs_mut()
@@ -186,11 +186,11 @@ mod tests {
             &message,
             "src/main.rs:1:2",
             "main",
-            "   0: std::panicking::begin_panic\n   1: <unknown>\n   2: rustex::main\n             at src/main.rs:3:4",
+            "   0: std::panicking::begin_panic\n   1: <unknown>\n   2: ream::main\n             at src/main.rs:3:4",
         );
         assert!(text.contains("cannot open ~/thesis/a.typ"));
         assert!(!text.contains("<unknown>") && !text.contains("begin_panic"));
-        assert!(text.contains("rustex::main\n             at src/main.rs:3:4"));
+        assert!(text.contains("ream::main\n             at src/main.rs:3:4"));
         fs::write(folder.path().join("crash-100.txt"), "old").unwrap();
         fs::write(folder.path().join("crash-200.txt"), &text).unwrap();
 

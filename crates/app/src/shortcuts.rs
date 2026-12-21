@@ -43,7 +43,7 @@ pub fn apply(cx: &mut App) {
             continue;
         }
         let Ok(action) = cx.build_action(name, None) else {
-            // From another version of Rustex.
+            // From another version of Ream.
             continue;
         };
         let predicates = ours.iter().filter(|it| it.action().name() == name);
@@ -58,7 +58,7 @@ pub fn apply(cx: &mut App) {
             let binding = KeyBinding::load(keys, action.boxed_clone(), place, false, None, cx);
             match binding {
                 Ok(binding) => bindings.push(binding),
-                Err(error) => eprintln!("rustex: unknown keys for {name}: {error}"),
+                Err(error) => eprintln!("ream: unknown keys for {name}: {error}"),
             }
         }
     }

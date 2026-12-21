@@ -1,4 +1,4 @@
-//! The programs Rustex works with: finding, downloading and removing them.
+//! The programs Ream works with: finding, downloading and removing them.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -20,12 +20,12 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     px,
 };
-use rustex_agents::Command;
-use rustex_toolchain::{
+use ream_agents::Command;
+use ream_toolchain::{
     InstalledAgent, Offer, PROJECT_FILE, Progress, Release, Scheme, TexLive, Tool, Toolbox,
     Version, Versions, offers, on_path, with_path,
 };
-use rustex_typeset::latex::Engine;
+use ream_typeset::latex::Engine;
 
 /// A program was installed or removed.
 pub struct ToolsChanged;
@@ -37,7 +37,7 @@ pub struct Tools {
     /// `None` if there is no place for downloads.
     toolbox: Option<Toolbox>,
     has_latexmk: bool,
-    /// The one that Rustex installed.
+    /// The one that Ream installed.
     texlive: Option<TexLive>,
     found: HashMap<Tool, PathBuf>,
     /// Every downloaded version.
@@ -287,7 +287,7 @@ impl Tools {
         }
     }
 
-    /// Whether Rustex can install packages for the LaTeX it uses.
+    /// Whether Ream can install packages for the LaTeX it uses.
     pub fn has_packages(&self) -> bool {
         self.texlive.is_some()
     }
@@ -748,7 +748,7 @@ impl ToolList {
         let hint = match (installed, tools.has_latexmk) {
             (Some(_), _) => "Builds your LaTeX documents. Missing packages can be added.",
             (None, true) => "Not needed: your installed LaTeX is used",
-            (None, false) => "The complete LaTeX. Stays inside Rustex, without special rights",
+            (None, false) => "The complete LaTeX. Stays inside Ream, without special rights",
         };
         let rows = Scheme::ALL.map(|scheme| {
             let (download, disk) = scheme.megabytes();
@@ -1054,12 +1054,12 @@ mod tests {
     use std::{env, time::Instant};
 
     use futures_util::{FutureExt as _, pin_mut};
-    use rustex_agents::Agent;
+    use ream_agents::Agent;
 
     use super::*;
 
     /// Says hello to real agents. Their home folder is empty, so no account is
-    /// used. `RUSTEX_TEST_AGENTS` may name others.
+    /// used. `REAM_TEST_AGENTS` may name others.
     #[test]
     #[ignore = "downloads hundreds of megabytes"]
     fn downloaded_agents_answer() {
@@ -1068,7 +1068,7 @@ mod tests {
         let home = root.path().join("home");
         std::fs::create_dir(&home).unwrap();
         let offers = offers().unwrap();
-        let names = env::var("RUSTEX_TEST_AGENTS").unwrap_or("claude-acp,devin,codex-acp".into());
+        let names = env::var("REAM_TEST_AGENTS").unwrap_or("claude-acp,devin,codex-acp".into());
         for name in names.split(',') {
             let start = Instant::now();
             let offer = offers.iter().find(|it| it.id == name).unwrap();

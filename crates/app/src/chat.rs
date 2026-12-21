@@ -29,7 +29,7 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     px,
 };
-use rustex_agents::{
+use ream_agents::{
     Access, Agent, Command, Conversation, Entry, Event, Events, Refusal, Reply, access, installed,
     is_hidden,
     protocol::{
@@ -43,7 +43,7 @@ use rustex_agents::{
     tools::ToolServer,
 };
 
-use rustex_toolchain::InstalledAgent;
+use ream_toolchain::InstalledAgent;
 
 use crate::{
     settings::Settings,
@@ -1026,7 +1026,7 @@ impl Chat {
             "Get an agent to start, such as Claude or Devin. Most need an account with their maker."
         } else {
             "Choose an agent. It can read this project, and asks before it changes files \
-             through Rustex. It runs with your own rights and login."
+             through Ream. It runs with your own rights and login."
         };
         let buttons = self.choices.iter().enumerate().map(|(index, choice)| {
             Button::new(("agent", index))

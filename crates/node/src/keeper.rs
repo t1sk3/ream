@@ -1,4 +1,4 @@
-//! Hosts one project, like Rustex does, but without anybody at the keyboard.
+//! Hosts one project, like Ream does, but without anybody at the keyboard.
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -14,7 +14,7 @@ use std::{
 
 use anyhow::{Context as _, Result, bail};
 use futures_util::StreamExt as _;
-use rustex_collab::{
+use ream_collab::{
     Caret, Event, Events, Host, Invites, Manage, Message, Peer, Person, PersonKey, Place as Spot,
     ProjectId, Reach, Remark, Role, SharedProject, comments::Comments, host_with, join,
 };
@@ -465,9 +465,9 @@ impl Work {
     }
 
     /// Comments and the main file are known by their path.
-    fn follow_renames(&mut self, changes: &[rustex_collab::Change]) -> Result<()> {
+    fn follow_renames(&mut self, changes: &[ream_collab::Change]) -> Result<()> {
         for change in changes {
-            let rustex_collab::Change::Moved { from, to } = change else {
+            let ream_collab::Change::Moved { from, to } = change else {
                 continue;
             };
             let names = (self.project.name_of(from), self.project.name_of(to));

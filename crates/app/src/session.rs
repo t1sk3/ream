@@ -12,7 +12,7 @@ use gpui_kit::{
     App, AppContext as _, Context, Entity, EventEmitter, Hsla, SharedString, Subscription, Task,
     Window, hsla,
 };
-use rustex_collab::{
+use ream_collab::{
     Caret, Change, Event, Events, FileId, Friend, Host, Invites, Link, Manage, Message, Peer,
     Person, PersonKey, Place, ProjectId, Reach, RelayUrl, Remark, Role, SharedProject, SharedText,
     comments::Comment,
@@ -1163,7 +1163,7 @@ pub fn color_of(person: Peer) -> Hsla {
 /// Where sessions are remembered.
 pub(crate) fn store() -> PathBuf {
     let data = dirs::data_local_dir().unwrap_or_else(std::env::temp_dir);
-    data.join("rustex").join("sessions")
+    data.join("ream").join("sessions")
 }
 
 /// Keeps the user's key, by which friends recognize them.
@@ -1181,7 +1181,7 @@ pub fn default_folder() -> PathBuf {
     dirs::document_dir()
         .or_else(dirs::home_dir)
         .unwrap_or_default()
-        .join("Rustex")
+        .join("Ream")
 }
 
 #[cfg(test)]

@@ -1,10 +1,10 @@
-# Rustex user guide
+# Ream user guide
 
-Rustex is an editor for LaTeX and Typst. It shows the document beside its text, builds LaTeX without a TeX installation of its own, talks with AI agents, and lets people work on a project together, straight between their computers. This guide is for people who use it; the [README](../README.md) is for people who work on it. For things that take some setting up, such as LaTeX, working together through Dropbox, your own server or an AI agent, see the [how-to guides](how-to/README.md).
+Ream is an editor for LaTeX and Typst. It shows the document beside its text, builds LaTeX without a TeX installation of its own, talks with AI agents, and lets people work on a project together, straight between their computers. This guide is for people who use it; the [README](../README.md) is for people who work on it. For things that take some setting up, such as LaTeX, working together through Dropbox, your own server or an AI agent, see the [how-to guides](how-to/README.md).
 
 - [Installing](#installing)
 - [First steps](#first-steps)
-- [Using Rustex](#using-rustex)
+- [Using Ream](#using-ream)
 - [When something does not work](#when-something-does-not-work)
 
 ## Installing
@@ -15,34 +15,34 @@ Each build makes these packages, which run on RHEL 9, Ubuntu 22.04, Debian 12 an
 
 | File | For | Install with |
 | --- | --- | --- |
-| `rustex-….rpm` | Fedora, RHEL, Rocky, Alma | `sudo dnf install ./rustex-*.rpm` |
-| `rustex_….deb` | Ubuntu, Debian, Mint, Pop!_OS | `sudo apt install ./rustex_*.deb` |
-| `Rustex-….AppImage` | any other | `chmod +x Rustex-*.AppImage`, then start it |
-| `rustex-…-linux-….tar.gz` | without administrator rights | `tar -xzf rustex-*.tar.gz -C ~/.local` |
+| `ream-….rpm` | Fedora, RHEL, Rocky, Alma | `sudo dnf install ./ream-*.rpm` |
+| `ream_….deb` | Ubuntu, Debian, Mint, Pop!_OS | `sudo apt install ./ream_*.deb` |
+| `Ream-….AppImage` | any other | `chmod +x Ream-*.AppImage`, then start it |
+| `ream-…-linux-….tar.gz` | without administrator rights | `tar -xzf ream-*.tar.gz -C ~/.local` |
 
-The server, `rustex-node`, is a package of its own as `.rpm` and `.deb`, and comes with the tarball. For Arch Linux, `packaging/arch` makes the PKGBUILD of `rustex-bin` for the AUR. The scripts in `packaging/linux` make each kind from programs that are already built, so that they can also be made by hand; build the programs on RHEL 9 or a copy of it, such as AlmaLinux 9, for them to run everywhere.
+The server, `ream-node`, is a package of its own as `.rpm` and `.deb`, and comes with the tarball. For Arch Linux, `packaging/arch` makes the PKGBUILD of `ream-bin` for the AUR. The scripts in `packaging/linux` make each kind from programs that are already built, so that they can also be made by hand; build the programs on RHEL 9 or a copy of it, such as AlmaLinux 9, for them to run everywhere.
 
 ### macOS and Windows
 
-On macOS, open `Rustex-….dmg` and drag Rustex to Applications. It is not signed with a paid certificate, so the first time, open it from Applications with a right click and "Open". `.tex`, `.typ` and folders can then be opened with Rustex from the Finder.
+On macOS, open `Ream-….dmg` and drag Ream to Applications. It is not signed with a paid certificate, so the first time, open it from Applications with a right click and "Open". `.tex`, `.typ` and folders can then be opened with Ream from the Finder.
 
-On Windows, run `Rustex-…-setup.exe`. It installs for your account without administrator rights, unless you choose all users, and can make Rustex the program that opens `.typ` files and offer it for `.tex` files. Windows warns about an unknown publisher first: choose "More info", then "Run anyway".
+On Windows, run `Ream-…-setup.exe`. It installs for your account without administrator rights, unless you choose all users, and can make Ream the program that opens `.typ` files and offer it for `.tex` files. Windows warns about an unknown publisher first: choose "More info", then "Run anyway".
 
 ### Updates
 
-Rustex installed with `dnf`, `apt` or from the AUR is updated with the rest of the system. Otherwise Rustex asks GitHub at each start whether a newer version is out and says so in the status bar; "Updates" in the settings turns that off.
+Ream installed with `dnf`, `apt` or from the AUR is updated with the rest of the system. Otherwise Ream asks GitHub at each start whether a newer version is out and says so in the status bar; "Updates" in the settings turns that off.
 
 ## First steps
 
-Rustex starts with its logo, a button for a new document and the projects you opened last. A project is a folder: open one with *File → Open Folder…*, or a single file with *File → Open File…*. Rustex keeps the list of files on the left, the text in the middle and the document on the right.
+Ream starts with its logo, a button for a new document and the projects you opened last. A project is a folder: open one with *File → Open Folder…*, or a single file with *File → Open File…*. Ream keeps the list of files on the left, the text in the middle and the document on the right.
 
-*File → New* opens an empty Typst document; the first one on the start page shows what Rustex can do. *File → New from Template…* makes a project in a new folder: a paper, a thesis, a letter or slides, in LaTeX or Typst. Typst documents follow your typing; LaTeX documents are built when you save, with Ctrl+S. With several files, Rustex finds the main file by itself (see [Using Rustex](#using-rustex) if it picks the wrong one).
+*File → New* opens an empty Typst document; the first one on the start page shows what Ream can do. *File → New from Template…* makes a project in a new folder: a paper, a thesis, a letter or slides, in LaTeX or Typst. Typst documents follow your typing; LaTeX documents are built when you save, with Ctrl+S. With several files, Ream finds the main file by itself (see [Using Ream](#using-ream) if it picks the wrong one).
 
-To build LaTeX, Rustex uses the LaTeX installed on your computer, or else offers to download Tectonic, which fetches the packages a document needs while building. Under *Tools → Programs…* you can also download the language servers that give better completion.
+To build LaTeX, Ream uses the LaTeX installed on your computer, or else offers to download Tectonic, which fetches the packages a document needs while building. Under *Tools → Programs…* you can also download the language servers that give better completion.
 
-Settings are under *File → Settings…*, or Ctrl+, (*Rustex → Settings…* on macOS). *View → All Commands…* lists every command with its keys, and you can give commands keys of your own.
+Settings are under *File → Settings…*, or Ctrl+, (*Ream → Settings…* on macOS). *View → All Commands…* lists every command with its keys, and you can give commands keys of your own.
 
-## Using Rustex
+## Using Ream
 
 | Input (Command instead of Ctrl on macOS) | Action |
 | --- | --- |
@@ -91,34 +91,34 @@ Settings are under *File → Settings…*, or Ctrl+, (*Rustex → Settings…* o
 
 "Versions with Git" in the View menu shows what changed since the last commit, and commits, pushes and pulls. It uses the Git that is installed, with your keys and settings. The File menu also exports the pages as PNG or SVG, and prints the document: choose the printer, the number of copies, which pages and whether to use both sides of the paper. On Linux and macOS this goes through CUPS, which both have; printers are set up in the settings of the system. On Windows, the document goes to the program that prints PDF files there, or opens in your PDF reader to print it from there.
 
-The menu bar holds all commands. Settings are in its View and File menus, such as following the system theme and saving automatically. Spelling is checked in the language that the document states, with `#set text(lang: "nl")` in Typst or babel and polyglossia in LaTeX. Rustex offers to download the dictionary; "Spelling and Grammar…" in the Tools menu has all languages and sets the one for documents that state none. Right-click a marked word for suggestions. In English, the grammar is checked too, on your own computer; point at a green line to read what may be wrong. The status bar counts the words, without formulas, code and comments.
+The menu bar holds all commands. Settings are in its View and File menus, such as following the system theme and saving automatically. Spelling is checked in the language that the document states, with `#set text(lang: "nl")` in Typst or babel and polyglossia in LaTeX. Ream offers to download the dictionary; "Spelling and Grammar…" in the Tools menu has all languages and sets the one for documents that state none. Right-click a marked word for suggestions. In English, the grammar is checked too, on your own computer; point at a green line to read what may be wrong. The status bar counts the words, without formulas, code and comments.
 
 "Vim keys" in the settings, under Writing, edits the text as in Vim. Normal mode takes Ctrl+D, U, F, B and R for itself; in insert mode all shortcuts work as usual. `"+y` and `"+p` use the clipboard. Macros, marks and block selection are missing.
 
-Everything works without a mouse: F6 goes around the parts of the window, Tab to the next thing in it, and Enter or Space presses it. Screen readers get names for all of it, but none has been tried with Rustex yet.
+Everything works without a mouse: F6 goes around the parts of the window, Tab to the next thing in it, and Enter or Space presses it. Screen readers get names for all of it, but none has been tried with Ream yet.
 
 "Citation from Zotero…" in the Insert menu needs a running Zotero with "Allow other applications on this computer to communicate with Zotero" turned on, in its settings under Advanced. The source is copied into the project's bibliography, so others do not need Zotero.
 
 The outline below the files shows the headings of the whole document.
 
-Parts of a document, such as chapters, show the preview of the main file that includes them, with `\include` or `\input` in LaTeX and `#include` in Typst. If Rustex picks the wrong one, right-click the main file in the file tree and choose "Main file"; `% !TEX root = ../thesis.tex` at the top of a LaTeX part works too.
+Parts of a document, such as chapters, show the preview of the main file that includes them, with `\include` or `\input` in LaTeX and `#include` in Typst. If Ream picks the wrong one, right-click the main file in the file tree and choose "Main file"; `% !TEX root = ../thesis.tex` at the top of a LaTeX part works too.
 
 The buttons above the file tree create files and folders; right-click an entry to rename it or move it to the trash.
 
-Settings are in `rustex/settings.json` in your configuration folder (`~/.config` on Linux).
+Settings are in `ream/settings.json` in your configuration folder (`~/.config` on Linux).
 
-Rustex completes common commands, and the labels, sources and files of your project, by itself. Better completion and help on hover come from [tinymist](https://github.com/Myriad-Dreamin/tinymist) (Typst) and [texlab](https://github.com/latex-lsp/texlab) (LaTeX). Download them under "Programs…" in the Tools menu, along with [Tectonic](https://tectonic-typesetting.github.io), which builds LaTeX if you have no LaTeX installed, and the Biber that Tectonic needs for `biblatex` (not for Linux or Windows on ARM; Fedora, RHEL and Arch Linux also need their package `libxcrypt-compat`). Rustex also finds them on your `PATH`.
+Ream completes common commands, and the labels, sources and files of your project, by itself. Better completion and help on hover come from [tinymist](https://github.com/Myriad-Dreamin/tinymist) (Typst) and [texlab](https://github.com/latex-lsp/texlab) (LaTeX). Download them under "Programs…" in the Tools menu, along with [Tectonic](https://tectonic-typesetting.github.io), which builds LaTeX if you have no LaTeX installed, and the Biber that Tectonic needs for `biblatex` (not for Linux or Windows on ARM; Fedora, RHEL and Arch Linux also need their package `libxcrypt-compat`). Ream also finds them on your `PATH`.
 
-"Look for updates" there finds newer versions. "Versions for This Project…" in the Tools menu binds a project to certain versions of Typst, Tectonic and the two helpers. They are kept in `rustex.toml` in the project's folder, so that everyone who works on it gets the same result:
+"Look for updates" there finds newer versions. "Versions for This Project…" in the Tools menu binds a project to certain versions of Typst, Tectonic and the two helpers. They are kept in `ream.toml` in the project's folder, so that everyone who works on it gets the same result:
 
 ```toml
 [versions]
 typst = "0.14.2"
 ```
 
-Rustex offers to download what is missing. Another Typst than the built-in one updates the preview when you save instead of while you type, and cannot jump between text and page.
+Ream offers to download what is missing. Another Typst than the built-in one updates the preview when you save instead of while you type, and cannot jump between text and page.
 
-The same place offers the complete [TeX Live](https://tug.org/texlive/) in three sizes, from 250 MB to 1.8 GB to download. It stays in Rustex's own folder, needs no administrator rights, and can be extended or removed there. Once installed, Rustex uses it instead of other LaTeX installations, and an error about a missing package gets a button that installs the package. On Linux it needs Perl.
+The same place offers the complete [TeX Live](https://tug.org/texlive/) in three sizes, from 250 MB to 1.8 GB to download. It stays in Ream's own folder, needs no administrator rights, and can be extended or removed there. Once installed, Ream uses it instead of other LaTeX installations, and an error about a missing package gets a button that installs the package. On Linux it needs Perl.
 
 Typst packages are downloaded when a document imports them, into the same folder that the `typst` command uses.
 
@@ -126,29 +126,29 @@ Typst packages are downloaded when a document imports them, into the same folder
 
 Open a folder and choose "Work Together…" in the Tools menu, or the button with two people. Sharing creates an invite to send to people you trust: everyone you let in can read and change every file of the project. They paste it in the same place, and you decide who comes in. If an invite reached someone it should not have, "New invite" replaces it: the old one stops working, and those already in stay. Everyone then types in the same files and sees where the others are.
 
-When someone asks to join, you can also let them in only to view. They see everything and can chat, but change nothing; you can change this during the session. "Follow" takes you wherever someone goes, until you type, click or scroll in the text yourself. "Chat" in the status bar is for writing to everyone in the session; it is not saved. Everyone in a session needs the same version of Rustex.
+When someone asks to join, you can also let them in only to view. They see everything and can chat, but change nothing; you can change this during the session. "Follow" takes you wherever someone goes, until you type, click or scroll in the text yourself. "Chat" in the status bar is for writing to everyone in the session; it is not saved. Everyone in a session needs the same version of Ream.
 
-Select some text, right-click it and choose *Comment…* to comment on it, also without a session. The comment appears when the mouse is on the text, and the Comments panel lists all of them. Comments are kept in the project, in `.rustex/comments.json`. In a session everyone sees them at once, and people who only view can comment as well. On your own server and through a shared folder they travel with the changes.
+Select some text, right-click it and choose *Comment…* to comment on it, also without a session. The comment appears when the mouse is on the text, and the Comments panel lists all of them. Comments are kept in the project, in `.ream/comments.json`. In a session everyone sees them at once, and people who only view can comment as well. On your own server and through a shared folder they travel with the changes.
 
-There is no server: guests connect to your computer, directly or through a public relay that cannot read along. If you run an [iroh relay](https://docs.iroh.computer/concepts/relays) yourself, choose *Use your own relay…* before sharing; the invite then tells your guests to use it as well. People you work with often can become *friends*: once you have added each other during a session, you can ask to join while the other one shares, without an invite. For this, Rustex keeps a secret key on your computer. While you share, anyone who knows your public key, such as people you have worked with, can look up how to reach you; they still need your approval. The session lasts until you stop sharing, and guests keep their copy of the project. Everyone can go on alone; share the folder again, and those who join with the new invite have their changes merged into their old copy and yours. The invite contains your network address, so do not post it in public. While a session runs, files are saved automatically.
+There is no server: guests connect to your computer, directly or through a public relay that cannot read along. If you run an [iroh relay](https://docs.iroh.computer/concepts/relays) yourself, choose *Use your own relay…* before sharing; the invite then tells your guests to use it as well. People you work with often can become *friends*: once you have added each other during a session, you can ask to join while the other one shares, without an invite. For this, Ream keeps a secret key on your computer. While you share, anyone who knows your public key, such as people you have worked with, can look up how to reach you; they still need your approval. The session lasts until you stop sharing, and guests keep their copy of the project. Everyone can go on alone; share the folder again, and those who join with the new invite have their changes merged into their old copy and yours. The invite contains your network address, so do not post it in public. While a session runs, files are saved automatically.
 
 ### Your own server
 
-A server keeps a shared project available when nobody else is online. Any computer that is always on will do, such as a Raspberry Pi, a NAS or a small rented server. Run `rustex-node` on it: the first time, it prints a code. Keep the code to yourself, as whoever has it can use the server.
+A server keeps a shared project available when nobody else is online. Any computer that is always on will do, such as a Raspberry Pi, a NAS or a small rented server. Run `ream-node` on it: the first time, it prints a code. Keep the code to yourself, as whoever has it can use the server.
 
-In Rustex, choose *Use your own server…* under "Work Together…", paste the code, and then *Keep “…” on your server*. The server copies the project, and from then on it is the host. You get two invites, to edit and to view, which work at any time. People who have one come in without waiting for you, and are recognized next time without one. Opening the folder joins the project on the server again; if the server cannot be reached, you can go on, and Rustex tries again later and merges what you changed. Removing someone makes the old invites useless, and you can give out new ones. *Take it off the server* deletes the server's copy; everyone keeps theirs.
+In Ream, choose *Use your own server…* under "Work Together…", paste the code, and then *Keep “…” on your server*. The server copies the project, and from then on it is the host. You get two invites, to edit and to view, which work at any time. People who have one come in without waiting for you, and are recognized next time without one. Opening the folder joins the project on the server again; if the server cannot be reached, you can go on, and Ream tries again later and merges what you changed. Removing someone makes the old invites useless, and you can give out new ones. *Take it off the server* deletes the server's copy; everyone keeps theirs.
 
 Kept this way, the server can read the projects on it. *Keep it sealed* is for servers you do not want to trust: the server then keeps only encrypted changes that it cannot read, and only people with the invite can. What you save reaches the others within a few seconds, but you do not see each other type. *Change the key…* shuts out whoever does not get the new invite; they keep what they had.
 
 `packaging/node` has a container file and a systemd service. With a container:
 
 ```sh
-podman build -f packaging/node/Containerfile -t rustex-node .
-podman run -d --name rustex-node --network host -v rustex-node:/data rustex-node
-podman exec rustex-node rustex-node code
+podman build -f packaging/node/Containerfile -t ream-node .
+podman run -d --name ream-node --network host -v ream-node:/data ream-node
+podman exec ream-node ream-node code
 ```
 
-`rustex-node --help` lists its options: `--data` for the folder that it keeps everything in, `--relay` for your own relay and `--local` for the same network only.
+`ream-node --help` lists its options: `--data` for the folder that it keeps everything in, `--relay` for your own relay and `--local` for the same network only.
 
 ### Without being online together
 
@@ -156,7 +156,7 @@ podman exec rustex-node rustex-node code
 
 ### History
 
-*File → History…* keeps versions of the whole project under a name of your choosing, such as "Sent to my supervisor". Compare one with the project as it is now, see what changed in a file, bring back one file, or go back to the version entirely; how the project was just before is kept too. Rustex also keeps a version by itself when you open a project that has changed for more than a day, and lets older automatic ones go after 30. Versions are kept inside the project, in `.rustex/history`, so they move with it. This works without Git.
+*File → History…* keeps versions of the whole project under a name of your choosing, such as "Sent to my supervisor". Compare one with the project as it is now, see what changed in a file, bring back one file, or go back to the version entirely; how the project was just before is kept too. Ream also keeps a version by itself when you open a project that has changed for more than a day, and lets older automatic ones go after 30. Versions are kept inside the project, in `.ream/history`, so they move with it. This works without Git.
 
 *File → Export Backup…* writes the whole project, with its comments, into one zip file.
 
@@ -170,19 +170,19 @@ If a document asks for a font that you do not have, the message has a button tha
 
 ### AI chat
 
-Open a folder, then the robot button at the top right. "Get agents…" there, or "AI Agents…" in the Tools menu, installs agents such as Claude, Devin and Codex from the [public registry](https://agentclientprotocol.com) of the protocol. Some need Node; Rustex downloads its own copy if you have none. Agents on your `PATH` are listed as well. Each agent uses its own login. Add others in the settings file:
+Open a folder, then the robot button at the top right. "Get agents…" there, or "AI Agents…" in the Tools menu, installs agents such as Claude, Devin and Codex from the [public registry](https://agentclientprotocol.com) of the protocol. Some need Node; Ream downloads its own copy if you have none. Agents on your `PATH` are listed as well. Each agent uses its own login. Add others in the settings file:
 
 ```json
 "agents": [{ "name": "My agent", "program": "/path/to/agent", "arguments": ["--acp"] }]
 ```
 
-An agent is a program that runs with your rights. Changes it makes through Rustex are shown as a diff first; an agent that uses its own tools decides itself when to ask.
+An agent is a program that runs with your rights. Changes it makes through Ream are shown as a diff first; an agent that uses its own tools decides itself when to ask.
 
-Tick "Accept edits" below the input to let agents change ordinary project files without asking. Rustex remembers this per project. Commands, hidden files such as those in `.git`, and files outside of the project still ask.
+Tick "Accept edits" below the input to let agents change ordinary project files without asking. Ream remembers this per project. Commands, hidden files such as those in `.git`, and files outside of the project still ask.
 
 The plus button above the chat starts another conversation beside the current one, and the robot button one with a different agent. They can work at the same time. The clock button lists earlier conversations about the project, if the agent keeps them.
 
-Rustex also offers agents two tools of its own: one builds the open document and returns its errors, the other shows a finished page as a picture.
+Ream also offers agents two tools of its own: one builds the open document and returns its errors, the other shows a finished page as a picture.
 
 ### Images and other files
 
@@ -190,30 +190,30 @@ The start page lists the folders that you had open before.
 
 Click an image or a PDF figure in the file list to look at it, with the same zoom keys as the preview. "Insert into …" at the bottom puts it at the caret of the document that was open before. Videos show their length and a still picture, which needs [ffmpeg](https://ffmpeg.org) except on macOS. Sounds show their length. "Play" opens either in another program, as you can with other files.
 
-You can also drag files from the list, or from outside Rustex, into the text. Pasting a screenshot or copied files does the same. Files from outside are copied into the project, into a folder such as `figures` or `images` if there is one. What the compiler cannot read is converted beside the original: SVG to PDF for LaTeX, for example. Files dropped on the file list are only copied.
+You can also drag files from the list, or from outside Ream, into the text. Pasting a screenshot or copied files does the same. Files from outside are copied into the project, into a folder such as `figures` or `images` if there is one. What the compiler cannot read is converted beside the original: SVG to PDF for LaTeX, for example. Files dropped on the file list are only copied.
 
 CSV and TSV files open as a table; "Edit as text" opens them in the editor. Inserted into Typst, the table reads the file, so it follows changes. For LaTeX, the cells are copied into the document, up to 200 rows. Fonts show a sample of their letters. EPS figures are shown if [Ghostscript](https://www.ghostscript.com) is installed.
 
 ## When something does not work
 
-**Rustex closed by itself.** It keeps what you had not saved and offers it back at the next start. It also writes a report of the error, and offers in the status bar to open it as an issue on GitHub. You see the report there before you send it, and nothing is sent without you. The reports stay on your computer, in the folder for Rustex's data (below).
+**Ream closed by itself.** It keeps what you had not saved and offers it back at the next start. It also writes a report of the error, and offers in the status bar to open it as an issue on GitHub. You see the report there before you send it, and nothing is sent without you. The reports stay on your computer, in the folder for Ream's data (below).
 
-**The window stays empty or does not open on Linux.** Rustex draws with Vulkan, or with OpenGL where there is no Vulkan. Without a graphics card, or in a virtual machine, it needs the software drivers of Mesa: `mesa-vulkan-drivers` or `mesa-libEGL` on Fedora and RHEL, `mesa-vulkan-drivers` or `libegl-mesa0` on Debian and Ubuntu, `vulkan-swrast` or `mesa` on Arch. The packages of Rustex recommend them.
+**The window stays empty or does not open on Linux.** Ream draws with Vulkan, or with OpenGL where there is no Vulkan. Without a graphics card, or in a virtual machine, it needs the software drivers of Mesa: `mesa-vulkan-drivers` or `mesa-libEGL` on Fedora and RHEL, `mesa-vulkan-drivers` or `libegl-mesa0` on Debian and Ubuntu, `vulkan-swrast` or `mesa` on Arch. The packages of Ream recommend them.
 
-**It says it cannot find a font.** The interface needs at least one common font, such as DejaVu Sans; the packages bring it. For a document, Rustex offers to download fonts that are free and missing, into the project's folder `fonts`.
+**It says it cannot find a font.** The interface needs at least one common font, such as DejaVu Sans; the packages bring it. For a document, Ream offers to download fonts that are free and missing, into the project's folder `fonts`.
 
 **LaTeX documents with `biblatex` fail.** Biber, which Tectonic needs for them, is not made for Linux and Windows on ARM. On Fedora, RHEL and Arch Linux it also needs the package `libxcrypt-compat`.
 
-**macOS or Windows refuse to open Rustex.** It is not signed with a paid certificate: see [macOS and Windows](#macos-and-windows).
+**macOS or Windows refuse to open Ream.** It is not signed with a paid certificate: see [macOS and Windows](#macos-and-windows).
 
-**Starting over.** Rustex keeps its settings in one file and everything else in one folder. Close Rustex and remove them to start as new:
+**Starting over.** Ream keeps its settings in one file and everything else in one folder. Close Ream and remove them to start as new:
 
 | System | Settings | Data: downloads, unsaved text, reports |
 | --- | --- | --- |
-| Linux | `~/.config/rustex/settings.json` | `~/.local/share/rustex` |
-| macOS | `~/Library/Application Support/rustex/settings.json` | `~/Library/Application Support/rustex` |
-| Windows | `%APPDATA%\rustex\settings.json` | `%LOCALAPPDATA%\rustex` |
+| Linux | `~/.config/ream/settings.json` | `~/.local/share/ream` |
+| macOS | `~/Library/Application Support/ream/settings.json` | `~/Library/Application Support/ream` |
+| Windows | `%APPDATA%\ream\settings.json` | `%LOCALAPPDATA%\ream` |
 
-Projects keep what belongs to them in their own folder `.rustex`, such as comments and the versions of the history.
+Projects keep what belongs to them in their own folder `.ream`, such as comments and the versions of the history.
 
 **Still stuck?** *Help → Report a Problem…* opens a new issue on GitHub.

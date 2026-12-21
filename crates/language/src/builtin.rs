@@ -623,7 +623,7 @@ mod tests {
 
     impl Project {
         fn new(name: &str) -> Self {
-            let root = std::env::temp_dir().join(format!("rustex-{name}-{}", std::process::id()));
+            let root = std::env::temp_dir().join(format!("ream-{name}-{}", std::process::id()));
             fs::create_dir_all(root.join("parts")).unwrap();
             let write = |name: &str, text: &str| fs::write(root.join(name), text).unwrap();
             write("parts/one.tex", "\\section{A}\\label{sec:one}");

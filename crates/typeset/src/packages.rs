@@ -83,7 +83,7 @@ impl Downloader for Web {
             .strip_suffix(".tar.gz")
             .unwrap_or("the list of packages");
         let running = Running::start(name);
-        let (size, source) = rustex_toolchain::open_url(url)?;
+        let (size, source) = ream_toolchain::open_url(url)?;
         let source = Download {
             source: source.take(MAX_SIZE),
             _running: running,

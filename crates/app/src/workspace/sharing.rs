@@ -15,7 +15,7 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     px,
 };
-use rustex_collab::{Friend, Person, Reach, Role, relay_address};
+use ream_collab::{Friend, Person, Reach, Role, relay_address};
 
 use super::{Workspace, friends, server, session_chat::SessionChat};
 use crate::{
@@ -483,7 +483,7 @@ impl SharingPanel {
                     .placeholder("Your name, as others see it")
                     .default_value(name)
             }),
-            invite: cx.new(|cx| InputState::new(window, cx).placeholder("rustex-…")),
+            invite: cx.new(|cx| InputState::new(window, cx).placeholder("ream-…")),
             problem: "".into(),
             _subscription: cx.observe(&workspace, |_, _, cx| cx.notify()),
             workspace,
@@ -506,7 +506,7 @@ impl SharingPanel {
         let keeps = matches!(how, Start::Keep);
         if let Start::Join = how {
             let invite = self.invite.read(cx).value().to_string();
-            if rustex_collab::vault::Invitation::is_one(&invite) {
+            if ream_collab::vault::Invitation::is_one(&invite) {
                 return self.join_sealed(invite, window, cx);
             }
         }
@@ -677,7 +677,7 @@ impl SharingPanel {
                         .on_click(move |_, _, cx| {
                             session.update(cx, |session, cx| {
                                 if let Err(error) = session.renew_invite(cx) {
-                                    eprintln!("rustex: no new invite: {error:#}");
+                                    eprintln!("ream: no new invite: {error:#}");
                                 }
                             });
                         })

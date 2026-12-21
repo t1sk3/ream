@@ -1,10 +1,10 @@
-# The PKGBUILD of rustex-bin in the AUR, made by fill.sh for each release.
-pkgname=rustex-bin
+# The PKGBUILD of ream-bin in the AUR, made by fill.sh for each release.
+pkgname=ream-bin
 pkgver=@VERSION@
 pkgrel=1
 pkgdesc='Editor for LaTeX and Typst'
 arch=('x86_64' 'aarch64')
-url='https://github.com/t1sk3/rustex'
+url='https://github.com/t1sk3/ream'
 license=('GPL-3.0-or-later')
 depends=('fontconfig' 'gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'ttf-dejavu' 'libxcb' 'libxkbcommon'
          'libxkbcommon-x11' 'vulkan-icd-loader' 'wayland')
@@ -14,11 +14,11 @@ optdepends=('mesa: drawing without Vulkan'
             'xdg-desktop-portal: the system file dialogs'
             'git: versions with Git'
             'libxcrypt-compat: Biber for biblatex')
-provides=('rustex' 'rustex-node')
-conflicts=('rustex' 'rustex-node')
+provides=('ream' 'ream-node')
+conflicts=('ream' 'ream-node')
 options=('!strip' '!debug')
-source_x86_64=("$url/releases/download/v$pkgver/rustex-$pkgver-linux-x86_64.tar.gz")
-source_aarch64=("$url/releases/download/v$pkgver/rustex-$pkgver-linux-aarch64.tar.gz")
+source_x86_64=("$url/releases/download/v$pkgver/ream-$pkgver-linux-x86_64.tar.gz")
+source_aarch64=("$url/releases/download/v$pkgver/ream-$pkgver-linux-aarch64.tar.gz")
 sha256sums_x86_64=('@SHA256_X86_64@')
 sha256sums_aarch64=('@SHA256_AARCH64@')
 

@@ -58,14 +58,14 @@ jobs:
       - run: echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release --locked -p rustex -p rustex-node
+      - run: cargo build --release --locked -p ream -p ream-node
       - run: packaging/linux/tarball.sh target/release dist
       - run: packaging/linux/rpm.sh target/release dist
       - run: packaging/linux/appimage.sh target/release dist
       - run: echo "ARCH=$(uname -m)" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v7
         with:
-          name: rustex-linux-${{ env.ARCH }}
+          name: ream-linux-${{ env.ARCH }}
           path: dist/*
           retention-days: 14
           if-no-files-found: error
@@ -83,19 +83,19 @@ jobs:
       - run: echo "ARCH=$(uname -m)" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v7
         with:
-          name: rustex-linux-${{ env.ARCH }}
+          name: ream-linux-${{ env.ARCH }}
           path: dist
-      - run: mkdir unpacked && tar -xzf dist/rustex-*.tar.gz -C unpacked
+      - run: mkdir unpacked && tar -xzf dist/ream-*.tar.gz -C unpacked
       - run: sudo apt-get update && sudo apt-get install -y dpkg-dev libxcb1 libxkbcommon0 libxkbcommon-x11-0
       - run: packaging/linux/deb.sh unpacked/bin debs
       - name: It installs and starts on Ubuntu 22.04
         run: |
           sudo apt-get install -y ./debs/*.deb
-          rustex --version
-          rustex-node --help
+          ream --version
+          ream-node --help
       - uses: actions/upload-artifact@v7
         with:
-          name: rustex-deb-${{ env.ARCH }}
+          name: ream-deb-${{ env.ARCH }}
           path: debs/*.deb
           retention-days: 14
           if-no-files-found: error
@@ -113,11 +113,11 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v7
         with:
-          name: rustex-linux-x86_64
+          name: ream-linux-x86_64
           path: dist
       - name: The .rpm
         if: startsWith(matrix.system, 'fedora') || startsWith(matrix.system, 'rocky')
-        run: dnf install -y ./dist/rustex-*.rpm
+        run: dnf install -y ./dist/ream-*.rpm
       - name: The AUR package, from the tarball
         if: startsWith(matrix.system, 'archlinux')
         run: |
@@ -125,18 +125,18 @@ jobs:
           useradd -m builder
           mkdir /home/builder/aur
           sh packaging/arch/fill.sh dist /home/builder/aur
-          cp dist/rustex-*.tar.gz /home/builder/aur/
+          cp dist/ream-*.tar.gz /home/builder/aur/
           chown -R builder /home/builder/aur
           su builder -c 'cd ~/aur && makepkg --noconfirm --nodeps'
-          pacman -U --noconfirm /home/builder/aur/rustex-bin-*.pkg.tar.zst
+          pacman -U --noconfirm /home/builder/aur/ream-bin-*.pkg.tar.zst
       - name: The tarball, as a user would unpack it
         if: startsWith(matrix.system, 'debian')
         run: |
           apt-get update
           apt-get install -y libxkbcommon-x11-0 libxcb1 libfontconfig1
-          tar -xzf dist/rustex-*.tar.gz -C /usr/local
-      - run: rustex --version
-      - run: rustex-node --help
+          tar -xzf dist/ream-*.tar.gz -C /usr/local
+      - run: ream --version
+      - run: ream-node --help
 
   build-macos:
     runs-on: macos-latest
@@ -147,23 +147,23 @@ jobs:
       - run: rustup show active-toolchain || rustup toolchain install
       - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release --locked -p rustex -p rustex-node --target aarch64-apple-darwin --target x86_64-apple-darwin
+      - run: cargo build --release --locked -p ream -p ream-node --target aarch64-apple-darwin --target x86_64-apple-darwin
       - name: Join both processor types into one program
         run: |
           mkdir universal
-          for program in rustex rustex-node; do
+          for program in ream ream-node; do
             lipo -create -output universal/$program target/{aarch64,x86_64}-apple-darwin/release/$program
           done
       - run: packaging/macos/bundle.sh universal dist
       - name: The app opens from the disk image
         run: |
-          hdiutil attach dist/Rustex-*.dmg -mountpoint /Volumes/Rustex
-          /Volumes/Rustex/Rustex.app/Contents/MacOS/rustex --version
-          codesign --verify --deep /Volumes/Rustex/Rustex.app
-          hdiutil detach /Volumes/Rustex
+          hdiutil attach dist/Ream-*.dmg -mountpoint /Volumes/Ream
+          /Volumes/Ream/Ream.app/Contents/MacOS/ream --version
+          codesign --verify --deep /Volumes/Ream/Ream.app
+          hdiutil detach /Volumes/Ream
       - uses: actions/upload-artifact@v7
         with:
-          name: rustex-macos
+          name: ream-macos
           path: dist/*.dmg
           retention-days: 14
           if-no-files-found: error
@@ -174,14 +174,14 @@ jobs:
       - uses: actions/checkout@v7
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release --locked -p rustex -p rustex-node
+      - run: cargo build --release --locked -p ream -p ream-node
       - name: Installer
         shell: pwsh
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
           $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"').Matches[0].Groups[1].Value
-          & $iscc "/DVersion=$version" packaging\windows\rustex.iss
+          & $iscc "/DVersion=$version" packaging\windows\ream.iss
           if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: It installs without questions and starts
         shell: pwsh
@@ -189,12 +189,12 @@ jobs:
           $setup = Get-ChildItem dist\*-setup.exe | Select-Object -First 1
           Start-Process $setup.FullName -ArgumentList '/VERYSILENT', '/CURRENTUSER', '/TASKS=open' -Wait
           # A program for windows shows no text in the console.
-          $run = Start-Process "$env:LOCALAPPDATA\Programs\Rustex\rustex.exe" -ArgumentList '--version' -Wait -PassThru
+          $run = Start-Process "$env:LOCALAPPDATA\Programs\Ream\ream.exe" -ArgumentList '--version' -Wait -PassThru
           if ($run.ExitCode -ne 0) { exit 1 }
-          Compress-Archive -Path target\release\rustex.exe, target\release\rustex-node.exe -DestinationPath dist\rustex-windows-x86_64.zip
+          Compress-Archive -Path target\release\ream.exe, target\release\ream-node.exe -DestinationPath dist\ream-windows-x86_64.zip
       - uses: actions/upload-artifact@v7
         with:
-          name: rustex-windows-x86_64
+          name: ream-windows-x86_64
           path: dist/*
           retention-days: 14
           if-no-files-found: error
@@ -204,13 +204,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: docker build -f packaging/node/Containerfile -t rustex-node .
+      - run: docker build -f packaging/node/Containerfile -t ream-node .
       - name: It starts and gives a code
         run: |
-          docker run -d --name node rustex-node
+          docker run -d --name node ream-node
           sleep 20
-          docker logs node | grep -q rustex-server-
-          docker exec node rustex-node code | grep -q rustex-server-
+          docker logs node | grep -q ream-server-
+          docker exec node ream-node code | grep -q ream-server-
 
   # A tag such as v1.0.0 makes a draft release with all packages, to look
   # over before publishing it on GitHub.
@@ -233,4 +233,4 @@ jobs:
         run: |
           cd dist
           sha256sum * > SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" --draft --title "Rustex ${GITHUB_REF_NAME#v}" --generate-notes ./*
+          gh release create "$GITHUB_REF_NAME" --draft --title "Ream ${GITHUB_REF_NAME#v}" --generate-notes ./*

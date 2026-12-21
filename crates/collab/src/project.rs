@@ -14,7 +14,7 @@ use std::{
 
 use anyhow::{Context as _, Result, ensure};
 use loro::VersionVector;
-use rustex_project::{Entry, TextFile, manage, scan};
+use ream_project::{Entry, TextFile, manage, scan};
 use sha2::{Digest as _, Sha256};
 
 use crate::{

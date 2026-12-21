@@ -37,7 +37,7 @@ pub struct Settings {
     pub font: String,
     /// The keys of commands, by the names of their actions. Empty for none.
     pub shortcuts: BTreeMap<String, String>,
-    /// Do not ask GitHub whether a newer Rustex is out.
+    /// Do not ask GitHub whether a newer Ream is out.
     pub no_updates: bool,
     /// A newer version that the user does not want to hear about.
     pub skipped_version: String,
@@ -69,7 +69,7 @@ pub struct Settings {
     /// The relay for projects that the user shares, instead of public ones.
     pub relay: String,
     /// People the user worked with before.
-    pub friends: Vec<rustex_collab::Friend>,
+    pub friends: Vec<ream_collab::Friend>,
     /// The code of the user's own server.
     pub server: String,
     /// Projects on a server, the user's own or someone else's.
@@ -77,7 +77,7 @@ pub struct Settings {
     /// Projects shared through a folder.
     pub sealed: Vec<crate::workspace::SealedProject>,
     /// More AI agents than the ones we know.
-    pub agents: Vec<rustex_agents::Command>,
+    pub agents: Vec<ream_agents::Command>,
     /// `None` keeps the settings in memory.
     #[serde(skip)]
     path: Option<PathBuf>,
@@ -96,7 +96,7 @@ impl Global for Settings {}
 impl Settings {
     /// The file in the user's configuration folder.
     pub fn default_path() -> Option<PathBuf> {
-        Some(dirs::config_dir()?.join("rustex").join("settings.json"))
+        Some(dirs::config_dir()?.join("ream").join("settings.json"))
     }
 
     pub fn load(path: Option<PathBuf>) -> Self {
@@ -110,7 +110,7 @@ impl Settings {
             Ok(text) => text,
             Err(error) => {
                 if error.kind() != io::ErrorKind::NotFound {
-                    eprintln!("rustex: cannot read {}: {error}", path.display());
+                    eprintln!("ream: cannot read {}: {error}", path.display());
                 }
                 return Self::default();
             }
@@ -118,7 +118,7 @@ impl Settings {
         serde_json::from_slice(&text).unwrap_or_else(|error| {
             // Keep the damaged file; the next change writes a new one.
             let backup = path.with_extension("json.bad");
-            eprintln!("rustex: {} is damaged: {error}", path.display());
+            eprintln!("ream: {} is damaged: {error}", path.display());
             fs::rename(path, backup).ok();
             Self::default()
         })
@@ -146,7 +146,7 @@ impl Settings {
         let settings = cx.global_mut::<Self>();
         change(settings);
         if let Err(error) = settings.write() {
-            eprintln!("rustex: cannot save the settings: {error}");
+            eprintln!("ream: cannot save the settings: {error}");
         }
     }
 }

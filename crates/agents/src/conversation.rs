@@ -10,7 +10,7 @@ pub enum Entry {
     /// What the agent says to itself.
     Thought(String),
     Tool(Box<ToolCall>),
-    /// Something Rustex has to say, such as that the agent stopped.
+    /// Something Ream has to say, such as that the agent stopped.
     Note(String),
 }
 

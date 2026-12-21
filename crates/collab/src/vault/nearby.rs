@@ -36,7 +36,7 @@ use crate::{
     wire::{self, MAX_MESSAGE},
 };
 
-const ALPN: &[u8] = b"rustex/nearby/1";
+const ALPN: &[u8] = b"ream/nearby/1";
 const MAX_HELLO: usize = 4096;
 /// How often the note is written again, and the folder read.
 const REFRESH: Duration = Duration::from_secs(60);
@@ -44,7 +44,7 @@ const LOOK: Duration = Duration::from_secs(10);
 /// A note older than this is from someone who left without removing it.
 const STALE: Duration = Duration::from_secs(3 * 60);
 const MAX_PEOPLE: usize = 16;
-const HELLO: &[u8] = b"rustex nearby hello";
+const HELLO: &[u8] = b"ream nearby hello";
 
 /// What the note in the folder says, sealed.
 #[derive(Serialize, Deserialize)]

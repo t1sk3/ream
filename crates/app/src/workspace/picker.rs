@@ -15,7 +15,7 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     px, uniform_list,
 };
-use rustex_language::{
+use ream_language::{
     Builtin,
     bibliography::Entry,
     formulas::Symbol,

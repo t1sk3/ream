@@ -81,7 +81,7 @@ impl Memory {
     }
 
     /// What was saved. Something unreadable, perhaps from another version of
-    /// Rustex, counts as nothing.
+    /// Ream, counts as nothing.
     pub fn load(&self) -> Option<Saved> {
         read(&self.file)
     }

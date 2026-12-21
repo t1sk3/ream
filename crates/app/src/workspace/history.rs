@@ -1,4 +1,4 @@
-//! Versions of the project that Rustex keeps, without Git.
+//! Versions of the project that Ream keeps, without Git.
 
 use std::{path::PathBuf, rc::Rc};
 
@@ -15,7 +15,7 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     px,
 };
-use rustex_project::history::{Difference, History, Version, describe_time, now};
+use ream_project::history::{Difference, History, Version, describe_time, now};
 
 use super::Workspace;
 use crate::chat::changes::{Line, compare, render_changes};
@@ -236,7 +236,7 @@ impl HistoryPanel {
                 .map(drop)
         } else {
             // It was not there then.
-            rustex_project::manage::move_to_trash(&self.folder.clone().join(&name))
+            ream_project::manage::move_to_trash(&self.folder.clone().join(&name))
         };
         if let Err(error) = result {
             self.problem = format!("Not restored: {error}").into();
@@ -452,8 +452,8 @@ impl Render for HistoryPanel {
             .gap_3()
             .child(div().text_sm().text_color(muted).child(
                 "Keep a version before big changes, to compare with it or go back to it later. \
-                 Rustex also keeps one by itself when you open a project that has changed for a \
-                 day. Versions are kept in the project, in .rustex/history.",
+                 Ream also keeps one by itself when you open a project that has changed for a \
+                 day. Versions are kept in the project, in .ream/history.",
             ))
             .child(
                 div()

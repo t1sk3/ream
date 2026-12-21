@@ -1,4 +1,4 @@
-//! Whether a newer Rustex is out. Rustex installed by the system's package
+//! Whether a newer Ream is out. Ream installed by the system's package
 //! manager is left to it.
 
 use std::path::Path;
@@ -9,9 +9,9 @@ use serde::Deserialize;
 
 use crate::http;
 
-const LATEST: &str = "https://api.github.com/repos/t1sk3/rustex/releases/latest";
+const LATEST: &str = "https://api.github.com/repos/t1sk3/ream/releases/latest";
 
-/// A release that is newer than this Rustex.
+/// A release that is newer than this Ream.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Newer {
     pub version: Version,
@@ -34,7 +34,7 @@ pub fn newer_than(current: &str) -> Result<Option<Newer>> {
     let response = http()
         .get(LATEST)
         .header("Accept", "application/vnd.github+json")
-        .header("User-Agent", "rustex")
+        .header("User-Agent", "ream")
         .call();
     let text = match response {
         Ok(mut response) => response
@@ -59,7 +59,7 @@ fn read(text: &str, current: &str) -> Result<Option<Newer>> {
     };
     let is_ours = published
         .html_url
-        .starts_with("https://github.com/t1sk3/rustex/");
+        .starts_with("https://github.com/t1sk3/ream/");
     let newer = version > current && is_ours && !published.draft && !published.prerelease;
     Ok(newer.then_some(Newer {
         version,
@@ -67,7 +67,7 @@ fn read(text: &str, current: &str) -> Result<Option<Newer>> {
     }))
 }
 
-/// Rustex from a package of the system, which its package manager updates.
+/// Ream from a package of the system, which its package manager updates.
 pub fn is_updated_by_system(program: &Path) -> bool {
     cfg!(target_os = "linux") && program.starts_with("/usr/") && !program.starts_with("/usr/local/")
 }
@@ -78,7 +78,7 @@ mod tests {
 
     fn release(tag: &str) -> String {
         format!(
-            r#"{{"tag_name":"{tag}","html_url":"https://github.com/t1sk3/rustex/releases/tag/{tag}","draft":false,"prerelease":false,"assets":[]}}"#
+            r#"{{"tag_name":"{tag}","html_url":"https://github.com/t1sk3/ream/releases/tag/{tag}","draft":false,"prerelease":false,"assets":[]}}"#
         )
     }
 
@@ -90,19 +90,17 @@ mod tests {
         assert_eq!(read(&release("v1.1.3"), "1.1.3").unwrap(), None);
         assert_eq!(read(&release("v1.0.0"), "1.1.3").unwrap(), None);
         assert_eq!(read(&release("nightly"), "1.1.3").unwrap(), None);
-        let elsewhere = release("v9.0.0").replace("t1sk3/rustex", "someone/else");
+        let elsewhere = release("v9.0.0").replace("t1sk3/ream", "someone/else");
         assert_eq!(read(&elsewhere, "1.1.3").unwrap(), None);
     }
 
     #[test]
     fn packages_of_the_system_are_left_alone() {
         assert_eq!(
-            is_updated_by_system(Path::new("/usr/bin/rustex")),
+            is_updated_by_system(Path::new("/usr/bin/ream")),
             cfg!(target_os = "linux")
         );
-        assert!(!is_updated_by_system(Path::new("/usr/local/bin/rustex")));
-        assert!(!is_updated_by_system(Path::new(
-            "/home/a/.local/bin/rustex"
-        )));
+        assert!(!is_updated_by_system(Path::new("/usr/local/bin/ream")));
+        assert!(!is_updated_by_system(Path::new("/home/a/.local/bin/ream")));
     }
 }

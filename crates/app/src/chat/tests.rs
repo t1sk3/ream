@@ -1,7 +1,7 @@
 use std::fs;
 
 use gpui_kit::{AnyWindowHandle, TestAppContext, base::Root};
-use rustex_agents::{
+use ream_agents::{
     FakeAgent,
     tools::{LogKind, Look, Part, Request, Sight},
 };

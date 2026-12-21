@@ -1,5 +1,5 @@
 [package]
-name = "rustex-node"
+name = "ream-node"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,13 +9,13 @@ publish.workspace = true
 [dependencies]
 anyhow.workspace = true
 futures-util.workspace = true
-rustex-collab.workspace = true
+ream-collab.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio = { workspace = true, features = ["signal"] }
 
 [dev-dependencies]
-rustex-project.workspace = true
+ream-project.workspace = true
 tempfile.workspace = true
 
 [lints]

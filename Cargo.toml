@@ -4,19 +4,19 @@ members = ["crates/*"]
 default-members = ["crates/app"]
 
 [workspace.package]
-version = "0.1.0"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.100"
 license = "GPL-3.0-or-later"
 publish = false
 
 [workspace.dependencies]
-rustex-agents = { path = "crates/agents" }
-rustex-project = { path = "crates/project" }
-rustex-typeset = { path = "crates/typeset" }
-rustex-collab = { path = "crates/collab" }
-rustex-toolchain = { path = "crates/toolchain" }
-rustex-language = { path = "crates/language" }
+ream-agents = { path = "crates/agents" }
+ream-project = { path = "crates/project" }
+ream-typeset = { path = "crates/typeset" }
+ream-collab = { path = "crates/collab" }
+ream-toolchain = { path = "crates/toolchain" }
+ream-language = { path = "crates/language" }
 
 agent-client-protocol-schema = { version = "1.26", default-features = false }
 anyhow = "1"

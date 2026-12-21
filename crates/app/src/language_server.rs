@@ -8,8 +8,8 @@ use gpui_kit::{
     base::input::{CompletionProvider, HoverProvider, Rope},
 };
 use lsp_types::{CompletionContext, CompletionResponse, Hover};
-use rustex_language::{Builtin, Server, Snippet};
-use rustex_toolchain::{Tool, Versions};
+use ream_language::{Builtin, Server, Snippet};
+use ream_toolchain::{Tool, Versions};
 
 use crate::tools::Tools;
 

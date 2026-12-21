@@ -3,15 +3,15 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleName</key>
-    <string>Rustex</string>
+    <string>Ream</string>
     <key>CFBundleDisplayName</key>
-    <string>Rustex</string>
+    <string>Ream</string>
     <key>CFBundleIdentifier</key>
-    <string>io.github.t1sk3.rustex</string>
+    <string>io.github.t1sk3.ream</string>
     <key>CFBundleExecutable</key>
-    <string>rustex</string>
+    <string>ream</string>
     <key>CFBundleIconFile</key>
-    <string>rustex</string>
+    <string>ream</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleVersion</key>

@@ -14,7 +14,7 @@ use std::{
 };
 
 use anyhow::{Context as _, Result};
-use rustex_collab::{
+use ream_collab::{
     ProjectId, Reach, Secret, new_secret,
     node::{Desk, Kept, Reply, Request},
 };

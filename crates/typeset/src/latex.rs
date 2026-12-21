@@ -87,8 +87,8 @@ impl Builder {
         fonts.dedup();
         Ok(Self {
             main: main.to_path_buf(),
-            build_dir: Mutex::new(tempfile::Builder::new().prefix("rustex-").tempdir()?),
-            shown: Mutex::new(tempfile::Builder::new().prefix("rustex-").tempdir()?),
+            build_dir: Mutex::new(tempfile::Builder::new().prefix("ream-").tempdir()?),
+            shown: Mutex::new(tempfile::Builder::new().prefix("ream-").tempdir()?),
             has_failed: AtomicBool::new(false),
             needed: Mutex::default(),
             fonts,
@@ -139,7 +139,7 @@ impl Builder {
                     Some(programs) => {
                         // latexmk looks for the others there.
                         let mut command = Command::new(programs.join("latexmk"));
-                        command.env("PATH", rustex_toolchain::with_path(programs));
+                        command.env("PATH", ream_toolchain::with_path(programs));
                         command
                     }
                     None => Command::new("latexmk"),
@@ -164,7 +164,7 @@ impl Builder {
             } => {
                 command = Command::new(tectonic);
                 if let Some(folder) = biber.as_deref().and_then(Path::parent) {
-                    command.env("PATH", rustex_toolchain::with_path(folder));
+                    command.env("PATH", ream_toolchain::with_path(folder));
                 }
                 command
                     .args(["-X", "compile", "--untrusted", "--synctex", "--keep-logs"])
@@ -292,7 +292,7 @@ impl Builder {
                 text += &format!("<dir>{}</dir>\n", escape(folder));
             }
             text += "</fontconfig>\n";
-            let file = build_dir.join("rustex-fonts.conf");
+            let file = build_dir.join("ream-fonts.conf");
             fs::write(&file, text)?;
             settings.push(("FONTCONFIG_FILE", file.into()));
         }
