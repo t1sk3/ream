@@ -69,7 +69,14 @@ mod tests {
             access(&root, &folder.join("project-other/x")),
             Some(Access::Outside(_))
         ));
-        assert_eq!(access(&root, &root.join("missing/../../secret")), None);
+        // Unix cannot go back out of a folder that is not there; Windows
+        // reads `..` by its letters. Never inside, either way.
+        let detour = access(&root, &root.join("missing/../../secret"));
+        if cfg!(windows) {
+            assert_eq!(detour, secret);
+        } else {
+            assert_eq!(detour, None);
+        }
         assert_eq!(access(&root, Path::new("new.tex")), None);
 
         #[cfg(unix)]
