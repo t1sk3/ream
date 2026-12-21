@@ -214,6 +214,8 @@ mod tests {
         let outside = outside.path().canonicalize().unwrap();
         fs::create_dir(project.join("Images")).unwrap();
         fs::create_dir(project.join("parts")).unwrap();
+        // Windows allows no quotes in file names.
+        #[cfg(not(windows))]
         fs::write(project.join("a\"b.png"), "x").unwrap();
         fs::write(project.join("parts/one.tex"), "x").unwrap();
         let target = |language| Target {
@@ -224,6 +226,7 @@ mod tests {
         };
         let code = |language, file: PathBuf| target(language).prepare(&file).unwrap();
         let (latex, typst) = ("latex", "typst");
+        #[cfg(not(windows))]
         assert_eq!(
             code(typst, project.join("a\"b.png")).unwrap(),
             "#image(\"a\\\"b.png\")"

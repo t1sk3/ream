@@ -224,8 +224,9 @@ impl SharedEditor {
     #[cfg(test)]
     pub fn mistakes(&self, cx: &gpui_kit::App) -> Vec<String> {
         let text = self.doc.text();
-        let ranges = self.mistakes.marks.get_ranges(cx).into_iter();
-        ranges.map(|it| text[it].to_string()).collect()
+        let mut ranges = self.mistakes.marks.get_ranges(cx);
+        ranges.sort_by_key(|it| it.start);
+        ranges.into_iter().map(|it| text[it].to_string()).collect()
     }
 }
 

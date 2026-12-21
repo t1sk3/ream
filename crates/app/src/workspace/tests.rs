@@ -1984,13 +1984,18 @@ fn the_keyboard_goes_around_the_window(cx: &mut TestAppContext) {
     let fixture = Fixture::new(&files, cx);
     fixture.open("a.typ", cx);
     fixture.finish_build(cx);
+    use super::Pane::{Files, Outline, Preview, Tabs, Text};
+    // The menus are in the window except on macOS, where they are at the top of the screen.
+    #[cfg(not(target_os = "macos"))]
+    let wanted = vec![Preview, Tabs, super::Pane::Menus, Files, Outline, Text];
+    #[cfg(target_os = "macos")]
+    let wanted = vec![Preview, Tabs, Files, Outline, Text];
     let mut seen = Vec::new();
-    for _ in 0..6 {
+    for _ in 0..wanted.len() {
         fixture.press("f6", cx);
         seen.push(fixture.update(cx, |it, window, cx| it.panes.focused(window, cx).unwrap()));
     }
-    use super::Pane::{Files, Menus, Outline, Preview, Tabs, Text};
-    assert_eq!(seen, [Preview, Tabs, Menus, Files, Outline, Text]);
+    assert_eq!(seen, wanted);
     fixture.press("shift-f6", cx);
     fixture.press("shift-f6", cx);
     // The list of files: down to the second one, and open it.
