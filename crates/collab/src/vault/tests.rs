@@ -306,3 +306,131 @@ fn comments_travel_too() {
         "{names:?}"
     );
 }
+
+/// Two people with the project open, whose sync program has not passed the
+/// changes on yet: only the notes in `here` have arrived.
+#[test]
+fn those_who_have_it_open_pass_changes_straight_on() {
+    use std::{thread, time::Duration};
+
+    use nearby::{NearbyEvent, NearbyEvents, nearby};
+
+    use crate::Reach;
+
+    let wait = |events: &mut NearbyEvents, what: &dyn Fn(&NearbyEvent) -> bool| {
+        for _ in 0..3000 {
+            match events.try_recv() {
+                Ok(event) if what(&event) => return event,
+                Ok(NearbyEvent::Ended(reason)) => panic!("{reason}"),
+                Ok(_) => {}
+                Err(_) => thread::sleep(Duration::from_millis(10)),
+            }
+        }
+        panic!("nothing came");
+    };
+    let key = Key::new().unwrap();
+    let (states, folders) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let place = |name: &str| folders.path().join(name);
+    fs::create_dir_all(place("ada")).unwrap();
+    fs::write(place("ada/main.typ"), "Hello").unwrap();
+    let mut ada = Vault::create(&place("ada"), &states.path().join("ada"), key.clone()).unwrap();
+    let mut bo = Vault::join(ada.project(), &place("bo"), &states.path().join("bo"), key).unwrap();
+    bo.discard = |path| fs::remove_file(path);
+    // Each has their own copy of the shared folder.
+    let (at_ada, at_bo) = (place("shared-ada"), place("shared-bo"));
+    ada.sync(&FolderStore::new(&at_ada)).unwrap();
+    for change in fs::read_dir(at_ada.join("changes")).unwrap() {
+        let change = change.unwrap();
+        fs::create_dir_all(at_bo.join("changes")).unwrap();
+        fs::copy(
+            change.path(),
+            at_bo.join("changes").join(change.file_name()),
+        )
+        .unwrap();
+    }
+    for name in ["files"] {
+        let from = at_ada.join(name);
+        if from.is_dir() {
+            fs::create_dir_all(at_bo.join(name)).unwrap();
+            for file in fs::read_dir(from).unwrap() {
+                let file = file.unwrap();
+                fs::copy(file.path(), at_bo.join(name).join(file.file_name())).unwrap();
+            }
+        }
+    }
+    bo.sync(&FolderStore::new(&at_bo)).unwrap();
+    assert_eq!(fs::read_to_string(place("bo/main.typ")).unwrap(), "Hello");
+
+    let (ada_near, mut ada_events) = nearby(
+        &at_ada,
+        ada.keys().clone(),
+        ada.writer(),
+        Reach::LocalNetwork,
+    );
+    let (bo_near, mut bo_events) =
+        nearby(&at_bo, bo.keys().clone(), bo.writer(), Reach::LocalNetwork);
+    // The sync program brings the notes.
+    let note = |at: &Path, writer: u64| at.join("here").join(format!("{writer:016x}"));
+    for _ in 0..500 {
+        if note(&at_ada, ada.writer()).exists() && note(&at_bo, bo.writer()).exists() {
+            break;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    fs::create_dir_all(at_ada.join("here")).unwrap();
+    fs::create_dir_all(at_bo.join("here")).unwrap();
+    fs::copy(note(&at_ada, ada.writer()), note(&at_bo, ada.writer())).unwrap();
+    fs::copy(note(&at_bo, bo.writer()), note(&at_ada, bo.writer())).unwrap();
+    let met = |event: &NearbyEvent| matches!(event, NearbyEvent::People(1));
+    wait(&mut ada_events, &met);
+    wait(&mut bo_events, &met);
+
+    // Ada saves, and her change reaches Bo without the folder.
+    fs::write(place("ada/main.typ"), "Hello Bo").unwrap();
+    let synced = ada.sync(&FolderStore::new(&at_ada)).unwrap();
+    let (name, sealed) = synced.sent_change.unwrap();
+    ada_near.pass(name, sealed);
+    let arrived = wait(&mut bo_events, &|it| {
+        matches!(it, NearbyEvent::Arrived { .. })
+    });
+    let NearbyEvent::Arrived { name, sealed } = arrived else {
+        unreachable!()
+    };
+    bo.sync_with(
+        &FolderStore::new(&at_bo),
+        vec![(name.clone(), sealed.clone())],
+    )
+    .unwrap();
+    assert_eq!(
+        fs::read_to_string(place("bo/main.typ")).unwrap(),
+        "Hello Bo"
+    );
+    // When the folder brings it later, nothing happens twice.
+    fs::copy(
+        at_ada.join("changes").join(&name),
+        at_bo.join("changes").join(&name),
+    )
+    .unwrap();
+    bo.sync(&FolderStore::new(&at_bo)).unwrap();
+    assert_eq!(
+        fs::read_to_string(place("bo/main.typ")).unwrap(),
+        "Hello Bo"
+    );
+
+    // Someone with another key learns nothing from the note.
+    let stranger = Keyring::new(Key::new().unwrap());
+    let sealed = fs::read(note(&at_bo, ada.writer())).unwrap();
+    assert!(stranger.open(&sealed).is_err());
+
+    // Leaving takes the note away.
+    drop(bo_near);
+    wait(&mut ada_events, &|it| matches!(it, NearbyEvent::People(0)));
+    for _ in 0..300 {
+        if !note(&at_bo, bo.writer()).exists() {
+            break;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert!(!note(&at_bo, bo.writer()).exists());
+    drop(ada_near);
+}

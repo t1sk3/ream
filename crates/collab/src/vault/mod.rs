@@ -3,6 +3,7 @@
 //! names by itself, and changes may arrive in any order.
 
 mod crypto;
+pub mod nearby;
 mod store;
 mod tree;
 
@@ -114,6 +115,8 @@ pub struct Synced {
     /// `.rustex/comments.json`. The vault leaves that file to the editor,
     /// which may be changing it at the same time.
     pub comments: Vec<Comment>,
+    /// The change that went out, by its name, for [`nearby::Nearby::pass`].
+    pub sent_change: Option<(String, Vec<u8>)>,
 }
 
 /// This computer's copy of a sealed project.
@@ -291,6 +294,21 @@ impl Vault {
     /// Exchanges changes with the others: ours go out, theirs come in and are
     /// written to disk.
     pub fn sync(&mut self, store: &dyn Store) -> Result<Synced> {
+        self.sync_with(store, Vec::new())
+    }
+
+    /// Our number, which names the changes from here.
+    pub fn writer(&self) -> u64 {
+        self.me
+    }
+
+    /// Like [`Vault::sync`], also with sealed changes that others passed
+    /// straight to us. They reach the store too, later, and are then known.
+    pub fn sync_with(
+        &mut self,
+        store: &dyn Store,
+        arrived: Vec<(String, Vec<u8>)>,
+    ) -> Result<Synced> {
         let mut synced = Synced::default();
         let mut blobs = std::mem::take(&mut self.pending);
         blobs.extend(self.look_at_disk()?);
@@ -305,15 +323,28 @@ impl Vault {
         if let Some(change) = self.news(comments.as_ref())? {
             self.count += 1;
             let name = format!("{:016x}-{:08}", self.me, self.count);
-            store.add_change(&name, &key.seal(&postcard::to_stdvec(&change)?)?)?;
-            self.seen.insert(name);
+            let sealed = key.seal(&postcard::to_stdvec(&change)?)?;
+            store.add_change(&name, &sealed)?;
+            self.seen.insert(name.clone());
             synced.sent = true;
+            synced.sent_change = Some((name, sealed));
         }
-        for name in store.changes()? {
+        // Only after looking at the disk, so that their changes are not
+        // taken for ours.
+        let arrived = arrived.into_iter().filter(|(name, _)| is_plain(name));
+        let stored = store.changes()?.into_iter().map(|name| (name, None));
+        let all: Vec<_> = arrived
+            .map(|(name, it)| (name, Some(it)))
+            .chain(stored)
+            .collect();
+        for (name, sealed) in all {
             if self.seen.contains(&name) {
                 continue;
             }
-            let sealed = store.read_change(&name)?;
+            let sealed = match sealed {
+                Some(sealed) => sealed,
+                None => store.read_change(&name)?,
+            };
             // Perhaps from before we were let in, or damaged: others go on.
             if let Ok(plain) = self.keys.open(&sealed)
                 && let Ok(mut change) = postcard::from_bytes::<Change>(&plain)

@@ -2406,3 +2406,104 @@ fn typing_in_a_thesis(cx: &mut TestAppContext) {
         );
     }
 }
+
+#[gpui_kit::test]
+fn changes_go_straight_to_those_who_have_it_open(cx: &mut TestAppContext) {
+    use rustex_collab::Reach;
+    use rustex_collab::vault::{
+        FolderStore, Invitation, Vault, mailbox_in,
+        nearby::{NearbyEvent, nearby},
+    };
+    cx.executor().allow_parking();
+    let fixture = Fixture::new(&[("main.typ", "= One\n")], cx);
+    fixture.open("main.typ", cx);
+    let shared = tempfile::tempdir().unwrap();
+    fixture.update(cx, |this, _, cx| {
+        this.share_through(shared.path(), cx).unwrap();
+    });
+    cx.run_until_parked();
+    let invite = fixture.update(cx, |this, _, cx| {
+        this.set_nearby(true, cx);
+        this.sealed.as_ref().unwrap().invite.clone().unwrap()
+    });
+    cx.update(|cx| {
+        let sealed = &cx.global::<Settings>().sealed;
+        assert!(sealed.iter().all(|it| it.nearby), "remembered per project");
+    });
+
+    // Bo has a copy of the folder, which then stops syncing.
+    let invitation = Invitation::parse(&invite).unwrap();
+    let mailbox = mailbox_in(shared.path(), invitation.project);
+    let theirs = tempfile::tempdir().unwrap();
+    let (files, copy) = (theirs.path().join("files"), theirs.path().join("copy"));
+    let mut vault = Vault::join(
+        invitation.project,
+        &files,
+        &theirs.path().join("state"),
+        invitation.key,
+    )
+    .unwrap();
+    vault.discard = |path| fs::remove_file(path);
+    fn copy_folder(from: &Path, to: &Path) {
+        fs::create_dir_all(to).unwrap();
+        for entry in fs::read_dir(from).unwrap() {
+            let entry = entry.unwrap();
+            let target = to.join(entry.file_name());
+            if entry.path().is_dir() {
+                copy_folder(&entry.path(), &target);
+            } else {
+                fs::copy(entry.path(), target).unwrap();
+            }
+        }
+    }
+    copy_folder(&mailbox, &copy);
+    vault.sync(&FolderStore::new(&copy)).unwrap();
+    let (link, mut events) = nearby(
+        &copy,
+        vault.keys().clone(),
+        vault.writer(),
+        Reach::LocalNetwork,
+    );
+    // Only the notes travel from now on.
+    let here = |at: &Path| at.join("here");
+    let mut met = false;
+    for _ in 0..3000 {
+        cx.run_until_parked();
+        for (from, to) in [(here(&mailbox), here(&copy)), (here(&copy), here(&mailbox))] {
+            if from.is_dir() {
+                copy_folder(&from, &to);
+            }
+        }
+        while let Ok(event) = events.try_recv() {
+            met |= matches!(event, NearbyEvent::People(1));
+        }
+        let people = fixture.update(cx, |this, _, _| this.sealed.as_ref().unwrap().people);
+        if met && people == 1 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(met, "they did not find each other");
+
+    fs::write(files.join("main.typ"), "= One\nFrom Bo\n").unwrap();
+    let synced = vault.sync(&FolderStore::new(&copy)).unwrap();
+    let (name, change) = synced.sent_change.unwrap();
+    link.pass(name, change);
+    for _ in 0..1000 {
+        cx.run_until_parked();
+        if fixture.disk("main.typ") == "= One\nFrom Bo\n" {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    fixture.update(cx, |this, _, cx| {
+        let document = this.active_document().unwrap().read(cx);
+        assert_eq!(document.text(cx), "= One\nFrom Bo\n");
+    });
+    // Nothing of it went into the shared folder by another way.
+    assert!(!fs::read_dir(mailbox.join("changes")).unwrap().any(|it| {
+        let name = it.unwrap().file_name().to_string_lossy().into_owned();
+        name.starts_with(&format!("{:016x}", vault.writer()))
+    }));
+    fixture.update(cx, |this, _, cx| this.set_nearby(false, cx));
+}

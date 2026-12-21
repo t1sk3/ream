@@ -7,6 +7,12 @@ With *Share through a folder…*, a project reaches the others through a folder 
 - What you save, and your comments, reach the others once the folder has synced. Rustex looks every 20 seconds while the project is open. Changes made by two people at once are merged, never overwritten.
 - You do not see each other's carets, and there is no chat. For that, one of you starts a live session (*Work Together…*) while you work at the same time; the folder keeps everyone's copy up to date the rest of the time.
 
+## Faster while you both have it open
+
+Tick *Connect to others who have it open* under *Work Together…*. Rustex then leaves a small note in the shared folder, sealed so that only people with the invite can read it, that says how to reach your computer. Others who have the project open and ticked it too find the note once the sync program brings it, connect straight to you, and from then on what either of you saves reaches the other within a few seconds. The note goes away when you close the project.
+
+It is off by default. Each person turns it on for their own copy, and Rustex remembers it per project. The sync program and whoever runs it can see that someone has the project open, and when, but not who or where. Pictures and other files that are not text still come through the folder.
+
 ## Step by step
 
 1. Everyone installs the sync program and has the same shared folder on their computer, for example `Dropbox/Thesis-share`. Share that folder with the others in the sync program itself.

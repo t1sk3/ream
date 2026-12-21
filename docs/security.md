@@ -38,6 +38,8 @@ The server, or a folder that a sync service such as Nextcloud, Syncthing or Drop
 
 **A new key.** "Change the key…" makes a new key, seals everything again with it, and, on a server, replaces the access value. Whoever does not get the new invite can no longer read or write what comes after. They keep what they had.
 
+**Connecting to those who have it open.** This is optional, per project and per person. A note in `here/` holds the writer number, network address and time, sealed with the project key; it is written again every minute and removed on closing. Those who read it connect over iroh (QUIC, TLS 1.3, protocol `rustex/nearby/1`) and both first send a hello sealed with the key, with a label of its own so that a note copied from storage is no hello. Only then are changes passed on: the same sealed changes that go into storage, which merge the same way however often they arrive. Storage then also learns that someone has the project open, and when.
+
 **What storage and others can still learn or do.** It sees how many copies write (the writer numbers), when, how much, how many files there are, and how large they are, roughly. It can delete or hold back changes and contents, which the others then do not get; it cannot change them unnoticed. Replaying old changes does nothing, because merging the same change again changes nothing. Everyone with the key can write and can pretend to be another writer: there is no signature per person. Old keys stay on the computers of those in the project, so that older changes can still be opened.
 
 ## Things worth a reviewer's look

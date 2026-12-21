@@ -15,13 +15,18 @@ use gpui_kit::{
     component::{
         ActiveTheme as _, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
+        checkbox::Checkbox,
     },
     div,
+    prelude::FluentBuilder as _,
 };
 use rustex_collab::{
     ProjectId, Reach, Secret, new_secret,
     node::{NodeStore, place_of},
-    vault::{FolderStore, Invitation, Key, Store, Synced, Vault, mailbox_in},
+    vault::{
+        FolderStore, Invitation, Key, Store, Synced, Vault, mailbox_in,
+        nearby::{Nearby, NearbyEvent, nearby},
+    },
 };
 use serde::{Deserialize, Serialize};
 
@@ -35,6 +40,8 @@ use crate::{
 const PAUSE: Duration = Duration::from_secs(20);
 /// A server answers faster.
 const SERVER_PAUSE: Duration = Duration::from_secs(3);
+/// While others have it open: what is saved goes to them at once.
+const NEARBY_PAUSE: Duration = Duration::from_secs(2);
 
 /// A project that is shared through a folder.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -54,6 +61,10 @@ pub struct SealedProject {
     pub owner: Option<Secret>,
     /// Where this copy remembers what it knows.
     pub state: PathBuf,
+    /// Connects straight to others who have it open at the same time, through
+    /// a sealed note in the shared folder.
+    #[serde(default)]
+    pub nearby: bool,
 }
 
 type SharedStore = Arc<dyn Store + Send + Sync>;
@@ -92,6 +103,11 @@ pub(super) struct Sealed {
     /// Another sync is wanted when this one is done.
     again: bool,
     state: State,
+    /// Others who have it open, when the project wants that.
+    nearby: Option<(Nearby, Task<()>)>,
+    /// Changes that they passed on, for the next sync.
+    arrived: Vec<(String, Vec<u8>)>,
+    pub(super) people: usize,
     _timer: Task<()>,
 }
 
@@ -130,6 +146,7 @@ impl Workspace {
             server: None,
             owner: None,
             state,
+            nearby: false,
         };
         remember(project.clone(), cx);
         self.start_sealed(project, Some(vault), cx);
@@ -153,6 +170,7 @@ impl Workspace {
             server: Some(server),
             owner: Some(owner),
             state,
+            nearby: false,
         };
         let store = NodeStore::new(&code, vault.project(), key.access(), reach())?;
         vault.save()?;
@@ -227,6 +245,7 @@ impl Workspace {
             server: invitation.server,
             owner: None,
             state,
+            nearby: false,
         };
         remember(project, cx);
         self.open_folder(folder, window, cx);
@@ -259,19 +278,23 @@ impl Workspace {
         let invite = vault.as_ref().and_then(|it| invite_of(it, &project));
         let access = vault.as_ref().map(|it| it.keys().newest().access());
         let store = access.and_then(|it| project.store(it).ok());
-        let pause = if project.server.is_some() {
-            SERVER_PAUSE
-        } else {
-            PAUSE
-        };
+        let is_server = project.server.is_some();
         let timer = cx.spawn(async move |this, cx| {
             loop {
-                if this.update(cx, |this, cx| this.sync_sealed(cx)).is_err() {
-                    break;
-                }
+                let people = this.update(cx, |this, cx| {
+                    this.sync_sealed(cx);
+                    this.sealed.as_ref().map_or(0, |it| it.people)
+                });
+                let Ok(people) = people else { break };
+                let pause = match (is_server, people) {
+                    (true, _) => SERVER_PAUSE,
+                    (false, 0) => PAUSE,
+                    _ => NEARBY_PAUSE,
+                };
                 cx.background_executor().timer(pause).await;
             }
         });
+        let wants_nearby = project.nearby;
         self.sealed = Some(Sealed {
             project,
             store,
@@ -280,8 +303,78 @@ impl Workspace {
             invite,
             again: false,
             state: State::Syncing,
+            nearby: None,
+            arrived: Vec::new(),
+            people: 0,
             _timer: timer,
         });
+        if wants_nearby {
+            self.start_nearby(cx);
+        }
+        cx.notify();
+    }
+
+    /// Looks for others who have the project open, if it is shared through a
+    /// folder and the vault is here.
+    fn start_nearby(&mut self, cx: &mut Context<Self>) {
+        let Some(sealed) = &mut self.sealed else {
+            return;
+        };
+        let (Some(mailbox), Some(vault)) = (&sealed.project.mailbox, &sealed.vault) else {
+            return;
+        };
+        let (link, mut events) = nearby(mailbox, vault.keys().clone(), vault.writer(), reach());
+        let folder = sealed.project.folder.clone();
+        let listening = cx.spawn(async move |this, cx| {
+            use futures_util::StreamExt as _;
+            while let Some(event) = events.next().await {
+                let is_gone = this.update(cx, |this, cx| {
+                    let Some(sealed) = this
+                        .sealed
+                        .as_mut()
+                        .filter(|it| it.project.folder == folder)
+                    else {
+                        return true;
+                    };
+                    match event {
+                        NearbyEvent::Arrived {
+                            name,
+                            sealed: change,
+                        } => {
+                            sealed.arrived.push((name, change));
+                            this.sync_sealed(cx);
+                        }
+                        NearbyEvent::People(people) => sealed.people = people,
+                        NearbyEvent::Ended(reason) => {
+                            sealed.people = 0;
+                            this.status =
+                                format!("Others who have it open cannot be reached: {reason}")
+                                    .into();
+                        }
+                    }
+                    cx.notify();
+                    false
+                });
+                if is_gone.unwrap_or(true) {
+                    break;
+                }
+            }
+        });
+        sealed.nearby = Some((link, listening));
+    }
+
+    /// Turns connecting to others who have it open on or off, for this project.
+    pub(super) fn set_nearby(&mut self, on: bool, cx: &mut Context<Self>) {
+        let Some(sealed) = &mut self.sealed else {
+            return;
+        };
+        sealed.project.nearby = on;
+        remember(sealed.project.clone(), cx);
+        sealed.nearby = None;
+        sealed.people = 0;
+        if on {
+            self.start_nearby(cx);
+        }
         cx.notify();
     }
 
@@ -300,13 +393,14 @@ impl Workspace {
         sealed.state = State::Syncing;
         let mailbox = sealed.project.mailbox.clone();
         let store = sealed.store.clone();
+        let arrived = std::mem::take(&mut sealed.arrived);
         cx.spawn(async move |this, cx| {
             let work = async move {
                 let result = match (store, mailbox) {
                     (_, Some(mailbox)) if !mailbox.is_dir() => {
                         Err(anyhow::anyhow!("{} is not there", mailbox.display()))
                     }
-                    (Some(store), _) => vault.sync(&*store),
+                    (Some(store), _) => vault.sync_with(&*store, arrived),
                     (None, _) => Err(anyhow::anyhow!("nowhere to share it")),
                 };
                 (vault, result)
@@ -329,8 +423,13 @@ impl Workspace {
         }
         sealed.vault = Some(vault);
         match result {
-            Ok(synced) => {
+            Ok(mut synced) => {
                 sealed.state = State::Synced;
+                if let (Some((nearby, _)), Some((name, change))) =
+                    (&sealed.nearby, synced.sent_change.take())
+                {
+                    nearby.pass(name, change);
+                }
                 if !synced.changed.is_empty() {
                     self.take_sealed_changes(&synced.changed, cx);
                 }
@@ -578,6 +677,32 @@ impl SharingPanel {
                          people with the invite can read it. They need the shared folder as \
                          well."
                 }))
+                .when(sealed.project.mailbox.is_some(), |part| {
+                    let people = match sealed.people {
+                        _ if !sealed.project.nearby => String::new(),
+                        0 => "Nobody else has it open right now.".into(),
+                        1 => "One other person has it open: changes go straight to them.".into(),
+                        count => {
+                            format!("{count} others have it open: changes go straight to them.")
+                        }
+                    };
+                    part.child(
+                        Checkbox::new("nearby")
+                            .label("Connect to others who have it open")
+                            .tooltip(
+                                "Leaves a note in the shared folder that only people with the \
+                                 invite can read, with how to reach this computer. While you \
+                                 both have the project open, what you save reaches the other \
+                                 within seconds, without waiting for the sync program.",
+                            )
+                            .checked(sealed.project.nearby)
+                            .on_change(cx.listener(|this, on: &bool, _, cx| {
+                                let on = *on;
+                                this.workspace.update(cx, |it, cx| it.set_nearby(on, cx));
+                            })),
+                    )
+                    .when(!people.is_empty(), |part| part.child(note(&people)))
+                })
                 .child(
                     div()
                         .flex()

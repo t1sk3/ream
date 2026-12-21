@@ -151,7 +151,7 @@ podman exec rustex-node rustex-node code
 
 ### Without being online together
 
-*Share through a folder…* shares a project through a folder that a sync program such as Nextcloud, Syncthing or Dropbox keeps the same on everyone's computer. Everything in it is encrypted, so the sync service cannot read it. Send the invite to the others; they paste it under "Work Together…" and choose their own copy of that folder. What you save reaches them when the folder is synced, and theirs reaches you, without anyone needing to be online at the same time. [Working through synced folders](how-to/shared-folders.md) shows how, step by step, for Dropbox, Google Drive, OneDrive, iCloud, Nextcloud and Syncthing.
+*Share through a folder…* shares a project through a folder that a sync program such as Nextcloud, Syncthing or Dropbox keeps the same on everyone's computer. Everything in it is encrypted, so the sync service cannot read it. Send the invite to the others; they paste it under "Work Together…" and choose their own copy of that folder. What you save reaches them when the folder is synced, and theirs reaches you, without anyone needing to be online at the same time. Tick *Connect to others who have it open* in the same place to have what you save reach the others within seconds while you both have the project open, without waiting for the sync program. It is off by default, and each person chooses it for their copy. [Working through synced folders](how-to/shared-folders.md) shows how, step by step, for Dropbox, Google Drive, OneDrive, iCloud, Nextcloud and Syncthing.
 
 ### History
 
