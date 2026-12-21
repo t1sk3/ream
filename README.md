@@ -15,7 +15,7 @@ Rustex is for students who write a paper or a thesis and cannot pay for services
 
 ## Install
 
-Rustex has packages for Fedora and RHEL, Ubuntu and Debian, Arch Linux (AUR), an AppImage for other Linux systems, a disk image for macOS and an installer for Windows. The [user guide](docs/guide.md) explains how to install them and how to use Rustex.
+Rustex has packages for Fedora and RHEL, Ubuntu and Debian, Arch Linux (AUR), an AppImage for other Linux systems, a disk image for macOS and an installer for Windows. The [user guide](docs/guide.md) explains how to install them and how to use Rustex, and the [how-to guides](docs/how-to/README.md) help step by step with LaTeX, moving from Overleaf, working together, your own server, AI agents and Git.
 
 The programs are not signed with a paid certificate, so macOS and Windows warn before opening them the first time; the guide shows how to open them anyway.
 

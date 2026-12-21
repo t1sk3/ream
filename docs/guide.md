@@ -1,6 +1,6 @@
 # Rustex user guide
 
-Rustex is an editor for LaTeX and Typst. It shows the document beside its text, builds LaTeX without a TeX installation of its own, talks with AI agents, and lets people work on a project together, straight between their computers. This guide is for people who use it; the [README](../README.md) is for people who work on it.
+Rustex is an editor for LaTeX and Typst. It shows the document beside its text, builds LaTeX without a TeX installation of its own, talks with AI agents, and lets people work on a project together, straight between their computers. This guide is for people who use it; the [README](../README.md) is for people who work on it. For things that take some setting up, such as LaTeX, working together through Dropbox, your own server or an AI agent, see the [how-to guides](how-to/README.md).
 
 - [Installing](#installing)
 - [First steps](#first-steps)
