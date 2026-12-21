@@ -1255,6 +1255,39 @@ fn the_start_page_leads_to_a_document(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_start_page_has_more_to_it(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[], cx);
+    fixture.update(cx, |this, window, cx| {
+        this.folder = None;
+        window.focus(&this.focus, cx);
+    });
+    let typewriter =
+        |cx: &mut TestAppContext| fixture.update(cx, |this, _, _| this.start.typewriter);
+    for key in "up up down down left right left right b a".split(' ') {
+        fixture.press(key, cx);
+    }
+    assert!(typewriter(cx));
+    fixture.press("escape", cx);
+    assert!(!typewriter(cx));
+    // Not while writing.
+    fixture.update(cx, |this, window, cx| this.new_document(window, cx));
+    for key in "up up down down left right left right b a".split(' ') {
+        fixture.press(key, cx);
+    }
+    assert!(!typewriter(cx));
+}
+
+#[gpui_kit::test]
+fn some_documents_are_just_the_right_size(cx: &mut TestAppContext) {
+    let text = "#for i in range(500) { [x]; if i < 499 { pagebreak() } }\n";
+    let fixture = Fixture::new(&[("main.typ", text)], cx);
+    fixture.open("main.typ", cx);
+    fixture.finish_build(cx);
+    let status = fixture.update(cx, |this, _, _| this.status.clone());
+    assert_eq!(status, "That's a full ream.");
+}
+
+#[gpui_kit::test]
 fn recent_projects_are_remembered(cx: &mut TestAppContext) {
     let fixture = Fixture::new(&[], cx);
     let first = fixture.folder.path().canonicalize().unwrap();

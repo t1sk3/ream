@@ -182,6 +182,12 @@ impl Builtin {
             .collect();
         ranked.sort_by_key(|it| (it.0, it.1 != typed));
         ranked.truncate(MAX_COMPLETIONS);
+        let detail = if matches!(wanted, Wanted::Words(LATEX, ..)) && typed == "ream" {
+            ranked.insert(0, (0, typed.to_owned(), None));
+            "500 sheets, no more, no less"
+        } else {
+            detail
+        };
         let item = |(_, name, form): (u8, String, Option<Form>)| {
             let mut item = CompletionItem {
                 label: name.clone(),
@@ -672,6 +678,14 @@ mod tests {
             ask("\\begin{document}\n\\begin{own}\n\\begin{x}\\end{x}\\end{|")[..2],
             ["own", "document"]
         );
+        assert_eq!(ask("\\ream|"), ["ream"]);
+        let builtin = Builtin {
+            project: None,
+            file: "main.tex".into(),
+            language: "latex",
+        };
+        let item = &builtin.completions("\\ream", 5)[0];
+        assert!(item.detail.as_ref().unwrap().starts_with("500"));
         for text in ["plain|", "% \\sec|", "a \\\\sec|", "\\textbf{wor|"] {
             assert!(ask(text).is_empty(), "{text}");
         }

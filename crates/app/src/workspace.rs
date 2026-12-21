@@ -45,7 +45,7 @@ use crate::{
     document::Document,
     language_server::{self, LanguageFeatures, Offered},
     languages::language_of,
-    logo::{Mood, logo},
+    logo::{Mood, logo, turning_logo},
     menus::{MenuState, set_menus},
     preview::{OpenSource, Preview, can_compile},
     settings::{Appearance, Settings, apply_appearance, set_appearance, toggle_appearance},
@@ -81,6 +81,7 @@ pub use mailbox::SealedProject;
 mod server;
 mod session_chat;
 mod sharing;
+mod start;
 mod viewers;
 
 use comments::ProjectComments;
@@ -178,6 +179,9 @@ pub struct Workspace {
     folder: Option<PathBuf>,
     /// For the start page.
     recent: Vec<PathBuf>,
+    start: start::StartPage,
+    /// Of each preview, after its last build.
+    page_counts: HashMap<gpui_kit::EntityId, usize>,
     /// What the project in the folder asks for.
     versions: Versions,
     files: Entity<TreeState>,
@@ -275,6 +279,8 @@ impl Workspace {
         let mut this = Self {
             folder: None,
             recent: recent::existing(cx),
+            start: start::StartPage::default(),
+            page_counts: HashMap::new(),
             versions: Versions::default(),
             files: cx.new(|cx| TreeState::new(cx)),
             outline: Outline::new(cx),
@@ -1073,6 +1079,11 @@ impl Workspace {
         };
         let subscriptions = [
             cx.observe(&preview, |this, preview, cx| {
+                let pages = preview.read(cx).page_count();
+                let before = this.page_counts.insert(preview.entity_id(), pages);
+                if start::is_full_ream(before, pages) {
+                    this.status = "That's a full ream.".into();
+                }
                 this.mark_problems(&preview, cx);
                 cx.notify();
             }),
@@ -2385,7 +2396,37 @@ impl Render for Workspace {
             .text_color(cx.theme().muted_foreground)
             .map(|page| {
                 if self.is_start_page() {
-                    let page = page.gap_8().child(logo(Mood::Calm, px(128.), cx));
+                    let turns = self.start.turns;
+                    let typewriter = self.start.typewriter;
+                    let ink = hsla(0.07, 0.4, 0.2, 1.);
+                    let page = page
+                        .gap_8()
+                        .when(typewriter, |page| {
+                            page.bg(hsla(0.11, 0.45, 0.88, 1.))
+                                .text_color(ink)
+                                .font_family(cx.theme().mono_font_family.clone())
+                        })
+                        .child(
+                            div()
+                                .id("start-logo")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.start.click();
+                                    cx.notify();
+                                }))
+                                .child(turning_logo(
+                                    Mood::Calm,
+                                    px(128.),
+                                    turns,
+                                    typewriter.then_some(ink),
+                                    cx,
+                                )),
+                        )
+                        .when_some(start::day_note(start::today()), |page, note| {
+                            page.child(note)
+                        })
+                        .when(typewriter, |page| {
+                            page.child("Clack, clack… ding! Escape brings back this century.")
+                        });
                     page.child(
                         Button::new("start")
                             .primary()
@@ -2461,6 +2502,11 @@ impl Render for Workspace {
         div()
             .key_context("Workspace")
             .track_focus(&self.focus)
+            .capture_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                if this.is_start_page() && this.start.key(&event.keystroke.key) {
+                    cx.notify();
+                }
+            }))
             .on_drop(cx.listener(|this, files: &ExternalPaths, window, cx| {
                 this.open_dropped(files, window, cx);
             }))

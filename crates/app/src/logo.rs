@@ -3,8 +3,9 @@
 use std::time::Duration;
 
 use gpui_kit::{
-    Animation, AnimationExt as _, App, Hsla, IntoElement, ParentElement as _, Pixels, Styled as _,
-    component::ActiveTheme as _, div, ease_in_out, hsla, svg,
+    Animation, AnimationExt as _, AnyElement, App, Hsla, IntoElement, ParentElement as _, Pixels,
+    Styled as _, Svg, Transformation, component::ActiveTheme as _, div, ease_in_out, hsla,
+    percentage, svg,
 };
 
 /// The two parts of the letter, embedded by [`crate::assets`].
@@ -39,8 +40,41 @@ impl Mood {
 }
 
 pub fn logo(mood: Mood, size: Pixels, cx: &App) -> impl IntoElement + use<> {
+    turning_logo(mood, size, 0, None, cx)
+}
+
+/// The logo, which goes around once more each time `turns` grows, and has its
+/// body in `ink` if given.
+pub fn turning_logo(
+    mood: Mood,
+    size: Pixels,
+    turns: usize,
+    ink: Option<Hsla>,
+    cx: &App,
+) -> impl IntoElement + use<> {
     let part =
         |path: &'static str, color| svg().path(path).absolute().size_full().text_color(color);
+    let turn = |part: Svg, name: &'static str| -> AnyElement {
+        if turns == 0 {
+            return part.into_any_element();
+        }
+        let once = Animation::new(Duration::from_millis(900)).with_easing(ease_in_out);
+        part.with_animation((name, turns), once, |part, at| {
+            part.with_transformation(Transformation::rotate(percentage(at)))
+        })
+        .into_any_element()
+    };
+    let body = part(BODY, ink.unwrap_or(cx.theme().foreground));
+    let body = turn(body, "turn-body");
+    if turns > 0 {
+        let leg = turn(part(LEG, mood.color(cx)), "turn-leg");
+        return div()
+            .relative()
+            .flex_none()
+            .size(size)
+            .child(body)
+            .child(leg);
+    }
     let leg = part(LEG, mood.color(cx));
     let leg = if mood == Mood::Busy {
         let pulse = Animation::new(Duration::from_millis(1400)).repeat();
@@ -56,6 +90,6 @@ pub fn logo(mood: Mood, size: Pixels, cx: &App) -> impl IntoElement + use<> {
         .relative()
         .flex_none()
         .size(size)
-        .child(part(BODY, cx.theme().foreground))
+        .child(body)
         .child(leg)
 }
