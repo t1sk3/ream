@@ -636,6 +636,11 @@ impl SharingPanel {
             (Stage::Connecting, true) => "Looking for a way that others can reach you…".into(),
             (Stage::Connecting, false) => "Waiting until the host lets you in…".into(),
             (Stage::Receiving(count), _) => format!("Receiving the project: {count} files"),
+            (Stage::Live, true) if state.renewed_invites() > 0 => format!(
+                "This is a new invite ({}), and the one before no longer works. Those already \
+                 in stay.",
+                state.renewed_invites() + 1
+            ),
             (Stage::Live, true) => {
                 "Send this invite to people you trust. It works until you stop sharing, and \
                  contains the network address of this computer."
@@ -662,6 +667,20 @@ impl SharingPanel {
                         .font_family(theme.mono_font_family.clone())
                         .child(invite.clone()),
                 )
+                .child({
+                    let session = session.clone();
+                    Button::new("renew-invite")
+                        .small()
+                        .label("New invite")
+                        .tooltip("The invite you sent stops working. Those already in stay")
+                        .on_click(move |_, _, cx| {
+                            session.update(cx, |session, cx| {
+                                if let Err(error) = session.renew_invite(cx) {
+                                    eprintln!("rustex: no new invite: {error:#}");
+                                }
+                            });
+                        })
+                })
                 .child(
                     Button::new("copy")
                         .small()

@@ -10,11 +10,11 @@ People edit together while they are online. One of them, the host, has the proje
 
 **Connections.** [iroh](https://iroh.computer) connects the computers directly, or through a relay when they cannot reach each other. Every connection is QUIC with TLS 1.3, between keys (Ed25519) that each computer makes for itself, so relays only pass on what they cannot read. The protocol is named `rustex/session/5`.
 
-**Getting in.** An invite holds the host's address and a secret of 16 random bytes. The host lets in whoever shows a secret it knows, compared in constant time, or a friend: someone whose key the user added before. The host is asked about everyone who knocks and decides who comes in; only the server they hand the project to is let in by itself. An invite stays valid, and there is no button yet to take one back, so asking the host is what keeps others out. Waiting people, names and messages have limits (`MAX_WAITING`, `MAX_NAME`, `MAX_HELLO`, `MAX_MESSAGE` in `network.rs` and `wire.rs`), so that a stranger with the address cannot exhaust the host.
+**Getting in.** An invite holds the host's address and a secret of 16 random bytes. The host lets in whoever shows a secret it knows, compared in constant time, or a friend: someone whose key the user added before. The host is asked about everyone who knocks and decides who comes in; only the server they hand the project to is let in by itself. An invite works until the session ends, or until the host makes a new one, which makes the old one useless; those already in stay. Waiting people, names and messages have limits (`MAX_WAITING`, `MAX_NAME`, `MAX_HELLO`, `MAX_MESSAGE` in `network.rs` and `wire.rs`), so that a stranger with the address cannot exhaust the host.
 
 **Roles.** The host decides who edits and who only views, and drops changes from viewers. Someone who was just made a viewer has a few seconds in which their last changes still count.
 
-**What it does not protect against.** Everyone in a session sees the whole project. The host can see and change everything, and guests trust what the host sends: a dishonest host can change their text. Someone who had the invite and was removed keeps what they already received. Whoever has an invite can pass it on; the host then still has to let them in.
+**What it does not protect against.** Everyone in a session sees the whole project. The host can see and change everything, and guests trust what the host sends: a dishonest host can change their text. Someone who had the invite and was removed keeps what they already received. Whoever has an invite can pass it on, until the host makes a new one; the host still has to let them in.
 
 ## 2. A server of one's own, readable
 

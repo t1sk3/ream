@@ -227,6 +227,20 @@ impl Host {
         lock(&self.members).secrets = secrets;
     }
 
+    /// Replaces the first invite, so that the one people had stops working.
+    /// Others, such as that of a server, stay.
+    pub fn renew_invite(&self) -> Result<String> {
+        {
+            let mut members = lock(&self.members);
+            let secret = new_secret()?;
+            match members.secrets.first_mut() {
+                Some(first) => *first = secret,
+                None => members.secrets.push(secret),
+            }
+        }
+        self.invite(0).context("not reachable yet")
+    }
+
     /// Another invite, and the number of its secret.
     pub fn new_invite(&self) -> Result<(usize, String)> {
         let number = {
@@ -772,6 +786,33 @@ mod tests {
             panic!("nobody asks");
         };
         assert_eq!(key, Some(ada));
+        runtime.block_on(server.shutdown()).ok();
+    }
+
+    #[test]
+    fn a_new_invite_retires_the_old_one() {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let (server, relay) = start_relay(&runtime);
+        let reach = Reach::Relay(relay);
+        let (host, mut at_host) = host(reach, None);
+        let old = match next(&mut at_host) {
+            Event::Invite(invite) => invite,
+            other => panic!("{other:?}"),
+        };
+        let (_, kept) = host.new_invite().unwrap();
+        let new = host.renew_invite().unwrap();
+        assert_ne!(new, old);
+        let ended = |mut events: Events| match next(&mut events) {
+            Event::Ended(reason) => reason,
+            other => panic!("{other:?}"),
+        };
+        let (_link, events) = join(&old, "Eve", Reach::Internet, None).unwrap();
+        assert!(ended(events).contains("no longer valid"));
+        // The new one and other invites, such as that of a server, work.
+        for invite in [new, kept] {
+            let (_link, _events) = join(&invite, "Ada", Reach::Internet, None).unwrap();
+            assert!(matches!(next(&mut at_host), Event::Asks { .. }));
+        }
         runtime.block_on(server.shutdown()).ok();
     }
 

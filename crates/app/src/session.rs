@@ -103,6 +103,7 @@ pub struct Session {
     /// Where a joined project goes.
     destination: PathBuf,
     invite: Option<SharedString>,
+    renewed: usize,
     me: Peer,
     /// What we may do.
     role: Role,
@@ -254,6 +255,7 @@ impl Session {
             main: None,
             destination,
             invite: None,
+            renewed: 0,
             me: HOST,
             role: Role::Editor,
             demoted: BTreeMap::new(),
@@ -309,8 +311,25 @@ impl Session {
         &self.stage
     }
 
+    /// How often the invite was replaced.
+    pub fn renewed_invites(&self) -> usize {
+        self.renewed
+    }
+
     pub fn invite(&self) -> Option<&SharedString> {
         self.invite.as_ref()
+    }
+
+    /// Makes the invite that was sent useless, for those who should not have
+    /// it, and shows a new one.
+    pub fn renew_invite(&mut self, cx: &mut Context<Self>) -> Result<()> {
+        let Line::Host(host) = &self.line else {
+            return Ok(());
+        };
+        self.invite = Some(host.renew_invite()?.into());
+        self.renewed += 1;
+        cx.notify();
+        Ok(())
     }
 
     pub fn people(&self) -> &[Person] {

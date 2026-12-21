@@ -123,7 +123,7 @@ Typst packages are downloaded when a document imports them, into the same folder
 
 ### Working together
 
-Open a folder and choose "Work Together…" in the Tools menu, or the button with two people. Sharing creates an invite to send to people you trust. They paste it in the same place, and you decide who comes in. Everyone then types in the same files and sees where the others are.
+Open a folder and choose "Work Together…" in the Tools menu, or the button with two people. Sharing creates an invite to send to people you trust. They paste it in the same place, and you decide who comes in. If an invite reached someone it should not have, "New invite" replaces it: the old one stops working, and those already in stay. Everyone then types in the same files and sees where the others are.
 
 When someone asks to join, you can also let them in only to view. They see everything and can chat, but change nothing; you can change this during the session. "Follow" takes you wherever someone goes, until you type, click or scroll in the text yourself. "Chat" in the status bar is for writing to everyone in the session; it is not saved. Everyone in a session needs the same version of Rustex.
 
