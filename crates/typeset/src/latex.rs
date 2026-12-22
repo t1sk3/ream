@@ -102,7 +102,7 @@ impl Builder {
     /// Builds a text without a file, which pretends to be at `place`, such as
     /// `/untitled-2.tex`. Problems and jumps name that place.
     pub fn unsaved(place: &Path) -> Result<Self> {
-        let scratch = tempfile::Builder::new().prefix("ream-unsaved-").tempdir()?;
+        let scratch = crate::scratch::new_folder("unsaved-")?;
         let name = place.file_name().context("the place has no name")?;
         let main = scratch.path().join(name);
         fs::write(&main, "")?;
