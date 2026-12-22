@@ -21,7 +21,34 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
 
+# Pull requests run the tests on all three systems. The packages, and the
+# LaTeX tests, run on master and for version tags, and on pull requests only
+# when they change what those depend on. A skipped job counts as passed.
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      packaging: ${{ steps.look.outputs.packaging }}
+      latex: ${{ steps.look.outputs.latex }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: look
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            echo "packaging=true" >> "$GITHUB_OUTPUT"
+            echo "latex=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed=$(git diff --name-only "$BASE" HEAD)
+          echo "$changed"
+          has() { echo "$changed" | grep -qE "$1" && echo true || echo false; }
+          echo "packaging=$(has '(^|/)Cargo\.(toml|lock)$|^rust-toolchain\.toml$|^packaging/|^scripts/linux-build-tools\.sh$|^\.github/')" >> "$GITHUB_OUTPUT"
+          echo "latex=$(has '^crates/typeset/|^\.github/')" >> "$GITHUB_OUTPUT"
+
   test:
     strategy:
       fail-fast: false
@@ -41,6 +68,8 @@ jobs:
       # Reads rust-toolchain.toml.
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/master' }}
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked --no-fail-fast
@@ -48,6 +77,8 @@ jobs:
   # LaTeX builds on every system, with a small TeX Live (TinyTeX). The tests
   # that need fonts of the project are left out; they need a font file.
   latex:
+    needs: changes
+    if: needs.changes.outputs.latex == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -67,11 +98,15 @@ jobs:
         run: tlmgr install latexmk biblatex biber fontspec unicode-math mathspec luacode luamplib lualatex-math luatexbase
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/master' }}
       - run: latexmk -v
       - run: cargo test --workspace --locked --test latex -- --ignored --skip uses_fonts_of_the_project
 
   # Programs to try out, attached to the run. They are not signed.
   build-linux:
+    needs: changes
+    if: needs.changes.outputs.packaging == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -88,6 +123,8 @@ jobs:
       - run: echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/master' }}
       - run: cargo build --release --locked -p ream -p ream-node
       - run: packaging/linux/tarball.sh target/release dist
       - run: packaging/linux/rpm.sh target/release dist
@@ -169,6 +206,8 @@ jobs:
       - run: ream-node --help
 
   build-macos:
+    needs: changes
+    if: needs.changes.outputs.packaging == 'true'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
@@ -177,6 +216,8 @@ jobs:
       - run: rustup show active-toolchain || rustup toolchain install
       - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/master' }}
       - run: cargo build --release --locked -p ream -p ream-node --target aarch64-apple-darwin --target x86_64-apple-darwin
       - name: Join both processor types into one program
         run: |
@@ -199,11 +240,15 @@ jobs:
           if-no-files-found: error
 
   build-windows:
+    needs: changes
+    if: needs.changes.outputs.packaging == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/master' }}
       - run: cargo build --release --locked -p ream -p ream-node
       - name: Installer
         shell: pwsh
@@ -231,6 +276,8 @@ jobs:
 
   # The server, as a container for those who run it that way.
   container-node:
+    needs: changes
+    if: needs.changes.outputs.packaging == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
