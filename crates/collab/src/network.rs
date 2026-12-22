@@ -606,13 +606,7 @@ async fn visit(
     outgoing: mpsc::Receiver<Arc<Message>>,
     events: &EventSender,
 ) -> Result<()> {
-    let connection = timeout(Duration::from_secs(40), endpoint.connect(host, ALPN))
-        .await
-        .ok()
-        .and_then(Result::ok)
-        .context(tr!(
-            "The host cannot be reached. Is the session still open?"
-        ))?;
+    let connection = connect(endpoint, host, ALPN, Callee::Host).await?;
     let (mut send, mut recv) = connection.open_bi().await?;
     wire::write(&mut send, hello).await?;
     let answer = tokio::select! {
@@ -628,6 +622,59 @@ async fn visit(
         Answer::Refused(reason) => bail!("{}", ream_i18n::lookup(&reason)),
     }
     talk(&connection, send, recv, outgoing, events, 0).await
+}
+
+/// Who is called, for what to say when that fails.
+#[derive(Clone, Copy)]
+pub(crate) enum Callee {
+    Host,
+    Server,
+}
+
+/// Connects within 40 seconds. Two versions of Ream that cannot work together
+/// have protocols of different names, which the other side then refuses.
+pub(crate) async fn connect(
+    endpoint: &Endpoint,
+    address: EndpointAddr,
+    protocol: &[u8],
+    callee: Callee,
+) -> Result<Connection> {
+    match timeout(Duration::from_secs(40), endpoint.connect(address, protocol)).await {
+        Ok(Ok(connection)) => Ok(connection),
+        Ok(Err(error)) if is_other_version(&error) => bail!(
+            "{}",
+            match callee {
+                Callee::Host => tr!(
+                    "The host has a version of Ream that cannot share with this one. Both need the newest version."
+                ),
+                Callee::Server => tr!(
+                    "The server has a version of Ream that cannot work with this one. Both need the newest version."
+                ),
+            }
+        ),
+        _ => bail!(
+            "{}",
+            match callee {
+                Callee::Host => tr!("The host cannot be reached. Is the session still open?"),
+                Callee::Server => tr!("The server cannot be reached"),
+            }
+        ),
+    }
+}
+
+/// The other side knows none of the protocols asked for: TLS alert 120.
+fn is_other_version(error: &iroh::endpoint::ConnectError) -> bool {
+    use iroh::endpoint::{ConnectError, ConnectingError, ConnectionError, TransportErrorCode};
+    let closed = match error {
+        ConnectError::Connection { source, .. }
+        | ConnectError::Connecting {
+            source: ConnectingError::ConnectionError { source, .. },
+            ..
+        } => source,
+        _ => return false,
+    };
+    matches!(closed, ConnectionError::ConnectionClosed(close)
+        if close.error_code == TransportErrorCode::crypto(120))
 }
 
 async fn until_dropped(outgoing: &mpsc::Receiver<Arc<Message>>) {
@@ -702,6 +749,41 @@ mod tests {
         assert_eq!((parsed.host, parsed.secret), (invite.host, invite.secret));
         assert!(Invite::parse(&text[..text.len() - 8], INVITE_PREFIX).is_err());
         assert!(Invite::parse("hello", INVITE_PREFIX).is_err());
+    }
+
+    #[tokio::test]
+    async fn another_version_is_told_apart() {
+        let older = Identity::take(None).await.unwrap();
+        let newer = Identity::take(None).await.unwrap();
+        let host = bind_for(b"ream/session/0", Reach::LocalNetwork, &older, true)
+            .await
+            .unwrap();
+        let accepting = tokio::spawn({
+            let host = host.clone();
+            async move {
+                while let Some(incoming) = host.accept().await {
+                    incoming.await.ok();
+                }
+            }
+        });
+        let guest = bind_for(ALPN, Reach::LocalNetwork, &newer, false)
+            .await
+            .unwrap();
+        let error = connect(&guest, host.addr(), ALPN, Callee::Host)
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("version of Ream"), "{error}");
+        let error = connect(&guest, host.addr(), ALPN, Callee::Server)
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("The server has"), "{error}");
+        // The same version is let in.
+        assert!(
+            connect(&guest, host.addr(), b"ream/session/0", Callee::Host)
+                .await
+                .is_ok()
+        );
+        accepting.abort();
     }
 
     #[test]

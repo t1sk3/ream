@@ -2966,14 +2966,22 @@ msgid "Too many people are waiting to join"
 msgstr ""
 
 #: crates/collab/src/network.rs
+msgid "The host ended the session"
+msgstr ""
+
+#: crates/collab/src/network.rs
+msgid "The host has a version of Ream that cannot share with this one. Both need the newest version."
+msgstr ""
+
+#: crates/collab/src/network.rs
+msgid "The server has a version of Ream that cannot work with this one. Both need the newest version."
+msgstr ""
+
+#: crates/collab/src/network.rs
 msgid "The host cannot be reached. Is the session still open?"
 msgstr ""
 
 #: crates/collab/src/network.rs
-msgid "The host ended the session"
-msgstr ""
-
-#: crates/collab/src/node.rs
 msgid "The server cannot be reached"
 msgstr ""
 

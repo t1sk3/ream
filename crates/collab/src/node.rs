@@ -12,7 +12,7 @@ use tokio::time::timeout;
 use crate::{
     ProjectId, Reach, Secret,
     identity::Identity,
-    network::{Invite, bind_for, is_same_secret, reach_of, wait_until_reachable},
+    network::{Callee, Invite, bind_for, connect, is_same_secret, reach_of, wait_until_reachable},
     wire,
 };
 
@@ -126,10 +126,7 @@ async fn ask_for(code: Invite, request: Request, reach: Reach) -> Result<Reply> 
     let me = Identity::take(None).await?;
     let endpoint = bind_for(ALPN, reach, &me, false).await?;
     let result = async {
-        let connecting = endpoint.connect(code.host, ALPN);
-        let connection = timeout(Duration::from_secs(40), connecting).await;
-        let connection = connection.ok().and_then(Result::ok);
-        let connection = connection.context(tr!("The server cannot be reached"))?;
+        let connection = connect(&endpoint, code.host, ALPN, Callee::Server).await?;
         let (mut send, mut recv) = connection.open_bi().await?;
         let asked = Asked {
             secret: Some(code.secret),
@@ -282,11 +279,9 @@ impl NodeStore {
                                 .as_ref()
                                 .is_none_or(|it| it.close_reason().is_some())
                             {
-                                let connecting = endpoint.connect(place.host.clone(), ALPN);
-                                let found = timeout(Duration::from_secs(40), connecting).await;
-                                let found = found.ok().and_then(Result::ok);
+                                let host = place.host.clone();
                                 connection =
-                                    Some(found.context(tr!("The server cannot be reached"))?);
+                                    Some(connect(endpoint, host, ALPN, Callee::Server).await?);
                             }
                             let connection = connection.as_ref().expect("connected");
                             let (mut send, mut recv) = connection.open_bi().await?;
