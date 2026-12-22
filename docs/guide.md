@@ -38,6 +38,8 @@ Ream starts with its logo, a button for a new document and the projects you open
 
 *File → New* opens a new Typst document; the first one on the start page shows what Ream can do. To start in LaTeX instead, choose *New documents: LaTeX* in the settings, or use *Or in LaTeX* on the start page or *File → New LaTeX Document*: it opens a short LaTeX document with a title and a first section. *File → New from Template…* makes a project in a new folder: a paper, a thesis, a letter or slides, in LaTeX or Typst. Typst documents follow your typing. LaTeX documents are built when you save, with Ctrl+S; a new one that has not been saved yet is built whenever you stop typing for a moment. With several files, Ream finds the main file by itself (see [Using Ream](#using-ream) if it picks the wrong one).
 
+When another program changes a file of the project, such as another editor or a script that draws a figure, Ream builds again by itself, and open files show the change unless you have edited them here too.
+
 To build LaTeX, Ream uses the LaTeX installed on your computer, or else offers to download Tectonic, which fetches the packages a document needs while building. Under *Tools → Programs…* you can also download the language servers that give better completion.
 
 Settings are under *File → Settings…*, or Ctrl+, (*Ream → Settings…* on macOS). *View → All Commands…* lists every command with its keys, and you can give commands keys of your own.
