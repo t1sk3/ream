@@ -23,6 +23,24 @@ pub enum Appearance {
     Dark,
 }
 
+/// What "New document" starts with.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum NewDocuments {
+    #[default]
+    Typst,
+    Latex,
+}
+
+impl NewDocuments {
+    pub fn other(self) -> Self {
+        match self {
+            Self::Typst => Self::Latex,
+            Self::Latex => Self::Typst,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -49,6 +67,7 @@ pub struct Settings {
     pub vim: bool,
     /// Save shortly after each change.
     pub autosave: bool,
+    pub new_documents: NewDocuments,
     pub hide_outline: bool,
     pub no_spelling: bool,
     pub no_grammar: bool,

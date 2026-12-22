@@ -100,7 +100,7 @@ msgstr ""
 msgid "Choose a conversation to continue."
 msgstr ""
 
-#: crates/app/src/chat.rs crates/app/src/document.rs
+#: crates/app/src/chat.rs crates/app/src/document.rs crates/app/src/workspace/start.rs
 msgid "Untitled"
 msgstr ""
 
@@ -236,6 +236,14 @@ msgstr ""
 
 #: crates/app/src/menus.rs
 msgid "Quit Ream"
+msgstr ""
+
+#: crates/app/src/menus.rs
+msgid "New Typst Document"
+msgstr ""
+
+#: crates/app/src/menus.rs
+msgid "New LaTeX Document"
 msgstr ""
 
 #: crates/app/src/menus.rs
@@ -2168,6 +2176,14 @@ msgid "Shortly after every change."
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
+msgid "New documents"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "What New document starts with. The start page offers the other one too."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
 msgid "Vim keys"
 msgstr ""
 
@@ -2629,6 +2645,10 @@ msgid_plural "Happy birthday, Ream! {n} years old today."
 msgstr[0] ""
 msgstr[1] ""
 
+#: crates/app/src/workspace/start.rs
+msgid "Introduction"
+msgstr ""
+
 #: crates/app/src/workspace.rs crates/app/src/workspace/viewers.rs
 #, ream-format
 msgid "Close {title}"
@@ -2922,6 +2942,14 @@ msgstr ""
 
 #: crates/app/src/workspace.rs
 msgid "New document"
+msgstr ""
+
+#: crates/app/src/workspace.rs
+msgid "Or in Typst"
+msgstr ""
+
+#: crates/app/src/workspace.rs
+msgid "Or in LaTeX"
 msgstr ""
 
 #: crates/app/src/workspace.rs

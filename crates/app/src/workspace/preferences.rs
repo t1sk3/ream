@@ -20,7 +20,7 @@ use super::Workspace;
 use crate::{
     menus::{Command, MenuState, commands},
     settings::{
-        Appearance, INTERFACE_SIZE, INTERFACE_SIZES, Settings, TEXT_SIZE, TEXT_SIZES,
+        Appearance, INTERFACE_SIZE, INTERFACE_SIZES, NewDocuments, Settings, TEXT_SIZE, TEXT_SIZES,
         apply_appearance,
     },
     shortcuts,
@@ -412,6 +412,29 @@ impl Preferences {
                         ),
                     )
                     .description(tr!("Shortly after every change.")),
+                    SettingItem::new(
+                        tr!("New documents"),
+                        choice(
+                            vec![
+                                ("typst".into(), "Typst".into()),
+                                ("latex".into(), "LaTeX".into()),
+                            ],
+                            |it| match it.new_documents {
+                                NewDocuments::Typst => "typst".into(),
+                                NewDocuments::Latex => "latex".into(),
+                            },
+                            |it, value| {
+                                it.new_documents = if value == "latex" {
+                                    NewDocuments::Latex
+                                } else {
+                                    NewDocuments::Typst
+                                }
+                            },
+                        ),
+                    )
+                    .description(tr!(
+                        "What New document starts with. The start page offers the other one too."
+                    )),
                     SettingItem::new(
                         tr!("Vim keys"),
                         switch(|it| &mut it.vim, false, |cx| cx.refresh_windows()),

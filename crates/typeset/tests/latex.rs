@@ -232,3 +232,30 @@ fn jumps_between_source_and_pages() {
         assert_eq!((place.file, place.line), (part, 3));
     }
 }
+
+#[test]
+#[ignore = "needs LaTeX"]
+fn builds_a_text_without_a_file() {
+    for engine in engines() {
+        let place = std::path::PathBuf::from("/untitled-2.tex");
+        let builder = Builder::unsaved(&place).unwrap();
+        let text = "\\documentclass{article}\n\\begin{document}\nHello\n\\end{document}\n";
+        let open = vec![(place.clone(), text.to_string())];
+        let output = builder.build_open(&engine, &open, &Cancel::default());
+        assert!(output.unwrap().unwrap().pdf.is_some());
+        // Jumps lead to the place, not to the scratch folder.
+        let spot = builder.spot_of(&place, 3).unwrap().unwrap();
+        let Some(Target::Source(source)) = builder.target_at(spot).unwrap() else {
+            panic!("no source");
+        };
+        assert_eq!((source.file, source.line), (place.clone(), 3));
+        // The next build uses the new text.
+        let broken = text.replace("Hello", "\\undefinedthing");
+        let open = vec![(place.clone(), broken)];
+        let output = builder.build_open(&engine, &open, &Cancel::default());
+        let output = output.unwrap().unwrap();
+        let error = output.problems.iter().find(|it| it.is_error).unwrap();
+        let file = &error.place.as_ref().unwrap().file;
+        assert_eq!(std::path::Path::new("/").join(file), place, "{file:?}");
+    }
+}

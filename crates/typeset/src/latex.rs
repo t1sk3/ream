@@ -47,6 +47,9 @@ pub struct Builder {
     needed: Mutex<Option<Program>>,
     /// Folders with fonts of the project.
     fonts: Vec<PathBuf>,
+    /// For a text without a file: where it pretends to be, and the folder its
+    /// text is written into before each build, as LaTeX only reads files.
+    unsaved: Option<(PathBuf, tempfile::TempDir)>,
 }
 
 /// The program that turns LaTeX into PDF.
@@ -92,7 +95,39 @@ impl Builder {
             has_failed: AtomicBool::new(false),
             needed: Mutex::default(),
             fonts,
+            unsaved: None,
         })
+    }
+
+    /// Builds a text without a file, which pretends to be at `place`, such as
+    /// `/untitled-2.tex`. Problems and jumps name that place.
+    pub fn unsaved(place: &Path) -> Result<Self> {
+        let scratch = tempfile::Builder::new().prefix("ream-unsaved-").tempdir()?;
+        let name = place.file_name().context("the place has no name")?;
+        let main = scratch.path().join(name);
+        fs::write(&main, "")?;
+        let mut builder = Self::new(scratch.path(), &main)?;
+        builder.unsaved = Some((place.to_path_buf(), scratch));
+        Ok(builder)
+    }
+
+    pub fn is_unsaved(&self) -> bool {
+        self.unsaved.is_some()
+    }
+
+    /// Builds with the text of open documents. Only a text without a file
+    /// uses it so far; others build the saved files.
+    pub fn build_open(
+        &self,
+        engine: &Engine,
+        open: &[(PathBuf, String)],
+        cancel: &Cancel,
+    ) -> Result<Option<Output>> {
+        if let Some((place, _)) = &self.unsaved {
+            let text = open.iter().find(|(path, _)| path == place);
+            fs::write(&self.main, text.map_or("", |(_, text)| text.as_str()))?;
+        }
+        self.build(engine, cancel)
     }
 
     /// Builds the saved files. Returns `None` if cancelled.
@@ -322,10 +357,17 @@ impl Builder {
         Ok(self.links()?.spot_of(is_file, line))
     }
 
-    /// Files are recorded as `/folder/./main.tex`.
+    /// Files are recorded as `/folder/./main.tex`. A text without a file is
+    /// named by its place.
     fn resolve(&self, file: &Path) -> io::Result<PathBuf> {
         let folder = self.main.parent().unwrap_or(Path::new("."));
-        folder.join(file).canonicalize()
+        let real = folder.join(file).canonicalize()?;
+        match &self.unsaved {
+            Some((place, _)) if self.main.canonicalize().is_ok_and(|main| main == real) => {
+                Ok(place.clone())
+            }
+            _ => Ok(real),
+        }
     }
 
     fn links(&self) -> Result<Links> {

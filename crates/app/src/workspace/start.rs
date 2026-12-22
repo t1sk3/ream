@@ -90,9 +90,50 @@ pub(super) fn is_full_ream(before: Option<usize>, pages: usize) -> bool {
     pages == 500 && before != Some(500)
 }
 
+/// A LaTeX document to start from, and where the caret goes in it: below the
+/// first heading.
+pub fn latex_document(author: &str) -> (String, usize) {
+    let before = format!(
+        "\\documentclass{{article}}\n\\usepackage{{amsmath}}\n\\usepackage{{graphicx}}\n\\usepackage{{hyperref}}\n\n\\title{{{title}}}\n\\author{{{author}}}\n\\date{{\\today}}\n\n\\begin{{document}}\n\\maketitle\n\n\\section{{{introduction}}}\n",
+        title = tr!("Untitled"),
+        introduction = tr!("Introduction"),
+        author = escape_latex(author),
+    );
+    let caret = before.len();
+    (format!("{before}\n\n\\end{{document}}\n"), caret)
+}
+
+/// Signs that mean something to LaTeX, in a name.
+fn escape_latex(text: &str) -> String {
+    let mut escaped = String::new();
+    for sign in text.chars() {
+        match sign {
+            '\\' => escaped.push_str("\\textbackslash{}"),
+            '~' => escaped.push_str("\\textasciitilde{}"),
+            '^' => escaped.push_str("\\textasciicircum{}"),
+            '&' | '%' | '$' | '#' | '_' | '{' | '}' => {
+                escaped.push('\\');
+                escaped.push(sign);
+            }
+            _ => escaped.push(sign),
+        }
+    }
+    escaped
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn latex_documents_start_below_the_heading() {
+        let (text, caret) = latex_document("Ada & 50% of #1_{x}");
+        assert!(text.starts_with("\\documentclass{article}\n"));
+        assert!(text.contains("\\author{Ada \\& 50\\% of \\#1\\_\\{x\\}}"));
+        assert!(text[..caret].ends_with("\\section{Introduction}\n"));
+        assert!(text[caret..].starts_with("\n\n\\end{document}"));
+        assert!(latex_document("").0.contains("\\author{}"));
+    }
 
     #[test]
     fn dates_are_counted_from_1970() {
