@@ -413,7 +413,15 @@ mod tests {
         assert!(git.knows_user());
 
         write("main.tex", "one\ntwo\n");
-        write("ü -x*.tex", "odd name\n");
+        // Signs that Git takes as patterns; Windows allows no `*` in names.
+        write(
+            if cfg!(windows) {
+                "ü -x[1].tex"
+            } else {
+                "ü -x*.tex"
+            },
+            "odd name\n",
+        );
         write("other.tex", "later\n");
         let status = git.status().unwrap().unwrap();
         assert_eq!(status.branch.as_deref(), Some("main"));

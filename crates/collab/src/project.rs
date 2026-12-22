@@ -9,7 +9,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fs, io,
     path::{Path, PathBuf},
-    time::SystemTime,
+    time::{Duration, SystemTime},
 };
 
 use anyhow::{Context as _, Result, ensure};
@@ -1113,7 +1113,8 @@ impl SharedProject {
                 }
                 Content::Binary { hash, stamp } => {
                     let now = stamp_of(&place);
-                    if now.is_none() || now == *stamp || now.is_some_and(|it| it.1 > MAX_FILE) {
+                    let is_same = now == *stamp && !now.is_some_and(is_recent);
+                    if now.is_none() || is_same || now.is_some_and(|it| it.1 > MAX_FILE) {
                         continue;
                     }
                     let Ok(content) = fs::read(&place) else {
@@ -1211,6 +1212,16 @@ fn new_id() -> Result<FileId> {
 
 fn hash_of(content: &[u8]) -> Hash {
     Sha256::digest(content).into()
+}
+
+/// Whether the file changed so lately that another change of the same size
+/// may have the same time: Windows counts time in steps of some
+/// milliseconds. Such files are compared by their content.
+fn is_recent(stamp: Stamp) -> bool {
+    stamp
+        .0
+        .elapsed()
+        .map_or(true, |it| it < Duration::from_secs(2))
 }
 
 fn stamp_of(file: &Path) -> Option<Stamp> {
@@ -1776,6 +1787,27 @@ mod tests {
             }
             pair.meet(true);
         }
+    }
+
+    /// Windows counts file times in steps, so a quick second change of the
+    /// same size can keep the time of the first.
+    #[test]
+    fn quick_changes_of_the_same_size_are_seen() {
+        let folder = tempfile::tempdir().unwrap();
+        let place = folder.path().join("x.png");
+        fs::write(&place, "\0aa").unwrap();
+        let mut copy = copy(folder.path(), true);
+        assert_eq!(copy.read_files(&NONE).unwrap(), []);
+        let time = fs::metadata(&place).unwrap().modified().unwrap();
+        fs::write(&place, "\0bb").unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&place)
+            .unwrap()
+            .set_modified(time)
+            .unwrap();
+        let news = copy.read_files(&NONE).unwrap();
+        assert!(matches!(&news[..], [Message::Binary { content, .. }] if content == b"\0bb"));
     }
 
     #[test]

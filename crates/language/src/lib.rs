@@ -492,7 +492,8 @@ mod tests {
             assert_eq!(receive()["method"], "initialized");
             serve(&mut receive, &mut send);
         });
-        Server::connect(client_input, client_output, Path::new("/")).unwrap()
+        let root = Path::new(if cfg!(windows) { "C:\\" } else { "/" });
+        Server::connect(client_input, client_output, root).unwrap()
     }
 
     #[cfg(unix)]
