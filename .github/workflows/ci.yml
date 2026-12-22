@@ -45,6 +45,31 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked --no-fail-fast
 
+  # LaTeX builds on every system, with a small TeX Live (TinyTeX). The tests
+  # that need fonts of the project are left out; they need a font file.
+  latex:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libfontconfig-dev libwayland-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev
+      - if: runner.os == 'macOS'
+        run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+      - uses: r-lib/actions/setup-tinytex@v2
+      - name: Install LaTeX packages
+        run: tlmgr install latexmk biblatex biber fontspec unicode-math mathspec luacode luamplib lualatex-math
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: latexmk -v
+      - run: cargo test --workspace --locked --test latex -- --ignored --skip uses_fonts_of_the_project
+
   # Programs to try out, attached to the run. They are not signed.
   build-linux:
     strategy:
