@@ -59,13 +59,14 @@ impl Mirror {
             for entry in fs::read_dir(root.join(&inside))? {
                 let entry = entry?;
                 let name = entry.file_name();
-                // Hidden folders such as .git are not for LaTeX.
-                if name.to_string_lossy().starts_with('.') {
-                    continue;
-                }
                 let path = inside.join(&name);
                 let kind = entry.file_type()?;
                 if kind.is_dir() {
+                    // Hidden folders such as .git are not for LaTeX; hidden
+                    // files such as .latexmkrc may be.
+                    if name.to_string_lossy().starts_with('.') {
+                        continue;
+                    }
                     fs::create_dir_all(self.path().join(&path))?;
                     folders.push(path);
                     continue;
@@ -159,6 +160,7 @@ mod tests {
         fs::write(root.join("main.tex"), "saved main").unwrap();
         fs::write(root.join("chapters/one.tex"), "saved one").unwrap();
         fs::write(root.join(".git/config"), "x").unwrap();
+        fs::write(root.join(".latexmkrc"), "rc").unwrap();
         let mut mirror = Mirror::new().unwrap();
         let read =
             |mirror: &Mirror, path: &str| fs::read_to_string(mirror.path().join(path)).unwrap();
@@ -168,6 +170,7 @@ mod tests {
         assert_eq!(read(&mirror, "main.tex"), "saved main");
         assert_eq!(read(&mirror, "chapters/one.tex"), "unsaved one");
         assert!(!mirror.path().join(".git").exists());
+        assert_eq!(read(&mirror, ".latexmkrc"), "rc");
         // The project is untouched.
         assert_eq!(
             fs::read_to_string(root.join("chapters/one.tex")).unwrap(),
