@@ -1,6 +1,11 @@
 name: CI
+# Work happens on branches, which are tested through their pull request;
+# master is protected and only takes merges with green checks. Pull requests
+# always run, also for text-only changes, because master waits for them.
 on:
   push:
+    branches: [master]
+    tags: ["v*"]
     paths-ignore: ["**.md", ".idea/**"]
   pull_request:
   workflow_dispatch:
