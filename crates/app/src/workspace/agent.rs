@@ -50,6 +50,32 @@ impl Workspace {
         Some(self.active_document()?.read(cx).path()?.to_path_buf())
     }
 
+    /// Where the user is: the saved file of the active tab, and the lines of
+    /// the caret or selection.
+    pub fn chat_focus(&self, cx: &App) -> Option<ChatFocus> {
+        let document = self.active_document()?.read(cx);
+        let path = document.path()?.to_path_buf();
+        let text = document.text(cx);
+        let (anchor, head) = document.editor.read(cx).selection(cx);
+        let (start, end) = (
+            anchor.min(head).min(text.len()),
+            anchor.max(head).min(text.len()),
+        );
+        let line_of = |offset: usize| text[..offset].matches('\n').count() + 1;
+        let selected = text.get(start..end).filter(|it| !it.trim().is_empty());
+        // A selection of whole lines ends at the start of the next one.
+        let last = if end > start && text[..end].ends_with('\n') {
+            end - 1
+        } else {
+            end
+        };
+        Some(ChatFocus {
+            path,
+            lines: (line_of(start), line_of(last)),
+            selected: selected.map(|it| it.trim_end_matches('\n').to_string()),
+        })
+    }
+
     #[cfg(test)]
     pub fn use_folder(&mut self, folder: &Path, cx: &mut Context<Self>) {
         self.folder = Some(folder.to_path_buf());
@@ -299,4 +325,13 @@ fn describe(preview: &Preview) -> String {
         format!("The document was built. Number of pages: {pages}.")
     });
     lines.join("\n")
+}
+
+/// What the chat tells the agent about where the user is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChatFocus {
+    pub path: PathBuf,
+    /// The first and last line of the selection, or the caret twice; from 1.
+    pub lines: (usize, usize),
+    pub selected: Option<String>,
 }

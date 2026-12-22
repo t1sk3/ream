@@ -525,6 +525,12 @@ impl SharedEditor {
         &self.doc
     }
 
+    #[cfg(test)]
+    pub fn select_bytes(&mut self, range: Range<usize>, cx: &mut Context<Self>) {
+        self.state
+            .update(cx, |state, cx| state.set_selected_range(range, cx));
+    }
+
     /// The fixed and the moving end of the selection, in bytes.
     pub fn selection(&self, cx: &App) -> (usize, usize) {
         let state = self.state.read(cx);

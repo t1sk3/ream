@@ -38,6 +38,37 @@ msgid "Could not log in: {error}"
 msgstr ""
 
 #: crates/app/src/chat.rs
+#, ream-format
+msgid "{name}, lines {first}–{last}"
+msgstr ""
+
+#: crates/app/src/chat.rs
+#, ream-format
+msgid "{name}, line {line}"
+msgstr ""
+
+#: crates/app/src/chat.rs
+msgid "The open file goes with the message, and what is selected in it"
+msgstr ""
+
+#: crates/app/src/chat.rs
+msgid "Not with this message"
+msgstr ""
+
+#: crates/app/src/chat.rs
+msgid "Goes with the next message"
+msgstr ""
+
+#: crates/app/src/chat.rs crates/app/src/spelling.rs crates/app/src/tools.rs crates/app/src/workspace/friends.rs crates/app/src/workspace/history.rs crates/app/src/workspace/preferences.rs crates/app/src/workspace/sharing.rs
+msgid "Remove"
+msgstr ""
+
+#: crates/app/src/chat.rs
+#, ream-format
+msgid "With {files}"
+msgstr ""
+
+#: crates/app/src/chat.rs
 msgid "The agent declined to continue."
 msgstr ""
 
@@ -724,10 +755,6 @@ msgstr ""
 
 #: crates/app/src/spelling.rs
 msgid "Make usual"
-msgstr ""
-
-#: crates/app/src/spelling.rs crates/app/src/tools.rs crates/app/src/workspace/friends.rs crates/app/src/workspace/history.rs crates/app/src/workspace/preferences.rs crates/app/src/workspace/sharing.rs
-msgid "Remove"
 msgstr ""
 
 #: crates/app/src/spelling.rs

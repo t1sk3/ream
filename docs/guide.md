@@ -178,6 +178,8 @@ Open a folder, then the robot button at the top right. "Get agents…" there, or
 
 An agent is a program that runs with your rights. Changes it makes through Ream are shown as a diff first; an agent that uses its own tools decides itself when to ask.
 
+Above the input, a chip names the file you have open and the line of the caret, or the lines you selected. Each message tells the agent about it, with the selected text, so "explain this" or "fix this paragraph" needs no file name. The × on the chip leaves the file out until you open another one. Drag files onto the chat, from the file list or from outside Ream, to send them along with the next message too.
+
 Tick "Accept edits" below the input to let agents change ordinary project files without asking. Ream remembers this per project. Commands, hidden files such as those in `.git`, and files outside of the project still ask.
 
 The plus button above the chat starts another conversation beside the current one, and the robot button one with a different agent. They can work at the same time. The clock button lists earlier conversations about the project, if the agent keeps them.
