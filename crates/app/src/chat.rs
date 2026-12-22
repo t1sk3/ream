@@ -11,10 +11,10 @@ use crate::access::Reachable as _;
 use anyhow::Result;
 use futures_util::StreamExt as _;
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, Image,
-    ImageSource, InteractiveElement as _, IntoElement, ParentElement as _, Render, Role,
-    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled as _, Subscription,
-    Task, WeakEntity, Window,
+    AnyElement, App, AppContext as _, Context, Entity, EventEmitter, ExternalPaths, FocusHandle,
+    Focusable, Image, ImageSource, InteractiveElement as _, IntoElement, ParentElement as _,
+    Render, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled as _,
+    Subscription, Task, WeakEntity, Window,
     assets::IconName,
     component::{
         ActiveTheme as _, Icon, Selectable as _, Sizable as _,
@@ -24,6 +24,7 @@ use gpui_kit::{
         live_region::LiveRegion,
         message_scroller::{MessageScroller, MessageScrollerState},
         text::TextView,
+        tooltip::Tooltip,
     },
     div,
     prelude::FluentBuilder as _,
@@ -47,8 +48,9 @@ use ream_toolchain::InstalledAgent;
 
 use crate::{
     settings::Settings,
+    shared_editor::DraggedFile,
     tools::{Tools, ToolsChanged, open_agents},
-    workspace::Workspace,
+    workspace::{ChatFocus, Workspace},
 };
 
 pub mod changes;
@@ -176,8 +178,16 @@ pub struct Chat {
     task: Task<()>,
     listening: Task<()>,
     answering: Task<()>,
-    _subscriptions: [Subscription; 2],
+    /// The open file that the user took away from the message; it comes back
+    /// with another file.
+    hidden_focus: Option<PathBuf>,
+    /// Files dragged onto the chat, for the next message.
+    attached: Vec<PathBuf>,
+    _subscriptions: [Subscription; 3],
 }
+
+/// Longer selections are cut, so that one message cannot fill the agent.
+const MAX_SELECTED: usize = 20_000;
 
 impl Chat {
     pub fn new(
@@ -197,6 +207,11 @@ impl Chat {
                 this.send(window, cx);
             }
         });
+        // The open file and the selection show above the input.
+        let workspace_changed = match workspace.upgrade() {
+            Some(it) => cx.observe(&it, |_, _, cx| cx.notify()),
+            None => Subscription::new(|| {}),
+        };
         let tools = Tools::shared(cx);
         let tools_changed = cx.subscribe(&tools, |this, _, _: &ToolsChanged, cx| {
             this.choices = choices(cx);
@@ -228,7 +243,9 @@ impl Chat {
             task: Task::ready(()),
             listening: Task::ready(()),
             answering: Task::ready(()),
-            _subscriptions: [subscription, tools_changed],
+            hidden_focus: None,
+            attached: Vec::new(),
+            _subscriptions: [subscription, tools_changed, workspace_changed],
         }
     }
 
@@ -519,6 +536,155 @@ impl Chat {
         cx.notify();
     }
 
+    /// The open file and its lines, unless the user took it away.
+    fn focus_shown(&self, cx: &App) -> Option<ChatFocus> {
+        let focus = self.workspace.upgrade()?.read(cx).chat_focus(cx)?;
+        (self.hidden_focus.as_ref() != Some(&focus.path)).then_some(focus)
+    }
+
+    /// A project file by its path in the project, anything else in full.
+    fn name_of(&self, path: &Path) -> String {
+        path.strip_prefix(&self.root)
+            .unwrap_or(path)
+            .display()
+            .to_string()
+    }
+
+    fn focus_label(&self, focus: &ChatFocus) -> String {
+        let name = self.name_of(&focus.path);
+        match focus.lines {
+            (first, last) if focus.selected.is_some() && first != last => {
+                tr!(
+                    "{name}, lines {first}–{last}",
+                    name = name,
+                    first = first,
+                    last = last
+                )
+            }
+            (line, _) => tr!("{name}, line {line}", name = name, line = line),
+        }
+    }
+
+    /// The message, with links to the files and the selected text.
+    fn prompt(
+        &self,
+        text: &str,
+        focus: Option<&ChatFocus>,
+        attached: &[PathBuf],
+    ) -> Vec<ContentBlock> {
+        let mut prompt = vec![ContentBlock::from(text)];
+        let link = |path: &Path| {
+            let address = url::Url::from_file_path(path).ok()?;
+            let link = ResourceLink::new(self.name_of(path), address);
+            Some(ContentBlock::ResourceLink(link))
+        };
+        if let Some(focus) = focus {
+            prompt.extend(link(&focus.path));
+            // Agents read this; it stays English, as their instructions do.
+            let name = self.name_of(&focus.path);
+            let (first, last) = focus.lines;
+            let about = match &focus.selected {
+                Some(selected) => {
+                    let mut selected = selected.clone();
+                    if selected.len() > MAX_SELECTED {
+                        let mut end = MAX_SELECTED;
+                        while !selected.is_char_boundary(end) {
+                            end -= 1;
+                        }
+                        selected.truncate(end);
+                        selected.push_str("\n[… cut]");
+                    }
+                    format!(
+                        "The user has {name} open in Ream and selected lines {first} to {last}:\n```\n{selected}\n```"
+                    )
+                }
+                None => {
+                    format!("The user has {name} open in Ream, with the caret on line {first}.")
+                }
+            };
+            prompt.push(ContentBlock::from(about.as_str()));
+        }
+        prompt.extend(attached.iter().filter_map(|it| link(it)));
+        prompt
+    }
+
+    /// Files dropped on the chat go with the next message.
+    fn attach(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
+        for path in paths {
+            let path = path.canonicalize().unwrap_or_else(|_| path.clone());
+            if path.is_file() && !self.attached.contains(&path) {
+                self.attached.push(path);
+            }
+        }
+        cx.notify();
+    }
+
+    fn render_context(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let focus = self.focus_shown(cx);
+        if focus.is_none() && self.attached.is_empty() {
+            return None;
+        }
+        let chip = |id: (&'static str, usize), label: String, tooltip: &'static str| {
+            div()
+                .id(id)
+                .flex()
+                .items_center()
+                .gap_1()
+                .px_2()
+                .rounded(cx.theme().radius)
+                .bg(cx.theme().muted)
+                .text_xs()
+                .child(Icon::new(IconName::File).xsmall())
+                .child(label)
+                .tooltip(move |window, cx| Tooltip::new(tooltip).build(window, cx))
+        };
+        let mut row = div().flex().flex_wrap().gap_1();
+        if let Some(focus) = focus {
+            let path = focus.path.clone();
+            row = row.child(
+                chip(
+                    ("focus", 0),
+                    self.focus_label(&focus),
+                    tr!("The open file goes with the message, and what is selected in it"),
+                )
+                .child(
+                    Button::new("hide-focus")
+                        .ghost()
+                        .xsmall()
+                        .icon(IconName::Close)
+                        .tooltip(tr!("Not with this message"))
+                        .accessibility_label(tr!("Not with this message"))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.hidden_focus = Some(path.clone());
+                            cx.notify();
+                        })),
+                ),
+            );
+        }
+        for (index, path) in self.attached.iter().enumerate() {
+            row = row.child(
+                chip(
+                    ("attached", index),
+                    self.name_of(path),
+                    tr!("Goes with the next message"),
+                )
+                .child(
+                    Button::new(("unattach", index))
+                        .ghost()
+                        .xsmall()
+                        .icon(IconName::Close)
+                        .tooltip(tr!("Remove"))
+                        .accessibility_label(tr!("Remove"))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.attached.remove(index);
+                            cx.notify();
+                        })),
+                ),
+            );
+        }
+        Some(row)
+    }
+
     fn fail(&mut self, error: &anyhow::Error, cx: &mut Context<Self>) {
         // What the agent printed says more than that it stopped.
         if !matches!(self.state, State::Choosing) {
@@ -535,17 +701,21 @@ impl Chat {
         if text.is_empty() || self.working {
             return;
         }
-        let mut prompt = vec![ContentBlock::from(text.as_str())];
-        let open = self.workspace.read_with(cx, |it, cx| it.active_path(cx));
-        if let Ok(Some(path)) = open
-            && let Ok(address) = url::Url::from_file_path(&path)
-        {
-            let name = path.strip_prefix(&self.root).unwrap_or(&path);
-            let link = ResourceLink::new(name.display().to_string(), address);
-            prompt.push(ContentBlock::ResourceLink(link));
-        }
+        let focus = self.focus_shown(cx);
+        let attached = std::mem::take(&mut self.attached);
+        let prompt = self.prompt(&text, focus.as_ref(), &attached);
         let turn = agent.prompt(session.clone(), prompt);
-        self.conversation.entries.push(Entry::User(text));
+        let mut names: Vec<String> = focus.iter().map(|it| self.focus_label(it)).collect();
+        names.extend(attached.iter().map(|it| self.name_of(it)));
+        let shown = if names.is_empty() {
+            text
+        } else {
+            format!(
+                "{text}\n\n{}",
+                tr!("With {files}", files = names.join(", "))
+            )
+        };
+        self.conversation.entries.push(Entry::User(shown));
         self.working = true;
         self.problem = "".into();
         self.input
@@ -1424,6 +1594,7 @@ impl Chat {
                 .size_0()
                 .overflow_hidden(),
             )
+            .children(self.render_context(cx))
             .child(Textarea::new(&self.input))
             .child(
                 div()
@@ -1494,8 +1665,20 @@ impl Render for Chat {
             .collect();
         let can_write = self.has_input();
         div()
+            .id("chat")
             .track_focus(&self.focus)
             .size_full()
+            .when(can_write, |panel| {
+                panel
+                    .drag_over::<ExternalPaths>(|style, _, _, cx| style.bg(cx.theme().muted))
+                    .drag_over::<DraggedFile>(|style, _, _, cx| style.bg(cx.theme().muted))
+                    .on_drop(cx.listener(|this, files: &ExternalPaths, _, cx| {
+                        this.attach(files.paths(), cx);
+                    }))
+                    .on_drop(cx.listener(|this, file: &DraggedFile, _, cx| {
+                        this.attach(std::slice::from_ref(&file.0), cx);
+                    }))
+            })
             .flex()
             .flex_col()
             .child(self.render_header(cx))

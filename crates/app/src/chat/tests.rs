@@ -70,6 +70,8 @@ impl Fixture {
         let prompt = this.receive();
         assert_eq!(prompt["params"]["prompt"][0]["text"], "Fix it");
         assert_eq!(prompt["params"]["prompt"][1]["name"], "a.txt");
+        let about = prompt["params"]["prompt"][2]["text"].as_str().unwrap();
+        assert!(about.contains("a.txt open in Ream, with the caret on line 1"));
         this
     }
 
@@ -300,7 +302,8 @@ fn a_stopped_agent_leaves_the_conversation(cx: &mut TestAppContext) {
     chat.read_with(cx, |chat, _| {
         assert!(chat.agent.is_none() && !chat.working);
         assert!(chat.problem.contains("no credit"), "{}", chat.problem);
-        assert_eq!(chat.conversation.entries[0], Entry::User("Fix it".into()));
+        let asked = Entry::User("Fix it\n\nWith a.txt, line 1".into());
+        assert_eq!(chat.conversation.entries[0], asked);
     });
 }
 
@@ -588,4 +591,77 @@ fn conversations_go_on_next_to_each_other(cx: &mut TestAppContext) {
     first.update(cx, |_, cx| cx.emit(ChatEvent::Close));
     cx.run_until_parked();
     assert_eq!(chats.read_with(cx, |it, _| it.all()), [second]);
+}
+
+#[gpui_kit::test]
+fn the_open_file_and_dropped_files_go_with_a_message(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(cx);
+    fixture.send(
+        json!({ "id": 2, "result": { "stopReason": "end_turn" } }),
+        cx,
+    );
+    let outside = fixture
+        ._temporary
+        .path()
+        .canonicalize()
+        .unwrap()
+        .join("figure.png");
+    fs::write(&outside, "png").unwrap();
+    // Selected text goes along; dropped files become links.
+    cx.update_window(fixture.window, |_, _, cx| {
+        let editor = fixture.workspace.read(cx).active_editor(cx).unwrap();
+        editor.update(cx, |editor, cx| editor.select_bytes(4..8, cx));
+    })
+    .unwrap();
+    let ask = |text: &str, cx: &mut TestAppContext| {
+        fixture.update(cx, |chat, window, cx| {
+            chat.input
+                .update(cx, |input, cx| input.set_value(text, window, cx));
+            chat.send(window, cx);
+        });
+        fixture.receive()["params"]["prompt"].clone()
+    };
+    fixture.update(cx, |chat, _, cx| {
+        chat.attach(
+            &[outside.clone(), outside.clone(), fixture.folder.clone()],
+            cx,
+        );
+        assert_eq!(chat.attached, std::slice::from_ref(&outside));
+    });
+    let prompt = ask("Explain", cx);
+    let about = prompt[2]["text"].as_str().unwrap();
+    assert!(
+        about.contains("selected lines 2 to 2:\n```\ntwo\n```"),
+        "{about}"
+    );
+    assert_eq!(
+        prompt[3]["uri"],
+        url::Url::from_file_path(&outside).unwrap().as_str()
+    );
+    fixture.chat.read_with(cx, |chat, _| {
+        assert!(chat.attached.is_empty());
+        let shown = chat
+            .conversation
+            .entries
+            .iter()
+            .rev()
+            .find_map(|it| match it {
+                Entry::User(text) => Some(text.clone()),
+                _ => None,
+            });
+        let wanted = format!("Explain\n\nWith a.txt, line 2, {}", outside.display());
+        assert_eq!(shown.unwrap(), wanted);
+    });
+
+    // Taken away, the open file stays away until another file is open.
+    fixture.send(
+        json!({ "id": 3, "result": { "stopReason": "end_turn" } }),
+        cx,
+    );
+    fixture.update(cx, |chat, _, cx| {
+        chat.hidden_focus = Some(fixture.folder.join("a.txt"));
+        cx.notify();
+    });
+    let prompt = ask("Again", cx);
+    assert_eq!(prompt.as_array().unwrap().len(), 1, "{prompt}");
 }

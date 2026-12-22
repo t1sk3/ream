@@ -58,6 +58,7 @@ use crate::{
 };
 
 mod agent;
+pub use agent::ChatFocus;
 mod comment_popup;
 mod comments;
 mod files;
