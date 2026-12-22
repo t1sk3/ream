@@ -665,3 +665,74 @@ fn the_open_file_and_dropped_files_go_with_a_message(cx: &mut TestAppContext) {
     let prompt = ask("Again", cx);
     assert_eq!(prompt.as_array().unwrap().len(), 1, "{prompt}");
 }
+
+#[gpui_kit::test]
+fn an_at_picks_a_project_file(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(cx);
+    fixture.send(
+        json!({ "id": 2, "result": { "stopReason": "end_turn" } }),
+        cx,
+    );
+    fs::create_dir(fixture.folder.join("chapters")).unwrap();
+    fs::write(fixture.folder.join("chapters/one.tex"), "one").unwrap();
+    fs::write(fixture.folder.join("chapters/two.tex"), "two").unwrap();
+    // Typing: the input changes and the caret is at its end.
+    let write = |text: &str, cx: &mut TestAppContext| {
+        fixture.update(cx, |chat, window, cx| {
+            chat.input.update(cx, |input, cx| {
+                input.set_value(text, window, cx);
+                input.set_selected_range(text.len()..text.len(), cx);
+            });
+            chat.look_for_mention(cx);
+        });
+    };
+    let listed = |cx: &mut TestAppContext| {
+        fixture.chat.read_with(cx, |chat, _| {
+            chat.picking.as_ref().map(|it| it.matches().len())
+        })
+    };
+
+    // A mail address lists nothing; an `@` that starts a word does.
+    write("Mail me@", cx);
+    assert_eq!(listed(cx), None);
+    write("Mail me@home, then compare @", cx);
+    assert_eq!(listed(cx), Some(3));
+    write("Mail me@home, then compare @tex", cx);
+    assert_eq!(listed(cx), Some(2));
+
+    // Escape closes the list for this `@`, until another one.
+    fixture.update(cx, |chat, _, cx| assert!(chat.dismiss_pick(cx)));
+    write("Mail me@home, then compare @tex,", cx);
+    assert_eq!(listed(cx), None);
+    write("Mail me@home, then compare @tex, @t", cx);
+    assert_eq!(listed(cx), Some(3));
+
+    // Up from the first is the last; Enter picks it, which leaves the input
+    // as a chip.
+    fixture.update(cx, |chat, window, cx| {
+        assert!(chat.move_pick(-1, cx));
+        assert!(chat.pick(None, window, cx));
+    });
+    fixture.chat.read_with(cx, |chat, cx| {
+        assert_eq!(chat.attached, [fixture.folder.join("chapters/one.tex")]);
+        assert_eq!(
+            chat.input.read(cx).value(),
+            "Mail me@home, then compare @tex, "
+        );
+        assert!(chat.picking.is_none());
+    });
+    // Without a list, picking does nothing, so Enter sends.
+    fixture.update(cx, |chat, window, cx| {
+        assert!(!chat.move_pick(1, cx));
+        assert!(!chat.pick(None, window, cx));
+        chat.send(window, cx);
+    });
+    let prompt = fixture.receive()["params"]["prompt"].clone();
+    let names: Vec<_> = prompt
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|it| it["name"].as_str())
+        .collect();
+    assert_eq!(names, ["a.txt", "chapters/one.tex"]);
+}
