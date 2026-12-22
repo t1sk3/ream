@@ -94,6 +94,20 @@ mod tests {
         assert_eq!(read(&elsewhere, "1.1.3").unwrap(), None);
     }
 
+    /// Asks the real GitHub. Run with `--ignored` after each release.
+    #[test]
+    #[ignore = "needs the internet"]
+    fn the_real_release_is_found() {
+        let newer = newer_than("0.9.0").unwrap().unwrap();
+        assert!(newer.version >= Version::new(1, 0, 0));
+        assert!(
+            newer
+                .page
+                .starts_with("https://github.com/t1sk3/ream/releases/tag/v")
+        );
+        assert_eq!(newer_than(&newer.version.to_string()).unwrap(), None);
+    }
+
     #[test]
     fn packages_of_the_system_are_left_alone() {
         assert_eq!(
