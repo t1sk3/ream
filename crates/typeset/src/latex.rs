@@ -90,8 +90,8 @@ impl Builder {
         fonts.dedup();
         Ok(Self {
             main: main.to_path_buf(),
-            build_dir: Mutex::new(tempfile::Builder::new().prefix("ream-").tempdir()?),
-            shown: Mutex::new(tempfile::Builder::new().prefix("ream-").tempdir()?),
+            build_dir: Mutex::new(crate::scratch::new_folder("latex-")?),
+            shown: Mutex::new(crate::scratch::new_folder("shown-")?),
             has_failed: AtomicBool::new(false),
             needed: Mutex::default(),
             fonts,

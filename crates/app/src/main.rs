@@ -30,7 +30,7 @@ mod viewer;
 mod vim;
 mod workspace;
 
-use std::{env, io, path::PathBuf, process::ExitCode, sync::Arc};
+use std::{env, io, path::PathBuf, process::ExitCode, sync::Arc, time::Duration};
 
 use futures_util::StreamExt as _;
 use gpui_kit::{
@@ -134,6 +134,16 @@ fn main() -> ExitCode {
             }
         })
         .detach();
+        // Builds stop with Ream, and nothing of them stays behind; what an
+        // earlier Ream left after a crash goes too.
+        cx.on_app_quit(|_| {
+            ream_typeset::stop_all(Duration::from_secs(2));
+            ream_typeset::scratch::remove_own();
+            async {}
+        })
+        .detach();
+        cx.background_spawn(async { ream_typeset::scratch::clean_up() })
+            .detach();
         let options = WindowOptions {
             titlebar: Some(TitlebarOptions {
                 title: Some(tr!("Ream").into()),

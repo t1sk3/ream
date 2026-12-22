@@ -27,7 +27,7 @@ impl Builder {
         Ok(Self {
             root: root.to_path_buf(),
             main: main.to_path_buf(),
-            build_dir: Mutex::new(tempfile::Builder::new().prefix("ream-").tempdir()?),
+            build_dir: Mutex::new(crate::scratch::new_folder("typst-")?),
         })
     }
 
