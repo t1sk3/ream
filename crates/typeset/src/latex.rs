@@ -2,6 +2,7 @@
 //! the compiler and bibliography tools as often as needed.
 
 use std::{
+    collections::HashMap,
     env,
     ffi::OsString,
     fs,
@@ -17,7 +18,7 @@ use std::{
 use anyhow::{Context as _, Result};
 
 pub use crate::process::Cancel;
-use crate::{Output, Place, Problem, Spot, Target, process::run, synctex::Links};
+use crate::{Output, Place, Problem, Spot, Target, mirror::Mirror, process::run, synctex::Links};
 
 /// What builds the documents.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,6 +38,11 @@ pub enum Engine {
 /// are kept between builds, which makes later builds faster.
 pub struct Builder {
     main: PathBuf,
+    /// The project folder, with links resolved.
+    root: PathBuf,
+    /// The project with the unsaved text of open documents, when there is
+    /// any. Also keeps two builds from using it at the same time.
+    mirror: Mutex<Option<Mirror>>,
     /// Also keeps two builds from using the folder at the same time.
     build_dir: Mutex<tempfile::TempDir>,
     /// The last good PDF with its SyncTeX data. Kept apart, so that jumping
@@ -88,8 +94,15 @@ impl Builder {
             .map(|it| it.join(crate::fonts::FOLDER))
             .collect();
         fonts.dedup();
+        // The main file may be outside of the project, as a file opened alone.
+        let root = Some(root)
+            .filter(|it| main.starts_with(it))
+            .or(main.parent())
+            .unwrap_or(root);
         Ok(Self {
             main: main.to_path_buf(),
+            root: root.canonicalize().unwrap_or_else(|_| root.to_path_buf()),
+            mirror: Mutex::default(),
             build_dir: Mutex::new(crate::scratch::new_folder("latex-")?),
             shown: Mutex::new(crate::scratch::new_folder("shown-")?),
             has_failed: AtomicBool::new(false),
@@ -115,8 +128,8 @@ impl Builder {
         self.unsaved.is_some()
     }
 
-    /// Builds with the text of open documents. Only a text without a file
-    /// uses it so far; others build the saved files.
+    /// Builds with the text of open documents, saved or not: in a mirror of
+    /// the project if any of them in it is unsaved.
     pub fn build_open(
         &self,
         engine: &Engine,
@@ -126,20 +139,54 @@ impl Builder {
         if let Some((place, _)) = &self.unsaved {
             let text = open.iter().find(|(path, _)| path == place);
             fs::write(&self.main, text.map_or("", |(_, text)| text.as_str()))?;
+            return self.build(engine, cancel);
         }
-        self.build(engine, cancel)
+        let unsaved: HashMap<PathBuf, &str> = open
+            .iter()
+            .filter_map(|(path, text)| {
+                let inside = path.strip_prefix(&self.root).ok()?;
+                let disk = fs::read(path).ok()?;
+                (disk != text.as_bytes()).then(|| (inside.to_path_buf(), text.as_str()))
+            })
+            .collect();
+        if unsaved.is_empty() {
+            return self.build(engine, cancel);
+        }
+        let mut mirror = self.mirror.lock().expect("mirror lock");
+        if mirror.is_none() {
+            *mirror = Some(Mirror::new()?);
+        }
+        let mirror = mirror.as_mut().expect("made above");
+        mirror.update(&self.root, &unsaved)?;
+        let main = self.main.strip_prefix(&self.root)?;
+        let output = self.build_at(&mirror.path().join(main), engine, cancel)?;
+        Ok(output.map(|mut output| {
+            for problem in &mut output.problems {
+                if let Some(place) = &mut problem.place
+                    && let Some(real) = mirror.to_project(&place.file, &self.root)
+                {
+                    place.file = real;
+                }
+            }
+            output
+        }))
     }
 
     /// Builds the saved files. Returns `None` if cancelled.
     pub fn build(&self, engine: &Engine, cancel: &Cancel) -> Result<Option<Output>> {
-        let source = fs::read_to_string(&self.main)?;
+        self.build_at(&self.main, engine, cancel)
+    }
+
+    /// Builds `main`, which is the main file or its copy in the mirror.
+    fn build_at(&self, main: &Path, engine: &Engine, cancel: &Cancel) -> Result<Option<Output>> {
+        let source = fs::read_to_string(main)?;
         let chosen = chosen_program(&source);
         let mut program = chosen
             .or(*self.needed.lock().expect("program lock"))
             .or_else(|| configured_program(self.main.parent()?))
             .unwrap_or(Program::Pdf);
         loop {
-            let output = self.build_with(engine, program, cancel)?;
+            let output = self.build_with(main, engine, program, cancel)?;
             let failed = output.as_ref().filter(|it| it.pdf.is_none());
             let log = failed.and_then(|it| it.log.as_deref());
             // Many documents need a certain program without saying which one.
@@ -156,13 +203,14 @@ impl Builder {
 
     fn build_with(
         &self,
+        main: &Path,
         engine: &Engine,
         program: Program,
         cancel: &Cancel,
     ) -> Result<Option<Output>> {
         let build_dir = self.build_dir.lock().expect("build folder lock");
-        let folder = self.main.parent().context("the file has no folder")?;
-        let name = self.main.file_name().context("the file has no name")?;
+        let folder = main.parent().context("the file has no folder")?;
+        let name = main.file_name().context("the file has no name")?;
         let mut console = tempfile::tempfile()?;
 
         // A name starting with a dash must not be read as an option.
@@ -362,6 +410,14 @@ impl Builder {
     fn resolve(&self, file: &Path) -> io::Result<PathBuf> {
         let folder = self.main.parent().unwrap_or(Path::new("."));
         let real = folder.join(file).canonicalize()?;
+        // A build from the mirror names the files there.
+        let mirror = self.mirror.lock().expect("mirror lock");
+        if let Some(real) = mirror
+            .as_ref()
+            .and_then(|it| it.to_project(&real, &self.root))
+        {
+            return Ok(real);
+        }
         match &self.unsaved {
             Some((place, _)) if self.main.canonicalize().is_ok_and(|main| main == real) => {
                 Ok(place.clone())

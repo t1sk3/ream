@@ -259,3 +259,57 @@ fn builds_a_text_without_a_file() {
         assert_eq!(std::path::Path::new("/").join(file), place, "{file:?}");
     }
 }
+
+#[test]
+#[ignore = "needs LaTeX"]
+fn builds_with_unsaved_text_of_other_files() {
+    for engine in engines() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path().canonicalize().unwrap();
+        let main = root.join("main.tex");
+        let chapter = root.join("chapters/one.tex");
+        fs::create_dir(root.join("chapters")).unwrap();
+        fs::write(
+            &main,
+            "\\documentclass{article}\n\\begin{document}\nFirst\n\\newpage\n\\input{chapters/one}\n\\end{document}\n",
+        )
+        .unwrap();
+        fs::write(&chapter, "Saved\n").unwrap();
+        let builder = Builder::new(&root, &main).unwrap();
+        let cancel = Cancel::default();
+
+        // An unsaved mistake is found, in the file where it is.
+        let open = vec![(chapter.clone(), "Unsaved\n\\wrong\n".to_string())];
+        let output = builder
+            .build_open(&engine, &open, &cancel)
+            .unwrap()
+            .unwrap();
+        let error = output.problems.iter().find(|it| it.is_error).unwrap();
+        let place = error.place.as_ref().unwrap();
+        assert!(place.file.ends_with("chapters/one.tex"), "{:?}", place.file);
+        assert_eq!(place.line, 2);
+        assert_eq!(fs::read_to_string(&chapter).unwrap(), "Saved\n");
+
+        // Fixed but still unsaved: it builds, and jumps lead to the real file.
+        let open = vec![(chapter.clone(), "Unsaved\n\nThird line\n".to_string())];
+        let output = builder
+            .build_open(&engine, &open, &cancel)
+            .unwrap()
+            .unwrap();
+        assert!(output.pdf.is_some(), "{:?}", output.problems);
+        let spot = builder.spot_of(&chapter, 3).unwrap().unwrap();
+        assert_eq!(spot.page, 1);
+        let Some(Target::Source(source)) = builder.target_at(spot).unwrap() else {
+            panic!("no source");
+        };
+        assert_eq!((source.file, source.line), (chapter.clone(), 3));
+
+        // Saved, the mirror is not needed.
+        let open = vec![(chapter.clone(), "Saved\n".to_string())];
+        let output = builder
+            .build_open(&engine, &open, &cancel)
+            .unwrap()
+            .unwrap();
+        assert!(output.pdf.is_some());
+    }
+}

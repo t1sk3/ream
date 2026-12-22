@@ -8,6 +8,7 @@ pub mod eps;
 pub mod fonts;
 pub mod latex;
 pub mod media;
+mod mirror;
 mod packages;
 pub mod pdf;
 pub mod pictures;
