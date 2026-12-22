@@ -289,6 +289,22 @@ jobs:
           docker logs node | grep -q ream-server-
           docker exec node ream-node code | grep -q ream-server-
 
+  # The one check that master asks for. Jobs that a pull request skips report
+  # under another name, so the protection cannot wait for each of them.
+  all-passed:
+    if: always()
+    needs: [changes, test, latex, build-linux, package-deb, try-linux, build-macos, build-windows, container-node]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every job passed or was not needed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do
+            case $result in success|skipped) ;; *) exit 1 ;; esac
+          done
+
   # A tag such as v1.0.0 makes a draft release with all packages, to look
   # over before publishing it on GitHub.
   release:
