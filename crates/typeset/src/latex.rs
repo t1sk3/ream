@@ -90,8 +90,8 @@ impl Builder {
         fonts.dedup();
         Ok(Self {
             main: main.to_path_buf(),
-            build_dir: Mutex::new(tempfile::Builder::new().prefix("ream-").tempdir()?),
-            shown: Mutex::new(tempfile::Builder::new().prefix("ream-").tempdir()?),
+            build_dir: Mutex::new(crate::scratch::new_folder("latex-")?),
+            shown: Mutex::new(crate::scratch::new_folder("shown-")?),
             has_failed: AtomicBool::new(false),
             needed: Mutex::default(),
             fonts,
@@ -102,7 +102,7 @@ impl Builder {
     /// Builds a text without a file, which pretends to be at `place`, such as
     /// `/untitled-2.tex`. Problems and jumps name that place.
     pub fn unsaved(place: &Path) -> Result<Self> {
-        let scratch = tempfile::Builder::new().prefix("ream-unsaved-").tempdir()?;
+        let scratch = crate::scratch::new_folder("unsaved-")?;
         let name = place.file_name().context("the place has no name")?;
         let main = scratch.path().join(name);
         fs::write(&main, "")?;

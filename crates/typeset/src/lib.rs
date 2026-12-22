@@ -13,6 +13,7 @@ pub mod pdf;
 pub mod pictures;
 mod problem;
 mod process;
+pub mod scratch;
 pub mod svg;
 mod synctex;
 pub mod template;
@@ -21,3 +22,4 @@ pub mod typst_program;
 
 pub use packages::downloading;
 pub use problem::{Output, Place, Problem, Spot, Target, missing_font};
+pub use process::stop_all;
