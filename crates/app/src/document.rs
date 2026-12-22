@@ -34,6 +34,8 @@ pub struct Document {
     /// The next backup, if one is due.
     backup: Option<Task<()>>,
     pub editor: Entity<SharedEditor>,
+    /// What it was opened as; for a text without a file, what it is built as.
+    language: &'static str,
     _subscription: Subscription,
 }
 
@@ -45,9 +47,14 @@ impl Document {
         Self::new(Some(file), text, language, window, cx)
     }
 
-    /// A Typst text without a file.
-    pub fn untitled(text: &str, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        Self::new(None, text.to_string(), "typst", window, cx)
+    /// A text without a file, in `language`: "typst" or "latex".
+    pub fn untitled(
+        text: &str,
+        language: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        Self::new(None, text.to_string(), language, window, cx)
     }
 
     fn new(
@@ -73,6 +80,7 @@ impl Document {
             backup_id: None,
             backup: None,
             editor,
+            language,
             _subscription: subscription,
         };
         this.name_editor(cx);
@@ -86,7 +94,11 @@ impl Document {
         let mut this = match path.as_deref().map(TextFile::open) {
             Some(Ok((file, disk))) => Self::open(file, disk, window, cx),
             _ => {
-                let language = path.as_deref().map_or("typst", language_of);
+                let language = match path.as_deref() {
+                    Some(path) => language_of(path),
+                    None if text.contains("\\documentclass") => "latex",
+                    None => "typst",
+                };
                 // Without its folder, the file needs a new place.
                 let path = path.filter(|it| it.parent().is_some_and(Path::is_dir));
                 let file = path.map(TextFile::missing);
@@ -150,10 +162,22 @@ impl Document {
     pub fn place(&self) -> PathBuf {
         match self.path() {
             Some(path) => path.to_path_buf(),
+            None if self.language == "latex" => format!("/untitled-{}.tex", self.number).into(),
             None => format!("/untitled-{}.typ", self.number).into(),
         }
     }
+}
 
+/// Whether a path is the place of a text without a file, such as
+/// `/untitled-2.tex`.
+pub fn is_untitled(path: &Path) -> bool {
+    path.parent() == Some(Path::new("/"))
+        && path
+            .file_name()
+            .is_some_and(|it| it.to_string_lossy().starts_with("untitled-"))
+}
+
+impl Document {
     /// The editor is called after the file.
     fn name_editor(&self, cx: &mut Context<Self>) {
         let title = self.title();

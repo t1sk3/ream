@@ -2549,3 +2549,45 @@ fn changes_go_straight_to_those_who_have_it_open(cx: &mut TestAppContext) {
     }));
     fixture.update(cx, |this, _, cx| this.set_nearby(false, cx));
 }
+
+#[gpui_kit::test]
+fn new_documents_can_start_in_latex(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[], cx);
+    fixture.update(cx, |this, _, _| this.folder = None);
+    let newest = |cx: &mut TestAppContext| {
+        fixture.workspace.read_with(cx, |this, cx| {
+            let document = this.active_document().unwrap().read(cx);
+            let preview = this.active_preview(cx).map(|it| it.read(cx).is_live());
+            (document.place(), document.text(cx), preview)
+        })
+    };
+    // Typst, as before, unless the settings say otherwise.
+    fixture.update(cx, |this, window, cx| this.new_document(window, cx));
+    let (place, text, _) = newest(cx);
+    assert_eq!(place.extension().unwrap(), "typ");
+    assert!(text.starts_with("= Welcome"));
+
+    cx.update(|cx| {
+        Settings::update(cx, |it| {
+            it.new_documents = NewDocuments::Latex;
+            it.name = "Ada".into();
+        })
+    });
+    fixture.update(cx, |this, window, cx| this.new_document(window, cx));
+    let (place, text, live) = newest(cx);
+    assert_eq!(place.extension().unwrap(), "tex");
+    assert!(text.starts_with("\\documentclass{article}"));
+    assert!(text.contains("\\author{Ada}"));
+    // It cannot be saved first, so it builds while typing.
+    assert_eq!(live, Some(true));
+    // Typed text lands below the heading.
+    fixture.type_text("Hello", cx);
+    let (_, text, _) = newest(cx);
+    assert!(text.contains("\\section{Introduction}\nHello\n"), "{text}");
+
+    // And the other one on request.
+    fixture.update(cx, |this, window, cx| {
+        this.new_document_in(NewDocuments::Typst, window, cx)
+    });
+    assert_eq!(newest(cx).0.extension().unwrap(), "typ");
+}

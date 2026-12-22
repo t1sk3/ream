@@ -51,7 +51,12 @@ enum Compiler {
 impl Compiler {
     fn new(project: &Path, main: &Path, versions: &Versions) -> Result<Self> {
         if language_of(main) != "typst" {
-            return Ok(Self::Latex(Arc::new(latex::Builder::new(project, main)?)));
+            let builder = if crate::document::is_untitled(main) {
+                latex::Builder::unsaved(main)?
+            } else {
+                latex::Builder::new(project, main)?
+            };
+            return Ok(Self::Latex(Arc::new(builder)));
         }
         match versions.get(Tool::Typst) {
             Some(version) if version.to_string() != Tool::Typst.version() => {
@@ -197,8 +202,18 @@ impl Preview {
         })
     }
 
-    /// Whether to recompile on every change instead of on saving.
+    /// Whether to recompile on every change instead of on saving. A LaTeX
+    /// text without a file cannot be saved first.
     pub fn is_live(&self) -> bool {
+        match &self.compiler {
+            Compiler::Typst(_) => true,
+            Compiler::Latex(builder) => builder.is_unsaved(),
+            Compiler::OtherTypst(..) => false,
+        }
+    }
+
+    /// Fast enough to build at every pause in typing.
+    fn is_quick(&self) -> bool {
         matches!(self.compiler, Compiler::Typst(_))
     }
 
@@ -477,8 +492,9 @@ impl Preview {
         self.cancel = Cancel::default();
         let cancel = self.cancel.clone();
         let live = self.is_live();
+        let quick = self.is_quick();
         let job = self.job(cx);
-        if !live {
+        if !quick {
             self.status = match &job {
                 Ok(Job::Latex(_, Engine::Tectonic { .. })) if self.pages.is_empty() => tr!(
                     "Building… Tectonic downloads missing packages, so the first time takes minutes"
@@ -490,9 +506,11 @@ impl Preview {
         }
         self.task = cx.spawn(async move |this, cx| {
             if live {
-                // Wait until typing pauses briefly.
+                // Wait until typing pauses: briefly for Typst, longer for
+                // LaTeX, which starts over with every build.
+                let pause = if quick { 60 } else { 700 };
                 cx.background_executor()
-                    .timer(Duration::from_millis(60))
+                    .timer(Duration::from_millis(pause))
                     .await;
             }
             let start = Instant::now();
@@ -587,7 +605,7 @@ struct Built {
 fn build(job: Job, open: &[(PathBuf, String)], cancel: &Cancel) -> Result<Option<Built>> {
     let output = match job {
         Job::Typst(compiler) => Some(compiler.lock().expect("compiler lock").compile(open)),
-        Job::Latex(builder, engine) => builder.build(&engine, cancel)?,
+        Job::Latex(builder, engine) => builder.build_open(&engine, open, cancel)?,
         Job::OtherTypst(builder, program) => builder.build(&program, cancel)?,
     };
     let Some(Output {

@@ -51,6 +51,8 @@ fn menus(state: &MenuState) -> Vec<Menu> {
     }
     let mut file = vec![
         MenuItem::action(tr!("New"), ws::NewDocument),
+        MenuItem::action(tr!("New Typst Document"), ws::NewTypstDocument),
+        MenuItem::action(tr!("New LaTeX Document"), ws::NewLatexDocument),
         MenuItem::action(tr!("New from Template…"), ws::NewFromTemplate),
         MenuItem::action(tr!("Open File…"), ws::OpenFile),
         MenuItem::action(tr!("Open Folder…"), ws::OpenFolder),

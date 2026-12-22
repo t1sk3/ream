@@ -48,7 +48,9 @@ use crate::{
     logo::{Mood, logo, turning_logo},
     menus::{MenuState, set_menus},
     preview::{OpenSource, Preview, can_compile},
-    settings::{Appearance, Settings, apply_appearance, set_appearance, toggle_appearance},
+    settings::{
+        Appearance, NewDocuments, Settings, apply_appearance, set_appearance, toggle_appearance,
+    },
     shared_editor::{Changed, DraggedFile, Dropped, PastedPicture, Pointed},
     spelling::{self, Dictionary, Spelling},
     tools::{self, Tools, ToolsChanged},
@@ -117,6 +119,8 @@ gpui_kit::actions!(
         ZoomOut,
         FitPreview,
         NewDocument,
+        NewTypstDocument,
+        NewLatexDocument,
         NewFromTemplate,
         SaveAs,
         ToggleAutosave,
@@ -1273,9 +1277,14 @@ impl Workspace {
     ) -> Task<bool> {
         let path = document.read(cx).path();
         let name = path.and_then(Path::file_name);
-        let name = name.map_or("untitled.typ".into(), |it| {
-            it.to_string_lossy().into_owned()
-        });
+        let name = name.map_or_else(
+            || {
+                let place = document.read(cx).place();
+                let extension = place.extension().unwrap_or_default().to_string_lossy();
+                format!("untitled.{extension}")
+            },
+            |it| it.to_string_lossy().into_owned(),
+        );
         let folder = path.and_then(Path::parent).map(Path::to_path_buf);
         let folder = folder
             .or_else(|| self.folder.clone())
@@ -1408,12 +1417,29 @@ impl Workspace {
         .detach();
     }
 
+    /// In the language that the settings choose.
     fn new_document(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // The first one shows what Ream does.
-        let text = if self.is_start_page() { WELCOME } else { "" };
+        let kind = cx.global::<Settings>().new_documents;
+        self.new_document_in(kind, window, cx);
+    }
+
+    fn new_document_in(&mut self, kind: NewDocuments, window: &mut Window, cx: &mut Context<Self>) {
+        let (text, language, caret) = match kind {
+            // The first one shows what Ream does.
+            NewDocuments::Typst if self.is_start_page() => (WELCOME.to_string(), "typst", None),
+            NewDocuments::Typst => (String::new(), "typst", None),
+            NewDocuments::Latex => {
+                let (text, caret) = start::latex_document(&cx.global::<Settings>().name);
+                (text, "latex", Some(caret))
+            }
+        };
         self.close_untouched_welcome(cx);
-        let document = cx.new(|cx| Document::untitled(text, window, cx));
-        self.add(document, window, cx);
+        let document = cx.new(|cx| Document::untitled(&text, language, window, cx));
+        self.add(document.clone(), window, cx);
+        if let Some(caret) = caret {
+            let editor = document.read(cx).editor.clone();
+            editor.update(cx, |editor, cx| editor.go_to_offset(caret, window, cx));
+        }
     }
 
     /// LaTeX only sees saved files, so this saves first.
@@ -2502,12 +2528,25 @@ impl Render for Workspace {
                         .when(typewriter, |page| {
                             page.child(tr!("Clack, clack… ding! Escape brings back this century."))
                         });
+                    let other = cx.global::<Settings>().new_documents.other();
                     page.child(
                         Button::new("start")
                             .primary()
                             .label(tr!("New document"))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.new_document(window, cx);
+                            })),
+                    )
+                    .child(
+                        Button::new("start-other")
+                            .ghost()
+                            .small()
+                            .label(match other {
+                                NewDocuments::Typst => tr!("Or in Typst"),
+                                NewDocuments::Latex => tr!("Or in LaTeX"),
+                            })
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.new_document_in(other, window, cx);
                             })),
                     )
                     .children(self.render_recent(cx))
@@ -2660,6 +2699,12 @@ impl Render for Workspace {
             }))
             .on_action(after_menu(cx, |this, _: &NewDocument, window, cx| {
                 this.new_document(window, cx);
+            }))
+            .on_action(after_menu(cx, |this, _: &NewTypstDocument, window, cx| {
+                this.new_document_in(NewDocuments::Typst, window, cx);
+            }))
+            .on_action(after_menu(cx, |this, _: &NewLatexDocument, window, cx| {
+                this.new_document_in(NewDocuments::Latex, window, cx);
             }))
             .on_action(cx.listener(|this, _: &SaveAs, window, cx| {
                 if let Some(document) = this.active_document().cloned() {
