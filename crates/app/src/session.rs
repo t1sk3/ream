@@ -710,6 +710,7 @@ impl Session {
             | Message::Update { .. }
             | Message::Moved { .. }
             | Message::Removed { .. }
+            | Message::Folder { .. }
                 if !self.is_host() || self.may_change(from) =>
             {
                 message
@@ -745,7 +746,8 @@ impl Session {
             | Message::Binary { .. }
             | Message::Update { .. }
             | Message::Moved { .. }
-            | Message::Removed { .. } => {
+            | Message::Removed { .. }
+            | Message::Folder { .. } => {
                 let Some(project) = &mut self.project else {
                     return Ok(());
                 };

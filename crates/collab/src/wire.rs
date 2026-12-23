@@ -111,6 +111,13 @@ pub enum Message {
     Manage(Manage),
     /// A server tells an owner how to invite others.
     Invites(Invites),
+    /// An empty folder came, or a shared one went. It stays shared when files
+    /// go into it. The host sends it back to the sender too, so that all
+    /// take the changes of a folder in the same order.
+    Folder {
+        path: String,
+        is_there: bool,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
