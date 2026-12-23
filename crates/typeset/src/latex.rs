@@ -72,7 +72,8 @@ pub struct Trust {
     /// `biber.conf`, which can send Biber's output anywhere.
     pub latexmkrc: bool,
     /// LuaLaTeX, whose Lua can read and write any file of the user, also
-    /// without shell escape.
+    /// without shell escape, and Tectonic, which writes the files that a
+    /// document opens wherever their names point.
     pub lualatex: bool,
 }
 
@@ -248,9 +249,15 @@ impl Builder {
         let mut console = tempfile::tempfile()?;
         let trust = *self.trust.lock().expect("trust lock");
         // The one place that every way to LuaLaTeX passes: the comment, the
-        // latexmkrc and an error that asks for it. Tectonic has no Lua.
-        if program == Program::Lua && !trust.lualatex && matches!(engine, Engine::Latexmk(_)) {
-            return Ok(Some(lualatex_not_allowed()));
+        // latexmkrc and an error that asks for it. Tectonic has no Lua, but
+        // nothing keeps its \openout in the project, and a project can ask
+        // for it by its version.
+        let writes_anywhere = match engine {
+            Engine::Latexmk(_) => program == Program::Lua,
+            Engine::Tectonic { .. } => true,
+        };
+        if writes_anywhere && !trust.lualatex {
+            return Ok(Some(not_allowed(engine)));
         }
 
         // A name starting with a dash must not be read as an option.
@@ -476,19 +483,30 @@ const OPENOUT: &[&str] = &[
     "openout_any.bibtex8",
 ];
 
-/// Instead of a build: LuaLaTeX would have been needed, and it is not
-/// allowed. Nothing ran.
-fn lualatex_not_allowed() -> Output {
-    let problem = Problem {
-        is_error: true,
-        message: tr!("LuaLaTeX is not allowed for this project").into(),
-        hints: vec![
+/// Instead of a build: LuaLaTeX or Tectonic would have run, and neither
+/// is allowed. Nothing ran.
+fn not_allowed(engine: &Engine) -> Output {
+    let (message, hint) = match engine {
+        Engine::Latexmk(_) => (
+            tr!("LuaLaTeX is not allowed for this project"),
             tr!(
                 "LuaLaTeX lets a document read and write any of your files. If you trust this \
                  project, allow it in Settings → Running programs."
-            )
-            .into(),
-        ],
+            ),
+        ),
+        Engine::Tectonic { .. } => (
+            tr!("Tectonic is not allowed for this project"),
+            tr!(
+                "Tectonic lets a document write any of your files. If you trust this project, \
+                 allow it in Settings → Running programs. An installed LaTeX, such as TeX Live, \
+                 needs no permission."
+            ),
+        ),
+    };
+    let problem = Problem {
+        is_error: true,
+        message: message.into(),
+        hints: vec![hint.into()],
         place: None,
     };
     Output {

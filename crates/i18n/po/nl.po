@@ -3319,12 +3319,12 @@ msgid "A latexmkrc is a program that latexmk runs before building. This also let
 msgstr "Een latexmkrc is een programma dat latexmk voor het bouwen uitvoert. Hiermee leest Biber ook de biber.conf van het project."
 
 #: crates/app/src/workspace/preferences.rs
-msgid "Allow LuaLaTeX"
-msgstr "LuaLaTeX toestaan"
+msgid "Allow LuaLaTeX and Tectonic"
+msgstr "LuaLaTeX en Tectonic toestaan"
 
 #: crates/app/src/workspace/preferences.rs
-msgid "LuaLaTeX lets a document read and write any of your files while it builds, also without shell escape. Without it, documents that need LuaLaTeX do not build."
-msgstr "Met LuaLaTeX kan een document tijdens het bouwen al je bestanden lezen en schrijven, ook zonder shell escape. Zonder LuaLaTeX worden documenten die het nodig hebben niet gebouwd."
+msgid "LuaLaTeX and Tectonic let a document write any of your files while it builds, also without shell escape. Without this, documents that need LuaLaTeX do not build, and Tectonic builds nothing. An installed LaTeX, such as TeX Live, builds the others."
+msgstr "Met LuaLaTeX en Tectonic kan een document tijdens het bouwen al je bestanden schrijven, ook zonder shell escape. Zonder deze toestemming worden documenten die LuaLaTeX nodig hebben niet gebouwd, en bouwt Tectonic niets. Een geïnstalleerde LaTeX, zoals TeX Live, bouwt de andere."
 
 #: crates/app/src/workspace/preferences.rs
 msgid "Running programs"
@@ -4998,6 +4998,14 @@ msgstr "LuaLaTeX is niet toegestaan voor dit project"
 #: crates/typeset/src/latex.rs
 msgid "LuaLaTeX lets a document read and write any of your files. If you trust this project, allow it in Settings → Running programs."
 msgstr "Met LuaLaTeX kan een document al je bestanden lezen en schrijven. Als je dit project vertrouwt, sta het dan toe in Instellingen → Programma's."
+
+#: crates/typeset/src/latex.rs
+msgid "Tectonic is not allowed for this project"
+msgstr "Tectonic is niet toegestaan voor dit project"
+
+#: crates/typeset/src/latex.rs
+msgid "Tectonic lets a document write any of your files. If you trust this project, allow it in Settings → Running programs. An installed LaTeX, such as TeX Live, needs no permission."
+msgstr "Met Tectonic kan een document al je bestanden schrijven. Als je dit project vertrouwt, sta het dan toe in Instellingen → Programma's. Een geïnstalleerde LaTeX, zoals TeX Live, heeft geen toestemming nodig."
 
 #: crates/typeset/src/latex.rs
 msgid "The bibliography needs Biber in the version that fits Tectonic"

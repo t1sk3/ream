@@ -3321,11 +3321,11 @@ msgid "A latexmkrc is a program that latexmk runs before building. This also let
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
-msgid "Allow LuaLaTeX"
+msgid "Allow LuaLaTeX and Tectonic"
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
-msgid "LuaLaTeX lets a document read and write any of your files while it builds, also without shell escape. Without it, documents that need LuaLaTeX do not build."
+msgid "LuaLaTeX and Tectonic let a document write any of your files while it builds, also without shell escape. Without this, documents that need LuaLaTeX do not build, and Tectonic builds nothing. An installed LaTeX, such as TeX Live, builds the others."
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
@@ -4999,6 +4999,14 @@ msgstr ""
 
 #: crates/typeset/src/latex.rs
 msgid "LuaLaTeX lets a document read and write any of your files. If you trust this project, allow it in Settings → Running programs."
+msgstr ""
+
+#: crates/typeset/src/latex.rs
+msgid "Tectonic is not allowed for this project"
+msgstr ""
+
+#: crates/typeset/src/latex.rs
+msgid "Tectonic lets a document write any of your files. If you trust this project, allow it in Settings → Running programs. An installed LaTeX, such as TeX Live, needs no permission."
 msgstr ""
 
 #: crates/typeset/src/latex.rs

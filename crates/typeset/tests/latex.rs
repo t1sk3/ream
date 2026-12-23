@@ -28,6 +28,18 @@ fn engines() -> Vec<Engine> {
         .collect()
 }
 
+/// Tectonic runs only where the user allows it, as they do for their own
+/// projects by default. These tests are about building, not about that.
+fn allow_tectonic(builder: Builder, engine: &Engine) -> Builder {
+    if matches!(engine, Engine::Tectonic { .. }) {
+        builder.set_trust(Trust {
+            lualatex: true,
+            ..Trust::default()
+        });
+    }
+    builder
+}
+
 fn build(engine: &Engine, text: &str) -> (ream_typeset::Output, tempfile::TempDir) {
     build_named("main file.tex", engine, text)
 }
@@ -47,8 +59,7 @@ fn build_named(
     .unwrap();
     // Must be ignored: this would be a program from the project.
     fs::write(folder.path().join(".latexmkrc"), "die 'ran project code';").unwrap();
-    let output = Builder::new(folder.path(), &main)
-        .unwrap()
+    let output = allow_tectonic(Builder::new(folder.path(), &main).unwrap(), engine)
         .build(engine, &Cancel::default())
         .unwrap()
         .unwrap();
@@ -116,7 +127,7 @@ fn tries_again_after_an_error() {
         let text =
             "\\documentclass{article}\\usepackage{reamnew}\\begin{document}Hi\\end{document}";
         fs::write(&main, text).unwrap();
-        let builder = Builder::new(folder.path(), &main).unwrap();
+        let builder = allow_tectonic(Builder::new(folder.path(), &main).unwrap(), &engine);
         let build = || builder.build(&engine, &Cancel::default()).unwrap().unwrap();
         let message = build().problems[0].message.clone();
         assert!(message.contains("reamnew.sty"), "{message}");
@@ -212,6 +223,7 @@ fn endless_documents_can_be_cancelled() {
         let main = folder.path().join("main.tex");
         fs::write(&main, "\\def\\x{\\x}\\x").unwrap();
         let builder = Builder::new(main.parent().unwrap(), &main).unwrap();
+        let builder = allow_tectonic(builder, &engine);
         let cancel = Cancel::default();
         let stop = cancel.clone();
         let start = Instant::now();
@@ -239,6 +251,7 @@ fn jumps_between_source_and_pages() {
     .unwrap();
         fs::write(&part, "\n\nSecond page\n").unwrap();
         let builder = Builder::new(main.parent().unwrap(), &main).unwrap();
+        let builder = allow_tectonic(builder, &engine);
         builder.build(&engine, &Cancel::default()).unwrap().unwrap();
         let spot = builder.spot_of(&part, 3).unwrap().unwrap();
         assert_eq!(spot.page, 1);
@@ -254,7 +267,7 @@ fn jumps_between_source_and_pages() {
 fn builds_a_text_without_a_file() {
     for engine in engines() {
         let place = std::path::PathBuf::from("/untitled-2.tex");
-        let builder = Builder::unsaved(&place).unwrap();
+        let builder = allow_tectonic(Builder::unsaved(&place).unwrap(), &engine);
         let text = "\\documentclass{article}\n\\begin{document}\nHello\n\\end{document}\n";
         let open = vec![(place.clone(), text.to_string())];
         let output = builder.build_open(&engine, &open, &Cancel::default());
@@ -293,7 +306,7 @@ fn builds_with_unsaved_text_of_other_files() {
         )
         .unwrap();
         fs::write(&chapter, "Saved\n").unwrap();
-        let builder = Builder::new(&root, &main).unwrap();
+        let builder = allow_tectonic(Builder::new(&root, &main).unwrap(), &engine);
         let cancel = Cancel::default();
 
         // An unsaved mistake is found, in the file where it is.
@@ -479,31 +492,70 @@ fn lualatex_runs_only_when_allowed() {
     }
 }
 
+/// The document of `tex_writes_nowhere_else`, which writes to `target`.
+fn opens_a_file(target: &std::path::Path) -> String {
+    // TeX reads a path with forward slashes on every system, and
+    // \detokenize keeps a `~` of a short Windows name from expanding.
+    let target = target.display().to_string().replace('\\', "/");
+    format!(
+        "\\documentclass{{article}}\\begin{{document}}\\newwrite\\out\\immediate\\openout\\out={{\"\\detokenize{{{target}}}\"}}\\immediate\\write\\out{{written}}\\immediate\\closeout\\out Text\\end{{document}}"
+    )
+}
+
 /// TeX itself writes only into the project and the build folder, also where
 /// the configuration of TeX would allow more. CI runs this with
-/// `openout_any=a`, which allows writing anywhere.
+/// `openout_any=a`, which allows writing anywhere. Tectonic does not run
+/// at all in a shared project, as nothing would stop it.
 #[test]
 #[ignore = "needs LaTeX"]
 fn tex_writes_nowhere_else() {
     for engine in engines() {
         let outside = tempfile::tempdir().unwrap();
-        let target = outside.path().join("written.txt");
-        // TeX reads a path with forward slashes on every system, and
-        // \detokenize keeps a `~` of a short Windows name from expanding.
-        let target = target.display().to_string().replace('\\', "/");
-        let (output, _folder) = build(
-            &engine,
-            &format!(
-                "\\documentclass{{article}}\\begin{{document}}\\newwrite\\out\\immediate\\openout\\out={{\"\\detokenize{{{target}}}\"}}\\immediate\\write\\out{{written}}\\immediate\\closeout\\out Text\\end{{document}}"
-            ),
-        );
+        let folder = tempfile::tempdir().unwrap();
+        let main = folder.path().join("main.tex");
+        fs::write(&main, opens_a_file(&outside.path().join("written.txt"))).unwrap();
+        // As in a shared project: nothing allowed.
+        let builder = Builder::new(folder.path(), &main).unwrap();
+        let output = builder.build(&engine, &Cancel::default()).unwrap().unwrap();
         assert!(!outside.path().join("written.txt").exists(), "{engine:?}");
-        // TeX itself refused it, so the test cannot pass for another reason.
-        if matches!(engine, Engine::Latexmk(_)) {
-            let log = output.log.unwrap_or_default();
-            assert!(log.contains("I can't write on file"), "{log}");
+        match engine {
+            // TeX itself refused it, so the test cannot pass for another reason.
+            Engine::Latexmk(_) => {
+                let log = output.log.unwrap_or_default();
+                assert!(log.contains("I can't write on file"), "{log}");
+            }
+            Engine::Tectonic { .. } => {
+                assert!(output.pdf.is_none() && output.log.is_none(), "Tectonic ran");
+                assert!(
+                    output.problems[0].message.contains("Tectonic"),
+                    "{:?}",
+                    output.problems
+                );
+            }
         }
     }
+}
+
+/// Why Tectonic needs the permission: also with `--untrusted`, it writes a
+/// file that a document opens wherever its name points. If a newer Tectonic
+/// stops that, this fails, and it could build shared projects again.
+#[test]
+#[ignore = "needs LaTeX"]
+fn tectonic_lets_a_document_write_outside_its_project() {
+    let Some(engine) = engines()
+        .into_iter()
+        .find(|it| matches!(it, Engine::Tectonic { .. }))
+    else {
+        return;
+    };
+    let outside = tempfile::tempdir().unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let main = folder.path().join("main.tex");
+    fs::write(&main, opens_a_file(&outside.path().join("written.txt"))).unwrap();
+    let builder = allow_tectonic(Builder::new(folder.path(), &main).unwrap(), &engine);
+    let output = builder.build(&engine, &Cancel::default()).unwrap().unwrap();
+    assert!(output.pdf.is_some(), "{:?}", output.problems);
+    assert!(outside.path().join("written.txt").exists());
 }
 
 /// A `biber.conf` in the project could send Biber's output anywhere, so it

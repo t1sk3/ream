@@ -72,8 +72,8 @@ pub struct Settings {
     /// the project's latexmkrc.
     pub own_shell_escape: bool,
     pub own_latexmkrc: bool,
-    /// Do not let LuaLaTeX build the user's own projects, which it does
-    /// unless they say so.
+    /// Do not let LuaLaTeX or Tectonic build the user's own projects, which
+    /// they do unless the user says so.
     pub no_own_lualatex: bool,
     /// The same for shared projects, which others can change. Off again
     /// when a session starts, except in `trusted_shared` projects.
@@ -82,7 +82,8 @@ pub struct Settings {
     pub shared_lualatex: bool,
     pub trusted_shared: BTreeSet<PathBuf>,
     /// What is kept for each of the `trusted_shared` projects: shell escape,
-    /// latexmkrc and LuaLaTeX. Another shared project never gets them.
+    /// latexmkrc, and LuaLaTeX with Tectonic. Another shared project never
+    /// gets them.
     pub kept_trust: BTreeMap<PathBuf, [bool; 3]>,
     /// Project folders that others could change: shared by the user or
     /// joined, in a session, on a server or through a folder. They stay

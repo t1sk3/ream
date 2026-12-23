@@ -482,9 +482,9 @@ impl Preferences {
     }
 
     /// Shell escape and latexmkrc let a document run programs, and LuaLaTeX
-    /// lets it read and write the user's files, so they are off unless the
-    /// user allows them, apart for shared projects. LuaLaTeX is on for the
-    /// user's own projects, as it was before.
+    /// and Tectonic let it write the user's files, so they are off unless the
+    /// user allows them, apart for shared projects. LuaLaTeX and Tectonic are
+    /// on for the user's own projects, as they were before.
     fn programs_page(&self) -> SettingPage {
         let rebuild = {
             let workspace = self.workspace.clone();
@@ -508,10 +508,11 @@ impl Preferences {
             "A latexmkrc is a program that latexmk runs before building. This also lets Biber \
              read the project's biber.conf."
         );
-        let lua = tr!("Allow LuaLaTeX");
+        let lua = tr!("Allow LuaLaTeX and Tectonic");
         let lua_about = tr!(
-            "LuaLaTeX lets a document read and write any of your files while it builds, also \
-             without shell escape. Without it, documents that need LuaLaTeX do not build."
+            "LuaLaTeX and Tectonic let a document write any of your files while it builds, also \
+             without shell escape. Without this, documents that need LuaLaTeX do not build, and \
+             Tectonic builds nothing. An installed LaTeX, such as TeX Live, builds the others."
         );
         let folder = {
             let workspace = self.workspace.clone();
