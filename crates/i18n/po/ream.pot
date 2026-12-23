@@ -157,7 +157,7 @@ msgstr ""
 msgid "Try again"
 msgstr ""
 
-#: crates/app/src/chat.rs
+#: crates/app/src/chat.rs crates/app/src/workspace/git_panel.rs
 msgid "Undone"
 msgstr ""
 
@@ -1547,7 +1547,7 @@ msgstr ""
 msgid "Someone"
 msgstr ""
 
-#: crates/app/src/workspace/comments.rs
+#: crates/app/src/workspace/comments.rs crates/app/src/workspace/git_panel.rs
 msgid "just now"
 msgstr ""
 
@@ -1945,7 +1945,23 @@ msgid "Your email address"
 msgstr ""
 
 #: crates/app/src/workspace/git_panel.rs
+msgid "Name of a new branch"
+msgstr ""
+
+#: crates/app/src/workspace/git_panel.rs
 msgid "What did you change?"
+msgstr ""
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Undoing…"
+msgstr ""
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Switching…"
+msgstr ""
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Switched"
 msgstr ""
 
 #: crates/app/src/workspace/git_panel.rs
@@ -1978,6 +1994,10 @@ msgstr ""
 
 #: crates/app/src/workspace/git_panel.rs
 msgid "Open"
+msgstr ""
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "not saved"
 msgstr ""
 
 #: crates/app/src/workspace/git_panel.rs
@@ -2015,7 +2035,7 @@ msgid "Changes from elsewhere are being put together with yours. Look through th
 msgstr ""
 
 #: crates/app/src/workspace/git_panel.rs
-msgid "Some documents are not saved. Save them to see their changes here."
+msgid "Committing saves the documents that are not saved yet."
 msgstr ""
 
 #: crates/app/src/workspace/git_panel.rs
@@ -2046,9 +2066,82 @@ msgstr ""
 msgid "Pull"
 msgstr ""
 
+#: crates/app/src/workspace/git_panel.rs crates/app/src/workspace/history.rs
+msgid "History"
+msgstr ""
+
+#: crates/app/src/workspace/git_panel.rs
+#, ream-format
+msgid "Branch: {name}"
+msgstr ""
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Branches"
+msgstr ""
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Uncommit"
+msgstr ""
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Revert"
+msgstr ""
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Take this commit away. Its changes stay in the files"
+msgstr ""
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Make a new commit that takes this one back"
+msgstr ""
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Looking…"
+msgstr ""
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "in use"
+msgstr ""
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Switch"
+msgstr ""
+
+#: crates/app/src/workspace/git_panel.rs crates/creators/src/diagram.rs
+msgid "Start"
+msgstr ""
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Start a branch from here, and switch to it"
+msgstr ""
+
 #: crates/app/src/workspace/git_panel.rs
 msgid "Committing…"
 msgstr ""
+
+#. {n} is the number.
+#: crates/app/src/workspace/git_panel.rs
+#, ream-format
+msgid "{n} minute ago"
+msgid_plural "{n} minutes ago"
+msgstr[0] ""
+msgstr[1] ""
+
+#. {n} is the number.
+#: crates/app/src/workspace/git_panel.rs
+#, ream-format
+msgid "{n} hour ago"
+msgid_plural "{n} hours ago"
+msgstr[0] ""
+msgstr[1] ""
+
+#. {n} is the number.
+#: crates/app/src/workspace/git_panel.rs
+#, ream-format
+msgid "{n} day ago"
+msgid_plural "{n} days ago"
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/app/src/workspace/git_panel.rs
 #, ream-format
@@ -2093,10 +2186,6 @@ msgstr ""
 
 #: crates/app/src/workspace/history.rs
 msgid "Open a folder to keep versions of it"
-msgstr ""
-
-#: crates/app/src/workspace/history.rs
-msgid "History"
 msgstr ""
 
 #: crates/app/src/workspace/history.rs
@@ -4007,10 +4096,6 @@ msgid "State machine"
 msgstr ""
 
 #: crates/creators/src/diagram.rs
-msgid "Start"
-msgstr ""
-
-#: crates/creators/src/diagram.rs
 msgid "Do something"
 msgstr ""
 
@@ -4369,6 +4454,20 @@ msgstr ""
 
 #: crates/toolchain/src/git.rs
 msgid "There is no address to push to"
+msgstr ""
+
+#: crates/toolchain/src/git.rs
+msgid "Give the branch a name"
+msgstr ""
+
+#: crates/toolchain/src/git.rs
+#, ream-format
+msgid "{name} cannot be the name of a branch"
+msgstr ""
+
+#: crates/toolchain/src/git.rs
+#, ream-format
+msgid "Later changes build on this commit, so it cannot be undone by itself: {problem}"
 msgstr ""
 
 #: crates/toolchain/src/git.rs

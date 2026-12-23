@@ -1973,8 +1973,8 @@ fn git_shows_what_changed(cx: &mut TestAppContext) {
     fixture.update(cx, |this, window, cx| this.toggle_git(window, cx));
     fixture.finish_build(cx);
     let says = |cx: &mut TestAppContext| {
-        fixture.update(cx, |this, _, cx| {
-            this.git.as_ref().unwrap().read(cx).describe()
+        fixture.workspace.read_with(cx, |this, cx| {
+            this.git.as_ref().unwrap().read(cx).describe(cx)
         })
     };
     assert_eq!(says(cx), "nothing");
@@ -1993,6 +1993,10 @@ fn git_shows_what_changed(cx: &mut TestAppContext) {
     fixture.update(cx, |this, _, cx| this.scan_folder(cx));
     fixture.finish_build(cx);
     assert_eq!(says(cx), "a.typ b.typ");
+    // What is not saved yet shows too.
+    fixture.open("b.typ", cx);
+    fixture.type_text("x", cx);
+    assert_eq!(says(cx), "a.typ b.typ*");
 }
 
 #[gpui_kit::test]

@@ -155,7 +155,7 @@ msgstr "Naamloos"
 msgid "Try again"
 msgstr "Opnieuw proberen"
 
-#: crates/app/src/chat.rs
+#: crates/app/src/chat.rs crates/app/src/workspace/git_panel.rs
 msgid "Undone"
 msgstr "Ongedaan gemaakt"
 
@@ -1545,7 +1545,7 @@ msgstr "De opmerking is verwijderd"
 msgid "Someone"
 msgstr "Iemand"
 
-#: crates/app/src/workspace/comments.rs
+#: crates/app/src/workspace/comments.rs crates/app/src/workspace/git_panel.rs
 msgid "just now"
 msgstr "zojuist"
 
@@ -1943,8 +1943,24 @@ msgid "Your email address"
 msgstr "Je e-mailadres"
 
 #: crates/app/src/workspace/git_panel.rs
+msgid "Name of a new branch"
+msgstr "Naam van een nieuwe branch"
+
+#: crates/app/src/workspace/git_panel.rs
 msgid "What did you change?"
 msgstr "Wat heb je gewijzigd?"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Undoing…"
+msgstr "Ongedaan maken…"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Switching…"
+msgstr "Overstappen…"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Switched"
+msgstr "Overgestapt"
 
 #: crates/app/src/workspace/git_panel.rs
 msgid "Not all documents could be saved"
@@ -1977,6 +1993,10 @@ msgstr "Er is geen tekst om te vergelijken in dit bestand."
 #: crates/app/src/workspace/git_panel.rs
 msgid "Open"
 msgstr "Openen"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "not saved"
+msgstr "niet bewaard"
 
 #: crates/app/src/workspace/git_panel.rs
 #, ream-format
@@ -2013,8 +2033,8 @@ msgid "Changes from elsewhere are being put together with yours. Look through th
 msgstr "Wijzigingen van elders worden samengevoegd met de jouwe. Kijk de bestanden met een conflict na, en commit als ze goed zijn."
 
 #: crates/app/src/workspace/git_panel.rs
-msgid "Some documents are not saved. Save them to see their changes here."
-msgstr "Sommige documenten zijn niet opgeslagen. Sla ze op om hun wijzigingen hier te zien."
+msgid "Committing saves the documents that are not saved yet."
+msgstr "Committen bewaart eerst de documenten die nog niet bewaard zijn."
 
 #: crates/app/src/workspace/git_panel.rs
 msgid "Nothing changed since the last commit."
@@ -2044,9 +2064,82 @@ msgstr "Pushen"
 msgid "Pull"
 msgstr "Pullen"
 
+#: crates/app/src/workspace/git_panel.rs crates/app/src/workspace/history.rs
+msgid "History"
+msgstr "Geschiedenis"
+
+#: crates/app/src/workspace/git_panel.rs
+#, ream-format
+msgid "Branch: {name}"
+msgstr "Branch: {name}"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Branches"
+msgstr "Branches"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Uncommit"
+msgstr "Commit weghalen"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Revert"
+msgstr "Terugdraaien"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Take this commit away. Its changes stay in the files"
+msgstr "Deze commit weghalen. De wijzigingen blijven in de bestanden"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Make a new commit that takes this one back"
+msgstr "Een nieuwe commit maken die deze terugdraait"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Looking…"
+msgstr "Zoeken…"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "in use"
+msgstr "in gebruik"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Switch"
+msgstr "Overstappen"
+
+#: crates/app/src/workspace/git_panel.rs crates/creators/src/diagram.rs
+msgid "Start"
+msgstr "Begin"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Start a branch from here, and switch to it"
+msgstr "Hier een branch beginnen, en ernaar overstappen"
+
 #: crates/app/src/workspace/git_panel.rs
 msgid "Committing…"
 msgstr "Committen…"
+
+#. {n} is the number.
+#: crates/app/src/workspace/git_panel.rs
+#, ream-format
+msgid "{n} minute ago"
+msgid_plural "{n} minutes ago"
+msgstr[0] "{n} minuut geleden"
+msgstr[1] "{n} minuten geleden"
+
+#. {n} is the number.
+#: crates/app/src/workspace/git_panel.rs
+#, ream-format
+msgid "{n} hour ago"
+msgid_plural "{n} hours ago"
+msgstr[0] "{n} uur geleden"
+msgstr[1] "{n} uur geleden"
+
+#. {n} is the number.
+#: crates/app/src/workspace/git_panel.rs
+#, ream-format
+msgid "{n} day ago"
+msgid_plural "{n} days ago"
+msgstr[0] "{n} dag geleden"
+msgstr[1] "{n} dagen geleden"
 
 #: crates/app/src/workspace/git_panel.rs
 #, ream-format
@@ -2092,10 +2185,6 @@ msgstr "Geen problemen"
 #: crates/app/src/workspace/history.rs
 msgid "Open a folder to keep versions of it"
 msgstr "Open een map om er versies van te bewaren"
-
-#: crates/app/src/workspace/history.rs
-msgid "History"
-msgstr "Geschiedenis"
 
 #: crates/app/src/workspace/history.rs
 msgid "Automatic"
@@ -4005,10 +4094,6 @@ msgid "State machine"
 msgstr "Toestandsdiagram"
 
 #: crates/creators/src/diagram.rs
-msgid "Start"
-msgstr "Begin"
-
-#: crates/creators/src/diagram.rs
 msgid "Do something"
 msgstr "Iets doen"
 
@@ -4368,6 +4453,20 @@ msgstr "Er is geen branch in gebruik"
 #: crates/toolchain/src/git.rs
 msgid "There is no address to push to"
 msgstr "Er is geen adres om naartoe te pushen"
+
+#: crates/toolchain/src/git.rs
+msgid "Give the branch a name"
+msgstr "Geef de branch een naam"
+
+#: crates/toolchain/src/git.rs
+#, ream-format
+msgid "{name} cannot be the name of a branch"
+msgstr "{name} kan niet de naam van een branch zijn"
+
+#: crates/toolchain/src/git.rs
+#, ream-format
+msgid "Later changes build on this commit, so it cannot be undone by itself: {problem}"
+msgstr "Latere wijzigingen bouwen op deze commit voort, dus die kan niet los ongedaan worden gemaakt: {problem}"
 
 #: crates/toolchain/src/git.rs
 msgid "Some files changed here and elsewhere. Choose between <<<<<<< and >>>>>>> in them, and then commit"
