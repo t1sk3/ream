@@ -86,6 +86,8 @@ mod created;
 mod diagram_creator;
 mod editable;
 mod equation_creator;
+mod figure_creator;
+mod new_source;
 pub use created::{InsertCreated, KEY_CONTEXT as CREATOR_CONTEXT};
 pub use diagram_creator::{
     Deselect, Duplicate, EditText, KEY_CONTEXT as DIAGRAM_CONTEXT, NextShape, NudgeDown, NudgeLeft,
@@ -163,12 +165,14 @@ gpui_kit::actions!(
         GoToLine,
         GoToHeading,
         InsertCitation,
+        NewSource,
         InsertReference,
         ToggleOutline,
         InsertSymbol,
         InsertTable,
         InsertDiagram,
         InsertPlot,
+        InsertFigure,
         InsertEquation,
         Rename,
         NextMistake,
@@ -1505,8 +1509,16 @@ impl Workspace {
     fn new_document_in(&mut self, kind: NewDocuments, window: &mut Window, cx: &mut Context<Self>) {
         let (text, language, caret) = match kind {
             // The first one shows what Ream does.
-            NewDocuments::Typst if self.is_start_page() => (WELCOME.to_string(), "typst", None),
-            NewDocuments::Typst => (String::new(), "typst", None),
+            NewDocuments::Typst if self.is_start_page() => (
+                format!("{}{WELCOME}", start::typst_document()),
+                "typst",
+                None,
+            ),
+            NewDocuments::Typst => {
+                let text = start::typst_document();
+                let caret = text.len();
+                (text, "typst", Some(caret))
+            }
             NewDocuments::Latex => {
                 let (text, caret) = start::latex_document(&cx.global::<Settings>().name);
                 (text, "latex", Some(caret))
@@ -2467,6 +2479,7 @@ pub enum CreatedKind {
     Table,
     Diagram,
     Plot,
+    Figure,
 }
 
 impl CreatedKind {
@@ -2475,6 +2488,7 @@ impl CreatedKind {
             Self::Table => tr!("Edit table…"),
             Self::Diagram => tr!("Edit diagram…"),
             Self::Plot => tr!("Edit plot…"),
+            Self::Figure => tr!("Edit figure…"),
         }
     }
 }
@@ -2890,6 +2904,9 @@ impl Render for Workspace {
             .on_action(after_menu(cx, |this, _: &GoToHeading, window, cx| {
                 this.pick_heading(window, cx);
             }))
+            .on_action(after_menu(cx, |this, _: &NewSource, window, cx| {
+                this.ask_for_new_source(window, cx);
+            }))
             .on_action(after_menu(cx, |this, _: &InsertCitation, window, cx| {
                 this.pick_source(window, cx);
             }))
@@ -2907,6 +2924,9 @@ impl Render for Workspace {
             }))
             .on_action(after_menu(cx, |this, _: &InsertDiagram, window, cx| {
                 this.ask_for_diagram(window, cx);
+            }))
+            .on_action(after_menu(cx, |this, _: &InsertFigure, window, cx| {
+                this.ask_for_figure(window, cx);
             }))
             .on_action(after_menu(cx, |this, _: &InsertPlot, window, cx| {
                 this.ask_for_plot(window, cx);

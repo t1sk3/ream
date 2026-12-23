@@ -18,7 +18,9 @@ use gpui_kit::{
         button::{Button, ButtonVariants as _},
     },
 };
-use ream_creators::{Creator as _, Language, diagram::Diagram, plot::Plot, table::Table};
+use ream_creators::{
+    Creator as _, Language, diagram::Diagram, figure::Figure, plot::Plot, table::Table,
+};
 use ream_language::formulas::formula_at;
 
 use super::{CreatedKind, Workspace, table_creator::creator_language};
@@ -59,6 +61,7 @@ fn kind_of(opened: &ream_creators::Opened) -> Option<CreatedKind> {
         (Table::KIND, CreatedKind::Table),
         (Diagram::KIND, CreatedKind::Diagram),
         (Plot::KIND, CreatedKind::Plot),
+        (Figure::KIND, CreatedKind::Figure),
     ]
     .into_iter()
     .find_map(|(name, kind)| (opened.kind == name).then_some(kind))

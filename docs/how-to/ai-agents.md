@@ -18,7 +18,8 @@ Each agent belongs to a company or project and uses its own account; Ream never 
 
 - The agent sees the files of the open project. It can propose changes, which Ream shows as a comparison first, and you accept or reject them.
 - *Accept edits* below the input lets it change ordinary project files without asking, for this project. Commands, hidden files such as those in `.git`, and files outside of the project still ask.
-- It can build the document and look at a finished page through two tools that Ream gives it, so it can check its own work.
+- It can build the document and check its own work through tools that Ream gives it: it can look at a finished page as a picture, read the text of the built PDF, or get a copy of the PDF to open with its own tools.
+- To show it something, paste a screenshot into the input, or drag files onto the chat; they go along with your next message.
 - The plus button starts another conversation beside the current one; the robot button starts one with another agent.
 
 ## When it does not work

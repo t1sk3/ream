@@ -1363,6 +1363,14 @@ impl Workspace {
             self.open_plot_creator(&plot, language, file, window, cx);
             return Ok(());
         }
+        if opened.kind == <ream_creators::figure::Figure as ream_creators::Creator>::KIND {
+            let mut figure = opened.model::<ream_creators::figure::Figure>()?;
+            if let Some(file) = &file {
+                figure = super::figure_creator::with_full_paths(figure, file);
+            }
+            self.open_figure_creator(&figure, language, file, window, cx);
+            return Ok(());
+        }
         if opened.kind == <Diagram as ream_creators::Creator>::KIND {
             let diagram = opened.model::<Diagram>()?;
             self.open_diagram_creator(&diagram, language, file, window, cx);
