@@ -168,7 +168,7 @@ impl PackageList {
                     Err(error) => {
                         this.state = tr!(
                             "No list of packages: {error}",
-                            error = format!("{:#}", error)
+                            error = crate::problem::explain(&error)
                         )
                         .into()
                     }
@@ -209,7 +209,10 @@ impl PackageList {
                 package.name
             ),
             Ok(false) => tr!("Your document uses {name} already", name = package.name),
-            Err(error) => tr!("Not possible: {error}", error = format!("{:#}", error)),
+            Err(error) => tr!(
+                "Not possible: {error}",
+                error = crate::problem::explain(&error)
+            ),
         }
         .into();
         cx.notify();
@@ -342,7 +345,10 @@ impl FontList {
         self.state = match result {
             Ok(true) => tr!("Your document now uses {family}", family = family),
             Ok(false) => tr!("Your document uses {family} already", family = family),
-            Err(error) => tr!("Not possible: {error}", error = format!("{:#}", error)),
+            Err(error) => tr!(
+                "Not possible: {error}",
+                error = crate::problem::explain(&error)
+            ),
         }
         .into();
         cx.notify();
@@ -374,7 +380,11 @@ impl FontList {
                         "Added {n} files to the project"
                     )
                     .into(),
-                    Err(error) => tr!("Not added: {error}", error = format!("{:#}", error)).into(),
+                    Err(error) => tr!(
+                        "Not added: {error}",
+                        error = crate::problem::explain(&error)
+                    )
+                    .into(),
                 };
                 this.look(cx);
                 cx.notify();

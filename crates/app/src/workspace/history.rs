@@ -93,12 +93,15 @@ impl Workspace {
                     let work = async move { History::new(&folder).export(&path) };
                     match cx.background_spawn(work).await {
                         Ok(()) => tr!("The backup is in {shown}", shown = shown),
-                        Err(error) => tr!("Could not export: {error}", error = error),
+                        Err(error) => tr!(
+                            "Could not export: {error}",
+                            error = crate::problem::explain(&error)
+                        ),
                     }
                 }
                 Ok(Err(error)) => tr!(
                     "Cannot show the file dialog: {error}",
-                    error = format!("{:#}", error)
+                    error = crate::problem::explain(&error)
                 ),
                 _ => return,
             };
@@ -161,7 +164,11 @@ impl HistoryPanel {
         match self.history.versions() {
             Ok(versions) => self.versions = versions,
             Err(error) => {
-                self.problem = tr!("Cannot read the history: {error}", error = error).into()
+                self.problem = tr!(
+                    "Cannot read the history: {error}",
+                    error = crate::problem::explain(&error)
+                )
+                .into()
             }
         }
     }
@@ -178,7 +185,10 @@ impl HistoryPanel {
                 self.name.update(cx, |it, cx| it.set_value("", window, cx));
                 self.problem = SharedString::default();
             }
-            Err(error) => self.problem = tr!("Not kept: {error}", error = error).into(),
+            Err(error) => {
+                self.problem =
+                    tr!("Not kept: {error}", error = crate::problem::explain(&error)).into()
+            }
         }
         self.reload();
         cx.notify();
@@ -247,7 +257,11 @@ impl HistoryPanel {
             ream_project::manage::move_to_trash(&self.folder.clone().join(&name))
         };
         if let Err(error) = result {
-            self.problem = tr!("Not restored: {error}", error = error).into();
+            self.problem = tr!(
+                "Not restored: {error}",
+                error = crate::problem::explain(&error)
+            )
+            .into();
         }
         self.after_change(window, cx);
     }
@@ -273,14 +287,24 @@ impl HistoryPanel {
                 }
                 window.close_dialog(cx);
             }
-            Err(error) => self.problem = tr!("Not restored: {error}", error = error).into(),
+            Err(error) => {
+                self.problem = tr!(
+                    "Not restored: {error}",
+                    error = crate::problem::explain(&error)
+                )
+                .into()
+            }
         }
         self.after_change(window, cx);
     }
 
     fn remove(&mut self, id: String, cx: &mut Context<Self>) {
         if let Err(error) = self.history.remove(&id) {
-            self.problem = tr!("Not removed: {error}", error = error).into();
+            self.problem = tr!(
+                "Not removed: {error}",
+                error = crate::problem::explain(&error)
+            )
+            .into();
         }
         if self
             .comparison

@@ -322,8 +322,11 @@ impl Workspace {
             Pick::New(entry) => match self.import_source(entry, window, cx) {
                 Ok(key) => (key, true),
                 Err(error) => {
-                    self.status =
-                        tr!("Not inserted: {error}", error = format!("{:#}", error)).into();
+                    self.status = tr!(
+                        "Not inserted: {error}",
+                        error = crate::problem::explain(&error)
+                    )
+                    .into();
                     return cx.notify();
                 }
             },

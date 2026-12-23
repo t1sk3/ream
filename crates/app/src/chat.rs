@@ -473,7 +473,7 @@ impl Chat {
                         Err(error) => {
                             this.problem = tr!(
                                 "No earlier conversations: {error}",
-                                error = format!("{:#}", error)
+                                error = crate::problem::explain(&error)
                             )
                             .into();
                         }
@@ -527,7 +527,7 @@ impl Chat {
                     this.open_session(window, cx);
                     this.problem = tr!(
                         "Could not open the conversation: {error}",
-                        error = format!("{:#}", error)
+                        error = crate::problem::explain(&error)
                     )
                     .into();
                 }
@@ -546,8 +546,11 @@ impl Chat {
             this.update_in(cx, |this, window, cx| match answer {
                 Ok(_) => this.open_session(window, cx),
                 Err(error) => {
-                    this.problem =
-                        tr!("Could not log in: {error}", error = format!("{:#}", error)).into();
+                    this.problem = tr!(
+                        "Could not log in: {error}",
+                        error = crate::problem::explain(&error)
+                    )
+                    .into();
                     this.state = State::Login(this.login_methods.clone());
                     cx.notify();
                 }
@@ -805,7 +808,7 @@ impl Chat {
             }
             Err(error) => Some(tr!(
                 "Something went wrong: {error}",
-                error = format!("{:#}", error)
+                error = crate::problem::explain(&error)
             )),
         };
         self.conversation.entries.extend(note.map(Entry::Note));
@@ -1136,7 +1139,11 @@ impl Chat {
                         true
                     }
                     Ok(Err(error)) => {
-                        self.problem = tr!("Not changed: {error}", error = error).into();
+                        self.problem = tr!(
+                            "Not changed: {error}",
+                            error = crate::problem::explain(&error)
+                        )
+                        .into();
                         reply.refuse(&error.to_string());
                         false
                     }

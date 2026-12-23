@@ -61,7 +61,11 @@ impl Workspace {
                         let Ok(Err(error)) = result else {
                             return true;
                         };
-                        *problem.borrow_mut() = tr!("Not possible: {error}", error = error).into();
+                        *problem.borrow_mut() = tr!(
+                            "Not possible: {error}",
+                            error = crate::problem::explain(&error)
+                        )
+                        .into();
                         window.refresh();
                         false
                     }
@@ -210,7 +214,7 @@ impl Workspace {
                         this.status = tr!(
                             "Could not move {path} to the trash: {error}",
                             path = name_of(&path),
-                            error = error
+                            error = crate::problem::explain(&error)
                         )
                         .into();
                     }

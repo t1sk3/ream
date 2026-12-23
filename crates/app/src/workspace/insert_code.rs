@@ -121,7 +121,7 @@ impl Workspace {
             self.status = tr!(
                 "Your document needs the package {package}: {error}",
                 package = package,
-                error = format!("{:#}", error)
+                error = crate::problem::explain(&error)
             )
             .into();
         }

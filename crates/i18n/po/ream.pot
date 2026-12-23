@@ -702,6 +702,95 @@ msgstr ""
 msgid "No program here prints PDF files"
 msgstr ""
 
+#: crates/app/src/problem.rs
+msgid "The file or folder does not exist"
+msgstr ""
+
+#: crates/app/src/problem.rs
+msgid "You have no permission for this file or folder"
+msgstr ""
+
+#: crates/app/src/problem.rs
+msgid "There is already a file or folder with that name"
+msgstr ""
+
+#: crates/app/src/problem.rs
+msgid "The disk is full"
+msgstr ""
+
+#: crates/app/src/problem.rs
+msgid "The disk can only be read, not written"
+msgstr ""
+
+#: crates/app/src/problem.rs
+msgid "The folder is not empty"
+msgstr ""
+
+#: crates/app/src/problem.rs
+msgid "This is a folder, not a file"
+msgstr ""
+
+#: crates/app/src/problem.rs
+msgid "This is a file, not a folder"
+msgstr ""
+
+#: crates/app/src/problem.rs
+msgid "The name is too long or has signs that are not allowed here"
+msgstr ""
+
+#: crates/app/src/problem.rs
+msgid "The file is too large"
+msgstr ""
+
+#: crates/app/src/problem.rs
+msgid "Another program is using the file"
+msgstr ""
+
+#: crates/app/src/problem.rs
+msgid "The connection failed. Are you online?"
+msgstr ""
+
+#: crates/app/src/problem.rs
+msgid "There was no answer in time"
+msgstr ""
+
+#: crates/app/src/problem.rs
+msgid "There is not enough memory"
+msgstr ""
+
+#: crates/app/src/problem.rs
+#, ream-format
+msgid "The server does not have it ({code})"
+msgstr ""
+
+#: crates/app/src/problem.rs
+#, ream-format
+msgid "The server does not allow it ({code})"
+msgstr ""
+
+#: crates/app/src/problem.rs
+#, ream-format
+msgid "The server is busy. Try again later ({code})"
+msgstr ""
+
+#: crates/app/src/problem.rs
+#, ream-format
+msgid "The server has a problem. Try again later ({code})"
+msgstr ""
+
+#: crates/app/src/problem.rs
+#, ream-format
+msgid "The server answered with {code}"
+msgstr ""
+
+#: crates/app/src/problem.rs
+msgid "The server cannot be found. Are you online?"
+msgstr ""
+
+#: crates/app/src/problem.rs
+msgid "The connection could not be made safe"
+msgstr ""
+
 #: crates/app/src/session.rs
 msgid "The server gave no useful answer"
 msgstr ""

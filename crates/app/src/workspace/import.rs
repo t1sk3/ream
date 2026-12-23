@@ -77,9 +77,11 @@ impl Workspace {
                 let result = files.and_then(|files| this.import_files(&files, window, cx));
                 this.status = match result {
                     Ok(message) => message.into(),
-                    Err(error) => {
-                        tr!("Nothing imported: {error}", error = format!("{:#}", error)).into()
-                    }
+                    Err(error) => tr!(
+                        "Nothing imported: {error}",
+                        error = crate::problem::explain(&error)
+                    )
+                    .into(),
                 };
                 cx.notify();
             })

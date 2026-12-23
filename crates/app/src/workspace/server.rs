@@ -111,7 +111,7 @@ impl Workspace {
             self.returning = None;
             self.status = tr!(
                 "Cannot go to the server: {error}",
-                error = format!("{:#}", error)
+                error = crate::problem::explain(&error)
             )
             .into();
             cx.notify();
@@ -289,9 +289,11 @@ impl SharingPanel {
                         match result {
                             Ok(()) => window.close_dialog(cx),
                             Err(error) => {
-                                this.problem =
-                                    tr!("Not possible: {error}", error = format!("{:#}", error))
-                                        .into()
+                                this.problem = tr!(
+                                    "Not possible: {error}",
+                                    error = crate::problem::explain(&error)
+                                )
+                                .into()
                             }
                         }
                         cx.notify();
