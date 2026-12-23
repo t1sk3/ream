@@ -2636,3 +2636,24 @@ fn changes_by_other_programs_are_built(cx: &mut TestAppContext) {
     });
     assert_eq!(problems(cx), 0);
 }
+
+#[gpui_kit::test]
+fn programs_are_allowed_by_the_settings_for_own_projects(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("main.tex", "\\documentclass{article}")], cx);
+    let trust = |cx: &mut TestAppContext| fixture.update(cx, |this, _, cx| this.trust(cx));
+    assert_eq!(trust(cx), Trust::default());
+    cx.update(|cx| {
+        Settings::update(cx, |it| {
+            it.own_latexmkrc = true;
+            // Not for the user's own projects.
+            it.shared_shell_escape = true;
+        })
+    });
+    assert_eq!(
+        trust(cx),
+        Trust {
+            shell_escape: false,
+            latexmkrc: true
+        }
+    );
+}

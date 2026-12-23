@@ -122,6 +122,10 @@ impl Workspace {
             _subscriptions: subscriptions,
         });
         self.session_problem = None;
+        // Others can change a shared project, so letting LaTeX run programs
+        // in it is asked for again, unless the user keeps it for this one.
+        let folder = self.folder.clone();
+        Settings::update(cx, |it| it.begin_session(folder.as_deref()));
         if let Some(returning) = &mut self.returning {
             returning.stop_waiting();
         }

@@ -68,6 +68,15 @@ pub struct Settings {
     /// Save shortly after each change.
     pub autosave: bool,
     pub new_documents: NewDocuments,
+    /// Let LaTeX run programs in the user's own projects: shell escape and
+    /// the project's latexmkrc.
+    pub own_shell_escape: bool,
+    pub own_latexmkrc: bool,
+    /// The same for shared projects, which others can change. Off again
+    /// when a session starts, except in `trusted_shared` projects.
+    pub shared_shell_escape: bool,
+    pub shared_latexmkrc: bool,
+    pub trusted_shared: BTreeSet<PathBuf>,
     pub hide_outline: bool,
     pub no_spelling: bool,
     pub no_grammar: bool,
@@ -115,6 +124,15 @@ pub struct ServerProject {
 impl Global for Settings {}
 
 impl Settings {
+    /// Running programs in a shared project is off again for each session,
+    /// unless the user keeps it for this project.
+    pub fn begin_session(&mut self, folder: Option<&Path>) {
+        if !folder.is_some_and(|it| self.trusted_shared.contains(it)) {
+            self.shared_shell_escape = false;
+            self.shared_latexmkrc = false;
+        }
+    }
+
     /// The file in the user's configuration folder.
     pub fn default_path() -> Option<PathBuf> {
         Some(dirs::config_dir()?.join("ream").join("settings.json"))
@@ -267,5 +285,23 @@ mod tests {
             Appearance::System
         );
         assert!(path.with_extension("json.bad").exists());
+    }
+
+    #[test]
+    fn programs_in_shared_projects_are_allowed_per_session() {
+        let mut settings = Settings {
+            own_shell_escape: true,
+            shared_shell_escape: true,
+            shared_latexmkrc: true,
+            ..Settings::default()
+        };
+        let kept = Path::new("/kept");
+        settings.trusted_shared.insert(kept.to_path_buf());
+        settings.begin_session(Some(kept));
+        assert!(settings.shared_shell_escape && settings.shared_latexmkrc);
+        settings.begin_session(Some(Path::new("/other")));
+        assert!(!settings.shared_shell_escape && !settings.shared_latexmkrc);
+        // The user's own projects keep what they allowed.
+        assert!(settings.own_shell_escape);
     }
 }

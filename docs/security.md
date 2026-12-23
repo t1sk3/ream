@@ -7,7 +7,7 @@ Some easy checks still apply to everything that others send, so that a mistake o
 - File names stay inside the project: no `..`, no absolute paths, no hidden files or folders such as `.git`, and no names that Windows reserves.
 - Nothing is written through a link, which could lead out of the project.
 - Files have a size limit, and so does every message.
-- Nothing that arrives is run: LaTeX builds without shell escape, `latexmkrc` files are only read for the engine, and Typst cannot run programs.
+- Nothing that arrives is run: LaTeX builds without shell escape, `latexmkrc` files are only read for the engine, and Typst cannot run programs. *Settings → Running programs* can allow shell escape or `latexmkrc` for shared projects too; that lets everyone in the session run programs on your computer, so both are off again when a new session starts, unless you keep them for that project. A settings file inside a project cannot switch them on.
 
 The code is in `crates/collab` and `crates/node`. Report weaknesses as described in [SECURITY.md](../SECURITY.md).
 

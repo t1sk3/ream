@@ -661,6 +661,18 @@ msgstr ""
 msgid "Built in {seconds} s"
 msgstr ""
 
+#: crates/app/src/preview.rs
+msgid "Shell escape and latexmkrc allowed"
+msgstr ""
+
+#: crates/app/src/preview.rs
+msgid "Shell escape allowed"
+msgstr ""
+
+#: crates/app/src/preview.rs
+msgid "latexmkrc allowed"
+msgstr ""
+
 #: crates/app/src/print.rs
 msgid "Printing needs CUPS, which is not there"
 msgstr ""
@@ -2252,6 +2264,50 @@ msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
 msgid "Whether to ask about downloading a language server."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Allow shell escape"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Lets packages such as minted run programs while building, through \\write18."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Use the project's latexmkrc"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "A latexmkrc is a program that latexmk runs before building."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Running programs"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Your own projects"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "LaTeX documents cannot run programs on this computer unless you allow it here. Allow it only for documents you trust."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Shared projects"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Anyone in the session can change a shared project. Allowing these lets every one of them run programs on this computer, with your rights. They are off again when a new session starts."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Keep for this project"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Keeps the two above as they are for the open project in later sessions."
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs

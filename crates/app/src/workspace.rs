@@ -36,7 +36,7 @@ use ream_project::{Entry, TextFile, Unsaved, scan};
 use ream_toolchain::{Tool, Versions, updates};
 use ream_typeset::{
     Place, Problem,
-    latex::{missing_file, needs_biber, root_comment},
+    latex::{Trust, missing_file, needs_biber, root_comment},
     missing_font, pictures,
 };
 
@@ -1175,7 +1175,25 @@ impl Workspace {
                 (document.place(), document.text(cx))
             })
             .collect();
-        preview.update(cx, |preview, cx| preview.refresh(open, cx));
+        let trust = self.trust(cx);
+        preview.update(cx, |preview, cx| preview.refresh(open, trust, cx));
+    }
+
+    /// What the user allows LaTeX to run here: the settings for shared
+    /// projects during a session, else those for their own.
+    fn trust(&self, cx: &App) -> Trust {
+        let settings = cx.global::<Settings>();
+        if self.session.is_some() {
+            Trust {
+                shell_escape: settings.shared_shell_escape,
+                latexmkrc: settings.shared_latexmkrc,
+            }
+        } else {
+            Trust {
+                shell_escape: settings.own_shell_escape,
+                latexmkrc: settings.own_latexmkrc,
+            }
+        }
     }
 
     /// Shows changes in files that are not open, such as images.

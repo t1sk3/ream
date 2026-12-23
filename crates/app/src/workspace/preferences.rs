@@ -480,6 +480,87 @@ impl Preferences {
             )
     }
 
+    /// Shell escape and latexmkrc let a document run programs, so they are
+    /// off unless the user allows them, apart for shared projects.
+    fn programs_page(&self) -> SettingPage {
+        let rebuild = {
+            let workspace = self.workspace.clone();
+            move |cx: &mut App| {
+                workspace
+                    .update(cx, |it, cx| it.refresh_previews(true, |_| true, cx))
+                    .ok();
+            }
+        };
+        let shell = tr!("Allow shell escape");
+        let shell_about =
+            tr!("Lets packages such as minted run programs while building, through \\write18.");
+        let rc = tr!("Use the project's latexmkrc");
+        let rc_about = tr!("A latexmkrc is a program that latexmk runs before building.");
+        let folder = {
+            let workspace = self.workspace.clone();
+            move |cx: &App| {
+                workspace
+                    .upgrade()
+                    .and_then(|it| it.read(cx).folder.clone())
+            }
+        };
+        let keep = {
+            let shown = folder.clone();
+            let rebuild = rebuild.clone();
+            SettingField::switch(
+                move |cx| {
+                    shown(cx).is_some_and(|it| cx.global::<Settings>().trusted_shared.contains(&it))
+                },
+                move |is_on, cx| {
+                    let Some(project) = folder(cx) else {
+                        return;
+                    };
+                    Settings::update(cx, |it| {
+                        if is_on {
+                            it.trusted_shared.insert(project);
+                        } else {
+                            it.trusted_shared.remove(&project);
+                        }
+                    });
+                    rebuild(cx);
+                },
+            )
+        };
+        SettingPage::new(tr!("Running programs"))
+            .group(
+                SettingGroup::new()
+                    .title(tr!("Your own projects"))
+                    .description(tr!(
+                        "LaTeX documents cannot run programs on this computer unless you allow it \
+                         here. Allow it only for documents you trust."
+                    ))
+                    .items([
+                        SettingItem::new(shell, switch(|it| &mut it.own_shell_escape, false, rebuild.clone()))
+                            .description(shell_about),
+                        SettingItem::new(rc, switch(|it| &mut it.own_latexmkrc, false, rebuild.clone()))
+                            .description(rc_about),
+                    ]),
+            )
+            .group(
+                SettingGroup::new()
+                    .title(tr!("Shared projects"))
+                    .description(tr!(
+                        "Anyone in the session can change a shared project. Allowing these lets \
+                         every one of them run programs on this computer, with your rights. They \
+                         are off again when a new session starts."
+                    ))
+                    .items([
+                        SettingItem::new(shell, switch(|it| &mut it.shared_shell_escape, false, rebuild.clone()))
+                            .description(shell_about),
+                        SettingItem::new(rc, switch(|it| &mut it.shared_latexmkrc, false, rebuild))
+                            .description(rc_about),
+                        SettingItem::new(tr!("Keep for this project"), keep).description(tr!(
+                            "Keeps the two above as they are for the open project in later sessions."
+                        )),
+                    ]),
+            )
+    }
+
     fn updates_page() -> SettingPage {
         SettingPage::new(tr!("Updates")).group(
             SettingGroup::new().items([SettingItem::new(
@@ -556,6 +637,7 @@ impl Render for Preferences {
                         self.writing_page(),
                         shortcuts,
                         Self::sharing_page(),
+                        self.programs_page(),
                         Self::updates_page(),
                     ]),
             )
