@@ -13,10 +13,11 @@ on:
 permissions:
   contents: read
 
-# A newer push replaces the run of an older one.
+# A newer push to a pull request replaces the run of an older one. Runs on
+# master all finish: they save the build cache that pull requests start from.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
