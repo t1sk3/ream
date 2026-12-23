@@ -2591,3 +2591,48 @@ fn new_documents_can_start_in_latex(cx: &mut TestAppContext) {
     });
     assert_eq!(newest(cx).0.extension().unwrap(), "typ");
 }
+
+#[gpui_kit::test]
+fn changes_by_other_programs_are_built(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(
+        &[("main.typ", "#include \"part.typ\""), ("part.typ", "fine")],
+        cx,
+    );
+    fixture.open("main.typ", cx);
+    fixture.finish_build(cx);
+    let problems = |cx: &mut TestAppContext| {
+        fixture.update(cx, |this, _, cx| {
+            let preview = this.active_preview(cx).unwrap();
+            preview.read(cx).problems.len()
+        })
+    };
+    assert_eq!(problems(cx), 0);
+    let folder = fixture.folder.path().canonicalize().unwrap();
+
+    // A file that is not open.
+    fs::write(folder.join("part.typ"), "#wrong").unwrap();
+    let changes = watch::Changes {
+        paths: vec![folder.join("part.typ")],
+        came_or_went: false,
+    };
+    fixture.update(cx, |this, window, cx| {
+        this.take_outside_changes(changes, window, cx)
+    });
+    fixture.finish_build(cx);
+    assert_eq!(problems(cx), 1);
+
+    // The open file, which shows the new text.
+    fs::write(folder.join("main.typ"), "Just text").unwrap();
+    let changes = watch::Changes {
+        paths: vec![folder.join("main.typ")],
+        came_or_went: false,
+    };
+    fixture.update(cx, |this, window, cx| {
+        this.take_outside_changes(changes, window, cx)
+    });
+    fixture.finish_build(cx);
+    fixture.update(cx, |this, _, cx| {
+        assert_eq!(this.documents[0].document.read(cx).text(cx), "Just text");
+    });
+    assert_eq!(problems(cx), 0);
+}

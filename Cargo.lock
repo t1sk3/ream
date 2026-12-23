@@ -10681,6 +10681,7 @@ dependencies = [
  "gpui-kit",
  "image",
  "lsp-types",
+ "notify",
  "ream-agents",
  "ream-collab",
  "ream-i18n",

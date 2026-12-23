@@ -227,6 +227,15 @@ impl Document {
         cx.notify();
     }
 
+    /// Whether the file is no longer what Ream saved or read last.
+    pub fn differs_from_saved(&mut self) -> bool {
+        let saved = &self.saved;
+        self.file
+            .as_mut()
+            .map(TextFile::read)
+            .is_some_and(|disk| disk.is_ok_and(|disk| disk != *saved))
+    }
+
     /// Whether saving would overwrite a change made by another program.
     pub fn conflicts_with_disk(&mut self, cx: &App) -> bool {
         let Some(Ok(disk)) = self.file.as_mut().map(TextFile::read) else {

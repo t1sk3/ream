@@ -80,6 +80,7 @@ mod preferences;
 mod printing;
 mod recent;
 mod rename;
+mod watch;
 pub use mailbox::SealedProject;
 mod server;
 mod session_chat;
@@ -231,6 +232,8 @@ pub struct Workspace {
     /// A newer Ream that is out.
     newer: Option<ream_toolchain::updates::Newer>,
     scanning: Task<()>,
+    /// Changes other programs make in the folder.
+    watch: Option<watch::Watch>,
     /// A question about unsaved changes is on screen.
     asking: bool,
     /// Has the focus when nothing else does, because shortcuts need one.
@@ -315,6 +318,7 @@ impl Workspace {
             crash: None,
             newer: None,
             scanning: Task::ready(()),
+            watch: None,
             asking: false,
             focus,
             panes: Panes::new(cx),
@@ -973,6 +977,7 @@ impl Workspace {
         self.git = None;
         self.attach_language_servers(cx);
         self.scan_folder(cx);
+        self.watch_folder(window, cx);
         // Shows the preview again.
         self.activate(0, window, cx);
     }
