@@ -81,6 +81,10 @@ pub(super) struct TableCreator {
     fills: Vec<Fill>,
     lines: Lines,
     long: bool,
+    /// Every option, and the code beside the preview.
+    advanced: bool,
+    /// The code as it will be written, in the document's language.
+    code: SharedString,
     /// The cell with the caret, which merging and colours are for.
     current: Option<(usize, usize)>,
     notes: Entity<InputState>,
@@ -135,6 +139,8 @@ impl TableCreator {
             fills: table.fills.clone(),
             lines: table.lines,
             long: table.long,
+            advanced: is_advanced(table),
+            code: SharedString::default(),
             current: None,
             notes,
             caption,
@@ -419,7 +425,8 @@ impl TableCreator {
         self.align[column] = match self.align[column] {
             Align::Left => Align::Center,
             Align::Center => Align::Right,
-            Align::Right => Align::Decimal,
+            Align::Right if self.advanced => Align::Decimal,
+            Align::Right => Align::Left,
             Align::Decimal => Align::Left,
         };
         self.refresh(cx);
@@ -488,7 +495,9 @@ impl TableCreator {
     /// LaTeX code says the same with the same lines.
     fn show_preview(&mut self, cx: &mut Context<Self>) {
         let table = self.table(cx);
-        self.lost = table.write(self.language).lost;
+        let written = table.write(self.language);
+        self.lost = written.lost;
+        self.code = written.text.into();
         let code = table.write(Language::Typst).text;
         let main = env::temp_dir().join("ream-table-preview.typ");
         if self.compiler.is_none() {
@@ -507,6 +516,17 @@ impl TableCreator {
             self.preview = Some(to_image(image));
         }
     }
+}
+
+/// Whether the table needs more than the simple options.
+fn is_advanced(table: &Table) -> bool {
+    !table.spans.is_empty()
+        || !table.fills.is_empty()
+        || table.lines != Lines::default()
+        || table.widths.iter().any(Option::is_some)
+        || !table.notes.is_empty()
+        || table.long
+        || table.align.contains(&Align::Decimal)
 }
 
 /// A width as typed, with a point or a comma.
@@ -533,6 +553,7 @@ impl Render for TableCreator {
         let theme = cx.theme();
         let (muted, warning, danger) = (theme.muted_foreground, theme.warning, theme.danger);
         let header_background = theme.muted;
+        let (border, mono) = (theme.border, theme.mono_font_family.clone());
         let (rows, columns) = (self.cells.len(), self.columns());
 
         let aligns = (0..columns).map(|column| {
@@ -642,37 +663,46 @@ impl Render for TableCreator {
                 cx,
                 |this, window, cx| this.import(window, cx),
             ))
-            .child(button(
-                "lines",
-                match self.lines {
-                    Lines::Booktabs => tr!("Lines above and below"),
-                    Lines::Grid => tr!("Lines around every cell"),
-                    Lines::None => tr!("No lines"),
-                },
-                true,
-                cx,
-                |this, _, cx| {
-                    this.lines = match this.lines {
-                        Lines::Booktabs => Lines::Grid,
-                        Lines::Grid => Lines::None,
-                        Lines::None => Lines::Booktabs,
-                    };
-                    this.refresh(cx);
-                },
-            ))
             .child(
-                button(
-                    "long",
-                    tr!("Over several pages"),
+                button("advanced", tr!("More options"), true, cx, |this, _, cx| {
+                    this.advanced = !this.advanced;
+                    cx.notify();
+                })
+                .selected(self.advanced),
+            )
+            .when(self.advanced, |it| {
+                it.child(button(
+                    "lines",
+                    match self.lines {
+                        Lines::Booktabs => tr!("Lines above and below"),
+                        Lines::Grid => tr!("Lines around every cell"),
+                        Lines::None => tr!("No lines"),
+                    },
                     true,
                     cx,
                     |this, _, cx| {
-                        this.long = !this.long;
+                        this.lines = match this.lines {
+                            Lines::Booktabs => Lines::Grid,
+                            Lines::Grid => Lines::None,
+                            Lines::None => Lines::Booktabs,
+                        };
                         this.refresh(cx);
                     },
+                ))
+                .child(
+                    button(
+                        "long",
+                        tr!("Over several pages"),
+                        true,
+                        cx,
+                        |this, _, cx| {
+                            this.long = !this.long;
+                            this.refresh(cx);
+                        },
+                    )
+                    .selected(self.long),
                 )
-                .selected(self.long),
-            );
+            });
 
         let current = self.current_cell();
         let has_cell = current.is_some();
@@ -755,7 +785,7 @@ impl Render for TableCreator {
             .flex_col()
             .gap_2()
             .child(buttons)
-            .child(cell_buttons)
+            .when(self.advanced, |it| it.child(cell_buttons))
             .child(
                 div()
                     .id("table-grid")
@@ -766,7 +796,9 @@ impl Render for TableCreator {
                     .flex_col()
                     .gap_1()
                     .child(div().flex().gap_1().children(aligns))
-                    .child(div().flex().gap_1().children(widths))
+                    .when(self.advanced, |it| {
+                        it.child(div().flex().gap_1().children(widths))
+                    })
                     .children(grid.collect::<Vec<_>>()),
             )
             .child(div().text_xs().text_color(muted).child(tr!(
@@ -774,18 +806,47 @@ impl Render for TableCreator {
             )))
             .child(field(tr!("Caption"), &self.caption))
             .child(field(tr!("Label"), &self.label))
-            .child(field(tr!("Notes"), &self.notes))
+            .when(self.advanced, |it| {
+                it.child(field(tr!("Notes"), &self.notes))
+            })
             .child(
                 div()
-                    .id("table-preview")
-                    .max_h(px(240.))
-                    .overflow_scroll()
                     .flex()
-                    .justify_center()
-                    .p_2()
-                    .bg(gpui_kit::white())
-                    .rounded_md()
-                    .children(self.preview.clone().map(|it| img(it).max_w_full())),
+                    .gap_2()
+                    .child(
+                        div()
+                            .id("table-preview")
+                            .flex_1()
+                            .max_h(px(240.))
+                            .overflow_scroll()
+                            .flex()
+                            .justify_center()
+                            .p_2()
+                            .bg(gpui_kit::white())
+                            .rounded_md()
+                            .children(self.preview.clone().map(|it| img(it).max_w_full())),
+                    )
+                    .when(self.advanced, |it| {
+                        it.child(
+                            div()
+                                .id("table-code")
+                                .flex_1()
+                                .max_h(px(240.))
+                                .overflow_scroll()
+                                .p_2()
+                                .rounded_md()
+                                .border_1()
+                                .border_color(border)
+                                .font_family(mono)
+                                .text_xs()
+                                .whitespace_nowrap()
+                                .children(
+                                    self.code.lines().map(|line| {
+                                        div().child(SharedString::from(line.to_owned()))
+                                    }),
+                                ),
+                        )
+                    }),
             )
             .children(
                 self.lost
@@ -1243,6 +1304,19 @@ fn relative(from: &Path, to: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tables_with_more_open_with_more_options() {
+        let mut table = Table::new(2, 2);
+        assert!(!is_advanced(&table));
+        table.align = vec![Align::Right];
+        assert!(!is_advanced(&table));
+        table.align = vec![Align::Decimal];
+        assert!(is_advanced(&table));
+        table = Table::new(2, 2);
+        table.widths = vec![None, Some(2.0)];
+        assert!(is_advanced(&table));
+    }
 
     #[test]
     fn names_come_from_the_label_or_the_caption() {

@@ -3049,6 +3049,10 @@ msgid "Import CSV…"
 msgstr "CSV importeren…"
 
 #: crates/app/src/workspace/table_creator.rs
+msgid "More options"
+msgstr "Meer opties"
+
+#: crates/app/src/workspace/table_creator.rs
 msgid "Lines above and below"
 msgstr "Lijnen boven en onder"
 
