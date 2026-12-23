@@ -72,7 +72,7 @@ Settings are under *File → Settings…*, or Ctrl+, (*Ream → Settings…* on 
 | Ctrl+, | Settings: themes, sizes, spelling and your own shortcuts |
 | Ctrl+Shift+N | Start a project from a template |
 | Ctrl+Shift+Y | Insert a symbol or a part of a formula |
-| Ctrl+Shift+E, Ctrl+Shift+T | Insert a numbered equation, insert a table |
+| Ctrl+Shift+E, Ctrl+Shift+T | Insert an equation, insert a table |
 | F8, Shift+F8 | Go to the next or previous problem |
 | F6, Shift+F6 | Next or previous part of the window, such as from the text to the preview. Tab goes on from there |
 | Ctrl+Tab, Ctrl+Shift+Tab | Next or previous tab |
@@ -205,6 +205,18 @@ To change a table later, right-click the line that includes it, or its file in t
 A formula goes between dollar signs, such as `$x^2$`, written as in the document's language. "Tidy up" puts each shape below the ones that lead to it, and next to the shapes it is joined to; arrows that lead back, as in the loop of a flowchart, are left out of that.
 
 "More options" adds thick lines, dashed and dotted arrows, the exact place of a shape in steps of the grid, and the distances between those steps, with the code beside the preview. "To front" and "To back" choose which of two shapes that overlap is drawn on top. In LaTeX the diagram is drawn with TikZ, in Typst with the package Fletcher. "Insert" writes it to a file of its own, such as `created/diagrams/how-it-goes.tex`, and includes it at the caret, as for tables. To change it later, right-click the line that includes it, or its file, and choose "Edit diagram…".
+
+### Plots
+
+*Insert → Plot…* starts with the formula `x^2`. Type another, such as `2x^2 + sin(x)`, and the range of x it is drawn over. Formulas know x, pi, e, the signs + - * / ^ and brackets, and the functions sin, cos, tan, asin, acos, atan, exp, ln, log (base 10), sqrt and abs; angles are in radians. "Add data from a file…" plots the first two columns of a CSV file, or counts the values of its only column; the buttons below choose other columns. If the first row names the columns, they name the axes. Each series is drawn as a line, points, both, bars, or a histogram, and gets a name in the legend if you give it one. The title and the names of the axes take formulas between dollar signs.
+
+"More options" adds logarithmic axes, the range of each axis, the size of the plot, a colour per series, error bars from a column, and the code beside the preview. LaTeX draws the plot with pgfplots, Typst with the package Lilaq. Data files are read when the document compiles, so the plot follows when they change, also without Ream. "Insert" writes the plot to `created/plots`, as for tables, and "Edit plot…" opens it again.
+
+### Equations
+
+*Insert → Equation…* (Ctrl+Shift+E) shows the formula you are writing as it will look. Click a symbol to put it at the caret, or a template, such as a fraction, to put what you selected in its first place; Tab goes on to the next empty place. "Matrix" puts in a matrix of the size you choose, and "Steps lined up at =" a derivation whose lines line up at their equals signs. What you write is the document's own code, so the equation reads the same as one typed by hand, and selected text opens in the editor to be changed.
+
+Choose whether the equation goes in the line of text, on a line of its own, or on its own line with a number and a label to refer to it by. Ream adds the packages it needs, such as amssymb for `\mathbb`, to the preamble.
 
 ### Images and other files
 

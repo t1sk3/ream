@@ -725,7 +725,7 @@ fn latex_text(text: &str) -> String {
 /// Text in which formulas between dollars stay as they are, written in
 /// the language of the document; the rest is escaped. A lone dollar is
 /// text.
-fn with_formulas(line: &str, escape: fn(&str) -> String) -> String {
+pub(crate) fn with_formulas(line: &str, escape: fn(&str) -> String) -> String {
     // The escapes trim; spaces next to a formula belong.
     let escape = |text: &str| {
         let start = &text[..text.len() - text.trim_start().len()];

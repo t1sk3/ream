@@ -10,7 +10,9 @@ extern crate ream_i18n;
 
 pub mod diagram;
 mod file;
+pub mod formula;
 pub mod imports;
+pub mod plot;
 pub mod table;
 
 use std::path::Path;

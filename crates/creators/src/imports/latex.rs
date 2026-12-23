@@ -13,12 +13,21 @@ use crate::Need;
 pub const MARK: &str = "% added by Ream";
 const PACKAGE_COMMANDS: [&str; 2] = ["usepackage", "RequirePackage"];
 /// Commands that load libraries of a package, which created code may need.
-const LIBRARY_COMMANDS: [&str; 4] = [
+const LIBRARY_COMMANDS: [&str; 5] = [
     "usetikzlibrary",
     "usepgfplotslibrary",
     "tcbuselibrary",
     "usegdlibrary",
+    // Only for `compat=`, which plots set.
+    "pgfplotsset",
 ];
+/// Whether a library that the preamble loads is the one needed. Any
+/// `compat=` of pgfplots will do: a newer one is the project's choice.
+fn is_same_library(command: &str, have: &str, need: &str) -> bool {
+    have == need
+        || (command == "pgfplotsset" && have.starts_with("compat=") && need.starts_with("compat="))
+}
+
 /// How deep `\input` is followed, against files that load each other.
 const MAX_DEPTH: usize = 4;
 
@@ -308,7 +317,7 @@ pub fn plan(main: &str, needs: &[Need], read: &dyn Fn(&str) -> Option<String>) -
                 let have = preamble
                     .libraries
                     .iter()
-                    .any(|(it, library)| it == command && library == name);
+                    .any(|(it, library)| it == command && is_same_library(command, library, name));
                 let wanted = libraries.entry(command).or_default();
                 if !have && !wanted.contains(&name.as_str()) {
                     wanted.push(name);
@@ -442,7 +451,9 @@ pub fn unneeded(main: &str, needs: &[Need]) -> String {
                     Need::Package { name: it, .. } => {
                         PACKAGE_COMMANDS.contains(&found.name.as_str()) && it == *name
                     }
-                    Need::Library { command, name: it } => *command == found.name && it == *name,
+                    Need::Library { command, name: it } => {
+                        *command == found.name && is_same_library(command, name, it)
+                    }
                     Need::Typst { .. } => false,
                 })
             })

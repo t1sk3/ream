@@ -70,7 +70,7 @@ msgstr "Niet bij dit bericht"
 msgid "Goes with the next message"
 msgstr "Gaat mee met het volgende bericht"
 
-#: crates/app/src/chat.rs crates/app/src/spelling.rs crates/app/src/tools.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/friends.rs crates/app/src/workspace/history.rs crates/app/src/workspace/preferences.rs crates/app/src/workspace/sharing.rs
+#: crates/app/src/chat.rs crates/app/src/spelling.rs crates/app/src/tools.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/friends.rs crates/app/src/workspace/history.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/preferences.rs crates/app/src/workspace/sharing.rs
 msgid "Remove"
 msgstr "Verwijderen"
 
@@ -244,7 +244,7 @@ msgstr "Geen resultaten"
 msgid "OK"
 msgstr "OK"
 
-#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/files.rs crates/app/src/workspace/printing.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/files.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/printing.rs crates/app/src/workspace/table_creator.rs
 msgid "Cancel"
 msgstr "Annuleren"
 
@@ -412,7 +412,7 @@ msgstr "Bestand openen…"
 msgid "Open Folder…"
 msgstr "Map openen…"
 
-#: crates/app/src/menus.rs crates/app/src/workspace.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/menus.rs crates/app/src/workspace.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Save"
 msgstr "Opslaan"
 
@@ -540,7 +540,7 @@ msgstr "Label of bron hernoemen…"
 msgid "Comment on Selection"
 msgstr "Opmerking bij selectie"
 
-#: crates/app/src/menus.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/menus.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Insert"
 msgstr "Invoegen"
 
@@ -549,8 +549,8 @@ msgid "Symbol or Formula…"
 msgstr "Symbool of formule…"
 
 #: crates/app/src/menus.rs
-msgid "Equation"
-msgstr "Vergelijking"
+msgid "Equation…"
+msgstr "Vergelijking…"
 
 #: crates/app/src/menus.rs
 msgid "Table…"
@@ -559,6 +559,10 @@ msgstr "Tabel…"
 #: crates/app/src/menus.rs
 msgid "Diagram…"
 msgstr "Diagram…"
+
+#: crates/app/src/menus.rs
+msgid "Plot…"
+msgstr "Grafiek…"
 
 #: crates/app/src/menus.rs
 msgid "Citation…"
@@ -1570,15 +1574,15 @@ msgstr "Sla het document eerst op, zodat wat je gemaakt hebt een plek heeft"
 msgid "Yellow"
 msgstr "Geel"
 
-#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Green"
 msgstr "Groen"
 
-#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Blue"
 msgstr "Blauw"
 
-#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Red"
 msgstr "Rood"
 
@@ -1706,7 +1710,7 @@ msgstr "Netjes zetten"
 msgid "Puts each shape below the ones that lead to it"
 msgstr "Zet elke vorm onder de vormen die ernaartoe leiden"
 
-#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "More options"
 msgstr "Meer opties"
 
@@ -1718,11 +1722,11 @@ msgstr "Begin met:"
 msgid "Double-click to add a shape, drag to move it, and click a shape or an arrow to change it."
 msgstr "Dubbelklik om een vorm toe te voegen, sleep om hem te verplaatsen, en klik op een vorm of pijl om hem te veranderen."
 
-#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Caption"
 msgstr "Bijschrift"
 
-#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Label"
 msgstr "Label"
 
@@ -1745,6 +1749,62 @@ msgstr "Diagrammen kunnen alleen in LaTeX- en Typst-documenten"
 #: crates/app/src/workspace/diagram_creator.rs
 msgid "Diagram"
 msgstr "Diagram"
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Such as eq:energy"
+msgstr "Zoals vgl:energie"
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Templates"
+msgstr "Sjablonen"
+
+#: crates/app/src/workspace/equation_creator.rs crates/language/src/spelling.rs
+msgid "Greek"
+msgstr "Grieks"
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Relations"
+msgstr "Relaties"
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Arrows"
+msgstr "Pijlen"
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Operators and more"
+msgstr "Bewerkingen en meer"
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Matrix"
+msgstr "Matrix"
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Put in"
+msgstr "Invoegen"
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Steps lined up at ="
+msgstr "Stappen uitgelijnd op ="
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "In the line"
+msgstr "In de regel"
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "On its own line"
+msgstr "Op een eigen regel"
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Numbered"
+msgstr "Genummerd"
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Equations can only go into LaTeX and Typst documents"
+msgstr "Vergelijkingen kunnen alleen in LaTeX- en Typst-documenten"
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Equation"
+msgstr "Vergelijking"
 
 #: crates/app/src/workspace.rs crates/app/src/workspace/files.rs
 msgid "New file"
@@ -2107,7 +2167,7 @@ msgstr "Citaat uit Zotero invoegen"
 msgid "Asking Zotero…"
 msgstr "Zotero raadplegen…"
 
-#: crates/app/src/workspace/import.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/workspace/import.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 #, ream-format
 msgid "Nothing imported: {error}"
 msgstr "Niets geïmporteerd: {error}"
@@ -2535,6 +2595,155 @@ msgstr "Niet ingevoegd: {error}"
 #: crates/app/src/workspace/picker.rs
 msgid "Nothing has these words."
 msgstr "Niets bevat deze woorden."
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Orange"
+msgstr "Oranje"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Purple"
+msgstr "Paars"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Title"
+msgstr "Titel"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Such as Time (s)"
+msgstr "Zoals Tijd (s)"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Such as Speed (m/s)"
+msgstr "Zoals Snelheid (m/s)"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Such as “Speed over time”"
+msgstr "Zoals “Snelheid door de tijd”"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Such as fig:speed"
+msgstr "Zoals fig:snelheid"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "auto"
+msgstr "auto"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Such as 2x^2 + sin(x)"
+msgstr "Zoals 2x^2 + sin(x)"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Name in the legend"
+msgstr "Naam in de legenda"
+
+#: crates/app/src/workspace/plot_creator.rs
+#, ream-format
+msgid "Column {n}"
+msgstr "Kolom {n}"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Line"
+msgstr "Lijn"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Points"
+msgstr "Punten"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Line and points"
+msgstr "Lijn en punten"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Bars"
+msgstr "Staven"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Histogram"
+msgstr "Histogram"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "from x ="
+msgstr "van x ="
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "to"
+msgstr "tot"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "none"
+msgstr "geen"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "values:"
+msgstr "waarden:"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "errors:"
+msgstr "fouten:"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Bins"
+msgstr "Klassen"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Any colour"
+msgstr "Elke kleur"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Add formula"
+msgstr "Formule toevoegen"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Add data from a file…"
+msgstr "Gegevens uit een bestand toevoegen…"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Add a formula, or data from a CSV file, to plot."
+msgstr "Voeg een formule of gegevens uit een CSV-bestand toe om te plotten."
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "x axis"
+msgstr "x-as"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "y axis"
+msgstr "y-as"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "x from"
+msgstr "x van"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "y from"
+msgstr "y van"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Logarithmic x"
+msgstr "Logaritmische x"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Logarithmic y"
+msgstr "Logaritmische y"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Size"
+msgstr "Grootte"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "cm wide,"
+msgstr "cm breed,"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "cm high"
+msgstr "cm hoog"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Plots can only go into LaTeX and Typst documents"
+msgstr "Grafieken kunnen alleen in LaTeX- en Typst-documenten"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Plot"
+msgstr "Grafiek"
 
 #: crates/app/src/workspace/preferences.rs
 msgid "Settings"
@@ -3599,6 +3808,10 @@ msgid "Edit diagram…"
 msgstr "Diagram bewerken…"
 
 #: crates/app/src/workspace.rs
+msgid "Edit plot…"
+msgstr "Grafiek bewerken…"
+
+#: crates/app/src/workspace.rs
 msgid "Log"
 msgstr "Logboek"
 
@@ -3697,7 +3910,7 @@ msgstr "De server zegt: {reason}"
 msgid "The server gave no answer"
 msgstr "De server gaf geen antwoord"
 
-#: crates/creators/src/diagram.rs crates/creators/src/table.rs
+#: crates/creators/src/diagram.rs crates/creators/src/plot.rs crates/creators/src/table.rs
 #, ream-format
 msgid "Typst cannot use {label} as a label: only letters, digits and the signs - _ : . are allowed"
 msgstr "Typst kan {label} niet als label gebruiken: alleen letters, cijfers en de tekens - _ : . mogen"
@@ -3784,6 +3997,48 @@ msgstr "Een nieuwere versie van Ream heeft dit bestand gemaakt"
 msgid "This file was not made by a creator of Ream"
 msgstr "Dit bestand is niet met een maker van Ream gemaakt"
 
+#: crates/creators/src/formula.rs
+msgid "The formula is empty"
+msgstr "De formule is leeg"
+
+#: crates/creators/src/formula.rs
+#, ream-format
+msgid "The formula has {sign} where it should end or go on with a sign such as +"
+msgstr "De formule heeft {sign} waar ze zou moeten ophouden of doorgaan met een teken zoals +"
+
+#: crates/creators/src/formula.rs
+#, ream-format
+msgid "{number} is not a number"
+msgstr "{number} is geen getal"
+
+#: crates/creators/src/formula.rs
+#, ream-format
+msgid "A formula cannot have “{sign}”"
+msgstr "Een formule kan geen “{sign}” bevatten"
+
+#: crates/creators/src/formula.rs
+msgid "The formula ends too early"
+msgstr "De formule houdt te vroeg op"
+
+#: crates/creators/src/formula.rs
+msgid "A bracket is not closed"
+msgstr "Een haakje wordt niet gesloten"
+
+#: crates/creators/src/formula.rs
+#, ream-format
+msgid "The formula knows x, pi, e and functions such as sin and sqrt, not {name}"
+msgstr "De formule kent x, pi, e en functies zoals sin en sqrt, niet {name}"
+
+#: crates/creators/src/formula.rs
+#, ream-format
+msgid "{name} needs brackets, as in {name}(x)"
+msgstr "{name} heeft haakjes nodig, zoals in {name}(x)"
+
+#: crates/creators/src/formula.rs
+#, ream-format
+msgid "The formula has “{sign}” where a number or x should be"
+msgstr "De formule heeft “{sign}” waar een getal of x zou moeten staan"
+
 #: crates/creators/src/imports/latex.rs
 #, ream-format
 msgid "{package} is loaded with [{theirs}], but a created file needs [{ours}]"
@@ -3801,6 +4056,10 @@ msgstr "{package} heeft de opties [{options}] nodig: voeg ze toe waar het gelade
 #: crates/creators/src/imports/typst.rs
 msgid "The packages of the files that Ream's creators make. Ream keeps this file up to date."
 msgstr "De pakketten van de bestanden die de makers van Ream maken. Ream houdt dit bestand bij."
+
+#: crates/creators/src/plot.rs
+msgid "plot creator"
+msgstr "grafiekmaker"
 
 #: crates/creators/src/table.rs
 msgid "Typst cannot line numbers up at their decimal point, so they are on the right"
@@ -3889,10 +4148,6 @@ msgstr "Duits (Oostenrijks)"
 #: crates/language/src/spelling.rs
 msgid "German (Swiss)"
 msgstr "Duits (Zwitsers)"
-
-#: crates/language/src/spelling.rs
-msgid "Greek"
-msgstr "Grieks"
 
 #: crates/language/src/spelling.rs
 msgid "Hungarian"
