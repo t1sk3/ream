@@ -1770,6 +1770,38 @@ fn spelling_is_checked_in_the_language_of_the_document(cx: &mut TestAppContext) 
 }
 
 #[gpui_kit::test]
+fn parts_in_other_languages_are_checked_in_theirs(cx: &mut TestAppContext) {
+    use ream_language::spelling::Checker;
+
+    let files = [(
+        "main.tex",
+        "\\documentclass{article}\\usepackage[dutch,english]{babel}\\begin{document}\n\
+         cat dog \\foreignlanguage{dutch}{kat hond} \\foreignlanguage{klingon}{Qapla}\n\
+         \\end{document}\n",
+    )];
+    let fixture = Fixture::new(&files, cx);
+    fixture.open("main.tex", cx);
+    let mistakes = |cx: &mut TestAppContext| {
+        fixture.finish_build(cx);
+        fixture.workspace.read_with(cx, |this, cx| {
+            let document = this.active_document().unwrap().read(cx);
+            document.editor.read(cx).mistakes(cx)
+        })
+    };
+    cx.update(|cx| {
+        let english = Checker::new("SET UTF-8\n", "1\ncat\n").unwrap();
+        Spelling::shared(cx).update(cx, |it, cx| it.insert("en", english, cx));
+    });
+    // Without the Dutch dictionary, the Dutch words are left alone.
+    assert_eq!(mistakes(cx), ["dog"]);
+    cx.update(|cx| {
+        let dutch = Checker::new("SET UTF-8\n", "1\nkat\n").unwrap();
+        Spelling::shared(cx).update(cx, |it, cx| it.insert("nl", dutch, cx));
+    });
+    assert_eq!(mistakes(cx), ["dog", "hond"]);
+}
+
+#[gpui_kit::test]
 fn symbols_and_tables_go_into_the_text(cx: &mut TestAppContext) {
     let files = [
         (

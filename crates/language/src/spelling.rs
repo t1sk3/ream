@@ -126,6 +126,203 @@ pub fn stated(text: &str, language: &str) -> Stated {
     })
 }
 
+/// A part of a document in another language than the rest. `None` if we
+/// have no dictionary for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OtherLanguage {
+    pub range: Range<usize>,
+    pub language: Option<&'static Language>,
+}
+
+/// Parts such as `\foreignlanguage{german}{…}` in LaTeX and
+/// `#text(lang: "de")[…]` in Typst, which are checked in their own language.
+/// The first `#set text(lang: …)` of a Typst file is that of the document.
+pub fn other_languages(text: &str, language: &str) -> Vec<OtherLanguage> {
+    let code = only_code(text, language);
+    let mut parts = match language {
+        "latex" => latex_parts(&code),
+        "typst" => typst_parts(&code),
+        _ => Vec::new(),
+    };
+    parts.sort_by_key(|it| it.range.start);
+    parts
+}
+
+fn by_latex_name(name: &str) -> Option<&'static Language> {
+    let name = name.trim().to_lowercase();
+    LANGUAGES
+        .iter()
+        .find(|it| it.names.split(' ').any(|it| it == name))
+}
+
+/// Whether `name` is one that babel or polyglossia knows, as far as Ream can
+/// tell: those with a dictionary, and some common others.
+fn is_latex_language(name: &str) -> bool {
+    by_latex_name(name).is_some()
+        || [
+            "arabic", "chinese", "hebrew", "japanese", "korean", "hindi", "thai", "persian",
+        ]
+        .contains(&name)
+}
+
+fn latex_parts(code: &str) -> Vec<OtherLanguage> {
+    let mut parts = Vec::new();
+    let skip_options = |mut at: usize| {
+        at += code[at..].len() - code[at..].trim_start().len();
+        if code[at..].starts_with('[') {
+            at += code[at..].find(']').map_or(0, |it| it + 1);
+        }
+        at + code[at..].len() - code[at..].trim_start().len()
+    };
+    let mut selected: Option<(usize, Option<&'static Language>)> = None;
+    for (at, _) in code.match_indices('\\') {
+        let rest = &code[at + 1..];
+        let length = rest.find(|it: char| !it.is_ascii_alphabetic());
+        let command = &rest[..length.unwrap_or(rest.len())];
+        let after = at + 1 + command.len();
+        match command {
+            "foreignlanguage" => {
+                let start = skip_options(after);
+                let Some(name) = group(code, start) else {
+                    continue;
+                };
+                let inside = skip_options(start + name.len() + 2);
+                if let Some(content) = group(code, inside) {
+                    parts.push(OtherLanguage {
+                        range: inside + 1..inside + 1 + content.len(),
+                        language: by_latex_name(name),
+                    });
+                }
+            }
+            "begin" => {
+                let Some(name) = group(code, after) else {
+                    continue;
+                };
+                let start = after + name.len() + 2;
+                let (language, start) = match name.trim() {
+                    "otherlanguage" | "otherlanguage*" => {
+                        let start = skip_options(start);
+                        let Some(other) = group(code, start) else {
+                            continue;
+                        };
+                        (by_latex_name(other), start + other.len() + 2)
+                    }
+                    // Polyglossia's own environments.
+                    name if is_latex_language(name) => (by_latex_name(name), skip_options(start)),
+                    _ => continue,
+                };
+                let end = format!("\\end{{{}}}", name.trim());
+                let stop = code[start..].find(&end).map_or(code.len(), |it| start + it);
+                parts.push(OtherLanguage {
+                    range: start..stop,
+                    language,
+                });
+            }
+            "selectlanguage" => {
+                let start = skip_options(after);
+                let Some(name) = group(code, start) else {
+                    continue;
+                };
+                if let Some((start, language)) = selected.take() {
+                    parts.push(OtherLanguage {
+                        range: start..at,
+                        language,
+                    });
+                }
+                selected = Some((start + name.len() + 2, by_latex_name(name)));
+            }
+            // Polyglossia's `\textgerman{…}`.
+            _ if command.len() > 4
+                && is_latex_language(&command[4..])
+                && command.starts_with("text") =>
+            {
+                let start = skip_options(after);
+                if let Some(content) = group(code, start) {
+                    parts.push(OtherLanguage {
+                        range: start + 1..start + 1 + content.len(),
+                        language: by_latex_name(&command[4..]),
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+    if let Some((start, language)) = selected {
+        parts.push(OtherLanguage {
+            range: start..code.len(),
+            language,
+        });
+    }
+    parts
+}
+
+fn typst_parts(code: &str) -> Vec<OtherLanguage> {
+    let mut parts = Vec::new();
+    // Behind `lang:`, with the region if there is one.
+    let language_in = |options: &str| {
+        let value = |name: &str| {
+            let (_, rest) = options.split_once(name)?;
+            let rest = rest.trim_start().strip_prefix('"')?;
+            Some(rest.split_once('"')?.0.to_string())
+        };
+        let code = value("lang:")?;
+        let region = value("region:").unwrap_or_default();
+        Some(language_for(&format!("{code}-{region}")))
+    };
+    let mut set: Option<(usize, Option<&'static Language>)> = None;
+    let mut is_first_set = true;
+    for (at, _) in code.match_indices("text(") {
+        let before = code[..at].trim_end();
+        let is_set = before.ends_with("set");
+        if !is_set && !code[..at].ends_with('#') {
+            continue;
+        }
+        let start = at + "text(".len();
+        let Some(close) = code[start..].find(')') else {
+            continue;
+        };
+        let options = &code[start..start + close];
+        let Some(language) = language_in(options) else {
+            continue;
+        };
+        let after = start + close + 1;
+        if is_set {
+            if let Some((from, language)) = set.take() {
+                parts.push(OtherLanguage {
+                    range: from..before.len() - "set".len(),
+                    language,
+                });
+            }
+            // That of the document.
+            if !std::mem::take(&mut is_first_set) {
+                set = Some((after, language));
+            }
+        } else if code[after..].starts_with('[') {
+            let mut depth = 0;
+            let end = code[after..].char_indices().find_map(|(index, char)| {
+                match char {
+                    '[' => depth += 1,
+                    ']' if depth == 1 => return Some(after + index),
+                    ']' => depth -= 1,
+                    _ => {}
+                }
+                None
+            });
+            parts.push(OtherLanguage {
+                range: after + 1..end.unwrap_or(code.len()),
+                language,
+            });
+        }
+    }
+    if let Some((from, language)) = set {
+        parts.push(OtherLanguage {
+            range: from..code.len(),
+            language,
+        });
+    }
+    parts
+}
+
 fn in_latex(code: &str) -> Option<Option<&'static Language>> {
     let by_name = |name: &str| {
         let name = name.trim().to_lowercase();
@@ -285,6 +482,43 @@ fn is_checked(word: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_parts_in_other_languages() {
+        let found = |text: &str, language| -> Vec<(String, Option<&str>)> {
+            let parts = other_languages(text, language).into_iter();
+            parts
+                .map(|it| (text[it.range].to_string(), it.language.map(|it| it.code)))
+                .collect()
+        };
+        let part = |text: &str, code: Option<&'static str>| (text.to_string(), code);
+        assert_eq!(
+            found(
+                "\\usepackage[ngerman,english]{babel} \\foreignlanguage{ngerman}{Haus \\emph{und} Hof} \\
+                 \\begin{otherlanguage*}{french}Bonjour\\end{otherlanguage*} \\textitalian[x]{ciao} \\
+                 \\foreignlanguage{klingon}{Qapla} \\textbf{no} \\selectlanguage{dutch}Tot ziens",
+                "latex"
+            ),
+            [
+                part("Haus \\emph{und} Hof", Some("de")),
+                part("Bonjour", Some("fr")),
+                part("ciao", Some("it")),
+                part("Qapla", None),
+                part("Tot ziens", Some("nl")),
+            ]
+        );
+        assert_eq!(
+            found(
+                "#set text(lang: \"en\")\nHello #text(lang: \"de\")[Haus [und] Hof] and #text(size: 2pt)[x]\n\
+                 #set text(lang: \"nl\", region: \"be\")\nTot ziens",
+                "typst"
+            ),
+            [
+                part("Haus [und] Hof", Some("de")),
+                part("\nTot ziens", Some("nl"))
+            ]
+        );
+    }
     use crate::prose::words;
 
     #[test]

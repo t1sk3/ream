@@ -209,7 +209,7 @@ const SKIPPED: &str = "label input include subfile includegraphics includepdf us
     addtocounter vspace hspace hypersetup geometry color definecolor pagestyle thispagestyle \
     pagenumbering SI si SIrange qty qtyrange unit num numlist numrange ang ce gls Gls glspl Glspl \
     ac acs acl acp acf acrshort acrlong acrfull newacronym newglossaryentry graphicspath \
-    foreignlanguage selectlanguage usetikzlibrary tikzset pgfplotsset rule ensuremath hyphenation \
+    selectlanguage usetikzlibrary tikzset pgfplotsset rule ensuremath hyphenation \
     fontsize lstset lstinputlisting inputminted cline cmidrule setmainfont setsansfont \
     setmonofont tikz pgfmathsetmacro numberwithin theoremstyle captionsetup sisetup makeatletter \
     DeclareUnicodeCharacter linespread bibitem enlargethispage addcontentsline";
@@ -224,8 +224,10 @@ const APART: &str = "part chapter section subsection subsubsection paragraph sub
     title subtitle author date par newline newpage clearpage";
 
 /// Commands with prose only after some arguments.
-const PARTLY: [(&str, usize); 11] = [
+const PARTLY: [(&str, usize); 12] = [
     ("href", 1),
+    // Checked in its own language.
+    ("foreignlanguage", 1),
     ("textcolor", 1),
     ("colorbox", 1),
     ("fcolorbox", 2),
