@@ -119,9 +119,9 @@ pub enum Message {
         is_there: bool,
     },
     /// The host asks an editor to go on as the host, with the roles that
-    /// those who follow keep.
+    /// those who follow keep: by their key, or else by their name.
     HandOver {
-        roles: Vec<(PersonKey, Role)>,
+        roles: Vec<(Option<PersonKey>, String, Role)>,
     },
     /// Where the session goes on: from the new host to the old one, who
     /// passes it on to everyone.

@@ -60,6 +60,10 @@ pub enum SessionEvent {
 
 impl EventEmitter<SessionEvent> for Session {}
 
+/// Someone who was in a session before it was handed over: their key if
+/// known, their name, and their role.
+type Follower = (Option<PersonKey>, String, Role);
+
 /// How to get into a session.
 pub enum Door {
     Invite(String),
@@ -138,7 +142,7 @@ pub struct Session {
     old_host: Option<Link>,
     /// For the one who took over: the invite that those who follow use, and
     /// the roles they keep.
-    followers: Option<(usize, BTreeMap<PersonKey, Role>)>,
+    followers: Option<(usize, Vec<Follower>)>,
     moving: Option<Task<()>>,
     carets: BTreeMap<Peer, Place>,
     /// Texts in an editor.
@@ -227,7 +231,7 @@ impl Session {
             .iter()
             .filter(|it| it.id != peer && it.id != HOST);
         let roles = others
-            .filter_map(|it| Some((*self.keys.get(&it.id)?, it.role)))
+            .map(|it| (self.keys.get(&it.id).copied(), it.name.clone(), it.role))
             .collect();
         self.handing_to = Some(peer);
         self.send_to(peer, Message::HandOver { roles });
@@ -257,7 +261,7 @@ impl Session {
     /// Goes on as the host, with our copy of the project.
     fn take_over(
         &mut self,
-        roles: Vec<(PersonKey, Role)>,
+        roles: Vec<Follower>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<()> {
@@ -287,7 +291,7 @@ impl Session {
         if cfg!(test) {
             self.invite = Some("invite".into());
         }
-        self.followers = Some((usize::MAX, roles.into_iter().collect()));
+        self.followers = Some((usize::MAX, roles));
         self.me = HOST;
         self.people = vec![Person {
             id: HOST,
@@ -633,9 +637,14 @@ impl Session {
                 } else if let Some((door, roles)) = &self.followers
                     && secret == Some(*door)
                 {
-                    // They were in the session before it was handed over.
-                    let role = key.and_then(|it| roles.get(&it).copied());
-                    self.admit(peer, role.unwrap_or(Role::Viewer), cx);
+                    // They were in the session before it was handed over. A
+                    // key decides; without one, as when their last session
+                    // still has it, the name does.
+                    let by_key = key.and_then(|key| roles.iter().find(|it| it.0 == Some(key)));
+                    let asker = self.asking.last().map(|it| it.name.clone());
+                    let by_name = || roles.iter().find(|it| Some(&it.1) == asker.as_ref());
+                    let role = by_key.or_else(by_name).map_or(Role::Viewer, |it| it.2);
+                    self.admit(peer, role, cx);
                 }
             }
             Event::Admitted { host, relay } => {

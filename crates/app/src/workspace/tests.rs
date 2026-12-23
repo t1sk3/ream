@@ -833,27 +833,38 @@ fn an_editor_takes_over_and_lets_the_others_in(cx: &mut TestAppContext) {
     assert!(!session.read_with(cx, |it, _| it.is_host()));
 
     let bob: ream_collab::PersonKey = format!("58{}", "66".repeat(31)).parse().unwrap();
-    let roles = vec![(bob, Role::Viewer)];
+    let roles = vec![
+        (Some(bob), "Bob".into(), Role::Viewer),
+        (None, "Cy".into(), Role::Editor),
+    ];
     deliver(&fixture, &session, Message::HandOver { roles }, cx);
     assert!(session.read_with(cx, |it, _| it.is_host()));
-    let asks = |peer, key, secret| Event::Asks {
+    let asks = |peer, name: &str, key, secret| Event::Asks {
         peer,
-        name: "Someone".into(),
+        name: name.into(),
         key,
         secret,
     };
     fixture.update(cx, |_, window, cx| {
         session.update(cx, |session, cx| {
-            // Bob keeps his role; a stranger with an old invite has to ask.
-            session.deliver(asks(7, Some(bob), Some(usize::MAX)), window, cx);
-            session.deliver(asks(8, None, Some(0)), window, cx);
-            session.deliver(Event::Joined(7), window, cx);
+            // Bob keeps his role, also if he says another name. Cy has no key.
+            session.deliver(asks(7, "Cy", Some(bob), Some(usize::MAX)), window, cx);
+            session.deliver(asks(8, "Cy", None, Some(usize::MAX)), window, cx);
+            // A stranger with an old invite has to ask.
+            session.deliver(asks(9, "Cy", None, Some(0)), window, cx);
+            // Only those let in join.
+            for peer in [7, 8] {
+                session.deliver(Event::Joined(peer), window, cx);
+            }
         });
     });
     session.read_with(cx, |it, _| {
         let people: Vec<_> = it.people().iter().map(|it| (it.id, it.role)).collect();
-        assert_eq!(people, [(0, Role::Editor), (7, Role::Viewer)]);
-        assert_eq!(it.asking().len(), 1);
+        assert_eq!(
+            people,
+            [(0, Role::Editor), (7, Role::Viewer), (8, Role::Editor)]
+        );
+        assert_eq!(it.asking()[0].id, 9);
     });
 }
 
