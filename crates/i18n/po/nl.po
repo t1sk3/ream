@@ -3315,8 +3315,16 @@ msgid "Use the project's latexmkrc"
 msgstr "De latexmkrc van het project gebruiken"
 
 #: crates/app/src/workspace/preferences.rs
-msgid "A latexmkrc is a program that latexmk runs before building."
-msgstr "Een latexmkrc is een programma dat latexmk voor het bouwen uitvoert."
+msgid "A latexmkrc is a program that latexmk runs before building. This also lets Biber read the project's biber.conf."
+msgstr "Een latexmkrc is een programma dat latexmk voor het bouwen uitvoert. Hiermee leest Biber ook de biber.conf van het project."
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Allow LuaLaTeX"
+msgstr "LuaLaTeX toestaan"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "LuaLaTeX lets a document read and write any of your files while it builds, also without shell escape. Without it, documents that need LuaLaTeX do not build."
+msgstr "Met LuaLaTeX kan een document tijdens het bouwen al je bestanden lezen en schrijven, ook zonder shell escape. Zonder LuaLaTeX worden documenten die het nodig hebben niet gebouwd."
 
 #: crates/app/src/workspace/preferences.rs
 msgid "Running programs"
@@ -3327,24 +3335,24 @@ msgid "Your own projects"
 msgstr "Je eigen projecten"
 
 #: crates/app/src/workspace/preferences.rs
-msgid "LaTeX documents cannot run programs on this computer unless you allow it here. Allow it only for documents you trust."
-msgstr "LaTeX-documenten kunnen geen programma's op deze computer uitvoeren, tenzij je dat hier toestaat. Sta het alleen toe voor documenten die je vertrouwt."
+msgid "LaTeX documents cannot run programs on this computer unless you allow it here. Allow it only for documents you trust. A project you downloaded counts as your own."
+msgstr "LaTeX-documenten kunnen geen programma's op deze computer uitvoeren, tenzij je dat hier toestaat. Sta het alleen toe voor documenten die je vertrouwt. Een project dat je hebt gedownload telt als je eigen project."
 
 #: crates/app/src/workspace/preferences.rs
 msgid "Shared projects"
 msgstr "Gedeelde projecten"
 
 #: crates/app/src/workspace/preferences.rs
-msgid "Anyone in the session can change a shared project. Allowing these lets every one of them run programs on this computer, with your rights. They are off again when a new session starts."
-msgstr "Iedereen in de sessie kan een gedeeld project wijzigen. Als je dit toestaat, kan ieder van hen programma's op deze computer uitvoeren, met jouw rechten. Ze staan weer uit als er een nieuwe sessie begint."
+msgid "Anyone in the session can change a shared project. Allowing these lets every one of them run programs on this computer, or read and write your files, with your rights. They are off again each time a shared project is opened or a session starts. A project counts as shared once it was in a session, on a server or in a shared folder, also when nobody is connected."
+msgstr "Iedereen in de sessie kan een gedeeld project wijzigen. Als je dit toestaat, kan ieder van hen programma's op deze computer uitvoeren of je bestanden lezen en schrijven, met jouw rechten. Ze staan weer uit telkens als een gedeeld project wordt geopend of een sessie begint. Een project telt als gedeeld zodra het in een sessie, op een server of in een gedeelde map was, ook als er niemand verbonden is."
 
 #: crates/app/src/workspace/preferences.rs
 msgid "Keep for this project"
 msgstr "Bewaren voor dit project"
 
 #: crates/app/src/workspace/preferences.rs
-msgid "Keeps the two above as they are for the open project in later sessions."
-msgstr "Houdt de twee hierboven zoals ze zijn voor het open project in latere sessies."
+msgid "Keeps the three above as they are for the open project in later sessions."
+msgstr "Houdt de drie hierboven zoals ze zijn voor het open project in latere sessies."
 
 #: crates/app/src/workspace/preferences.rs
 msgid "Updates"
@@ -4982,6 +4990,14 @@ msgstr "Typst kan dit lettertype niet lezen"
 #: crates/typeset/src/latex.rs
 msgid "Tectonic cannot run LuaLaTeX and used XeLaTeX"
 msgstr "Tectonic kan LuaLaTeX niet draaien en gebruikte XeLaTeX"
+
+#: crates/typeset/src/latex.rs
+msgid "LuaLaTeX is not allowed for this project"
+msgstr "LuaLaTeX is niet toegestaan voor dit project"
+
+#: crates/typeset/src/latex.rs
+msgid "LuaLaTeX lets a document read and write any of your files. If you trust this project, allow it in Settings → Running programs."
+msgstr "Met LuaLaTeX kan een document al je bestanden lezen en schrijven. Als je dit project vertrouwt, sta het dan toe in Instellingen → Programma's."
 
 #: crates/typeset/src/latex.rs
 msgid "The bibliography needs Biber in the version that fits Tectonic"

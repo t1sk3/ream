@@ -61,19 +61,24 @@ pub struct Builder {
     unsaved: Option<(PathBuf, tempfile::TempDir)>,
 }
 
-/// What a build may let the document do, which both mean running programs
-/// on this computer. Neither is allowed unless the user says so.
+/// What a build may let the document do, which all mean that it can reach
+/// beyond its project on this computer. None is allowed unless the user says
+/// so.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Trust {
     /// Packages such as minted run programs through `\write18`.
     pub shell_escape: bool,
-    /// The project's `latexmkrc`, which is a Perl program.
+    /// The project's `latexmkrc`, which is a Perl program, and its
+    /// `biber.conf`, which can send Biber's output anywhere.
     pub latexmkrc: bool,
+    /// LuaLaTeX, whose Lua can read and write any file of the user, also
+    /// without shell escape.
+    pub lualatex: bool,
 }
 
 impl Trust {
     pub fn is_any(self) -> bool {
-        self.shell_escape || self.latexmkrc
+        self.shell_escape || self.latexmkrc || self.lualatex
     }
 }
 
@@ -242,6 +247,11 @@ impl Builder {
         let name = main.file_name().context("the file has no name")?;
         let mut console = tempfile::tempfile()?;
         let trust = *self.trust.lock().expect("trust lock");
+        // The one place that every way to LuaLaTeX passes: the comment, the
+        // latexmkrc and an error that asks for it. Tectonic has no Lua.
+        if program == Program::Lua && !trust.lualatex && matches!(engine, Engine::Latexmk(_)) {
+            return Ok(Some(lualatex_not_allowed()));
+        }
 
         // A name starting with a dash must not be read as an option.
         let input = Path::new(".").join(name);
@@ -268,6 +278,11 @@ impl Builder {
                 } else {
                     "-latexoption=-no-shell-escape"
                 });
+                // Biber reads a biber.conf from the project folder, which can
+                // name any file for its output.
+                if !trust.latexmkrc {
+                    command.args(["-e", "$biber = 'biber --noconf %O %S'"]);
+                }
                 command
                     .args(["-interaction=nonstopmode", "-file-line-error", "-synctex=1"])
                     .arg(program.option())
@@ -281,7 +296,11 @@ impl Builder {
                         .then_some("-g"),
                     )
                     // Do not break log lines after 79 characters.
-                    .env("max_print_line", "10000");
+                    .env("max_print_line", "10000")
+                    // TeX writes only below the folder it builds in and the
+                    // build folder, whatever the configuration of TeX says.
+                    // A setting for one program would come before this one.
+                    .envs(OPENOUT.iter().map(|it| (*it, "p")));
             }
             Engine::Tectonic {
                 program: tectonic,
@@ -430,6 +449,56 @@ impl Builder {
 }
 
 const SHOWN: &str = "shown.pdf";
+
+/// The setting of TeX Live that allows writing files anywhere, and its forms
+/// for single programs, which win over it.
+const OPENOUT: &[&str] = &[
+    "openout_any",
+    "openout_any_pdftex",
+    "openout_any.pdftex",
+    "openout_any_pdflatex",
+    "openout_any.pdflatex",
+    "openout_any_xetex",
+    "openout_any.xetex",
+    "openout_any_xelatex",
+    "openout_any.xelatex",
+    "openout_any_luatex",
+    "openout_any.luatex",
+    "openout_any_luahbtex",
+    "openout_any.luahbtex",
+    "openout_any_lualatex",
+    "openout_any.lualatex",
+    "openout_any_latex",
+    "openout_any.latex",
+    "openout_any_bibtex",
+    "openout_any.bibtex",
+    "openout_any_bibtex8",
+    "openout_any.bibtex8",
+];
+
+/// Instead of a build: LuaLaTeX would have been needed, and it is not
+/// allowed. Nothing ran.
+fn lualatex_not_allowed() -> Output {
+    let problem = Problem {
+        is_error: true,
+        message: tr!("LuaLaTeX is not allowed for this project").into(),
+        hints: vec![
+            tr!(
+                "LuaLaTeX lets a document read and write any of your files. If you trust this \
+                 project, allow it in Settings → Running programs."
+            )
+            .into(),
+        ],
+        place: None,
+    };
+    Output {
+        pdf: None,
+        problems: vec![problem],
+        log: None,
+        bibliography: None,
+        console: None,
+    }
+}
 
 impl Builder {
     /// What is at a point of the last good document.

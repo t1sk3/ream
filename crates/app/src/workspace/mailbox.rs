@@ -322,6 +322,7 @@ impl Workspace {
             }
         });
         let wants_nearby = project.nearby;
+        Self::mark_shared(&project.folder, cx);
         self.sealed = Some(Sealed {
             project,
             store,

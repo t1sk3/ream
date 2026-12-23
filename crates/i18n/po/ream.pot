@@ -3317,7 +3317,15 @@ msgid "Use the project's latexmkrc"
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
-msgid "A latexmkrc is a program that latexmk runs before building."
+msgid "A latexmkrc is a program that latexmk runs before building. This also lets Biber read the project's biber.conf."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Allow LuaLaTeX"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "LuaLaTeX lets a document read and write any of your files while it builds, also without shell escape. Without it, documents that need LuaLaTeX do not build."
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
@@ -3329,7 +3337,7 @@ msgid "Your own projects"
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
-msgid "LaTeX documents cannot run programs on this computer unless you allow it here. Allow it only for documents you trust."
+msgid "LaTeX documents cannot run programs on this computer unless you allow it here. Allow it only for documents you trust. A project you downloaded counts as your own."
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
@@ -3337,7 +3345,7 @@ msgid "Shared projects"
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
-msgid "Anyone in the session can change a shared project. Allowing these lets every one of them run programs on this computer, with your rights. They are off again when a new session starts."
+msgid "Anyone in the session can change a shared project. Allowing these lets every one of them run programs on this computer, or read and write your files, with your rights. They are off again each time a shared project is opened or a session starts. A project counts as shared once it was in a session, on a server or in a shared folder, also when nobody is connected."
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
@@ -3345,7 +3353,7 @@ msgid "Keep for this project"
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
-msgid "Keeps the two above as they are for the open project in later sessions."
+msgid "Keeps the three above as they are for the open project in later sessions."
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
@@ -4983,6 +4991,14 @@ msgstr ""
 
 #: crates/typeset/src/latex.rs
 msgid "Tectonic cannot run LuaLaTeX and used XeLaTeX"
+msgstr ""
+
+#: crates/typeset/src/latex.rs
+msgid "LuaLaTeX is not allowed for this project"
+msgstr ""
+
+#: crates/typeset/src/latex.rs
+msgid "LuaLaTeX lets a document read and write any of your files. If you trust this project, allow it in Settings → Running programs."
 msgstr ""
 
 #: crates/typeset/src/latex.rs

@@ -481,14 +481,22 @@ impl Preferences {
             )
     }
 
-    /// Shell escape and latexmkrc let a document run programs, so they are
-    /// off unless the user allows them, apart for shared projects.
+    /// Shell escape and latexmkrc let a document run programs, and LuaLaTeX
+    /// lets it read and write the user's files, so they are off unless the
+    /// user allows them, apart for shared projects. LuaLaTeX is on for the
+    /// user's own projects, as it was before.
     fn programs_page(&self) -> SettingPage {
         let rebuild = {
             let workspace = self.workspace.clone();
             move |cx: &mut App| {
                 workspace
-                    .update(cx, |it, cx| it.refresh_previews(true, |_| true, cx))
+                    .update(cx, |it, cx| {
+                        // A kept project keeps what is allowed for it now.
+                        if let Some(folder) = it.folder.clone() {
+                            Settings::update(cx, |it| it.remember_kept(&folder));
+                        }
+                        it.refresh_previews(true, |_| true, cx)
+                    })
                     .ok();
             }
         };
@@ -496,7 +504,15 @@ impl Preferences {
         let shell_about =
             tr!("Lets packages such as minted run programs while building, through \\write18.");
         let rc = tr!("Use the project's latexmkrc");
-        let rc_about = tr!("A latexmkrc is a program that latexmk runs before building.");
+        let rc_about = tr!(
+            "A latexmkrc is a program that latexmk runs before building. This also lets Biber \
+             read the project's biber.conf."
+        );
+        let lua = tr!("Allow LuaLaTeX");
+        let lua_about = tr!(
+            "LuaLaTeX lets a document read and write any of your files while it builds, also \
+             without shell escape. Without it, documents that need LuaLaTeX do not build."
+        );
         let folder = {
             let workspace = self.workspace.clone();
             move |cx: &App| {
@@ -533,13 +549,16 @@ impl Preferences {
                     .title(tr!("Your own projects"))
                     .description(tr!(
                         "LaTeX documents cannot run programs on this computer unless you allow it \
-                         here. Allow it only for documents you trust."
+                         here. Allow it only for documents you trust. A project you downloaded \
+                         counts as your own."
                     ))
                     .items([
                         SettingItem::new(shell, switch(|it| &mut it.own_shell_escape, false, rebuild.clone()))
                             .description(shell_about),
                         SettingItem::new(rc, switch(|it| &mut it.own_latexmkrc, false, rebuild.clone()))
                             .description(rc_about),
+                        SettingItem::new(lua, switch(|it| &mut it.no_own_lualatex, true, rebuild.clone()))
+                            .description(lua_about),
                     ]),
             )
             .group(
@@ -547,16 +566,21 @@ impl Preferences {
                     .title(tr!("Shared projects"))
                     .description(tr!(
                         "Anyone in the session can change a shared project. Allowing these lets \
-                         every one of them run programs on this computer, with your rights. They \
-                         are off again when a new session starts."
+                         every one of them run programs on this computer, or read and write your \
+                         files, with your rights. They are off again each time a shared project is \
+                         opened or a session starts. \
+                         A project counts as shared once it was in a session, on a server or in a \
+                         shared folder, also when nobody is connected."
                     ))
                     .items([
                         SettingItem::new(shell, switch(|it| &mut it.shared_shell_escape, false, rebuild.clone()))
                             .description(shell_about),
-                        SettingItem::new(rc, switch(|it| &mut it.shared_latexmkrc, false, rebuild))
+                        SettingItem::new(rc, switch(|it| &mut it.shared_latexmkrc, false, rebuild.clone()))
                             .description(rc_about),
+                        SettingItem::new(lua, switch(|it| &mut it.shared_lualatex, false, rebuild))
+                            .description(lua_about),
                         SettingItem::new(tr!("Keep for this project"), keep).description(tr!(
-                            "Keeps the two above as they are for the open project in later sessions."
+                            "Keeps the three above as they are for the open project in later sessions."
                         )),
                     ]),
             )
