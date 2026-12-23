@@ -1664,17 +1664,12 @@ fn symbols_and_tables_go_into_the_text(cx: &mut TestAppContext) {
         main.contains("{article}\n\\usepackage{amssymb}\n"),
         "{main}"
     );
-    fixture.press("end", cx);
+    // Tables come from the table creator, which has a test of its own.
     fixture.press(key!("shift-t"), cx);
-    for key in ["up", "left", "enter"] {
-        fixture.press(key, cx);
-    }
-    fixture.type_text("A cat", cx);
-    fixture.press(key!("s"), cx);
-    let text = fixture.disk("part.tex");
-    assert!(text.contains("$\n\\begin{table}[ht]"), "{text}");
-    assert!(text.contains("\\caption{A cat}"), "{text}");
-    assert!(text.contains("\\begin{tabular}{ll}"), "{text}");
+    let is_open = cx
+        .update_window(fixture.window, |_, window, cx| window.has_active_dialog(cx))
+        .unwrap();
+    assert!(is_open);
 }
 
 #[gpui_kit::test]
@@ -2655,5 +2650,51 @@ fn programs_are_allowed_by_the_settings_for_own_projects(cx: &mut TestAppContext
             shell_escape: false,
             latexmkrc: true
         }
+    );
+}
+
+#[gpui_kit::test]
+fn a_created_table_is_included_with_its_packages(cx: &mut TestAppContext) {
+    use ream_creators::table::Table;
+
+    let main = "\\documentclass{article}\n\\begin{document}\n\\end{document}\n";
+    let fixture = Fixture::new(&[("main.tex", main)], cx);
+    fixture.open("main.tex", cx);
+    let mut table = Table::new(2, 2);
+    table.rows = vec![vec!["A".into(), "B".into()], vec!["1".into(), "2".into()]];
+    table.label = "tab:results".into();
+    fixture
+        .update(cx, |this, window, cx| this.save_table(&table, window, cx))
+        .unwrap();
+
+    let created = fixture.disk("created/tables/results.tex");
+    let opened = ream_creators::open(&created).unwrap();
+    assert_eq!(opened.model::<Table>().unwrap(), table);
+    let text = |cx: &mut TestAppContext| {
+        fixture.workspace.read_with(cx, |this, cx| {
+            this.active_document().unwrap().read(cx).text(cx)
+        })
+    };
+    assert!(text(cx).starts_with("\\input{created/tables/results}\n\\documentclass"));
+
+    // The packages are offered as a change, which Enter accepts.
+    fixture.press("enter", cx);
+    let after = text(cx);
+    assert!(
+        after.contains("\\usepackage{booktabs} % added by Ream\n"),
+        "{after}"
+    );
+    assert!(after.contains("\\input{created/tables/results}"));
+
+    // A second table of the same name gets a file of its own.
+    fixture
+        .update(cx, |this, window, cx| this.save_table(&table, window, cx))
+        .unwrap();
+    assert!(
+        fixture
+            .folder
+            .path()
+            .join("created/tables/results-2.tex")
+            .exists()
     );
 }

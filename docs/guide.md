@@ -188,6 +188,12 @@ The plus button above the chat starts another conversation beside the current on
 
 Ream also offers agents two tools of its own: one builds the open document and returns its errors, the other shows a finished page as a picture.
 
+### Tables
+
+*Insert → Table…* opens a grid to type in. Paste cells copied from a spreadsheet into a cell to fill the table from there, or import a CSV file. The buttons above the columns set their alignment, and the caption and label go below. The preview shows the table as it will look.
+
+"Insert" writes the table to a file of its own, such as `created/tables/results.tex`, and puts the line that includes it at the caret. The code is ordinary LaTeX or Typst, so the file also works without Ream. In LaTeX, the table uses booktabs; if the main file does not load it yet, Ream shows the line it would add to the preamble and adds it once you agree. Such lines end in `% added by Ream`.
+
 ### Images and other files
 
 The start page lists the folders that you had open before.

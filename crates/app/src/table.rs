@@ -75,6 +75,15 @@ impl Table {
         })
     }
 
+    /// The cells as text, for the table creator.
+    pub fn cells(&self) -> Vec<Vec<String>> {
+        let rows = self
+            .rows
+            .iter()
+            .map(|row| row.iter().map(|it| it.to_string()).collect());
+        rows.collect()
+    }
+
     pub fn info(&self) -> String {
         let (rows, columns) = (self.rows.len(), self.widths.len());
         let cut = if self.is_cut {

@@ -86,6 +86,7 @@ mod server;
 mod session_chat;
 mod sharing;
 mod start;
+mod table_creator;
 mod viewers;
 
 use comments::ProjectComments;
@@ -1212,7 +1213,7 @@ impl Workspace {
     }
 
     /// Rebuilds once per main file of the open documents.
-    fn refresh_previews(
+    pub(super) fn refresh_previews(
         &mut self,
         saved: bool,
         is_wanted: impl Fn(&Preview) -> bool,

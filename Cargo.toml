@@ -18,6 +18,7 @@ ream-collab = { path = "crates/collab" }
 ream-toolchain = { path = "crates/toolchain" }
 ream-language = { path = "crates/language" }
 ream-i18n = { path = "crates/i18n" }
+ream-creators = { path = "crates/creators" }
 
 agent-client-protocol-schema = { version = "1.26", default-features = false }
 anyhow = "1"

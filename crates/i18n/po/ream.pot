@@ -19,6 +19,14 @@ msgstr ""
 msgid "1,234.5"
 msgstr ""
 
+#. {n} is the number.
+#: crates/app/src/chat/changes.rs
+#, ream-format
+msgid "{n} more line is not shown"
+msgid_plural "{n} more lines are not shown"
+msgstr[0] ""
+msgstr[1] ""
+
 #: crates/app/src/chat.rs
 msgid "Ask or describe a change"
 msgstr ""
@@ -91,7 +99,7 @@ msgstr ""
 msgid "Edited {name}"
 msgstr ""
 
-#: crates/app/src/chat.rs crates/app/src/tools.rs
+#: crates/app/src/chat.rs crates/app/src/tools.rs crates/app/src/workspace/table_creator.rs
 #, ream-format
 msgid "Not changed: {error}"
 msgstr ""
@@ -238,7 +246,7 @@ msgstr ""
 msgid "OK"
 msgstr ""
 
-#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/files.rs crates/app/src/workspace/printing.rs
+#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/files.rs crates/app/src/workspace/printing.rs crates/app/src/workspace/table_creator.rs
 msgid "Cancel"
 msgstr ""
 
@@ -534,7 +542,7 @@ msgstr ""
 msgid "Comment on Selection"
 msgstr ""
 
-#: crates/app/src/menus.rs
+#: crates/app/src/menus.rs crates/app/src/workspace/table_creator.rs
 msgid "Insert"
 msgstr ""
 
@@ -1026,7 +1034,7 @@ msgstr ""
 msgid "It is too long for a LaTeX table"
 msgstr ""
 
-#: crates/app/src/table.rs
+#: crates/app/src/table.rs crates/app/src/workspace/table_creator.rs
 msgid "Open a document first"
 msgstr ""
 
@@ -1909,7 +1917,7 @@ msgstr ""
 msgid "Asking Zotero…"
 msgstr ""
 
-#: crates/app/src/workspace/import.rs
+#: crates/app/src/workspace/import.rs crates/app/src/workspace/table_creator.rs
 #, ream-format
 msgid "Nothing imported: {error}"
 msgstr ""
@@ -1939,14 +1947,6 @@ msgstr ""
 #: crates/app/src/workspace/insert_code.rs
 #, ream-format
 msgid "Your document needs the package {package}: {error}"
-msgstr ""
-
-#: crates/app/src/workspace/insert_code.rs
-msgid "Insert table"
-msgstr ""
-
-#: crates/app/src/workspace/insert_code.rs
-msgid "Size of the table. Change it with the arrow keys."
 msgstr ""
 
 #: crates/app/src/workspace/insert_files.rs
@@ -2951,6 +2951,104 @@ msgstr[1] ""
 
 #: crates/app/src/workspace/start.rs
 msgid "Introduction"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Such as “Results of the survey”"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Such as tab:results"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+#, ream-format
+msgid "Only {rows} rows and {columns} columns fit; larger tables are better kept in a data file"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Left"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Centred"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Right"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Alignment of this column. Click to change it."
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Add row"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Remove row"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Add column"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Remove column"
+msgstr ""
+
+#. {n} is the number.
+#: crates/app/src/workspace/table_creator.rs
+#, ream-format
+msgid "{n} header row"
+msgid_plural "{n} header rows"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Import CSV…"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Paste cells from a spreadsheet into a cell to fill the table from there."
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Caption"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Label"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Tables can only go into LaTeX and Typst documents"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Table"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Save the document first, so that the table has a place"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Packages for the table"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+#, ream-format
+msgid "The table needs packages that {file} does not load yet. Ream adds them so:"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Not now"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Add them"
 msgstr ""
 
 #: crates/app/src/workspace.rs crates/app/src/workspace/viewers.rs
