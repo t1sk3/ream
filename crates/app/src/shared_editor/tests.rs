@@ -175,6 +175,22 @@ fn remote_edits_above_leave_the_view_in_place(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn viewers_see_edits_of_others_as_they_happen(cx: &mut TestAppContext) {
+    let mut session = Session::start("one", cx);
+    session.with_window(cx, |editor, _, cx| {
+        editor.update(cx, |editor, cx| editor.set_read_only(true, cx));
+    });
+    session.peer_edits(TextEdit::new(3..3, " two"), cx);
+    session.with_window(cx, |editor, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(editor.read(cx).state.read(cx).text().to_string(), "one two");
+    });
+    // And still cannot type.
+    session.type_text("no ", cx);
+    session.expect("one two", cx);
+}
+
+#[gpui_kit::test]
 fn undo_only_reverts_local_typing(cx: &mut TestAppContext) {
     let mut session = Session::start("base", cx);
     session.caret(0, cx);
