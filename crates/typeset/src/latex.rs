@@ -53,9 +53,28 @@ pub struct Builder {
     needed: Mutex<Option<Program>>,
     /// Folders with fonts of the project.
     fonts: Vec<PathBuf>,
+    trust: Mutex<Trust>,
+    /// The trust changed, and latexmk would not build again for that.
+    trust_changed: AtomicBool,
     /// For a text without a file: where it pretends to be, and the folder its
     /// text is written into before each build, as LaTeX only reads files.
     unsaved: Option<(PathBuf, tempfile::TempDir)>,
+}
+
+/// What a build may let the document do, which both mean running programs
+/// on this computer. Neither is allowed unless the user says so.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Trust {
+    /// Packages such as minted run programs through `\write18`.
+    pub shell_escape: bool,
+    /// The project's `latexmkrc`, which is a Perl program.
+    pub latexmkrc: bool,
+}
+
+impl Trust {
+    pub fn is_any(self) -> bool {
+        self.shell_escape || self.latexmkrc
+    }
 }
 
 /// The program that turns LaTeX into PDF.
@@ -108,6 +127,8 @@ impl Builder {
             has_failed: AtomicBool::new(false),
             needed: Mutex::default(),
             fonts,
+            trust: Mutex::default(),
+            trust_changed: AtomicBool::new(false),
             unsaved: None,
         })
     }
@@ -122,6 +143,14 @@ impl Builder {
         let mut builder = Self::new(scratch.path(), &main)?;
         builder.unsaved = Some((place.to_path_buf(), scratch));
         Ok(builder)
+    }
+
+    /// What the following builds may let the document do.
+    pub fn set_trust(&self, trust: Trust) {
+        let old = std::mem::replace(&mut *self.trust.lock().expect("trust lock"), trust);
+        if old != trust {
+            self.trust_changed.store(true, Ordering::Relaxed);
+        }
     }
 
     pub fn is_unsaved(&self) -> bool {
@@ -212,6 +241,7 @@ impl Builder {
         let folder = main.parent().context("the file has no folder")?;
         let name = main.file_name().context("the file has no name")?;
         let mut console = tempfile::tempfile()?;
+        let trust = *self.trust.lock().expect("trust lock");
 
         // A name starting with a dash must not be read as an option.
         let input = Path::new(".").join(name);
@@ -227,17 +257,29 @@ impl Builder {
                     }
                     None => Command::new("latexmk"),
                 };
+                // A project's latexmkrc is a Perl program, and shell escape
+                // lets a document run commands. Opening a file must not do
+                // either, unless the user allowed it.
+                if !trust.latexmkrc {
+                    command.arg("-norc");
+                }
+                command.arg(if trust.shell_escape {
+                    "-latexoption=-shell-escape"
+                } else {
+                    "-latexoption=-no-shell-escape"
+                });
                 command
-                    // A project's latexmkrc is a Perl program, and shell escape
-                    // lets a document run commands. Opening a file must not do
-                    // either.
-                    .args(["-norc", "-latexoption=-no-shell-escape"])
                     .args(["-interaction=nonstopmode", "-file-line-error", "-synctex=1"])
                     .arg(program.option())
                     .arg(format!("-outdir={}", build_dir.path().display()))
                     // It would repeat an error as long as the text is the same,
-                    // even if the missing package has been installed.
-                    .args(self.has_failed.load(Ordering::Relaxed).then_some("-g"))
+                    // even if the missing package has been installed, and not
+                    // build again when only what is allowed changed.
+                    .args(
+                        (self.has_failed.load(Ordering::Relaxed)
+                            || self.trust_changed.swap(false, Ordering::Relaxed))
+                        .then_some("-g"),
+                    )
                     // Do not break log lines after 79 characters.
                     .env("max_print_line", "10000");
             }
@@ -249,10 +291,14 @@ impl Builder {
                 if let Some(folder) = biber.as_deref().and_then(Path::parent) {
                     command.env("PATH", ream_toolchain::with_path(folder));
                 }
-                command
-                    .args(["-X", "compile", "--untrusted", "--synctex", "--keep-logs"])
-                    .arg("--outdir")
-                    .arg(build_dir.path());
+                command.args(["-X", "compile", "--synctex", "--keep-logs"]);
+                // Its other unsafe features go with shell escape.
+                command.args(if trust.shell_escape {
+                    &["-Z", "shell-escape"][..]
+                } else {
+                    &["--untrusted"][..]
+                });
+                command.arg("--outdir").arg(build_dir.path());
             }
         }
         command

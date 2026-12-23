@@ -19,7 +19,7 @@ use gpui_kit::{
 use ream_toolchain::{Tool, Version, Versions};
 use ream_typeset::{
     Output, Place, Problem, Spot, Target,
-    latex::{self, Cancel, Engine},
+    latex::{self, Cancel, Engine, Trust},
     pdf::{Document, PageImage},
     typst, typst_program,
 };
@@ -487,7 +487,16 @@ impl Preview {
 
     /// Compiles in the background with the unsaved text of `open` files. A
     /// newer build replaces an older one, whose result is dropped.
-    pub fn refresh(&mut self, open: Vec<(PathBuf, String)>, cx: &mut Context<Self>) {
+    pub fn refresh(&mut self, open: Vec<(PathBuf, String)>, trust: Trust, cx: &mut Context<Self>) {
+        // Typst never runs programs.
+        let trust = match &self.compiler {
+            Compiler::Latex(builder) => {
+                builder.set_trust(trust);
+                trust
+            }
+            _ => Trust::default(),
+        };
+        let allowed = allowed(trust);
         self.cancel.cancel();
         self.cancel = Cancel::default();
         let cancel = self.cancel.clone();
@@ -554,15 +563,14 @@ impl Preview {
                         this.bibliography = bibliography;
                         this.console = console;
                         this.problems = problems;
-                        this.status = if live {
-                            "".into()
-                        } else {
+                        let built = (!live).then(|| {
                             tr!(
                                 "Built in {seconds} s",
                                 seconds = format!("{:.1}", start.elapsed().as_secs_f32())
                             )
-                            .into()
-                        };
+                        });
+                        let parts = built.into_iter().chain(allowed.map(String::from));
+                        this.status = parts.collect::<Vec<_>>().join(" · ").into();
                     }
                     Err(error) => {
                         this.status =
@@ -602,6 +610,16 @@ struct Built {
 }
 
 /// `None` if cancelled.
+/// What the status bar says while a build may run programs.
+fn allowed(trust: Trust) -> Option<&'static str> {
+    match (trust.shell_escape, trust.latexmkrc) {
+        (true, true) => Some(tr!("Shell escape and latexmkrc allowed")),
+        (true, false) => Some(tr!("Shell escape allowed")),
+        (false, true) => Some(tr!("latexmkrc allowed")),
+        (false, false) => None,
+    }
+}
+
 fn build(job: Job, open: &[(PathBuf, String)], cancel: &Cancel) -> Result<Option<Built>> {
     let output = match job {
         Job::Typst(compiler) => Some(compiler.lock().expect("compiler lock").compile(open)),

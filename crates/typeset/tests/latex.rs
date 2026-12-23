@@ -11,7 +11,7 @@ use std::{
 
 use ream_typeset::{
     Target,
-    latex::{Builder, Cancel, Engine},
+    latex::{Builder, Cancel, Engine, Trust},
     pdf::render_pages,
 };
 
@@ -312,4 +312,44 @@ fn builds_with_unsaved_text_of_other_files() {
             .unwrap();
         assert!(output.pdf.is_some());
     }
+}
+
+#[test]
+#[ignore = "needs LaTeX"]
+fn programs_run_only_when_allowed() {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path().canonicalize().unwrap();
+    let main = root.join("main.tex");
+    fs::write(
+        &main,
+        "\\documentclass{article}\n\\begin{document}\n\\immediate\\write18{echo shell > shell-ran.txt}\nText\n\\end{document}\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("latexmkrc"),
+        "open(my $f, '>', 'rc-ran.txt'); close($f);\n",
+    )
+    .unwrap();
+    let builder = Builder::new(&root, &main).unwrap();
+    let cancel = Cancel::default();
+    let engine = Engine::Latexmk(None);
+    let ran = |name: &str| root.join(name).exists();
+
+    builder.build(&engine, &cancel).unwrap().unwrap();
+    assert!(!ran("shell-ran.txt") && !ran("rc-ran.txt"));
+
+    builder.set_trust(Trust {
+        shell_escape: true,
+        latexmkrc: false,
+    });
+    // Without a change of the text, latexmk must still run LaTeX again.
+    builder.build(&engine, &cancel).unwrap().unwrap();
+    assert!(ran("shell-ran.txt") && !ran("rc-ran.txt"));
+
+    builder.set_trust(Trust {
+        shell_escape: false,
+        latexmkrc: true,
+    });
+    builder.build(&engine, &cancel).unwrap().unwrap();
+    assert!(ran("rc-ran.txt"));
 }
