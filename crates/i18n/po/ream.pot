@@ -268,7 +268,7 @@ msgstr ""
 msgid "OK"
 msgstr ""
 
-#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/files.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/printing.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/files.rs crates/app/src/workspace/new_source.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/printing.rs crates/app/src/workspace/table_creator.rs
 msgid "Cancel"
 msgstr ""
 
@@ -590,6 +590,10 @@ msgstr ""
 
 #: crates/app/src/menus.rs
 msgid "Citation…"
+msgstr ""
+
+#: crates/app/src/menus.rs
+msgid "New Source…"
 msgstr ""
 
 #: crates/app/src/menus.rs
@@ -1569,7 +1573,7 @@ msgstr ""
 msgid "Not added: {error}"
 msgstr ""
 
-#: crates/app/src/workspace/comments.rs
+#: crates/app/src/workspace/comments.rs crates/app/src/workspace/new_source.rs
 msgid "Add"
 msgstr ""
 
@@ -2467,7 +2471,7 @@ msgstr[1] ""
 msgid "Sources added to {file}: {count}{known}"
 msgstr ""
 
-#: crates/app/src/workspace/import.rs
+#: crates/app/src/workspace/import.rs crates/app/src/workspace/new_source.rs
 #, ream-format
 msgid "Added to {file}"
 msgstr ""
@@ -2804,6 +2808,76 @@ msgstr ""
 msgid "Created {folder}"
 msgstr ""
 
+#: crates/app/src/workspace/new_source.rs
+msgid "A DOI, ISBN or arXiv number, or a link to one"
+msgstr ""
+
+#: crates/app/src/workspace/new_source.rs crates/language/src/source.rs
+msgid "Last, First; Last, First"
+msgstr ""
+
+#: crates/app/src/workspace/new_source.rs
+msgid "This is not a DOI, ISBN or arXiv number. Fill in the form by hand instead."
+msgstr ""
+
+#: crates/app/src/workspace/new_source.rs
+msgid "Looking it up…"
+msgstr ""
+
+#: crates/app/src/workspace/new_source.rs
+msgid "The answer did not have a source in it"
+msgstr ""
+
+#: crates/app/src/workspace/new_source.rs
+#, ream-format
+msgid "Not found: {error}"
+msgstr ""
+
+#: crates/app/src/workspace/new_source.rs
+msgid "Proceedings"
+msgstr ""
+
+#: crates/app/src/workspace/new_source.rs
+msgid "Published in"
+msgstr ""
+
+#: crates/app/src/workspace/new_source.rs
+msgid "Fill in"
+msgstr ""
+
+#: crates/app/src/workspace/new_source.rs
+msgid "Authors"
+msgstr ""
+
+#: crates/app/src/workspace/new_source.rs crates/app/src/workspace/plot_creator.rs
+msgid "Title"
+msgstr ""
+
+#: crates/app/src/workspace/new_source.rs
+msgid "Year"
+msgstr ""
+
+#: crates/app/src/workspace/new_source.rs
+msgid "Key"
+msgstr ""
+
+#: crates/app/src/workspace/new_source.rs
+#, ream-format
+msgid "This source is in {file} already, as {key}. Citing it uses that one."
+msgstr ""
+
+#: crates/app/src/workspace/new_source.rs
+msgid "Give it a title, or fill it in from a number first"
+msgstr ""
+
+#: crates/app/src/workspace/new_source.rs
+msgid "New source"
+msgstr ""
+
+#: crates/app/src/workspace/new_source.rs
+msgid "Add and cite"
+msgstr ""
+
 #: crates/app/src/workspace/outline.rs
 #, ream-format
 msgid "{selected} of {all} word"
@@ -2897,10 +2971,6 @@ msgstr ""
 
 #: crates/app/src/workspace/plot_creator.rs
 msgid "Purple"
-msgstr ""
-
-#: crates/app/src/workspace/plot_creator.rs
-msgid "Title"
 msgstr ""
 
 #: crates/app/src/workspace/plot_creator.rs
@@ -3347,7 +3417,7 @@ msgstr ""
 msgid "Copies"
 msgstr ""
 
-#: crates/app/src/workspace/printing.rs
+#: crates/app/src/workspace/printing.rs crates/language/src/source.rs
 msgid "Pages"
 msgstr ""
 
@@ -4473,6 +4543,102 @@ msgstr ""
 msgid "A command writes this name as {pattern}, so the new name has to fit that."
 msgstr ""
 
+#: crates/language/src/source.rs
+msgid "Article"
+msgstr ""
+
+#: crates/language/src/source.rs
+msgid "Book"
+msgstr ""
+
+#: crates/language/src/source.rs
+msgid "Chapter"
+msgstr ""
+
+#: crates/language/src/source.rs
+msgid "Conference paper"
+msgstr ""
+
+#: crates/language/src/source.rs
+msgid "Thesis"
+msgstr ""
+
+#: crates/language/src/source.rs
+msgid "Report"
+msgstr ""
+
+#: crates/language/src/source.rs
+msgid "Web page"
+msgstr ""
+
+#: crates/language/src/source.rs
+msgid "Preprint"
+msgstr ""
+
+#: crates/language/src/source.rs
+msgid "Journal"
+msgstr ""
+
+#: crates/language/src/source.rs
+msgid "In the book"
+msgstr ""
+
+#: crates/language/src/source.rs
+msgid "Website"
+msgstr ""
+
+#: crates/language/src/source.rs
+msgid "Volume"
+msgstr ""
+
+#: crates/language/src/source.rs
+msgid "Issue"
+msgstr ""
+
+#: crates/language/src/source.rs
+msgid "Number"
+msgstr ""
+
+#: crates/language/src/source.rs
+msgid "Editors"
+msgstr ""
+
+#: crates/language/src/source.rs
+msgid "Edition"
+msgstr ""
+
+#: crates/language/src/source.rs
+msgid "Publisher"
+msgstr ""
+
+#: crates/language/src/source.rs
+msgid "Place"
+msgstr ""
+
+#: crates/language/src/source.rs
+msgid "Institution"
+msgstr ""
+
+#: crates/language/src/source.rs
+msgid "Degree"
+msgstr ""
+
+#: crates/language/src/source.rs
+msgid "Web address"
+msgstr ""
+
+#: crates/language/src/source.rs
+msgid "Seen on"
+msgstr ""
+
+#: crates/language/src/source.rs
+msgid "Such as Nature"
+msgstr ""
+
+#: crates/language/src/source.rs
+msgid "PhD or Master"
+msgstr ""
+
 #: crates/language/src/spelling.rs
 msgid "Basque"
 msgstr ""
@@ -4754,6 +4920,20 @@ msgstr ""
 
 #: crates/toolchain/src/lib.rs
 msgid "Runs some of the AI agents"
+msgstr ""
+
+#: crates/toolchain/src/lookup.rs
+msgid "Nothing was found under this number"
+msgstr ""
+
+#: crates/toolchain/src/lookup.rs
+#, ream-format
+msgid "The server answered with error {code}"
+msgstr ""
+
+#: crates/toolchain/src/lookup.rs
+#, ream-format
+msgid "Could not ask: {error}. Are you online?"
 msgstr ""
 
 #: crates/toolchain/src/texlive.rs

@@ -3780,3 +3780,83 @@ fn a_figure_is_drawn_on_and_cropped_by_hand(cx: &mut TestAppContext) {
     );
     assert_eq!(editable::kind_of_created(&file), Some(CreatedKind::Figure));
 }
+
+#[gpui_kit::test]
+fn a_new_source_is_added_once_and_cited(cx: &mut TestAppContext) {
+    use ream_language::source::Id;
+
+    let answer = include_str!("../../../language/tests/fixtures/doi.json");
+    let source = Id::Doi("10.1038/nature14539".into()).read(answer).unwrap();
+    let main = "= Notes\n\nAs shown \n\n#bibliography(\"sources.yml\")\n";
+    let fixture = Fixture::new(&[("main.typ", main)], cx);
+    fixture.open("main.typ", cx);
+    let caret = main.find("shown ").unwrap() + "shown ".len();
+    let ask = |cx: &mut TestAppContext| {
+        fixture.update(cx, |this, window, cx| {
+            let editor = this.active_document().unwrap().read(cx).editor.clone();
+            editor.update(cx, |it, cx| it.select_bytes(caret..caret, cx));
+            this.ask_for_new_source(window, cx).unwrap()
+        })
+    };
+    let frame = |cx: &mut TestAppContext| {
+        cx.run_until_parked();
+        cx.update_window(fixture.window, |_, window, cx| window.render_frame(cx))
+            .unwrap();
+    };
+    let form = ask(cx);
+    frame(cx);
+    fixture.update(cx, |_, window, cx| {
+        form.update(cx, |it, cx| it.fill(&source, window, cx));
+    });
+    assert_eq!(form.read_with(cx, |it, _| it.same.clone()), None);
+    fixture.press("secondary-enter", cx);
+    frame(cx);
+    let yaml = fixture.disk("sources.yml");
+    assert!(
+        yaml.starts_with("lecun2015deep:\n  type: \"article\""),
+        "{yaml}"
+    );
+    let text = fixture.workspace.read_with(cx, |this, cx| {
+        this.active_document().unwrap().read(cx).text(cx)
+    });
+    assert!(text.contains("As shown @lecun2015deep"), "{text}");
+
+    // The second time, it is found, and only cited.
+    let form = ask(cx);
+    frame(cx);
+    fixture.update(cx, |_, window, cx| {
+        form.update(cx, |it, cx| it.fill(&source, window, cx));
+    });
+    assert_eq!(
+        form.read_with(cx, |it, _| it.same.clone()),
+        Some(("lecun2015deep".to_owned(), "sources.yml".to_owned()))
+    );
+    fixture.press("secondary-enter", cx);
+    frame(cx);
+    assert_eq!(fixture.disk("sources.yml"), yaml);
+
+    // LaTeX gets BibTeX, in the file its document names.
+    let main = "\\documentclass{article}\n\\begin{document}\nAs shown \n\\bibliography{refs}\n\\end{document}\n";
+    let fixture = Fixture::new(&[("main.tex", main), ("refs.bib", "")], cx);
+    fixture.open("main.tex", cx);
+    let caret = main.find("shown ").unwrap() + "shown ".len();
+    let form = fixture.update(cx, |this, window, cx| {
+        let editor = this.active_document().unwrap().read(cx).editor.clone();
+        editor.update(cx, |it, cx| it.select_bytes(caret..caret, cx));
+        this.ask_for_new_source(window, cx).unwrap()
+    });
+    cx.run_until_parked();
+    cx.update_window(fixture.window, |_, window, cx| window.render_frame(cx))
+        .unwrap();
+    fixture.update(cx, |_, window, cx| {
+        form.update(cx, |it, cx| it.fill(&source, window, cx));
+    });
+    fixture.press("secondary-enter", cx);
+    cx.run_until_parked();
+    let bib = fixture.disk("refs.bib");
+    assert!(bib.starts_with("@article{lecun2015deep,"), "{bib}");
+    let text = fixture.workspace.read_with(cx, |this, cx| {
+        this.active_document().unwrap().read(cx).text(cx)
+    });
+    assert!(text.contains("As shown \\cite{lecun2015deep}"), "{text}");
+}

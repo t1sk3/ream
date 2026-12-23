@@ -87,6 +87,7 @@ mod diagram_creator;
 mod editable;
 mod equation_creator;
 mod figure_creator;
+mod new_source;
 pub use created::{InsertCreated, KEY_CONTEXT as CREATOR_CONTEXT};
 pub use diagram_creator::{
     Deselect, Duplicate, EditText, KEY_CONTEXT as DIAGRAM_CONTEXT, NextShape, NudgeDown, NudgeLeft,
@@ -164,6 +165,7 @@ gpui_kit::actions!(
         GoToLine,
         GoToHeading,
         InsertCitation,
+        NewSource,
         InsertReference,
         ToggleOutline,
         InsertSymbol,
@@ -2901,6 +2903,9 @@ impl Render for Workspace {
             }))
             .on_action(after_menu(cx, |this, _: &GoToHeading, window, cx| {
                 this.pick_heading(window, cx);
+            }))
+            .on_action(after_menu(cx, |this, _: &NewSource, window, cx| {
+                this.ask_for_new_source(window, cx);
             }))
             .on_action(after_menu(cx, |this, _: &InsertCitation, window, cx| {
                 this.pick_source(window, cx);

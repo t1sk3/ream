@@ -141,6 +141,7 @@ fn menus(state: &MenuState) -> Vec<Menu> {
             document(MenuItem::action(tr!("Figure…"), ws::InsertFigure)),
             line(),
             document(MenuItem::action(tr!("Citation…"), ws::InsertCitation)),
+            document(MenuItem::action(tr!("New Source…"), ws::NewSource)),
             document(MenuItem::action(
                 tr!("Citation from Zotero…"),
                 ws::CiteFromZotero,

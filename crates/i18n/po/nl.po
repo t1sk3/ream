@@ -266,7 +266,7 @@ msgstr "Geen resultaten"
 msgid "OK"
 msgstr "OK"
 
-#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/files.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/printing.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/files.rs crates/app/src/workspace/new_source.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/printing.rs crates/app/src/workspace/table_creator.rs
 msgid "Cancel"
 msgstr "Annuleren"
 
@@ -589,6 +589,10 @@ msgstr "Figuur…"
 #: crates/app/src/menus.rs
 msgid "Citation…"
 msgstr "Citaat…"
+
+#: crates/app/src/menus.rs
+msgid "New Source…"
+msgstr "Nieuwe bron…"
 
 #: crates/app/src/menus.rs
 msgid "Citation from Zotero…"
@@ -1567,7 +1571,7 @@ msgstr "Schrijf een opmerking"
 msgid "Not added: {error}"
 msgstr "Niet toegevoegd: {error}"
 
-#: crates/app/src/workspace/comments.rs
+#: crates/app/src/workspace/comments.rs crates/app/src/workspace/new_source.rs
 msgid "Add"
 msgstr "Toevoegen"
 
@@ -2465,7 +2469,7 @@ msgstr[1] ", {n} waren er al"
 msgid "Sources added to {file}: {count}{known}"
 msgstr "Bronnen toegevoegd aan {file}: {count}{known}"
 
-#: crates/app/src/workspace/import.rs
+#: crates/app/src/workspace/import.rs crates/app/src/workspace/new_source.rs
 #, ream-format
 msgid "Added to {file}"
 msgstr "Toegevoegd aan {file}"
@@ -2802,6 +2806,76 @@ msgstr "Geen nieuw project: {error}"
 msgid "Created {folder}"
 msgstr "{folder} gemaakt"
 
+#: crates/app/src/workspace/new_source.rs
+msgid "A DOI, ISBN or arXiv number, or a link to one"
+msgstr "Een DOI, ISBN of arXiv-nummer, of een link ernaar"
+
+#: crates/app/src/workspace/new_source.rs crates/language/src/source.rs
+msgid "Last, First; Last, First"
+msgstr "Achternaam, Voornaam; Achternaam, Voornaam"
+
+#: crates/app/src/workspace/new_source.rs
+msgid "This is not a DOI, ISBN or arXiv number. Fill in the form by hand instead."
+msgstr "Dit is geen DOI, ISBN of arXiv-nummer. Vul het formulier dan met de hand in."
+
+#: crates/app/src/workspace/new_source.rs
+msgid "Looking it up…"
+msgstr "Opzoeken…"
+
+#: crates/app/src/workspace/new_source.rs
+msgid "The answer did not have a source in it"
+msgstr "Het antwoord bevatte geen bron"
+
+#: crates/app/src/workspace/new_source.rs
+#, ream-format
+msgid "Not found: {error}"
+msgstr "Niet gevonden: {error}"
+
+#: crates/app/src/workspace/new_source.rs
+msgid "Proceedings"
+msgstr "Proceedings"
+
+#: crates/app/src/workspace/new_source.rs
+msgid "Published in"
+msgstr "Verschenen in"
+
+#: crates/app/src/workspace/new_source.rs
+msgid "Fill in"
+msgstr "Invullen"
+
+#: crates/app/src/workspace/new_source.rs
+msgid "Authors"
+msgstr "Auteurs"
+
+#: crates/app/src/workspace/new_source.rs crates/app/src/workspace/plot_creator.rs
+msgid "Title"
+msgstr "Titel"
+
+#: crates/app/src/workspace/new_source.rs
+msgid "Year"
+msgstr "Jaar"
+
+#: crates/app/src/workspace/new_source.rs
+msgid "Key"
+msgstr "Sleutel"
+
+#: crates/app/src/workspace/new_source.rs
+#, ream-format
+msgid "This source is in {file} already, as {key}. Citing it uses that one."
+msgstr "Deze bron staat al in {file}, als {key}. Citeren gebruikt die."
+
+#: crates/app/src/workspace/new_source.rs
+msgid "Give it a title, or fill it in from a number first"
+msgstr "Geef het een titel, of vul het eerst in vanuit een nummer"
+
+#: crates/app/src/workspace/new_source.rs
+msgid "New source"
+msgstr "Nieuwe bron"
+
+#: crates/app/src/workspace/new_source.rs
+msgid "Add and cite"
+msgstr "Toevoegen en citeren"
+
 #: crates/app/src/workspace/outline.rs
 #, ream-format
 msgid "{selected} of {all} word"
@@ -2896,10 +2970,6 @@ msgstr "Oranje"
 #: crates/app/src/workspace/plot_creator.rs
 msgid "Purple"
 msgstr "Paars"
-
-#: crates/app/src/workspace/plot_creator.rs
-msgid "Title"
-msgstr "Titel"
 
 #: crates/app/src/workspace/plot_creator.rs
 msgid "Such as Time (s)"
@@ -3345,7 +3415,7 @@ msgstr "Printer"
 msgid "Copies"
 msgstr "Exemplaren"
 
-#: crates/app/src/workspace/printing.rs
+#: crates/app/src/workspace/printing.rs crates/language/src/source.rs
 msgid "Pages"
 msgstr "Pagina's"
 
@@ -4471,6 +4541,102 @@ msgstr "Gebruik in de naam alleen letters, cijfers en de tekens - _ : ."
 msgid "A command writes this name as {pattern}, so the new name has to fit that."
 msgstr "Een commando schrijft deze naam als {pattern}, dus de nieuwe naam moet daarin passen."
 
+#: crates/language/src/source.rs
+msgid "Article"
+msgstr "Artikel"
+
+#: crates/language/src/source.rs
+msgid "Book"
+msgstr "Boek"
+
+#: crates/language/src/source.rs
+msgid "Chapter"
+msgstr "Hoofdstuk"
+
+#: crates/language/src/source.rs
+msgid "Conference paper"
+msgstr "Conferentiebijdrage"
+
+#: crates/language/src/source.rs
+msgid "Thesis"
+msgstr "Scriptie"
+
+#: crates/language/src/source.rs
+msgid "Report"
+msgstr "Rapport"
+
+#: crates/language/src/source.rs
+msgid "Web page"
+msgstr "Webpagina"
+
+#: crates/language/src/source.rs
+msgid "Preprint"
+msgstr "Preprint"
+
+#: crates/language/src/source.rs
+msgid "Journal"
+msgstr "Tijdschrift"
+
+#: crates/language/src/source.rs
+msgid "In the book"
+msgstr "In het boek"
+
+#: crates/language/src/source.rs
+msgid "Website"
+msgstr "Website"
+
+#: crates/language/src/source.rs
+msgid "Volume"
+msgstr "Jaargang"
+
+#: crates/language/src/source.rs
+msgid "Issue"
+msgstr "Nummer"
+
+#: crates/language/src/source.rs
+msgid "Number"
+msgstr "Nummer"
+
+#: crates/language/src/source.rs
+msgid "Editors"
+msgstr "Redacteurs"
+
+#: crates/language/src/source.rs
+msgid "Edition"
+msgstr "Editie"
+
+#: crates/language/src/source.rs
+msgid "Publisher"
+msgstr "Uitgever"
+
+#: crates/language/src/source.rs
+msgid "Place"
+msgstr "Plaats"
+
+#: crates/language/src/source.rs
+msgid "Institution"
+msgstr "Instelling"
+
+#: crates/language/src/source.rs
+msgid "Degree"
+msgstr "Graad"
+
+#: crates/language/src/source.rs
+msgid "Web address"
+msgstr "Webadres"
+
+#: crates/language/src/source.rs
+msgid "Seen on"
+msgstr "Bekeken op"
+
+#: crates/language/src/source.rs
+msgid "Such as Nature"
+msgstr "Zoals Nature"
+
+#: crates/language/src/source.rs
+msgid "PhD or Master"
+msgstr "Doctoraat of master"
+
 #: crates/language/src/spelling.rs
 msgid "Basque"
 msgstr "Baskisch"
@@ -4753,6 +4919,20 @@ msgstr "Aanvulling en hulp voor LaTeX"
 #: crates/toolchain/src/lib.rs
 msgid "Runs some of the AI agents"
 msgstr "Draait sommige AI-agents"
+
+#: crates/toolchain/src/lookup.rs
+msgid "Nothing was found under this number"
+msgstr "Onder dit nummer is niets gevonden"
+
+#: crates/toolchain/src/lookup.rs
+#, ream-format
+msgid "The server answered with error {code}"
+msgstr "De server antwoordde met fout {code}"
+
+#: crates/toolchain/src/lookup.rs
+#, ream-format
+msgid "Could not ask: {error}. Are you online?"
+msgstr "Kon het niet vragen: {error}. Ben je online?"
 
 #: crates/toolchain/src/texlive.rs
 msgid "For most texts; other packages can be added"
