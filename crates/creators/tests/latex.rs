@@ -140,6 +140,34 @@ fn tables_compile_in_typst() {
 }
 
 #[test]
+fn linked_tables_read_their_file_in_typst() {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path().canonicalize().unwrap();
+    fs::create_dir_all(root.join("created/tables")).unwrap();
+    fs::write(root.join("data.csv"), "Name,Score\nOurs,0.93\n\"A, B\",1\n").unwrap();
+    let mut table = Table::new(1, 2);
+    table.source = "../../data.csv".into();
+    table.caption = "Linked".into();
+    let written = write(&table, Language::Typst, "../packages.typ").unwrap();
+    assert!(written.code.lost.is_empty());
+    fs::write(root.join("created/tables/linked.typ"), &written.text).unwrap();
+    let main = root.join("main.typ");
+    fs::write(&main, "#include \"created/tables/linked.typ\"\n").unwrap();
+    let output = Compiler::new(&root, &main).unwrap().compile(&[]);
+    assert!(
+        output.pdf.is_some(),
+        "{:?}\n{}",
+        output.problems,
+        written.text
+    );
+
+    // A file with fewer rows than the header still works.
+    fs::write(root.join("data.csv"), "").unwrap();
+    let output = Compiler::new(&root, &main).unwrap().compile(&[]);
+    assert!(output.pdf.is_some(), "{:?}", output.problems);
+}
+
+#[test]
 #[ignore = "needs LaTeX"]
 fn tables_compile_in_latex() {
     let tectonic = env::var_os("REAM_TECTONIC").map(|path| Engine::Tectonic {

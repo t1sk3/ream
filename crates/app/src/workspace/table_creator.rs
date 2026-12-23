@@ -83,6 +83,8 @@ pub(super) struct TableCreator {
     long: bool,
     /// Every option, and the code beside the preview.
     advanced: bool,
+    /// The CSV file that the cells come from and follow.
+    linked: Option<PathBuf>,
     /// The code as it will be written, in the document's language.
     code: SharedString,
     /// The cell with the caret, which merging and colours are for.
@@ -140,6 +142,7 @@ impl TableCreator {
             lines: table.lines,
             long: table.long,
             advanced: is_advanced(table),
+            linked: (!table.source.is_empty()).then(|| PathBuf::from(&table.source)),
             code: SharedString::default(),
             current: None,
             notes,
@@ -153,8 +156,20 @@ impl TableCreator {
             previewing: None,
             subscriptions,
         };
-        let columns = table.columns();
-        for row in &table.rows {
+        // A linked table starts from what its file holds now.
+        let fresh = creator
+            .linked
+            .as_ref()
+            .and_then(|it| read_cells(it).ok())
+            .filter(|it| !it.is_empty());
+        let rows = fresh.as_ref().unwrap_or(&table.rows);
+        let columns = rows
+            .iter()
+            .map(Vec::len)
+            .max()
+            .unwrap_or(1)
+            .clamp(1, MAX_COLUMNS);
+        for row in rows.iter().take(MAX_ROWS) {
             let row = (0..columns).map(|column| row.get(column).map_or("", String::as_str));
             let row: Vec<_> = row.collect();
             creator.push_row(&row, window, cx);
@@ -210,6 +225,9 @@ impl TableCreator {
             widths,
             notes: self.notes.read(cx).value().trim().to_owned(),
             long: self.long,
+            // Absolute here; saving makes it relative to the table's file.
+            source: (self.linked.as_ref())
+                .map_or(String::new(), |it| it.to_string_lossy().into_owned()),
         }
     }
 
@@ -457,9 +475,14 @@ impl TableCreator {
             this.update_in(cx, |this, window, cx| match read {
                 Ok(table) => {
                     let rows = table.cells();
+                    this.linked = None;
                     this.resize(1, 1, window, cx);
                     this.cells[0][0].update(cx, |it, cx| it.set_value("", window, cx));
                     this.fill(0, 0, &rows, window, cx);
+                    // The table follows its file, until unlinked.
+                    if this.problem.is_none() {
+                        this.linked = Some(file.clone());
+                    }
                     cx.notify();
                 }
                 Err(error) => {
@@ -494,10 +517,17 @@ impl TableCreator {
     /// The preview is always made from the Typst code, which is quick; the
     /// LaTeX code says the same with the same lines.
     fn show_preview(&mut self, cx: &mut Context<Self>) {
-        let table = self.table(cx);
+        let mut table = self.table(cx);
+        if let Some(linked) = &self.linked {
+            // As it will read, but the preview cannot reach the file.
+            table.source = linked
+                .file_name()
+                .map_or(String::new(), |it| it.to_string_lossy().into_owned());
+        }
         let written = table.write(self.language);
         self.lost = written.lost;
         self.code = written.text.into();
+        table.source.clear();
         let code = table.write(Language::Typst).text;
         let main = env::temp_dir().join("ream-table-preview.typ");
         if self.compiler.is_none() {
@@ -516,6 +546,92 @@ impl TableCreator {
             self.preview = Some(to_image(image));
         }
     }
+}
+
+enum Followed {
+    NotLinked,
+    Written,
+    ChangedByHand,
+}
+
+/// Writes `file` again if its table is linked to one of `changed`.
+fn follow_linked(file: &Path, changed: &[PathBuf]) -> Result<Followed> {
+    let Ok(text) = fs::read_to_string(file) else {
+        return Ok(Followed::NotLinked);
+    };
+    let Ok(opened) = ream_creators::open(&text) else {
+        return Ok(Followed::NotLinked);
+    };
+    let Ok(mut table) = opened.model::<Table>() else {
+        return Ok(Followed::NotLinked);
+    };
+    if table.source.is_empty() {
+        return Ok(Followed::NotLinked);
+    }
+    let source = file.parent().unwrap_or(Path::new("")).join(&table.source);
+    let source = source.canonicalize().unwrap_or(source);
+    if !changed.contains(&source) {
+        return Ok(Followed::NotLinked);
+    }
+    if opened.is_changed_by_hand {
+        return Ok(Followed::ChangedByHand);
+    }
+    let rows = read_cells(&source)?;
+    if rows == table.rows {
+        return Ok(Followed::NotLinked);
+    }
+    table.rows = rows;
+    let written = ream_creators::write(&table, opened.language, "../packages.typ")?;
+    fs::write(file, written.text)?;
+    Ok(Followed::Written)
+}
+
+/// The files in folders `created/tables` of the project, a few levels deep.
+fn created_tables(folder: &Path) -> Vec<PathBuf> {
+    fn visit(folder: &Path, depth: usize, found: &mut Vec<PathBuf>) {
+        let Ok(entries) = fs::read_dir(folder) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with('.') || !path.is_dir() {
+                continue;
+            }
+            if path.ends_with(FOLDER) {
+                let files = fs::read_dir(&path).into_iter().flatten().flatten();
+                found.extend(
+                    files
+                        .map(|it| it.path())
+                        .filter(|it| ream_creators::Language::of(it).is_some()),
+                );
+            } else if depth > 0 {
+                visit(&path, depth - 1, found);
+            }
+        }
+    }
+    let mut found = Vec::new();
+    visit(folder, 4, &mut found);
+    found
+}
+
+/// The cells of a CSV or TSV file.
+fn read_cells(file: &Path) -> Result<Vec<Vec<String>>> {
+    Ok(crate::table::Table::read(&fs::read(file)?)?.cells())
+}
+
+/// The table with its source relative to the folder of `file`, where it
+/// is written.
+fn linked_from(table: &Table, file: &Path) -> Table {
+    let mut table = table.clone();
+    if !table.source.is_empty() {
+        let source = PathBuf::from(&table.source);
+        let source = source.canonicalize().unwrap_or(source);
+        let folder = file.parent().unwrap_or(Path::new(""));
+        let folder = folder.canonicalize().unwrap_or(folder.to_path_buf());
+        table.source = relative(&folder, &source);
+    }
+    table
 }
 
 /// Whether the table needs more than the simple options.
@@ -579,6 +695,7 @@ impl Render for TableCreator {
             .collect();
         let layout = self.layout();
         let accent = theme.primary;
+        let is_linked = self.linked.is_some();
         let fill_of = |row: usize, column: usize| {
             let fill = self
                 .fills
@@ -603,7 +720,7 @@ impl Render for TableCreator {
                     })
                     .when(is_merged, |it| it.border_1().border_color(accent))
                     .when(is_covered, |it| it.opacity(0.4))
-                    .child(Input::new(input).small().disabled(is_covered))
+                    .child(Input::new(input).small().disabled(is_covered || is_linked))
             });
             div()
                 .flex()
@@ -663,6 +780,21 @@ impl Render for TableCreator {
                 cx,
                 |this, window, cx| this.import(window, cx),
             ))
+            .when_some(self.linked.as_ref(), |it, linked| {
+                let name = linked
+                    .file_name()
+                    .map_or(String::new(), |it| it.to_string_lossy().into_owned());
+                it.child(
+                    button("unlink", tr!("Linked to {file}", file = name), true, cx, |this, _, cx| {
+                        this.linked = None;
+                        this.refresh(cx);
+                    })
+                    .selected(true)
+                    .tooltip(tr!(
+                        "The cells come from this file and follow it when it changes. Click to type them here instead."
+                    )),
+                )
+            })
             .child(
                 button("advanced", tr!("More options"), true, cx, |this, _, cx| {
                     this.advanced = !this.advanced;
@@ -939,7 +1071,11 @@ impl Workspace {
             .and_then(|text| ream_creators::open(&text))
             .and_then(|opened| Ok((opened.language, opened.model::<Table>()?)));
         match opened {
-            Ok((language, table)) => {
+            Ok((language, mut table)) => {
+                if !table.source.is_empty() {
+                    let folder = file.parent().unwrap_or(Path::new(""));
+                    table.source = folder.join(&table.source).to_string_lossy().into_owned();
+                }
                 self.open_table_creator(&table, language, Some(file), window, cx)
             }
             Err(error) => {
@@ -1021,6 +1157,45 @@ impl Workspace {
         });
     }
 
+    /// Writes the created tables that are linked to one of the `changed`
+    /// files again, with the cells that it holds now. Tables changed by
+    /// hand are left as they are, and the status says so.
+    pub(super) fn follow_linked_tables(&mut self, changed: &[PathBuf], cx: &mut Context<Self>) {
+        let is_data = |it: &&PathBuf| {
+            it.extension().is_some_and(|it| {
+                matches!(
+                    it.to_string_lossy().to_ascii_lowercase().as_str(),
+                    "csv" | "tsv"
+                )
+            })
+        };
+        let changed: Vec<_> = changed
+            .iter()
+            .filter(is_data)
+            .map(|it| it.canonicalize().unwrap_or(it.clone()))
+            .collect();
+        let Some(folder) = self.folder.clone().filter(|_| !changed.is_empty()) else {
+            return;
+        };
+        for file in created_tables(&folder) {
+            match follow_linked(&file, &changed) {
+                Ok(Followed::Written | Followed::NotLinked) => {}
+                Ok(Followed::ChangedByHand) => {
+                    self.status = tr!(
+                        "{file} was changed by hand, so it does not follow its data: open it with “Edit table…” to update it",
+                        file = file.file_name().map_or(String::new(), |it| it.to_string_lossy().into_owned())
+                    )
+                    .into();
+                    cx.notify();
+                }
+                Err(error) => {
+                    self.status = crate::problem::explain(&error).into();
+                    cx.notify();
+                }
+            }
+        }
+    }
+
     /// Writes a created table back to its file, unless someone changed the
     /// code there by hand and `is_sure` is not set.
     pub(super) fn save_table_again(
@@ -1036,6 +1211,7 @@ impl Workspace {
         if !is_sure && ream_creators::open(&old).is_ok_and(|it| it.is_changed_by_hand) {
             return Err(ChangedByHand.into());
         }
+        let table = &linked_from(table, file);
         let written = ream_creators::write(table, language, "../packages.typ")?;
         fs::write(file, &written.text)?;
         if language == Language::Latex
@@ -1080,6 +1256,7 @@ impl Workspace {
         let folder = main_folder.join(FOLDER);
         let file = free_name(&folder, &name_of(table), language.ending());
 
+        let table = &linked_from(table, &file);
         let written = ream_creators::write(table, language, "../packages.typ")?;
         fs::create_dir_all(&folder)?;
         fs::write(&file, &written.text)?;
