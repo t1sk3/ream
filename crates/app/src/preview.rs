@@ -183,7 +183,11 @@ impl Preview {
         match Compiler::new(&self.project, &self.main, versions) {
             Ok(compiler) => self.compiler = compiler,
             Err(error) => {
-                self.status = tr!("Preview failed: {error}", error = format!("{:#}", error)).into()
+                self.status = tr!(
+                    "Preview failed: {error}",
+                    error = crate::problem::explain(&error)
+                )
+                .into()
             }
         }
         self.versions = versions.clone();
@@ -249,7 +253,10 @@ impl Preview {
                 Ok(Some(spot)) => this.show(spot, cx),
                 Ok(None) => this.report(tr!("This text is not in the preview"), cx),
                 Err(error) => this.report(
-                    tr!("Cannot jump: {error}", error = format!("{:#}", error)),
+                    tr!(
+                        "Cannot jump: {error}",
+                        error = crate::problem::explain(&error)
+                    ),
                     cx,
                 ),
             })
@@ -283,7 +290,10 @@ impl Preview {
                 Ok(Some(Target::Url(url))) if is_web_address(&url) => cx.open_url(&url),
                 Ok(_) => {}
                 Err(error) => this.report(
-                    tr!("Cannot jump: {error}", error = format!("{:#}", error)),
+                    tr!(
+                        "Cannot jump: {error}",
+                        error = crate::problem::explain(&error)
+                    ),
                     cx,
                 ),
             })
@@ -573,8 +583,11 @@ impl Preview {
                         this.status = parts.collect::<Vec<_>>().join(" · ").into();
                     }
                     Err(error) => {
-                        this.status =
-                            tr!("Preview failed: {error}", error = format!("{:#}", error)).into()
+                        this.status = tr!(
+                            "Preview failed: {error}",
+                            error = crate::problem::explain(&error)
+                        )
+                        .into()
                     }
                 }
                 this.is_busy = false;

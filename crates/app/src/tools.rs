@@ -205,7 +205,7 @@ impl Tools {
                         Err(error) => {
                             let problem = tr!(
                                 "No list of versions: {error}",
-                                error = format!("{:#}", error)
+                                error = crate::problem::explain(&error)
                             );
                             this.problems.insert(Item::Tool(tool), problem.into());
                         }
@@ -256,7 +256,11 @@ impl Tools {
     fn remove_spare(&mut self, tool: Tool, cx: &mut Context<Self>) {
         let Some(toolbox) = &self.toolbox else { return };
         if let Err(error) = toolbox.remove_spare(tool) {
-            let problem = tr!("Not removed: {error}", error = error).into();
+            let problem = tr!(
+                "Not removed: {error}",
+                error = crate::problem::explain(&error)
+            )
+            .into();
             self.problems.insert(Item::Tool(tool), problem);
         }
         self.look();
@@ -358,9 +362,11 @@ impl Tools {
                         this.offers_state = "".into();
                     }
                     Err(error) => {
-                        this.offers_state =
-                            tr!("No list of agents: {error}", error = format!("{:#}", error))
-                                .into();
+                        this.offers_state = tr!(
+                            "No list of agents: {error}",
+                            error = crate::problem::explain(&error)
+                        )
+                        .into();
                     }
                 }
                 cx.notify();
@@ -404,7 +410,11 @@ impl Tools {
                     Err(error) => {
                         this.problems.insert(
                             item,
-                            tr!("Not installed: {error}", error = format!("{:#}", error)).into(),
+                            tr!(
+                                "Not installed: {error}",
+                                error = crate::problem::explain(&error)
+                            )
+                            .into(),
                         );
                     }
                 }
@@ -447,8 +457,14 @@ impl Tools {
             Item::Package(_) => return,
         };
         if let Err(error) = removed {
-            self.problems
-                .insert(item, tr!("Not removed: {error}", error = error).into());
+            self.problems.insert(
+                item,
+                tr!(
+                    "Not removed: {error}",
+                    error = crate::problem::explain(&error)
+                )
+                .into(),
+            );
         }
         self.look();
         cx.emit(ToolsChanged);
@@ -624,7 +640,8 @@ impl ToolList {
                 self.problem = None;
             }
             Some(Err(error)) => {
-                self.problem = Some(tr!("Problem {error}", error = format!("{:#}", error)).into())
+                self.problem =
+                    Some(tr!("Problem {error}", error = crate::problem::explain(&error)).into())
             }
             None => {}
         }
@@ -635,7 +652,13 @@ impl ToolList {
         let Some(folder) = &self.folder else { return };
         self.choosing = None;
         if let Err(error) = Versions::set(folder, tool, version.as_ref()) {
-            self.problem = Some(tr!("Not changed: {error}", error = format!("{:#}", error)).into());
+            self.problem = Some(
+                tr!(
+                    "Not changed: {error}",
+                    error = crate::problem::explain(&error)
+                )
+                .into(),
+            );
             cx.notify();
             return;
         }

@@ -438,7 +438,8 @@ impl Workspace {
         let versions = match self.folder.as_deref().map(Versions::read) {
             Some(Ok(versions)) => versions,
             Some(Err(error)) => {
-                self.status = tr!("Problem {error}", error = format!("{:#}", error)).into();
+                self.status =
+                    tr!("Problem {error}", error = crate::problem::explain(&error)).into();
                 // Perhaps it is only half written.
                 return false;
             }
@@ -814,7 +815,11 @@ impl Workspace {
         let server = match language_server::start(key, root, &self.versions, cx)? {
             Ok(server) => Some(Arc::new(server)),
             Err(error) => {
-                self.status = tr!("No completion: {error}", error = format!("{:#}", error)).into();
+                self.status = tr!(
+                    "No completion: {error}",
+                    error = crate::problem::explain(&error)
+                )
+                .into();
                 None
             }
         };
@@ -888,7 +893,7 @@ impl Workspace {
                     self.status = tr!(
                         "Cannot open {path}: {error}",
                         path = path.display(),
-                        error = error
+                        error = crate::problem::explain(&error)
                     )
                     .into();
                     cx.notify();
@@ -1114,7 +1119,11 @@ impl Workspace {
         let preview = match Preview::new(self.folder.as_deref(), &main, &self.versions) {
             Ok(preview) => cx.new(|_| preview),
             Err(error) => {
-                self.status = tr!("No preview: {error}", error = format!("{:#}", error)).into();
+                self.status = tr!(
+                    "No preview: {error}",
+                    error = crate::problem::explain(&error)
+                )
+                .into();
                 return;
             }
         };
@@ -1326,7 +1335,7 @@ impl Workspace {
                         this.update(cx, |this, cx| {
                             this.status = tr!(
                                 "Cannot show the file dialog: {error}",
-                                error = format!("{:#}", error)
+                                error = crate::problem::explain(&error)
                             )
                             .into();
                             cx.notify();
@@ -1430,9 +1439,11 @@ impl Workspace {
                         editor.update(cx, |it, cx| it.change_lines(&new, window, cx));
                         tr!("Formatted").into()
                     }
-                    Err(error) => {
-                        tr!("Not formatted: {error}", error = format!("{:#}", error)).into()
-                    }
+                    Err(error) => tr!(
+                        "Not formatted: {error}",
+                        error = crate::problem::explain(&error)
+                    )
+                    .into(),
                 };
                 cx.notify();
             })
@@ -1630,13 +1641,16 @@ impl Workspace {
                         }
                         Ok(shown) => tr!("Exported {shown}", shown = shown),
                         Err(error) => {
-                            tr!("Could not export: {error}", error = format!("{:#}", error))
+                            tr!(
+                                "Could not export: {error}",
+                                error = crate::problem::explain(&error)
+                            )
                         }
                     }
                 }
                 Ok(Err(error)) => tr!(
                     "Cannot show the file dialog: {error}",
-                    error = format!("{:#}", error)
+                    error = crate::problem::explain(&error)
                 ),
                 _ => return,
             };
@@ -1649,7 +1663,11 @@ impl Workspace {
         self.restored = None;
         self.status = match result {
             Ok(()) => tr!("Saved").into(),
-            Err(error) => tr!("Could not save: {error}", error = error).into(),
+            Err(error) => tr!(
+                "Could not save: {error}",
+                error = crate::problem::explain(&error)
+            )
+            .into(),
         };
         cx.notify();
     }
@@ -1787,7 +1805,7 @@ impl Workspace {
                     this.update(cx, |this, cx| {
                         this.status = tr!(
                             "Cannot show the file dialog: {error}",
-                            error = format!("{:#}", error)
+                            error = crate::problem::explain(&error)
                         )
                         .into();
                         cx.notify();

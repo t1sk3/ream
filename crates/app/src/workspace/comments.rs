@@ -69,7 +69,7 @@ impl Workspace {
                 self.comments.problem = Some(
                     tr!(
                         "Cannot read the comments: {error}",
-                        error = format!("{:#}", error)
+                        error = crate::problem::explain(&error)
                     )
                     .into(),
                 );
@@ -160,7 +160,7 @@ impl Workspace {
         {
             self.status = tr!(
                 "Cannot save the comments: {error}",
-                error = format!("{:#}", error)
+                error = crate::problem::explain(&error)
             )
             .into();
         }
@@ -457,7 +457,11 @@ impl CommentPanel {
         let is_done = workspace.update(cx, |it, cx| match it.submit_comment(target, &text, cx) {
             Ok(()) => true,
             Err(error) => {
-                it.status = tr!("Not added: {error}", error = format!("{:#}", error)).into();
+                it.status = tr!(
+                    "Not added: {error}",
+                    error = crate::problem::explain(&error)
+                )
+                .into();
                 false
             }
         });

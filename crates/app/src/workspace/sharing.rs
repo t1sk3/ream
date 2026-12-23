@@ -297,7 +297,7 @@ impl Workspace {
         if let Some(error) = problem {
             self.status = tr!(
                 "This file is not shared: {error}",
-                error = format!("{:#}", error)
+                error = crate::problem::explain(&error)
             )
             .into();
         }
@@ -535,7 +535,11 @@ impl SharingPanel {
             None => workspace.share_folder(&name, window, cx),
         });
         self.problem = result.err().map_or_else(SharedString::default, |error| {
-            tr!("Not possible: {error}", error = format!("{:#}", error)).into()
+            tr!(
+                "Not possible: {error}",
+                error = crate::problem::explain(&error)
+            )
+            .into()
         });
         cx.notify();
     }

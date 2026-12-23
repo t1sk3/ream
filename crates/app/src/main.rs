@@ -15,6 +15,7 @@ mod logo;
 mod menus;
 mod preview;
 mod print;
+mod problem;
 mod prompt;
 mod session;
 mod settings;

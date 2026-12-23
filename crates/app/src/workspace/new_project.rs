@@ -113,7 +113,7 @@ impl Workspace {
                     this.update(cx, |this, cx| {
                         this.status = tr!(
                             "Cannot show the file dialog: {error}",
-                            error = format!("{:#}", error)
+                            error = crate::problem::explain(&error)
                         )
                         .into();
                         cx.notify();
@@ -150,8 +150,11 @@ impl Workspace {
                 let main = match result {
                     Ok(main) => main,
                     Err(error) => {
-                        this.status =
-                            tr!("No new project: {error}", error = format!("{:#}", error)).into();
+                        this.status = tr!(
+                            "No new project: {error}",
+                            error = crate::problem::explain(&error)
+                        )
+                        .into();
                         return cx.notify();
                     }
                 };

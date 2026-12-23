@@ -190,8 +190,11 @@ impl Workspace {
                     .into();
                 }
                 Err(error) => {
-                    this.status =
-                        tr!("Not possible: {error}", error = format!("{:#}", error)).into();
+                    this.status = tr!(
+                        "Not possible: {error}",
+                        error = crate::problem::explain(&error)
+                    )
+                    .into();
                     cx.notify();
                 }
             })
@@ -270,7 +273,7 @@ impl Workspace {
                 Err(error) => {
                     self.status = tr!(
                         "Cannot go on with the shared folder: {error}",
-                        error = format!("{:#}", error)
+                        error = crate::problem::explain(&error)
                     )
                     .into();
                 }
@@ -523,8 +526,11 @@ impl Workspace {
                 };
                 let rotated = result.is_ok();
                 if let Err(error) = result {
-                    this.status =
-                        tr!("The key stays: {error}", error = format!("{:#}", error)).into();
+                    this.status = tr!(
+                        "The key stays: {error}",
+                        error = crate::problem::explain(&error)
+                    )
+                    .into();
                 }
                 if rotated {
                     let access = vault.keys().newest().access();
@@ -629,8 +635,11 @@ fn choose_folder(
             match result {
                 Ok(()) => this.problem = Default::default(),
                 Err(error) => {
-                    this.problem =
-                        tr!("Not possible: {error}", error = format!("{:#}", error)).into()
+                    this.problem = tr!(
+                        "Not possible: {error}",
+                        error = crate::problem::explain(&error)
+                    )
+                    .into()
                 }
             }
             cx.notify();
@@ -663,8 +672,11 @@ impl SharingPanel {
             match result {
                 Ok(()) => window.close_dialog(cx),
                 Err(error) => {
-                    self.problem =
-                        tr!("Not possible: {error}", error = format!("{:#}", error)).into()
+                    self.problem = tr!(
+                        "Not possible: {error}",
+                        error = crate::problem::explain(&error)
+                    )
+                    .into()
                 }
             }
             return cx.notify();

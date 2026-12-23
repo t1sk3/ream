@@ -125,7 +125,11 @@ impl Workspace {
                 self.insert_from(document, vec![file], Some(folder), window, cx);
             }
             Err(error) => {
-                self.status = tr!("Cannot paste the picture: {error}", error = error).into();
+                self.status = tr!(
+                    "Cannot paste the picture: {error}",
+                    error = crate::problem::explain(&error)
+                )
+                .into();
                 cx.notify();
             }
         }
@@ -251,7 +255,11 @@ impl Workspace {
             let problem = copying.await;
             this.update(cx, |this, cx| {
                 this.status = match problem {
-                    Some(error) => tr!("Cannot copy it: {error}", error = error).into(),
+                    Some(error) => tr!(
+                        "Cannot copy it: {error}",
+                        error = crate::problem::explain(&error)
+                    )
+                    .into(),
                     None => tr!("Copied into the project").into(),
                 };
                 this.scan_folder(cx);

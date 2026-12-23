@@ -225,7 +225,7 @@ impl Viewer {
                         this.problem = Some(
                             tr!(
                                 "Cannot show this file: {error}",
-                                error = format!("{:#}", error)
+                                error = crate::problem::explain(&error)
                             )
                             .into(),
                         );
@@ -550,7 +550,7 @@ fn read_media(path: &Path, kind: Kind, svg: &SvgRenderer) -> Result<Pages> {
         Err(error) => {
             pages.note = Some(tr!(
                 "No still picture: {error}.",
-                error = format!("{:#}", error)
+                error = crate::problem::explain(&error)
             ))
         }
     }

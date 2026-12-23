@@ -547,7 +547,7 @@ impl Session {
                         self.problem = Some(
                             tr!(
                                 "Cannot send the project: {error}",
-                                error = format!("{:#}", error)
+                                error = crate::problem::explain(&error)
                             )
                             .into(),
                         );
@@ -1078,7 +1078,7 @@ impl Session {
                 self.problem = Some(
                     tr!(
                         "Cannot write a file: {error}",
-                        error = format!("{:#}", error)
+                        error = crate::problem::explain(&error)
                     )
                     .into(),
                 );

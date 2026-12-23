@@ -10698,6 +10698,7 @@ dependencies = [
  "smallvec",
  "tempfile",
  "tokio",
+ "ureq",
  "url",
 ]
 
