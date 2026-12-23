@@ -73,7 +73,9 @@ fn builds_with_a_bibliography_and_leaves_the_project_clean() {
 #[ignore = "needs LaTeX and Biber"]
 fn builds_with_biblatex() {
     let text = "\\documentclass{article}\\usepackage{biblatex}\\addbibresource{refs.bib}\\begin{document}Hi \\cite{knuth}.\\printbibliography\\end{document}";
-    for engine in engines() {
+    // Tectonic needs a Biber of its own, which Ream downloads for users.
+    let has_biber = |engine: &Engine| !matches!(engine, Engine::Tectonic { biber: None, .. });
+    for engine in engines().into_iter().filter(has_biber) {
         let (output, _folder) = build_named("main.tex", &engine, text);
         assert!(output.pdf.is_some(), "{:?}", output.problems);
         assert_eq!(output.problems, []);
@@ -248,7 +250,9 @@ fn builds_a_text_without_a_file() {
         let Some(Target::Source(source)) = builder.target_at(spot).unwrap() else {
             panic!("no source");
         };
-        assert_eq!((source.file, source.line), (place.clone(), 3));
+        // XeTeX, in Tectonic, files the paragraph under the line that ends it.
+        assert_eq!(source.file, place);
+        assert!((3..=4).contains(&source.line), "{}", source.line);
         // The next build uses the new text.
         let broken = text.replace("Hello", "\\undefinedthing");
         let open = vec![(place.clone(), broken)];
