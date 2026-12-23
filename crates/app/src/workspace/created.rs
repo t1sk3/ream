@@ -9,13 +9,49 @@ use std::{
 };
 
 use anyhow::{Context as _, Result, bail};
-use gpui_kit::{Context, Window};
+use gpui_kit::{
+    AnyElement, App, Context, InteractiveElement as _, IntoElement, ParentElement as _, Window,
+    base::input::Enter, component::WindowExt as _, div,
+};
 use ream_creators::{Creator, Language, imports};
 
 use super::{
     Workspace,
     table_creator::{ChangedByHand, creator_language, free_name, relative},
 };
+
+gpui_kit::actions!(creator, [InsertCreated]);
+
+/// Where the keys of every creator work.
+pub const KEY_CONTEXT: &str = "Creator";
+
+/// The content of a creator's window, where Ctrl+Enter (Cmd+Enter) inserts
+/// or saves, also while typing in one of its fields. `finish` says whether
+/// the window can close.
+pub(super) fn finishing(
+    content: impl IntoElement,
+    finish: impl Fn(&mut Window, &mut App) -> bool + Clone + 'static,
+) -> AnyElement {
+    let on_key = finish.clone();
+    div()
+        .key_context(KEY_CONTEXT)
+        .on_action(move |_: &InsertCreated, window, cx| {
+            if on_key(window, cx) {
+                window.close_dialog(cx);
+            }
+        })
+        // A field has the key for itself, as the second way to press Enter.
+        .capture_action(move |action: &Enter, window, cx| {
+            if action.secondary {
+                cx.stop_propagation();
+                if finish(window, cx) {
+                    window.close_dialog(cx);
+                }
+            }
+        })
+        .child(content)
+        .into_any_element()
+}
 
 impl Workspace {
     /// Writes what `make` gives for the new file into `folder` (such as

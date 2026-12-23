@@ -3251,3 +3251,136 @@ fn packages_go_with_the_last_created_file_that_needs_them(cx: &mut TestAppContex
         "{new}"
     );
 }
+
+#[gpui_kit::test]
+fn the_diagram_creator_works_with_keys(cx: &mut TestAppContext) {
+    use gpui_kit::component::WindowExt as _;
+    use ream_creators::{Language, diagram::Start};
+
+    let fixture = Fixture::new(&[("main.typ", "= Notes\n")], cx);
+    fixture.open("main.typ", cx);
+    let creator = fixture.update(cx, |this, window, cx| {
+        this.open_diagram_creator(
+            &Start::Flowchart.diagram(),
+            Language::Typst,
+            None,
+            window,
+            cx,
+        )
+    });
+    let key = |keys: &str, cx: &mut TestAppContext| {
+        fixture.press(keys, cx);
+        cx.update_window(fixture.window, |_, window, cx| window.render_frame(cx))
+            .unwrap();
+    };
+    key("", cx);
+    fixture.update(cx, |_, window, cx| {
+        let focus = creator.read(cx).canvas_focus();
+        window.focus(&focus, cx);
+    });
+    let diagram = |cx: &mut TestAppContext| creator.read_with(cx, |it, cx| it.diagram(cx));
+    let selected = |cx: &mut TestAppContext| creator.read_with(cx, |it, _| it.selected_name());
+    let first = diagram(cx);
+    let shapes = first.nodes.len();
+
+    key("tab", cx);
+    let id = first.nodes[0].id;
+    assert_eq!(selected(cx), format!("node {id}"));
+    key("right", cx);
+    key("down", cx);
+    let moved = diagram(cx).node(id).cloned().unwrap();
+    assert_eq!(
+        (moved.x, moved.y),
+        (first.nodes[0].x + 0.5, first.nodes[0].y + 0.5)
+    );
+    key("secondary-d", cx);
+    assert_eq!(diagram(cx).nodes.len(), shapes + 1);
+    key("delete", cx);
+    assert_eq!(diagram(cx).nodes.len(), shapes);
+    assert_eq!(selected(cx), "nothing");
+
+    // Each step comes back, and goes again.
+    key("secondary-z", cx);
+    assert_eq!(diagram(cx).nodes.len(), shapes + 1);
+    key("secondary-z", cx);
+    key("secondary-z", cx);
+    key("secondary-z", cx);
+    assert_eq!(diagram(cx), first);
+    key("secondary-shift-z", cx);
+    assert_eq!(diagram(cx).node(id).unwrap().x, first.nodes[0].x + 0.5);
+
+    // Enter edits the text, which is undone at once, and Escape comes back.
+    key("tab", cx);
+    key("enter", cx);
+    fixture.type_text("A", cx);
+    fixture.type_text("B", cx);
+    let text = diagram(cx).nodes[0].text.clone();
+    assert!(text.ends_with("AB"), "{text}");
+    key("escape", cx);
+    let is_open = |cx: &mut TestAppContext| {
+        cx.update_window(fixture.window, |_, window, cx| window.has_active_dialog(cx))
+            .unwrap()
+    };
+    assert!(is_open(cx), "Escape in the text goes back to the canvas");
+    key("secondary-z", cx);
+    assert_eq!(diagram(cx).nodes[0].text, first.nodes[0].text);
+
+    // Escape lets go first, and then closes as usual.
+    key("escape", cx);
+    assert_eq!(selected(cx), "nothing");
+    assert!(is_open(cx));
+    key("escape", cx);
+    assert!(!is_open(cx));
+}
+
+#[gpui_kit::test]
+fn the_table_creator_goes_through_cells_like_a_spreadsheet(cx: &mut TestAppContext) {
+    use gpui_kit::component::WindowExt as _;
+    use ream_creators::{Language, table::Table};
+
+    let fixture = Fixture::new(&[("main.typ", "= Notes\n")], cx);
+    fixture.open("main.typ", cx);
+    let creator = fixture.update(cx, |this, window, cx| {
+        this.open_table_creator(&Table::new(2, 2), Language::Typst, None, window, cx)
+    });
+    let key = |keys: &str, cx: &mut TestAppContext| {
+        fixture.press(keys, cx);
+        cx.update_window(fixture.window, |_, window, cx| window.render_frame(cx))
+            .unwrap();
+    };
+    key("", cx);
+    fixture.update(cx, |_, window, cx| {
+        creator.update(cx, |it, cx| it.put_caret(0, 0, window, cx))
+    });
+    key("", cx);
+    let state = |cx: &mut TestAppContext| creator.read_with(cx, |it, _| it.caret_and_size());
+
+    key("enter", cx);
+    assert_eq!(state(cx), (Some((1, 0)), (2, 2)));
+    // Below the last row, a new one comes, and Enter does not insert.
+    key("enter", cx);
+    assert_eq!(state(cx), (Some((2, 0)), (3, 2)));
+    key("tab", cx);
+    assert_eq!(state(cx), (Some((2, 1)), (3, 2)));
+    key("tab", cx);
+    assert_eq!(state(cx), (Some((3, 0)), (4, 2)));
+    key("up", cx);
+    key("shift-tab", cx);
+    assert_eq!(state(cx), (Some((1, 1)), (4, 2)));
+    key("shift-enter", cx);
+    assert_eq!(state(cx), (Some((0, 1)), (4, 2)));
+    let is_open = |cx: &mut TestAppContext| {
+        cx.update_window(fixture.window, |_, window, cx| window.has_active_dialog(cx))
+            .unwrap()
+    };
+    assert!(is_open(cx));
+    fixture.type_text("Name", cx);
+
+    // Ctrl+Enter, from inside a cell, inserts.
+    key("secondary-enter", cx);
+    assert!(!is_open(cx));
+    let made = fs::read_dir(fixture.folder.path().join("created/tables"))
+        .unwrap()
+        .count();
+    assert_eq!(made, 1);
+}

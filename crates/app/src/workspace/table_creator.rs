@@ -16,6 +16,7 @@ use gpui_kit::{
     App, AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement,
     ParentElement as _, PathPromptOptions, Render, RenderImage, SharedString,
     StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
+    base::input::{Enter, IndentInline, MoveDown, MoveUp, OutdentInline},
     component::{
         ActiveTheme as _, Disableable as _, Selectable as _, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
@@ -235,6 +236,23 @@ impl TableCreator {
     }
 
     /// Where merged cells are, as the table will have them.
+    /// The cell with the caret and the size, for tests.
+    #[cfg(test)]
+    pub(super) fn caret_and_size(&self) -> (Option<(usize, usize)>, (usize, usize)) {
+        (self.current, (self.cells.len(), self.columns()))
+    }
+
+    #[cfg(test)]
+    pub(super) fn put_caret(
+        &mut self,
+        row: usize,
+        column: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.go_to(row, column, window, cx);
+    }
+
     fn layout(&self) -> Vec<Vec<Place>> {
         let mut table = Table::new(self.cells.len(), self.columns());
         table.header_rows = self.header_rows;
@@ -437,6 +455,137 @@ impl TableCreator {
             let input = self.width_input("", window, cx);
             self.widths.push(input);
         }
+        self.refresh(cx);
+    }
+
+    /// The row and column of the caret, or else the last ones.
+    fn caret(&self) -> (usize, usize) {
+        let last = (
+            self.cells.len().saturating_sub(1),
+            self.columns().saturating_sub(1),
+        );
+        self.current.unwrap_or(last)
+    }
+
+    /// Puts the caret into a cell.
+    fn go_to(&mut self, row: usize, column: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(input) = self.cells.get(row).and_then(|it| it.get(column)) {
+            input.update(cx, |it, cx| it.focus(window, cx));
+            self.current = Some((row, column));
+            cx.notify();
+        }
+    }
+
+    /// Enter goes down, or up with Shift, as in a spreadsheet. Below the
+    /// last row, a new one comes.
+    fn go_down(&mut self, rows: isize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((row, column)) = self.current else {
+            return;
+        };
+        let Some(next) = row.checked_add_signed(rows) else {
+            return;
+        };
+        if next == self.cells.len() && next < MAX_ROWS && self.linked.is_none() {
+            self.insert_row(next, window, cx);
+        }
+        self.go_to(next, column, window, cx);
+    }
+
+    /// Tab goes right, then on to the next row; Shift+Tab goes back.
+    fn go_across(&mut self, is_back: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((row, column)) = self.current else {
+            return;
+        };
+        let columns = self.columns();
+        let (row, column) = match (is_back, column) {
+            (true, 0) if row == 0 => return,
+            (true, 0) => (row - 1, columns - 1),
+            (true, _) => (row, column - 1),
+            (false, _) if column + 1 < columns => (row, column + 1),
+            (false, _) => {
+                if row + 1 == self.cells.len() {
+                    if row + 1 >= MAX_ROWS || self.linked.is_some() {
+                        return;
+                    }
+                    self.insert_row(row + 1, window, cx);
+                }
+                (row + 1, 0)
+            }
+        };
+        self.go_to(row, column, window, cx);
+    }
+
+    /// A new, empty row at `at`.
+    fn insert_row(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if self.cells.len() >= MAX_ROWS {
+            return;
+        }
+        let at = at.min(self.cells.len());
+        let row: Vec<_> = (0..self.columns())
+            .map(|_| self.cell("", window, cx))
+            .collect();
+        self.cells.insert(at, row);
+        shift_spans(&mut self.spans, at, true, true);
+        shift_fills(&mut self.fills, at, true, true);
+        if at < self.header_rows {
+            self.header_rows += 1;
+        }
+        self.refresh(cx);
+    }
+
+    fn remove_row(&mut self, at: usize, cx: &mut Context<Self>) {
+        if self.cells.len() <= 1 || at >= self.cells.len() {
+            return;
+        }
+        self.cells.remove(at);
+        shift_spans(&mut self.spans, at, true, false);
+        shift_fills(&mut self.fills, at, true, false);
+        if at < self.header_rows {
+            self.header_rows -= 1;
+        }
+        self.current = self
+            .current
+            .map(|(row, column)| (row.min(self.cells.len() - 1), column));
+        self.refresh(cx);
+    }
+
+    fn insert_column(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if self.columns() >= MAX_COLUMNS {
+            return;
+        }
+        let at = at.min(self.columns());
+        for index in 0..self.cells.len() {
+            let cell = self.cell("", window, cx);
+            self.cells[index].insert(at, cell);
+        }
+        let width = self.width_input("", window, cx);
+        self.widths.insert(at.min(self.widths.len()), width);
+        self.align.resize(self.columns() - 1, Align::Left);
+        self.align.insert(at, Align::Left);
+        shift_spans(&mut self.spans, at, false, true);
+        shift_fills(&mut self.fills, at, false, true);
+        self.refresh(cx);
+    }
+
+    fn remove_column(&mut self, at: usize, cx: &mut Context<Self>) {
+        let columns = self.columns();
+        if columns <= 1 || at >= columns {
+            return;
+        }
+        for row in &mut self.cells {
+            row.remove(at);
+        }
+        if at < self.widths.len() {
+            self.widths.remove(at);
+        }
+        if at < self.align.len() {
+            self.align.remove(at);
+        }
+        shift_spans(&mut self.spans, at, false, false);
+        shift_fills(&mut self.fills, at, false, false);
+        self.current = self
+            .current
+            .map(|(row, column)| (row, column.min(columns - 2)));
         self.refresh(cx);
     }
 
@@ -709,34 +858,46 @@ impl Render for TableCreator {
             .flex()
             .flex_wrap()
             .gap_1()
-            .child(button(
-                "add-row",
-                tr!("Add row"),
-                rows < MAX_ROWS,
-                cx,
-                move |this, window, cx| this.resize(rows + 1, columns, window, cx),
-            ))
-            .child(button(
-                "remove-row",
-                tr!("Remove row"),
-                rows > 1,
-                cx,
-                move |this, window, cx| this.resize(rows - 1, columns, window, cx),
-            ))
-            .child(button(
-                "add-column",
-                tr!("Add column"),
-                columns < MAX_COLUMNS,
-                cx,
-                move |this, window, cx| this.resize(rows, columns + 1, window, cx),
-            ))
-            .child(button(
-                "remove-column",
-                tr!("Remove column"),
-                columns > 1,
-                cx,
-                move |this, window, cx| this.resize(rows, columns - 1, window, cx),
-            ))
+            .child(
+                button(
+                    "add-row",
+                    tr!("Add row"),
+                    rows < MAX_ROWS,
+                    cx,
+                    |this, window, cx| {
+                        let (row, column) = this.caret();
+                        this.insert_row(row + 1, window, cx);
+                        this.go_to(row + 1, column, window, cx);
+                    },
+                )
+                .tooltip(tr!("Below the cell with the caret")),
+            )
+            .child(
+                button("remove-row", tr!("Remove row"), rows > 1, cx, |this, _, cx| {
+                    this.remove_row(this.caret().0, cx)
+                })
+                .tooltip(tr!("The row with the caret")),
+            )
+            .child(
+                button(
+                    "add-column",
+                    tr!("Add column"),
+                    columns < MAX_COLUMNS,
+                    cx,
+                    |this, window, cx| {
+                        let (row, column) = this.caret();
+                        this.insert_column(column + 1, window, cx);
+                        this.go_to(row, column + 1, window, cx);
+                    },
+                )
+                .tooltip(tr!("Right of the cell with the caret")),
+            )
+            .child(
+                button("remove-column", tr!("Remove column"), columns > 1, cx, |this, _, cx| {
+                    this.remove_column(this.caret().1, cx)
+                })
+                .tooltip(tr!("The column with the caret")),
+            )
             .child(button(
                 "header",
                 trn!(self.header_rows, "{n} header row", "{n} header rows"),
@@ -895,6 +1056,29 @@ impl Render for TableCreator {
             .child(
                 div()
                     .id("table-grid")
+                    // The keys of a spreadsheet, before the fields take them.
+                    .capture_action(cx.listener(|this, action: &Enter, window, cx| {
+                        if !action.secondary {
+                            cx.stop_propagation();
+                            this.go_down(if action.shift { -1 } else { 1 }, window, cx);
+                        }
+                    }))
+                    .capture_action(cx.listener(|this, _: &MoveDown, window, cx| {
+                        cx.stop_propagation();
+                        this.go_down(1, window, cx);
+                    }))
+                    .capture_action(cx.listener(|this, _: &MoveUp, window, cx| {
+                        cx.stop_propagation();
+                        this.go_down(-1, window, cx);
+                    }))
+                    .capture_action(cx.listener(|this, _: &IndentInline, window, cx| {
+                        cx.stop_propagation();
+                        this.go_across(false, window, cx);
+                    }))
+                    .capture_action(cx.listener(|this, _: &OutdentInline, window, cx| {
+                        cx.stop_propagation();
+                        this.go_across(true, window, cx);
+                    }))
                     .items_start()
                     .max_h(px(320.))
                     .overflow_scroll()
@@ -909,6 +1093,10 @@ impl Render for TableCreator {
             )
             .child(div().text_xs().text_color(muted).child(tr!(
                 "Paste cells from a spreadsheet into a cell to fill the table from there."
+            )))
+            .child(div().text_xs().text_color(muted).child(tr!(
+                "Enter and the arrow keys go down and up, Tab goes right; past the last row, a new one comes. {insert} inserts.",
+                insert = super::diagram_creator::shortcut("enter")
             )))
             .child(field(tr!("Caption"), &self.caption))
             .child(field(tr!("Label"), &self.label))
@@ -965,6 +1153,50 @@ impl Render for TableCreator {
                     .map(|it| div().text_sm().text_color(danger).child(it)),
             )
     }
+}
+
+/// Merged cells follow when a row or column comes in at `at`, or goes
+/// from there: across rows if `is_row`, otherwise across columns.
+fn shift_spans(spans: &mut Vec<Span>, at: usize, is_row: bool, grows: bool) {
+    spans.retain_mut(|span| {
+        let (start, length) = if is_row {
+            (&mut span.row, &mut span.rows)
+        } else {
+            (&mut span.column, &mut span.columns)
+        };
+        if grows {
+            if *start >= at {
+                *start += 1;
+            } else if *start + *length > at {
+                *length += 1;
+            }
+        } else if *start > at {
+            *start -= 1;
+        } else if *start + *length > at {
+            *length -= 1;
+        }
+        span.rows * span.columns > 1
+    });
+}
+
+fn shift_fills(fills: &mut Vec<Fill>, at: usize, is_row: bool, grows: bool) {
+    fills.retain_mut(|fill| {
+        let place = if is_row {
+            &mut fill.row
+        } else {
+            &mut fill.column
+        };
+        if *place > at || (grows && *place == at) {
+            if grows {
+                *place += 1;
+            } else {
+                *place -= 1;
+            }
+        } else if *place == at {
+            return false;
+        }
+        true
+    });
 }
 
 fn button(
@@ -1081,14 +1313,14 @@ impl Workspace {
 
     /// The window of the table creator. A table from `file` is saved back
     /// there; a new one goes to a file of its own, included at the caret.
-    fn open_table_creator(
+    pub(super) fn open_table_creator(
         &mut self,
         table: &Table,
         language: Language,
         file: Option<PathBuf>,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> Entity<TableCreator> {
         let creator = cx.new(|cx| TableCreator::new(table, language, window, cx));
         let workspace = cx.entity();
         let is_new = file.is_none();
@@ -1118,13 +1350,18 @@ impl Workspace {
                 }
             })
         };
+        let opened = creator.clone();
         window.open_dialog(cx, move |dialog, _, _| {
             let (save, on_enter) = (save.clone(), save.clone());
             let label = if is_new { tr!("Insert") } else { tr!("Save") };
+            let finish = save.clone();
             dialog
                 .title(tr!("Table"))
                 .w(px(760.))
-                .child(creator.clone())
+                .child(super::created::finishing(
+                    creator.clone(),
+                    move |window, cx| finish(window, cx),
+                ))
                 .footer(
                     DialogFooter::new()
                         .child(DialogClose::new().trigger(|button| button.label(tr!("Cancel"))))
@@ -1142,6 +1379,7 @@ impl Workspace {
                 )
                 .on_ok(move |_, window, cx| on_enter(window, cx))
         });
+        opened
     }
 
     /// Writes the created tables that are linked to one of the `changed`
@@ -1408,6 +1646,42 @@ pub(super) fn relative(from: &Path, to: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn merged_and_coloured_cells_follow_new_and_removed_rows() {
+        let span = |row, column, rows, columns| Span {
+            row,
+            column,
+            rows,
+            columns,
+        };
+        let fill = |row, column| Fill {
+            row,
+            column,
+            color: "#fff".into(),
+        };
+        // Rows 1 and 2 merged, and one below them.
+        let mut spans = vec![span(1, 0, 2, 1), span(4, 0, 1, 2)];
+        shift_spans(&mut spans, 2, true, true);
+        assert_eq!(spans, [span(1, 0, 3, 1), span(5, 0, 1, 2)]);
+        shift_spans(&mut spans, 0, true, true);
+        assert_eq!(spans, [span(2, 0, 3, 1), span(6, 0, 1, 2)]);
+        shift_spans(&mut spans, 2, true, false);
+        assert_eq!(spans, [span(2, 0, 2, 1), span(5, 0, 1, 2)]);
+        shift_spans(&mut spans, 2, true, false);
+        // One row is no merge any more.
+        assert_eq!(spans, [span(4, 0, 1, 2)]);
+        shift_spans(&mut spans, 1, false, false);
+        assert_eq!(spans, []);
+
+        let mut fills = vec![fill(0, 0), fill(1, 2), fill(3, 1)];
+        shift_fills(&mut fills, 1, true, true);
+        assert_eq!(fills, [fill(0, 0), fill(2, 2), fill(4, 1)]);
+        shift_fills(&mut fills, 2, true, false);
+        assert_eq!(fills, [fill(0, 0), fill(3, 1)]);
+        shift_fills(&mut fills, 0, false, false);
+        assert_eq!(fills, [fill(3, 0)]);
+    }
 
     #[test]
     fn tables_with_more_open_with_more_options() {

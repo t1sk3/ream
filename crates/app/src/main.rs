@@ -208,6 +208,7 @@ macro_rules! key {
 use key;
 
 const EDITOR: Option<&str> = Some(shortcuts::EDITOR);
+const DIAGRAM: Option<&str> = Some(workspace::DIAGRAM_CONTEXT);
 // On Linux, the shorter one adds a caret.
 const DUPLICATE_UP: &str = if cfg!(target_os = "linux") {
     "ctrl-shift-alt-up"
@@ -237,6 +238,25 @@ fn usual_keys() -> Vec<KeyBinding> {
             workspace::NextPlace,
             Some(workspace::EQUATION_CONTEXT),
         ),
+        KeyBinding::new(
+            key!("enter"),
+            workspace::InsertCreated,
+            Some(workspace::CREATOR_CONTEXT),
+        ),
+        KeyBinding::new("delete", workspace::RemoveSelected, DIAGRAM),
+        KeyBinding::new("backspace", workspace::RemoveSelected, DIAGRAM),
+        KeyBinding::new("escape", workspace::Deselect, DIAGRAM),
+        KeyBinding::new("left", workspace::NudgeLeft, DIAGRAM),
+        KeyBinding::new("right", workspace::NudgeRight, DIAGRAM),
+        KeyBinding::new("up", workspace::NudgeUp, DIAGRAM),
+        KeyBinding::new("down", workspace::NudgeDown, DIAGRAM),
+        KeyBinding::new("tab", workspace::NextShape, DIAGRAM),
+        KeyBinding::new("shift-tab", workspace::PreviousShape, DIAGRAM),
+        KeyBinding::new("enter", workspace::EditText, DIAGRAM),
+        KeyBinding::new(key!("d"), workspace::Duplicate, DIAGRAM),
+        KeyBinding::new(key!("z"), workspace::UndoChange, DIAGRAM),
+        KeyBinding::new(key!("shift-z"), workspace::RedoChange, DIAGRAM),
+        KeyBinding::new("ctrl-y", workspace::RedoChange, DIAGRAM),
         KeyBinding::new(key!("shift-p"), ShowCommands, None),
         KeyBinding::new(key!(","), ShowSettings, None),
         KeyBinding::new(key!("n"), NewDocument, None),

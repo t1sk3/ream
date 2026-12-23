@@ -541,6 +541,10 @@ impl Render for EquationCreator {
                     .font_family(cx.theme().mono_font_family.clone())
                     .children(code.lines().map(|it| div().child(it.to_owned()))),
             )
+            .child(div().text_xs().text_color(muted).child(tr!(
+                "Tab goes to the next empty place. {insert} inserts.",
+                insert = super::diagram_creator::shortcut("enter")
+            )))
     }
 }
 
@@ -586,10 +590,17 @@ impl Workspace {
         };
         window.open_dialog(cx, move |dialog, _, _| {
             let insert = insert.clone();
+            let finish = insert.clone();
             dialog
                 .title(tr!("Equation"))
                 .w(px(760.))
-                .child(creator.clone())
+                .child(super::created::finishing(
+                    creator.clone(),
+                    move |window, cx| {
+                        finish(window, cx);
+                        true
+                    },
+                ))
                 .footer(
                     DialogFooter::new()
                         .child(DialogClose::new().trigger(|button| button.label(tr!("Cancel"))))

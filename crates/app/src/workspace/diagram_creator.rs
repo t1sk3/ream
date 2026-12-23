@@ -15,10 +15,12 @@ use std::{
 
 use anyhow::Result;
 use gpui_kit::{
-    App, AppContext as _, Bounds, Context, Entity, InteractiveElement as _, IntoElement,
-    MouseButton, MouseDownEvent, MouseMoveEvent, ObjectFit, ParentElement as _, PathBuilder,
-    Pixels, Point, Render, RenderImage, SharedString, StatefulInteractiveElement as _, Styled as _,
-    StyledImage as _, Subscription, Task, Window, canvas,
+    App, AppContext as _, Bounds, Context, Entity, FocusHandle, InteractiveElement as _,
+    IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, ObjectFit, ParentElement as _,
+    PathBuilder, Pixels, Point, Render, RenderImage, SharedString, StatefulInteractiveElement as _,
+    Styled as _, StyledImage as _, Subscription, Task, Window,
+    base::input::Escape,
+    canvas,
     component::{
         ActiveTheme as _, Disableable as _, Selectable as _, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
@@ -37,6 +39,7 @@ use ream_typeset::{pdf::render_pages, typst::Compiler};
 
 use super::{
     Workspace,
+    created::finishing,
     table_creator::{ChangedByHand, creator_language, name_from},
 };
 use crate::preview::to_image;
@@ -60,6 +63,30 @@ const FILLS: [(&str, u32); 5] = [
     (tr_mark!("Grey"), 0xe8e8e8),
 ];
 
+gpui_kit::actions!(
+    diagram,
+    [
+        RemoveSelected,
+        Deselect,
+        NudgeLeft,
+        NudgeRight,
+        NudgeUp,
+        NudgeDown,
+        NextShape,
+        PreviousShape,
+        EditText,
+        Duplicate,
+        UndoChange,
+        RedoChange,
+    ]
+);
+
+/// Where the keys of the canvas work.
+pub const KEY_CONTEXT: &str = "DiagramCanvas";
+
+/// How many changes can be undone.
+const MAX_UNDO: usize = 200;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Selected {
     Node(u32),
@@ -68,6 +95,17 @@ enum Selected {
 
 pub(super) struct DiagramCreator {
     diagram: Diagram,
+    /// The canvas, which takes the keys.
+    focus: FocusHandle,
+    /// Earlier versions, the newest last, and those that were undone.
+    past: Vec<Diagram>,
+    future: Vec<Diagram>,
+    /// The version that `past` ends after.
+    last: Diagram,
+    /// What was typed into last, so that typing is undone at once and not
+    /// letter by letter; and what is typed into now.
+    typed: Option<Selected>,
+    now_typing: Option<Selected>,
     selected: Option<Selected>,
     /// The node that a new arrow starts at, while connecting.
     connecting: Option<u32>,
@@ -167,6 +205,12 @@ impl DiagramCreator {
         }
         let mut creator = Self {
             diagram: diagram.clone(),
+            focus: cx.focus_handle(),
+            past: Vec::new(),
+            future: Vec::new(),
+            last: diagram.clone(),
+            typed: None,
+            now_typing: None,
             selected: None,
             connecting: None,
             dragging: None,
@@ -193,6 +237,21 @@ impl DiagramCreator {
         creator.advanced = creator.is_advanced();
         creator.refresh(cx);
         creator
+    }
+
+    /// The canvas, and the selected shape or arrow, for tests.
+    #[cfg(test)]
+    pub(super) fn canvas_focus(&self) -> FocusHandle {
+        self.focus.clone()
+    }
+
+    #[cfg(test)]
+    pub(super) fn selected_name(&self) -> String {
+        match self.selected {
+            Some(Selected::Node(id)) => format!("node {id}"),
+            Some(Selected::Edge(index)) => format!("edge {index}"),
+            None => "nothing".into(),
+        }
     }
 
     /// The diagram as it will be saved.
@@ -416,7 +475,107 @@ impl DiagramCreator {
             }
             None => return,
         }
+        self.now_typing = self.selected;
         self.refresh(cx);
+    }
+
+    /// Keeps the version before a change, to undo it.
+    fn remember(&mut self) {
+        if self.diagram != self.last {
+            let joins = self.now_typing.is_some() && self.now_typing == self.typed;
+            let before = std::mem::replace(&mut self.last, self.diagram.clone());
+            if !joins {
+                self.past.push(before);
+                if self.past.len() > MAX_UNDO {
+                    self.past.remove(0);
+                }
+            }
+            self.future.clear();
+            self.typed = self.now_typing;
+        }
+        self.now_typing = None;
+    }
+
+    fn undo(&mut self, is_redo: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let (from, to) = if is_redo {
+            (&mut self.future, &mut self.past)
+        } else {
+            (&mut self.past, &mut self.future)
+        };
+        let Some(version) = from.pop() else {
+            return;
+        };
+        to.push(std::mem::replace(&mut self.diagram, version));
+        self.last = self.diagram.clone();
+        self.typed = None;
+        self.connecting = None;
+        let selected = self.selected.filter(|it| match *it {
+            Selected::Node(id) => self.diagram.node(id).is_some(),
+            Selected::Edge(index) => index < self.diagram.edges.len(),
+        });
+        self.select(selected, window, cx);
+        self.refresh(cx);
+    }
+
+    /// Moves the selected shape by half a step.
+    fn nudge(&mut self, x: f32, y: f32, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(node) = self.selected_node() else {
+            return;
+        };
+        node.x = snap(node.x + x).max(0.0);
+        node.y = snap(node.y + y).max(0.0);
+        self.show_place(window, cx);
+        self.refresh(cx);
+    }
+
+    /// Selects the next shape, or the one before.
+    fn select_next(&mut self, is_back: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let count = self.diagram.nodes.len();
+        if count == 0 {
+            return;
+        }
+        let at = match self.selected {
+            Some(Selected::Node(id)) => self.diagram.nodes.iter().position(|it| it.id == id),
+            _ => None,
+        };
+        let next = match (at, is_back) {
+            (None, false) => 0,
+            (None, true) => count - 1,
+            (Some(at), false) => (at + 1) % count,
+            (Some(at), true) => (at + count - 1) % count,
+        };
+        let id = self.diagram.nodes[next].id;
+        self.select(Some(Selected::Node(id)), window, cx);
+    }
+
+    /// A copy of the selected shape beside it.
+    fn duplicate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(Selected::Node(id)) = self.selected else {
+            return;
+        };
+        let Some(mut node) = self.diagram.node(id).cloned() else {
+            return;
+        };
+        node.id = self.diagram.free_id();
+        node.x += 1.0;
+        node.text = copy_name(&node.text);
+        let id = node.id;
+        self.diagram.nodes.push(node);
+        self.select(Some(Selected::Node(id)), window, cx);
+        self.show_place(window, cx);
+        self.refresh(cx);
+    }
+
+    /// Escape: stops drawing an arrow, or lets go of the selection. Without
+    /// either, the window closes as usual.
+    fn deselect(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.connecting.take().is_some() {
+            cx.notify();
+        } else if self.selected.is_some() {
+            self.select(None, window, cx);
+        } else {
+            cx.propagate();
+        }
     }
 
     fn selected_node(&mut self) -> Option<&mut Node> {
@@ -492,6 +651,7 @@ impl DiagramCreator {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        window.focus(&self.focus, cx);
         let node = self.node_at(event.position);
         if let (Some(from), Some(to)) = (self.connecting, node) {
             self.connecting = None;
@@ -553,6 +713,7 @@ impl DiagramCreator {
 
     /// Follows the diagram with the preview and the code, once changes pause.
     fn refresh(&mut self, cx: &mut Context<Self>) {
+        self.remember();
         let diagram = self.diagram(cx);
         let written = diagram.write(self.language);
         self.code = written.text.into();
@@ -593,6 +754,14 @@ fn preview(compiler: &Mutex<Option<Compiler>>, code: &str) -> Option<Arc<RenderI
         .compile(&[(main, format!("{page}{code}"))]);
     let page = render_pages(output.pdf?, 2.0).ok()?.into_iter().next()?;
     Some(to_image(page))
+}
+
+/// The text of a copy is the same, except for one famous sheep.
+fn copy_name(text: &str) -> String {
+    match text.trim() {
+        "Dolly" => "Dolly II".into(),
+        _ => text.into(),
+    }
 }
 
 /// To half grid steps.
@@ -780,7 +949,7 @@ fn paint(drawing: Drawing, bounds: Bounds<Pixels>, accent: gpui_kit::Hsla, windo
 }
 
 impl Render for DiagramCreator {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let (muted, warning, danger, border) = (
             theme.muted_foreground,
@@ -850,8 +1019,47 @@ impl Render for DiagramCreator {
                         .child(SharedString::from(edge.text.clone())),
                 )
             });
+        let is_focused = self.focus.is_focused(window);
         let surface = div()
             .id("diagram-canvas")
+            .track_focus(&self.focus)
+            .key_context(KEY_CONTEXT)
+            .on_action(
+                cx.listener(|this, _: &RemoveSelected, window, cx| {
+                    this.remove_selected(window, cx)
+                }),
+            )
+            .on_action(cx.listener(|this, _: &Deselect, window, cx| this.deselect(window, cx)))
+            .on_action(
+                cx.listener(|this, _: &NudgeLeft, window, cx| this.nudge(-0.5, 0.0, window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &NudgeRight, window, cx| this.nudge(0.5, 0.0, window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &NudgeUp, window, cx| this.nudge(0.0, -0.5, window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &NudgeDown, window, cx| this.nudge(0.0, 0.5, window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &NextShape, window, cx| this.select_next(false, window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &PreviousShape, window, cx| {
+                    this.select_next(true, window, cx)
+                }),
+            )
+            .on_action(cx.listener(|this, _: &EditText, window, cx| {
+                if this.selected.is_some() {
+                    this.text.update(cx, |it, cx| it.focus(window, cx));
+                } else {
+                    cx.propagate();
+                }
+            }))
+            .on_action(cx.listener(|this, _: &Duplicate, window, cx| this.duplicate(window, cx)))
+            .on_action(cx.listener(|this, _: &UndoChange, window, cx| this.undo(false, window, cx)))
+            .on_action(cx.listener(|this, _: &RedoChange, window, cx| this.undo(true, window, cx)))
             .relative()
             .min_w_full()
             .w(px(size.0))
@@ -1108,6 +1316,18 @@ impl Render for DiagramCreator {
                         this.add_node(None, window, cx)
                     }))
                     .child(
+                        small_button("undo", tr!("Undo"), cx, |this, window, cx| {
+                            this.undo(false, window, cx)
+                        })
+                        .disabled(self.past.is_empty()),
+                    )
+                    .child(
+                        small_button("redo", tr!("Redo"), cx, |this, window, cx| {
+                            this.undo(true, window, cx)
+                        })
+                        .disabled(self.future.is_empty()),
+                    )
+                    .child(
                         small_button("arrange", tr!("Tidy up"), cx, |this, window, cx| {
                             this.diagram.arrange();
                             this.show_place(window, cx);
@@ -1139,18 +1359,33 @@ impl Render for DiagramCreator {
                     .overflow_scroll()
                     .rounded_md()
                     .border_1()
-                    .border_color(border)
+                    .border_color(if is_focused { accent } else { border })
                     .child(surface),
             )
             .child(div().text_xs().text_color(muted).child(tr!(
                 "Double-click to add a shape, drag to move it, and click a shape or an arrow to change it."
+            )))
+            .child(div().text_xs().text_color(muted).child(tr!(
+                "On the canvas: Delete removes, the arrow keys move, Tab goes to the next shape, Enter edits the text and Escape comes back, {duplicate} duplicates, {undo} undoes. {insert} inserts.",
+                duplicate = shortcut("d"),
+                undo = shortcut("z"),
+                insert = shortcut("enter")
             )))
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap_2()
-                    .child(div().flex_1().child(Input::new(&self.text).small().disabled(!has_node && !has_edge)))
+                    .child(
+                        div()
+                            .flex_1()
+                            // Back to the canvas, rather than closing the window.
+                            .capture_action(cx.listener(|this, _: &Escape, window, cx| {
+                                cx.stop_propagation();
+                                window.focus(&this.focus, cx);
+                            }))
+                            .child(Input::new(&self.text).small().disabled(!has_node && !has_edge)),
+                    )
                     .child(selection),
             )
             .when(self.advanced && (has_node || has_edge), |it| it.child(more))
@@ -1213,6 +1448,20 @@ impl Render for DiagramCreator {
     }
 }
 
+/// Ctrl with a key, or Cmd on macOS, as people write it.
+pub(super) fn shortcut(key: &str) -> String {
+    let key = if key == "enter" {
+        "Enter".to_owned()
+    } else {
+        key.to_uppercase()
+    };
+    if cfg!(target_os = "macos") {
+        format!("⌘{key}")
+    } else {
+        format!("Ctrl+{key}")
+    }
+}
+
 fn small_button(
     id: &'static str,
     label: impl Into<SharedString>,
@@ -1250,7 +1499,7 @@ impl Workspace {
         file: Option<PathBuf>,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> Entity<DiagramCreator> {
         let creator = cx.new(|cx| DiagramCreator::new(diagram, language, window, cx));
         let workspace = cx.entity();
         let is_new = file.is_none();
@@ -1280,13 +1529,17 @@ impl Workspace {
                 }
             })
         };
+        let opened = creator.clone();
         window.open_dialog(cx, move |dialog, _, _| {
             let save = save.clone();
             let label = if is_new { tr!("Insert") } else { tr!("Save") };
+            let finish = save.clone();
             dialog
                 .title(tr!("Diagram"))
                 .w(px(860.))
-                .child(creator.clone())
+                .child(finishing(creator.clone(), move |window, cx| {
+                    finish(window, cx)
+                }))
                 .footer(
                     DialogFooter::new()
                         .child(DialogClose::new().trigger(|button| button.label(tr!("Cancel"))))
@@ -1303,6 +1556,7 @@ impl Workspace {
                         ),
                 )
         });
+        opened
     }
 
     /// Writes the diagram to a file of its own and includes it at the caret.
@@ -1321,6 +1575,12 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn copies_keep_their_text() {
+        assert_eq!(copy_name("Start"), "Start");
+        assert_eq!(copy_name("Dolly"), "Dolly II");
+    }
 
     #[test]
     fn places_snap_to_half_steps() {

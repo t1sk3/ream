@@ -161,7 +161,7 @@ msgstr ""
 msgid "Undone"
 msgstr ""
 
-#: crates/app/src/chat.rs crates/app/src/menus.rs
+#: crates/app/src/chat.rs crates/app/src/menus.rs crates/app/src/workspace/diagram_creator.rs
 msgid "Undo"
 msgstr ""
 
@@ -483,7 +483,7 @@ msgstr ""
 msgid "Edit"
 msgstr ""
 
-#: crates/app/src/menus.rs
+#: crates/app/src/menus.rs crates/app/src/workspace/diagram_creator.rs
 msgid "Redo"
 msgstr ""
 
@@ -1762,6 +1762,11 @@ msgstr ""
 msgid "Double-click to add a shape, drag to move it, and click a shape or an arrow to change it."
 msgstr ""
 
+#: crates/app/src/workspace/diagram_creator.rs
+#, ream-format
+msgid "On the canvas: Delete removes, the arrow keys move, Tab goes to the next shape, Enter edits the text and Escape comes back, {duplicate} duplicates, {undo} undoes. {insert} inserts."
+msgstr ""
+
 #: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Caption"
 msgstr ""
@@ -1836,6 +1841,11 @@ msgstr ""
 
 #: crates/app/src/workspace/equation_creator.rs
 msgid "Numbered"
+msgstr ""
+
+#: crates/app/src/workspace/equation_creator.rs
+#, ream-format
+msgid "Tab goes to the next empty place. {insert} inserts."
 msgstr ""
 
 #: crates/app/src/workspace/equation_creator.rs
@@ -2895,6 +2905,11 @@ msgid "cm high"
 msgstr ""
 
 #: crates/app/src/workspace/plot_creator.rs
+#, ream-format
+msgid "Enter in a formula goes to the next one, or adds one after the last. {insert} inserts."
+msgstr ""
+
+#: crates/app/src/workspace/plot_creator.rs
 msgid "Plots can only go into LaTeX and Typst documents"
 msgstr ""
 
@@ -3576,7 +3591,15 @@ msgid "Add row"
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
+msgid "Below the cell with the caret"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
 msgid "Remove row"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "The row with the caret"
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
@@ -3584,7 +3607,15 @@ msgid "Add column"
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
+msgid "Right of the cell with the caret"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
 msgid "Remove column"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "The column with the caret"
 msgstr ""
 
 #. {n} is the number.
@@ -3642,6 +3673,11 @@ msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
 msgid "Paste cells from a spreadsheet into a cell to fill the table from there."
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+#, ream-format
+msgid "Enter and the arrow keys go down and up, Tab goes right; past the last row, a new one comes. {insert} inserts."
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs

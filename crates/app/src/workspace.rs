@@ -85,6 +85,11 @@ pub use mailbox::SealedProject;
 mod created;
 mod diagram_creator;
 mod equation_creator;
+pub use created::{InsertCreated, KEY_CONTEXT as CREATOR_CONTEXT};
+pub use diagram_creator::{
+    Deselect, Duplicate, EditText, KEY_CONTEXT as DIAGRAM_CONTEXT, NextShape, NudgeDown, NudgeLeft,
+    NudgeRight, NudgeUp, PreviousShape, RedoChange, RemoveSelected, UndoChange,
+};
 pub use equation_creator::{KEY_CONTEXT as EQUATION_CONTEXT, NextPlace};
 mod plot_creator;
 mod server;

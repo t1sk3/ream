@@ -159,7 +159,7 @@ msgstr "Opnieuw proberen"
 msgid "Undone"
 msgstr "Ongedaan gemaakt"
 
-#: crates/app/src/chat.rs crates/app/src/menus.rs
+#: crates/app/src/chat.rs crates/app/src/menus.rs crates/app/src/workspace/diagram_creator.rs
 msgid "Undo"
 msgstr "Ongedaan maken"
 
@@ -481,7 +481,7 @@ msgstr "Bestand"
 msgid "Edit"
 msgstr "Bewerken"
 
-#: crates/app/src/menus.rs
+#: crates/app/src/menus.rs crates/app/src/workspace/diagram_creator.rs
 msgid "Redo"
 msgstr "Opnieuw"
 
@@ -1760,6 +1760,11 @@ msgstr "Begin met:"
 msgid "Double-click to add a shape, drag to move it, and click a shape or an arrow to change it."
 msgstr "Dubbelklik om een vorm toe te voegen, sleep om hem te verplaatsen, en klik op een vorm of pijl om hem te veranderen."
 
+#: crates/app/src/workspace/diagram_creator.rs
+#, ream-format
+msgid "On the canvas: Delete removes, the arrow keys move, Tab goes to the next shape, Enter edits the text and Escape comes back, {duplicate} duplicates, {undo} undoes. {insert} inserts."
+msgstr "Op het canvas: Delete verwijdert, de pijltjestoetsen verplaatsen, Tab gaat naar de volgende vorm, Enter bewerkt de tekst en Escape komt terug, {duplicate} dupliceert, {undo} maakt ongedaan. {insert} voegt in."
+
 #: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Caption"
 msgstr "Bijschrift"
@@ -1835,6 +1840,11 @@ msgstr "Op een eigen regel"
 #: crates/app/src/workspace/equation_creator.rs
 msgid "Numbered"
 msgstr "Genummerd"
+
+#: crates/app/src/workspace/equation_creator.rs
+#, ream-format
+msgid "Tab goes to the next empty place. {insert} inserts."
+msgstr "Tab gaat naar de volgende lege plek. {insert} voegt in."
 
 #: crates/app/src/workspace/equation_creator.rs
 msgid "Equations can only go into LaTeX and Typst documents"
@@ -2893,6 +2903,11 @@ msgid "cm high"
 msgstr "cm hoog"
 
 #: crates/app/src/workspace/plot_creator.rs
+#, ream-format
+msgid "Enter in a formula goes to the next one, or adds one after the last. {insert} inserts."
+msgstr "Enter in een formule gaat naar de volgende, of voegt er een toe na de laatste. {insert} voegt in."
+
+#: crates/app/src/workspace/plot_creator.rs
 msgid "Plots can only go into LaTeX and Typst documents"
 msgstr "Grafieken kunnen alleen in LaTeX- en Typst-documenten"
 
@@ -3574,16 +3589,32 @@ msgid "Add row"
 msgstr "Rij toevoegen"
 
 #: crates/app/src/workspace/table_creator.rs
+msgid "Below the cell with the caret"
+msgstr "Onder de cel met de cursor"
+
+#: crates/app/src/workspace/table_creator.rs
 msgid "Remove row"
 msgstr "Rij verwijderen"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "The row with the caret"
+msgstr "De rij met de cursor"
 
 #: crates/app/src/workspace/table_creator.rs
 msgid "Add column"
 msgstr "Kolom toevoegen"
 
 #: crates/app/src/workspace/table_creator.rs
+msgid "Right of the cell with the caret"
+msgstr "Rechts van de cel met de cursor"
+
+#: crates/app/src/workspace/table_creator.rs
 msgid "Remove column"
 msgstr "Kolom verwijderen"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "The column with the caret"
+msgstr "De kolom met de cursor"
 
 #. {n} is the number.
 #: crates/app/src/workspace/table_creator.rs
@@ -3641,6 +3672,11 @@ msgstr "Splitsen"
 #: crates/app/src/workspace/table_creator.rs
 msgid "Paste cells from a spreadsheet into a cell to fill the table from there."
 msgstr "Plak cellen uit een rekenblad in een cel om de tabel vanaf daar te vullen."
+
+#: crates/app/src/workspace/table_creator.rs
+#, ream-format
+msgid "Enter and the arrow keys go down and up, Tab goes right; past the last row, a new one comes. {insert} inserts."
+msgstr "Enter en de pijltjestoetsen gaan omlaag en omhoog, Tab gaat naar rechts; na de laatste rij komt er een nieuwe. {insert} voegt in."
 
 #: crates/app/src/workspace/table_creator.rs
 msgid "Notes"

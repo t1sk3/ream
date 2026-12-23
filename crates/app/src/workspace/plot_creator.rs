@@ -36,6 +36,7 @@ use ream_typeset::{pdf::render_pages, typst::Compiler};
 
 use super::{
     Workspace,
+    created::finishing,
     table_creator::{ChangedByHand, creator_language, name_from, relative},
 };
 use crate::preview::to_image;
@@ -217,10 +218,22 @@ impl PlotCreator {
         let to = input(&to, "10", window, cx);
         let label = input(&series.label, tr!("Name in the legend"), window, cx);
         let bins = input(&series.bins.to_string(), "10", window, cx);
-        let subscriptions = [&formula, &from, &to, &label, &bins]
+        let mut subscriptions: Vec<_> = [&formula, &from, &to, &label, &bins]
             .into_iter()
             .map(|it| Self::follow(it, window, cx))
             .collect();
+        subscriptions.push(cx.subscribe_in(
+            &formula,
+            window,
+            |this, input, event: &InputEvent, window, cx| {
+                if let InputEvent::PressEnter {
+                    secondary: false, ..
+                } = event
+                {
+                    this.next_formula(input, window, cx);
+                }
+            },
+        ));
         self.rows.push(Row {
             series,
             columns,
@@ -233,6 +246,31 @@ impl PlotCreator {
         });
         self.ids.push(self.next_id);
         self.next_id += 1;
+    }
+
+    /// Enter in a formula goes to the next one, and after the last one
+    /// adds another.
+    fn next_formula(
+        &mut self,
+        input: &Entity<InputState>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(at) = self.rows.iter().position(|it| it.formula == *input) else {
+            return;
+        };
+        let is_formula = |row: &Row| matches!(row.series.data, Data::Formula { .. });
+        let next = self.rows.iter().skip(at + 1).position(is_formula);
+        let next = match next {
+            Some(offset) => at + 1 + offset,
+            None => {
+                self.add_formula(window, cx);
+                self.rows.len() - 1
+            }
+        };
+        self.rows[next]
+            .formula
+            .update(cx, |it, cx| it.focus(window, cx));
     }
 
     fn add_formula(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -822,6 +860,10 @@ impl Render for PlotCreator {
                         )
                     }),
             )
+            .child(div().text_xs().text_color(muted).child(tr!(
+                "Enter in a formula goes to the next one, or adds one after the last. {insert} inserts.",
+                insert = super::diagram_creator::shortcut("enter")
+            )))
             .children(
                 self.lost
                     .iter()
@@ -897,10 +939,13 @@ impl Workspace {
         window.open_dialog(cx, move |dialog, _, _| {
             let save = save.clone();
             let label = if is_new { tr!("Insert") } else { tr!("Save") };
+            let finish = save.clone();
             dialog
                 .title(tr!("Plot"))
                 .w(px(860.))
-                .child(creator.clone())
+                .child(finishing(creator.clone(), move |window, cx| {
+                    finish(window, cx)
+                }))
                 .footer(
                     DialogFooter::new()
                         .child(DialogClose::new().trigger(|button| button.label(tr!("Cancel"))))

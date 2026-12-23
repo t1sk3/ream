@@ -8,6 +8,8 @@ on:
     tags: ["v*"]
     paths-ignore: ["**.md", ".idea/**"]
   pull_request:
+    # Labelled too, so that the label "packages" builds them right away.
+    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
 
 permissions:
@@ -24,7 +26,8 @@ env:
 
 # Pull requests run the tests on all three systems. The packages, and the
 # LaTeX tests, run on master and for version tags, and on pull requests only
-# when they change what those depend on. A skipped job counts as passed.
+# when they change what those depend on, or when they have the label
+# "packages", to try them out. A skipped job counts as passed.
 jobs:
   changes:
     runs-on: ubuntu-latest
@@ -38,6 +41,7 @@ jobs:
       - id: look
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
+          WANTS_PACKAGES: ${{ contains(github.event.pull_request.labels.*.name, 'packages') }}
         run: |
           if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
             echo "packaging=true" >> "$GITHUB_OUTPUT"
@@ -47,7 +51,11 @@ jobs:
           changed=$(git diff --name-only "$BASE" HEAD)
           echo "$changed"
           has() { echo "$changed" | grep -qE "$1" && echo true || echo false; }
-          echo "packaging=$(has '(^|/)Cargo\.(toml|lock)$|^rust-toolchain\.toml$|^packaging/|^scripts/linux-build-tools\.sh$|^\.github/')" >> "$GITHUB_OUTPUT"
+          if [ "$WANTS_PACKAGES" = true ]; then
+            echo "packaging=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "packaging=$(has '(^|/)Cargo\.(toml|lock)$|^rust-toolchain\.toml$|^packaging/|^scripts/linux-build-tools\.sh$|^\.github/')" >> "$GITHUB_OUTPUT"
+          fi
           echo "latex=$(has '^crates/(typeset|creators)/|^\.github/')" >> "$GITHUB_OUTPUT"
 
   test:
