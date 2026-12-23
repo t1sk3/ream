@@ -2818,3 +2818,45 @@ fn linked_tables_follow_their_data(cx: &mut TestAppContext) {
     assert_eq!(fixture.disk("created/tables/results.tex"), by_hand);
     assert!(status.contains("results.tex"), "{status}");
 }
+
+#[gpui_kit::test]
+fn packages_go_with_the_last_created_file_that_needs_them(cx: &mut TestAppContext) {
+    use ream_creators::{Language, table::Table, write};
+
+    let main = "\\documentclass{article}\n\\usepackage{booktabs} % added by Ream\n\
+                \\usepackage{multirow} % added by Ream\n\\usepackage{amsmath}\n\
+                \\begin{document}\n\\input{created/tables/a}\n\\input{created/tables/b}\n\\end{document}\n";
+    let simple = write(&Table::new(1, 1), Language::Latex, "").unwrap().text;
+    let fixture = Fixture::new(&[("main.tex", main)], cx);
+    let tables = fixture.folder.path().join("created/tables");
+    fs::create_dir_all(&tables).unwrap();
+    fs::write(tables.join("a.tex"), &simple).unwrap();
+    fs::write(tables.join("b.tex"), &simple).unwrap();
+    // As the project spells it: on macOS and Windows not as the fixture.
+    let main = fixture.update(cx, |this, _, _| {
+        this.folder.clone().unwrap().join("main.tex")
+    });
+
+    // multirow is needed by none, booktabs by both.
+    fixture.update(cx, |this, window, cx| {
+        this.offer_unneeded_anywhere(window, cx)
+    });
+    let is_open = cx
+        .update_window(fixture.window, |_, window, cx| window.has_active_dialog(cx))
+        .unwrap();
+    assert!(is_open);
+    let new = fixture.update(cx, |this, _, cx| {
+        this.without_unneeded(&main, cx).unwrap().1
+    });
+    assert!(new.contains("booktabs") && !new.contains("multirow") && new.contains("amsmath"));
+
+    // Without the tables, booktabs goes too; amsmath was not Ream's.
+    fs::remove_dir_all(&tables).unwrap();
+    let new = fixture.update(cx, |this, _, cx| {
+        this.without_unneeded(&main, cx).unwrap().1
+    });
+    assert!(
+        !new.contains("booktabs") && new.contains("amsmath"),
+        "{new}"
+    );
+}
