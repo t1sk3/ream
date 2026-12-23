@@ -310,6 +310,23 @@ impl Diagram {
             self.nodes[node].x = ((x[node] - least) * 2.0).round() / 2.0;
             self.nodes[node].y = row[node] as f32;
         }
+        // Arrows back up go around the shapes between, on the outside.
+        let ids: Vec<u32> = self.nodes.iter().map(|it| it.id).collect();
+        let places: Vec<(f32, f32)> = self.nodes.iter().map(|it| (it.x, it.y)).collect();
+        let middle = places.iter().map(|it| it.0).sum::<f32>() / count.max(1) as f32;
+        for edge in &mut self.edges {
+            let (Some(from), Some(to)) = (
+                ids.iter().position(|it| *it == edge.from),
+                ids.iter().position(|it| *it == edge.to),
+            ) else {
+                continue;
+            };
+            if back.contains(&(from, to)) && places[to].1 < places[from].1 && edge.bend == 0.0 {
+                // Going up, left of the way is the left of the page.
+                let right = places[from].0.max(places[to].0) >= middle;
+                edge.bend = if right { -50.0 } else { 50.0 };
+            }
+        }
     }
 
     /// The distances across and down, within reason.
@@ -897,7 +914,9 @@ mod tests {
             let it = flow.node(id).unwrap();
             (it.x, it.y)
         };
-        // The way back from "Change it" does not count: it stays a step.
+        // The way back from "Change it" does not count: it stays a step,
+        // and bends around the shapes between.
+        assert_ne!(flow.edges[4].bend, 0.0);
         assert_eq!(place(0).1, 0.0);
         assert_eq!(place(1).1, 1.0);
         assert_eq!(place(2).1, 2.0);
