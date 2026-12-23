@@ -78,7 +78,7 @@ Every push to GitHub that changes more than documents runs the tests and builds 
 
 ## Translating
 
-Every text of the interface can be translated, with Poedit or any other program for `.po` files. [docs/translating.md](docs/translating.md) explains how.
+Ream speaks English and Dutch; choose with *Language of Ream* in the settings, or it follows your system. Every text of the interface can be translated, with Poedit or any other program for `.po` files. [docs/translating.md](docs/translating.md) explains how.
 
 ## Licence
 

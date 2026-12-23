@@ -1,0 +1,3498 @@
+# Dutch translation of Ream.
+msgid ""
+msgstr ""
+"Project-Id-Version: Ream\n"
+"Language: nl\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#. The name of this language, in this language, such as Nederlands.
+msgid "English"
+msgstr "Nederlands"
+
+#. This number as your language writes it, such as 1.234,5 or 1 234,5.
+#. Ream writes every number the same way.
+msgid "1,234.5"
+msgstr "1.234,5"
+
+#: crates/app/src/chat.rs
+msgid "Ask or describe a change"
+msgstr "Vraag iets of beschrijf een wijziging"
+
+#: crates/app/src/chat.rs crates/app/src/menus.rs
+msgid "New"
+msgstr "Nieuw"
+
+#: crates/app/src/chat.rs
+#, ream-format
+msgid "No earlier conversations: {error}"
+msgstr "Geen eerdere gesprekken: {error}"
+
+#: crates/app/src/chat.rs
+#, ream-format
+msgid "Could not open the conversation: {error}"
+msgstr "Kan het gesprek niet openen: {error}"
+
+#: crates/app/src/chat.rs
+#, ream-format
+msgid "Could not log in: {error}"
+msgstr "Kan niet inloggen: {error}"
+
+#: crates/app/src/chat.rs
+#, ream-format
+msgid "{name}, lines {first}–{last}"
+msgstr "{name}, regels {first}–{last}"
+
+#: crates/app/src/chat.rs
+#, ream-format
+msgid "{name}, line {line}"
+msgstr "{name}, regel {line}"
+
+#: crates/app/src/chat.rs
+msgid "The open file goes with the message, and what is selected in it"
+msgstr "Het open bestand gaat mee met het bericht, en wat erin geselecteerd is"
+
+#: crates/app/src/chat.rs
+msgid "Not with this message"
+msgstr "Niet bij dit bericht"
+
+#: crates/app/src/chat.rs
+msgid "Goes with the next message"
+msgstr "Gaat mee met het volgende bericht"
+
+#: crates/app/src/chat.rs crates/app/src/spelling.rs crates/app/src/tools.rs crates/app/src/workspace/friends.rs crates/app/src/workspace/history.rs crates/app/src/workspace/preferences.rs crates/app/src/workspace/sharing.rs
+msgid "Remove"
+msgstr "Verwijderen"
+
+#: crates/app/src/chat.rs
+#, ream-format
+msgid "With {files}"
+msgstr "Met {files}"
+
+#: crates/app/src/chat.rs
+msgid "The agent declined to continue."
+msgstr "De agent wilde niet verdergaan."
+
+#: crates/app/src/chat.rs
+msgid "The agent reached a limit and stopped early."
+msgstr "De agent bereikte een limiet en stopte eerder."
+
+#: crates/app/src/chat.rs
+#, ream-format
+msgid "Something went wrong: {error}"
+msgstr "Er ging iets mis: {error}"
+
+#: crates/app/src/chat.rs
+#, ream-format
+msgid "Edited {name}"
+msgstr "{name} bewerkt"
+
+#: crates/app/src/chat.rs crates/app/src/tools.rs
+#, ream-format
+msgid "Not changed: {error}"
+msgstr "Niet gewijzigd: {error}"
+
+#: crates/app/src/chat.rs crates/app/src/workspace.rs crates/app/src/workspace/panes.rs
+msgid "AI chat"
+msgstr "AI-chat"
+
+#: crates/app/src/chat.rs
+msgid "Earlier conversations"
+msgstr "Eerdere gesprekken"
+
+#: crates/app/src/chat.rs
+msgid "New conversation"
+msgstr "Nieuw gesprek"
+
+#: crates/app/src/chat.rs
+msgid "Ask another agent"
+msgstr "Een andere agent vragen"
+
+#: crates/app/src/chat.rs
+msgid "Close this conversation"
+msgstr "Dit gesprek sluiten"
+
+#: crates/app/src/chat.rs
+msgid "Get an agent to start, such as Claude or Devin. Most need an account with their maker."
+msgstr "Haal een agent om te beginnen, zoals Claude of Devin. De meeste hebben een account bij hun maker nodig."
+
+#: crates/app/src/chat.rs
+msgid "Choose an agent. It can read this project, and asks before it changes files through Ream. It runs with your own rights and login."
+msgstr "Kies een agent. Hij kan dit project lezen en vraagt het eerst voordat hij via Ream bestanden wijzigt. Hij werkt met je eigen rechten en login."
+
+#: crates/app/src/chat.rs
+msgid "Get agents…"
+msgstr "Agents halen…"
+
+#: crates/app/src/chat.rs
+msgid "There are no earlier conversations about this project."
+msgstr "Er zijn nog geen eerdere gesprekken over dit project."
+
+#: crates/app/src/chat.rs
+msgid "Choose a conversation to continue."
+msgstr "Kies een gesprek om verder te gaan."
+
+#: crates/app/src/chat.rs crates/app/src/document.rs crates/app/src/workspace/start.rs
+msgid "Untitled"
+msgstr "Naamloos"
+
+#: crates/app/src/chat.rs
+msgid "Try again"
+msgstr "Opnieuw proberen"
+
+#: crates/app/src/chat.rs
+#, ream-format
+msgid "Changes: {title}"
+msgstr "Wijzigingen: {title}"
+
+#: crates/app/src/chat.rs crates/app/src/workspace/history.rs
+msgid "Hide"
+msgstr "Verbergen"
+
+#: crates/app/src/chat.rs
+msgid "Changes"
+msgstr "Wijzigingen"
+
+#: crates/app/src/chat.rs
+msgid "The agent asks for permission"
+msgstr "De agent vraagt toestemming"
+
+#: crates/app/src/chat.rs
+#, ream-format
+msgid "Read {path}, outside of this project?"
+msgstr "{path} lezen, buiten dit project?"
+
+#: crates/app/src/chat.rs
+msgid "Change"
+msgstr "Wijzigen"
+
+#: crates/app/src/chat.rs crates/app/src/workspace/files.rs
+msgid "Create"
+msgstr "Maken"
+
+#: crates/app/src/chat.rs
+msgid ", outside of this project"
+msgstr ", buiten dit project"
+
+#: crates/app/src/chat.rs
+msgid "Accept"
+msgstr "Accepteren"
+
+#: crates/app/src/chat.rs
+msgid "Reject"
+msgstr "Weigeren"
+
+#: crates/app/src/chat.rs
+msgid "Stopping…"
+msgstr "Stoppen…"
+
+#: crates/app/src/chat.rs
+msgid "Stop"
+msgstr "Stoppen"
+
+#: crates/app/src/chat.rs crates/app/src/workspace/session_chat.rs
+msgid "Send"
+msgstr "Versturen"
+
+#: crates/app/src/chat.rs
+msgid "The agent is working"
+msgstr "De agent is bezig"
+
+#: crates/app/src/chat.rs
+msgid "The agent has finished"
+msgstr "De agent is klaar"
+
+#: crates/app/src/chat.rs
+msgid "Accept edits"
+msgstr "Wijzigingen accepteren"
+
+#: crates/app/src/chat.rs
+msgid "Project files change without asking. Commands, hidden files and files elsewhere still ask."
+msgstr "Projectbestanden veranderen zonder te vragen. Opdrachten, verborgen bestanden en bestanden elders vragen het nog steeds."
+
+#: crates/app/src/chat.rs
+msgid "Working…"
+msgstr "Bezig…"
+
+#: crates/app/src/chat.rs crates/app/src/workspace/git_panel.rs
+msgid "Starting…"
+msgstr "Starten…"
+
+#: crates/app/src/crash.rs
+msgid ""
+"What were you doing when it happened?\n"
+"\n"
+"\n"
+"\n"
+"The report of Ream:\n"
+"\n"
+"```\n"
+msgstr "Wat deed je toen het gebeurde?\n\n\n\nHet rapport van Ream:\n\n```\n"
+
+#: crates/app/src/crash.rs
+msgid "Ream closed"
+msgstr "Ream is gesloten"
+
+#: crates/app/src/document.rs
+#, ream-format
+msgid "Untitled {number}"
+msgstr "Naamloos {number}"
+
+#: crates/app/src/document.rs
+msgid "the document has no file yet"
+msgstr "het document heeft nog geen bestand"
+
+#: crates/app/src/logo.rs
+msgid "Ream: all is well"
+msgstr "Ream: alles in orde"
+
+#: crates/app/src/logo.rs
+msgid "Ream: working…"
+msgstr "Ream: bezig…"
+
+#: crates/app/src/logo.rs
+msgid "Ream: the document has errors"
+msgstr "Ream: het document bevat fouten"
+
+#: crates/app/src/main.rs
+msgid "Ream"
+msgstr "Ream"
+
+#: crates/app/src/main.rs
+msgid "no data folder"
+msgstr "geen gegevensmap"
+
+#: crates/app/src/menus.rs
+msgid "Settings…"
+msgstr "Instellingen…"
+
+#: crates/app/src/menus.rs
+msgid "Quit Ream"
+msgstr "Ream afsluiten"
+
+#: crates/app/src/menus.rs
+msgid "New Typst Document"
+msgstr "Nieuw Typst-document"
+
+#: crates/app/src/menus.rs
+msgid "New LaTeX Document"
+msgstr "Nieuw LaTeX-document"
+
+#: crates/app/src/menus.rs
+msgid "New from Template…"
+msgstr "Nieuw uit sjabloon…"
+
+#: crates/app/src/menus.rs
+msgid "Open File…"
+msgstr "Bestand openen…"
+
+#: crates/app/src/menus.rs
+msgid "Open Folder…"
+msgstr "Map openen…"
+
+#: crates/app/src/menus.rs crates/app/src/workspace.rs
+msgid "Save"
+msgstr "Opslaan"
+
+#: crates/app/src/menus.rs
+msgid "Save As…"
+msgstr "Opslaan als…"
+
+#: crates/app/src/menus.rs
+msgid "Save Automatically"
+msgstr "Automatisch opslaan"
+
+#: crates/app/src/menus.rs
+msgid "Print…"
+msgstr "Afdrukken…"
+
+#: crates/app/src/menus.rs
+msgid "Export PDF…"
+msgstr "PDF exporteren…"
+
+#: crates/app/src/menus.rs
+msgid "Export Pages as PNG…"
+msgstr "Pagina's als PNG exporteren…"
+
+#: crates/app/src/menus.rs
+msgid "Export Pages as SVG…"
+msgstr "Pagina's als SVG exporteren…"
+
+#: crates/app/src/menus.rs
+msgid "Export Backup…"
+msgstr "Reservekopie exporteren…"
+
+#: crates/app/src/menus.rs
+msgid "History…"
+msgstr "Geschiedenis…"
+
+#: crates/app/src/menus.rs
+msgid "Close Tab"
+msgstr "Tabblad sluiten"
+
+#: crates/app/src/menus.rs
+msgid "Quit"
+msgstr "Afsluiten"
+
+#: crates/app/src/menus.rs
+msgid "File"
+msgstr "Bestand"
+
+#: crates/app/src/menus.rs
+msgid "Edit"
+msgstr "Bewerken"
+
+#: crates/app/src/menus.rs
+msgid "Undo"
+msgstr "Ongedaan maken"
+
+#: crates/app/src/menus.rs
+msgid "Redo"
+msgstr "Opnieuw"
+
+#: crates/app/src/menus.rs
+msgid "Cut"
+msgstr "Knippen"
+
+#: crates/app/src/menus.rs
+msgid "Copy"
+msgstr "Kopiëren"
+
+#: crates/app/src/menus.rs
+msgid "Paste"
+msgstr "Plakken"
+
+#: crates/app/src/menus.rs
+msgid "Select All"
+msgstr "Alles selecteren"
+
+#: crates/app/src/menus.rs
+msgid "Find…"
+msgstr "Zoeken…"
+
+#: crates/app/src/menus.rs
+msgid "Replace…"
+msgstr "Vervangen…"
+
+#: crates/app/src/menus.rs
+msgid "Make a Comment in the Code"
+msgstr "Commentaar maken in de code"
+
+#: crates/app/src/menus.rs
+msgid "Bold"
+msgstr "Vet"
+
+#: crates/app/src/menus.rs
+msgid "Italic"
+msgstr "Cursief"
+
+#: crates/app/src/menus.rs
+msgid "Underline"
+msgstr "Onderstrepen"
+
+#: crates/app/src/menus.rs
+msgid "Formula"
+msgstr "Formule"
+
+#: crates/app/src/menus.rs
+msgid "Select Next Occurrence"
+msgstr "Volgende gelijke selecteren"
+
+#: crates/app/src/menus.rs
+msgid "Select Line"
+msgstr "Regel selecteren"
+
+#: crates/app/src/menus.rs
+msgid "Move Line Up"
+msgstr "Regel omhoog"
+
+#: crates/app/src/menus.rs
+msgid "Move Line Down"
+msgstr "Regel omlaag"
+
+#: crates/app/src/menus.rs
+msgid "Duplicate Line"
+msgstr "Regel dupliceren"
+
+#: crates/app/src/menus.rs
+msgid "Delete Line"
+msgstr "Regel verwijderen"
+
+#: crates/app/src/menus.rs
+msgid "Next Mistake"
+msgstr "Volgende fout"
+
+#: crates/app/src/menus.rs
+msgid "Format Document"
+msgstr "Document opmaken"
+
+#: crates/app/src/menus.rs
+msgid "Rename Label or Source…"
+msgstr "Label of bron hernoemen…"
+
+#: crates/app/src/menus.rs
+msgid "Comment on Selection"
+msgstr "Opmerking bij selectie"
+
+#: crates/app/src/menus.rs
+msgid "Insert"
+msgstr "Invoegen"
+
+#: crates/app/src/menus.rs
+msgid "Symbol or Formula…"
+msgstr "Symbool of formule…"
+
+#: crates/app/src/menus.rs
+msgid "Equation"
+msgstr "Vergelijking"
+
+#: crates/app/src/menus.rs
+msgid "Table…"
+msgstr "Tabel…"
+
+#: crates/app/src/menus.rs
+msgid "Citation…"
+msgstr "Citaat…"
+
+#: crates/app/src/menus.rs
+msgid "Citation from Zotero…"
+msgstr "Citaat uit Zotero…"
+
+#: crates/app/src/menus.rs
+msgid "Reference…"
+msgstr "Verwijzing…"
+
+#: crates/app/src/menus.rs
+msgid "Import Sources from BibTeX…"
+msgstr "Bronnen importeren uit BibTeX…"
+
+#: crates/app/src/menus.rs
+msgid "View"
+msgstr "Beeld"
+
+#: crates/app/src/menus.rs
+msgid "All Commands…"
+msgstr "Alle opdrachten…"
+
+#: crates/app/src/menus.rs crates/app/src/workspace/outline.rs crates/app/src/workspace/panes.rs
+msgid "Outline"
+msgstr "Overzicht"
+
+#: crates/app/src/menus.rs
+msgid "AI Chat"
+msgstr "AI-chat"
+
+#: crates/app/src/menus.rs
+msgid "Session Chat"
+msgstr "Sessiechat"
+
+#: crates/app/src/menus.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/panes.rs
+msgid "Comments"
+msgstr "Opmerkingen"
+
+#: crates/app/src/menus.rs crates/app/src/workspace.rs crates/app/src/workspace/panes.rs
+msgid "Versions with Git"
+msgstr "Versies met Git"
+
+#: crates/app/src/menus.rs
+msgid "LaTeX Log"
+msgstr "LaTeX-logboek"
+
+#: crates/app/src/menus.rs
+msgid "Zoom In"
+msgstr "Inzoomen"
+
+#: crates/app/src/menus.rs
+msgid "Zoom Out"
+msgstr "Uitzoomen"
+
+#: crates/app/src/menus.rs
+msgid "Fit Width"
+msgstr "Breedte passend"
+
+#: crates/app/src/menus.rs
+msgid "Same as System"
+msgstr "Zoals het systeem"
+
+#: crates/app/src/menus.rs crates/app/src/workspace/preferences.rs
+msgid "Light"
+msgstr "Licht"
+
+#: crates/app/src/menus.rs crates/app/src/workspace/preferences.rs
+msgid "Dark"
+msgstr "Donker"
+
+#: crates/app/src/menus.rs
+msgid "Dim Pages in Dark Mode"
+msgstr "Pagina's dimmen in donkere modus"
+
+#: crates/app/src/menus.rs
+msgid "Document"
+msgstr "Document"
+
+#: crates/app/src/menus.rs
+msgid "Build Now"
+msgstr "Nu bouwen"
+
+#: crates/app/src/menus.rs
+msgid "Show in Preview"
+msgstr "Tonen in voorbeeld"
+
+#: crates/app/src/menus.rs
+msgid "Go to Line…"
+msgstr "Ga naar regel…"
+
+#: crates/app/src/menus.rs
+msgid "Go to Heading…"
+msgstr "Ga naar kop…"
+
+#: crates/app/src/menus.rs
+msgid "Next Problem"
+msgstr "Volgend probleem"
+
+#: crates/app/src/menus.rs
+msgid "Previous Problem"
+msgstr "Vorig probleem"
+
+#: crates/app/src/menus.rs
+msgid "Next Tab"
+msgstr "Volgend tabblad"
+
+#: crates/app/src/menus.rs
+msgid "Previous Tab"
+msgstr "Vorig tabblad"
+
+#: crates/app/src/menus.rs
+msgid "Tools"
+msgstr "Extra"
+
+#: crates/app/src/menus.rs
+msgid "Work Together…"
+msgstr "Samenwerken…"
+
+#: crates/app/src/menus.rs
+msgid "Typst Packages…"
+msgstr "Typst-pakketten…"
+
+#: crates/app/src/menus.rs
+msgid "Fonts…"
+msgstr "Lettertypen…"
+
+#: crates/app/src/menus.rs
+msgid "Spelling and Grammar…"
+msgstr "Spelling en grammatica…"
+
+#: crates/app/src/menus.rs
+msgid "Programs…"
+msgstr "Programma's…"
+
+#: crates/app/src/menus.rs
+msgid "Versions for This Project…"
+msgstr "Versies voor dit project…"
+
+#: crates/app/src/menus.rs
+msgid "AI Agents…"
+msgstr "AI-agents…"
+
+#: crates/app/src/menus.rs
+msgid "Help"
+msgstr "Help"
+
+#: crates/app/src/menus.rs
+msgid "User Guide"
+msgstr "Handleiding"
+
+#: crates/app/src/menus.rs
+msgid "Report a Problem…"
+msgstr "Een probleem melden…"
+
+#: crates/app/src/menus.rs
+msgid "Duplicate Line Up"
+msgstr "Regel omhoog dupliceren"
+
+#: crates/app/src/menus.rs
+msgid "New Line Below"
+msgstr "Nieuwe regel eronder"
+
+#: crates/app/src/menus.rs
+msgid "Show Suggestions"
+msgstr "Suggesties tonen"
+
+#: crates/app/src/menus.rs
+msgid "Switch Between Light and Dark"
+msgstr "Wisselen tussen licht en donker"
+
+#: crates/app/src/menus.rs
+msgid "Next Part of the Window"
+msgstr "Volgend deel van het venster"
+
+#: crates/app/src/menus.rs
+msgid "Previous Part of the Window"
+msgstr "Vorig deel van het venster"
+
+#: crates/app/src/preview.rs
+#, ream-format
+msgid "Preview failed: {error}"
+msgstr "Voorbeeld mislukt: {error}"
+
+#: crates/app/src/preview.rs
+msgid "This text is not in the preview"
+msgstr "Deze tekst staat niet in het voorbeeld"
+
+#: crates/app/src/preview.rs
+#, ream-format
+msgid "Cannot jump: {error}"
+msgstr "Kan niet springen: {error}"
+
+#: crates/app/src/preview.rs
+msgid "Building… Tectonic downloads missing packages, so the first time takes minutes"
+msgstr "Bouwen… Tectonic downloadt ontbrekende pakketten, dus de eerste keer duurt het minuten"
+
+#: crates/app/src/preview.rs
+msgid "Building…"
+msgstr "Bouwen…"
+
+#: crates/app/src/preview.rs
+#, ream-format
+msgid "Downloading {package}…"
+msgstr "{package} downloaden…"
+
+#: crates/app/src/preview.rs
+#, ream-format
+msgid "Built in {seconds} s"
+msgstr "Gebouwd in {seconds} s"
+
+#: crates/app/src/preview.rs
+msgid "Shell escape and latexmkrc allowed"
+msgstr "Shell escape en latexmkrc toegestaan"
+
+#: crates/app/src/preview.rs
+msgid "Shell escape allowed"
+msgstr "Shell escape toegestaan"
+
+#: crates/app/src/preview.rs
+msgid "latexmkrc allowed"
+msgstr "latexmkrc toegestaan"
+
+#: crates/app/src/print.rs
+msgid "Printing needs CUPS, which is not there"
+msgstr "Afdrukken heeft CUPS nodig, en dat is er niet"
+
+#: crates/app/src/print.rs
+msgid "the job"
+msgstr "de opdracht"
+
+#: crates/app/src/print.rs
+msgid "Choose a printer"
+msgstr "Kies een printer"
+
+#: crates/app/src/print.rs
+msgid "Copies must be between 1 and 999"
+msgstr "Het aantal exemplaren moet tussen 1 en 999 liggen"
+
+#: crates/app/src/print.rs
+msgid "Write pages as 1-3, 5"
+msgstr "Schrijf pagina's als 1-3, 5"
+
+#: crates/app/src/print.rs
+msgid "No program here prints PDF files"
+msgstr "Geen programma hier drukt PDF-bestanden af"
+
+#: crates/app/src/session.rs
+msgid "The server gave no useful answer"
+msgstr "De server gaf geen bruikbaar antwoord"
+
+#: crates/app/src/session.rs
+msgid "Another session of yours is open. Friends only recognize you in that one."
+msgstr "Er is een andere sessie van jou open. Vrienden herkennen je alleen in die."
+
+#: crates/app/src/session.rs
+#, ream-format
+msgid "Cannot send the project: {error}"
+msgstr "Kan het project niet versturen: {error}"
+
+#: crates/app/src/session.rs
+#, ream-format
+msgid "Cannot write a file: {error}"
+msgstr "Kan een bestand niet schrijven: {error}"
+
+#: crates/app/src/session.rs
+msgid "Shared project"
+msgstr "Gedeeld project"
+
+#: crates/app/src/shared_editor/mistakes.rs
+msgid "Remove It"
+msgstr "Verwijderen"
+
+#: crates/app/src/shared_editor/mistakes.rs
+#, ream-format
+msgid "Add “{word}” to Your Words"
+msgstr "“{word}” aan je woorden toevoegen"
+
+#: crates/app/src/shared_editor/mistakes.rs
+msgid "This Is Right"
+msgstr "Dit is goed"
+
+#: crates/app/src/shared_editor.rs crates/app/src/workspace/panes.rs crates/app/src/workspace/preferences.rs
+msgid "Text"
+msgstr "Tekst"
+
+#: crates/app/src/shared_editor.rs
+msgid "Comment…"
+msgstr "Opmerking…"
+
+#: crates/app/src/shortcuts.rs
+msgid "Command"
+msgstr "Command"
+
+#: crates/app/src/shortcuts.rs
+msgid "Ctrl"
+msgstr "Ctrl"
+
+#: crates/app/src/shortcuts.rs
+#, ream-format
+msgid "Hold {key} or Alt too, or use a function key."
+msgstr "Houd ook {key} of Alt ingedrukt, of gebruik een functietoets."
+
+#: crates/app/src/spelling.rs
+msgid "Spelling and grammar"
+msgstr "Spelling en grammatica"
+
+#: crates/app/src/spelling.rs crates/app/src/workspace/fonts_offer.rs
+msgid "Downloading…"
+msgstr "Downloaden…"
+
+#: crates/app/src/spelling.rs
+msgid "Usual language"
+msgstr "Gebruikelijke taal"
+
+#: crates/app/src/spelling.rs
+msgid "Make usual"
+msgstr "Gebruikelijk maken"
+
+#: crates/app/src/spelling.rs
+msgid "Get"
+msgstr "Halen"
+
+#: crates/app/src/spelling.rs
+#, ream-format
+msgid "This document says that it is in {name}."
+msgstr "Dit document zegt dat het in het {name} is."
+
+#: crates/app/src/spelling.rs
+msgid "This document is in a language without a dictionary here."
+msgstr "Dit document is in een taal zonder woordenboek hier."
+
+#: crates/app/src/spelling.rs
+#, ream-format
+msgid "Documents that do not say their language are checked as {usual}. To say it, use {typst} in Typst or {latex} in LaTeX."
+msgstr "Documenten die hun taal niet noemen worden gecontroleerd als {usual}. Om die te noemen, gebruik je {typst} in Typst of {latex} in LaTeX."
+
+#: crates/app/src/spelling.rs
+msgid "Remove from your words"
+msgstr "Uit je woorden verwijderen"
+
+#: crates/app/src/spelling.rs
+msgid "Check the grammar of this text again"
+msgstr "De grammatica van deze tekst opnieuw controleren"
+
+#: crates/app/src/spelling.rs
+msgid "Spelling is on"
+msgstr "Spelling staat aan"
+
+#: crates/app/src/spelling.rs
+msgid "Spelling is off"
+msgstr "Spelling staat uit"
+
+#: crates/app/src/spelling.rs
+msgid "For English. It works on this computer, without internet"
+msgstr "Voor Engels. Werkt op deze computer, zonder internet"
+
+#: crates/app/src/spelling.rs
+msgid "Grammar is on"
+msgstr "Grammatica staat aan"
+
+#: crates/app/src/spelling.rs
+msgid "Grammar is off"
+msgstr "Grammatica staat uit"
+
+#: crates/app/src/spelling.rs
+msgid "Your words, and text to leave alone"
+msgstr "Je woorden, en tekst om met rust te laten"
+
+#: crates/app/src/table.rs
+msgid ", not all shown"
+msgstr ", niet alles getoond"
+
+#: crates/app/src/table.rs
+#, ream-format
+msgid "Table, {rows} rows × {columns} columns{cut}"
+msgstr "Tabel, {rows} rijen × {columns} kolommen{cut}"
+
+#: crates/app/src/table.rs
+msgid "Its rows are not equally long"
+msgstr "De rijen zijn niet even lang"
+
+#: crates/app/src/table.rs
+msgid "It is too long for a LaTeX table"
+msgstr "Te lang voor een LaTeX-tabel"
+
+#: crates/app/src/table.rs
+msgid "Open a document first"
+msgstr "Open eerst een document"
+
+#: crates/app/src/templates.rs
+msgid "Paper in LaTeX"
+msgstr "Artikel in LaTeX"
+
+#: crates/app/src/templates.rs
+msgid "Article with an abstract, sections, a formula, a table and sources"
+msgstr "Artikel met een samenvatting, secties, een formule, een tabel en bronnen"
+
+#: crates/app/src/templates.rs
+msgid "Paper in Typst"
+msgstr "Artikel in Typst"
+
+#: crates/app/src/templates.rs
+msgid "Thesis in LaTeX"
+msgstr "Scriptie in LaTeX"
+
+#: crates/app/src/templates.rs
+msgid "Report with a title page, contents, an appendix and a file for each chapter"
+msgstr "Verslag met een titelpagina, inhoudsopgave, bijlage en een bestand per hoofdstuk"
+
+#: crates/app/src/templates.rs
+msgid "Thesis in Typst"
+msgstr "Scriptie in Typst"
+
+#: crates/app/src/templates.rs
+msgid "Slides in LaTeX"
+msgstr "Dia's in LaTeX"
+
+#: crates/app/src/templates.rs
+msgid "Presentation for a talk, with Beamer"
+msgstr "Presentatie voor een lezing, met Beamer"
+
+#: crates/app/src/templates.rs
+msgid "Slides in Typst"
+msgstr "Dia's in Typst"
+
+#: crates/app/src/templates.rs
+msgid "Presentation for a talk"
+msgstr "Presentatie voor een lezing"
+
+#: crates/app/src/templates.rs
+msgid "Letter in LaTeX"
+msgstr "Brief in LaTeX"
+
+#: crates/app/src/templates.rs
+msgid "With addresses, a subject and a date, by KOMA-Script"
+msgstr "Met adressen, een onderwerp en een datum, met KOMA-Script"
+
+#: crates/app/src/templates.rs
+msgid "Letter in Typst"
+msgstr "Brief in Typst"
+
+#: crates/app/src/templates.rs
+msgid "With addresses, a subject and a date"
+msgstr "Met adressen, een onderwerp en een datum"
+
+#: crates/app/src/templates.rs
+msgid "Your Name"
+msgstr "Je naam"
+
+#: crates/app/src/tools.rs
+#, ream-format
+msgid "No list of versions: {error}"
+msgstr "Geen lijst met versies: {error}"
+
+#: crates/app/src/tools.rs crates/app/src/workspace/history.rs
+#, ream-format
+msgid "Not removed: {error}"
+msgstr "Niet verwijderd: {error}"
+
+#: crates/app/src/tools.rs
+msgid "Asking the registry…"
+msgstr "Het register raadplegen…"
+
+#: crates/app/src/tools.rs
+#, ream-format
+msgid "No list of agents: {error}"
+msgstr "Geen lijst met agents: {error}"
+
+#: crates/app/src/tools.rs
+#, ream-format
+msgid "Not installed: {error}"
+msgstr "Niet geïnstalleerd: {error}"
+
+#: crates/app/src/tools.rs
+#, ream-format
+msgid "{done} of {total} packages"
+msgstr "{done} van {total} pakketten"
+
+#: crates/app/src/tools.rs crates/app/src/workspace.rs
+msgid "Installing…"
+msgstr "Installeren…"
+
+#: crates/app/src/tools.rs crates/app/src/viewer.rs
+#, ream-format
+msgid "{size} MB"
+msgstr "{size} MB"
+
+#: crates/app/src/tools.rs
+#, ream-format
+msgid "{done} of {total} MB"
+msgstr "{done} van {total} MB"
+
+#: crates/app/src/tools.rs
+msgid "Programs"
+msgstr "Programma's"
+
+#: crates/app/src/tools.rs
+msgid "Versions for this project"
+msgstr "Versies voor dit project"
+
+#: crates/app/src/tools.rs
+#, ream-format
+msgid "Version {version}"
+msgstr "Versie {version}"
+
+#: crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/files.rs crates/app/src/workspace/printing.rs
+msgid "Cancel"
+msgstr "Annuleren"
+
+#: crates/app/src/tools.rs
+#, ream-format
+msgid "Update to {version}"
+msgstr "Bijwerken naar {version}"
+
+#: crates/app/src/tools.rs
+#, ream-format
+msgid "Version {ours}"
+msgstr "Versie {ours}"
+
+#: crates/app/src/tools.rs
+msgid "Installed on this system"
+msgstr "Geïnstalleerd op dit systeem"
+
+#: crates/app/src/tools.rs
+#, ream-format
+msgid "Download ({size} MB)"
+msgstr "Downloaden ({size} MB)"
+
+#: crates/app/src/tools.rs
+msgid "Not available for this computer"
+msgstr "Niet beschikbaar voor deze computer"
+
+#: crates/app/src/tools.rs
+msgid "Not needed: your installed LaTeX is used"
+msgstr "Niet nodig: je geïnstalleerde LaTeX wordt gebruikt"
+
+#: crates/app/src/tools.rs
+#, ream-format
+msgid "For projects: {versions}"
+msgstr "Voor projecten: {versions}"
+
+#: crates/app/src/tools.rs crates/app/src/workspace.rs
+#, ream-format
+msgid "Problem {error}"
+msgstr "Probleem {error}"
+
+#: crates/app/src/tools.rs
+#, ream-format
+msgid "They are kept in {file}, so that everyone who works on it gets the same result."
+msgstr "Ze staan in {file}, zodat iedereen die eraan werkt hetzelfde resultaat krijgt."
+
+#: crates/app/src/tools.rs
+#, ream-format
+msgid "Always {version}"
+msgstr "Altijd {version}"
+
+#: crates/app/src/tools.rs
+msgid "Any"
+msgstr "Elke"
+
+#: crates/app/src/tools.rs crates/app/src/workspace/history.rs
+msgid "Close"
+msgstr "Sluiten"
+
+#: crates/app/src/tools.rs crates/app/src/workspace/preferences.rs
+msgid "Choose…"
+msgstr "Kiezen…"
+
+#: crates/app/src/tools.rs
+msgid "Asking GitHub…"
+msgstr "GitHub raadplegen…"
+
+#: crates/app/src/tools.rs
+msgid "* published without a checksum"
+msgstr "* gepubliceerd zonder controlesom"
+
+#: crates/app/src/tools.rs
+msgid "Builds your LaTeX documents. Missing packages can be added."
+msgstr "Bouwt je LaTeX-documenten. Ontbrekende pakketten kunnen worden toegevoegd."
+
+#: crates/app/src/tools.rs
+msgid "The complete LaTeX. Stays inside Ream, without special rights"
+msgstr "De volledige LaTeX. Blijft binnen Ream, zonder speciale rechten"
+
+#: crates/app/src/tools.rs
+#, ream-format
+msgid "{size} GB"
+msgstr "{size} GB"
+
+#: crates/app/src/tools.rs
+msgid "Extend"
+msgstr "Uitbreiden"
+
+#: crates/app/src/tools.rs
+#, ream-format
+msgid "Download ({size})"
+msgstr "Downloaden ({size})"
+
+#: crates/app/src/tools.rs
+#, ream-format
+msgid "{size} GB on the disk"
+msgstr "{size} GB op de schijf"
+
+#: crates/app/src/tools.rs
+msgid "Small"
+msgstr "Klein"
+
+#: crates/app/src/tools.rs
+msgid "Medium"
+msgstr "Middel"
+
+#: crates/app/src/tools.rs
+msgid "Full"
+msgstr "Volledig"
+
+#: crates/app/src/tools.rs
+msgid "TeX Live"
+msgstr "TeX Live"
+
+#: crates/app/src/tools.rs
+msgid "Looking for updates…"
+msgstr "Zoeken naar updates…"
+
+#: crates/app/src/tools.rs
+msgid "Looked for updates"
+msgstr "Naar updates gezocht"
+
+#: crates/app/src/tools.rs
+msgid "Look for updates"
+msgstr "Naar updates zoeken"
+
+#: crates/app/src/tools.rs
+msgid "Downloads come from each project's own page and are checked."
+msgstr "Downloads komen van de eigen pagina van elk project en worden gecontroleerd."
+
+#: crates/app/src/tools.rs
+msgid "AI agents"
+msgstr "AI-agents"
+
+#: crates/app/src/tools.rs
+msgid "Update"
+msgstr "Bijwerken"
+
+#: crates/app/src/tools.rs
+msgid "Install"
+msgstr "Installeren"
+
+#: crates/app/src/tools.rs
+msgid "uses Node"
+msgstr "gebruikt Node"
+
+#: crates/app/src/tools.rs
+msgid "its maker publishes no checksum"
+msgstr "de maker publiceert geen controlesom"
+
+#: crates/app/src/tools.rs
+msgid "From the public registry of the Agent Client Protocol. Agents are made by others, run with your rights, and mostly need an account with their maker."
+msgstr "Uit het openbare register van het Agent Client Protocol. Agents worden door anderen gemaakt, werken met jouw rechten en hebben meestal een account bij hun maker nodig."
+
+#: crates/app/src/viewer.rs
+msgid "Font"
+msgstr "Lettertype"
+
+#: crates/app/src/viewer.rs
+msgid "Spreadsheet"
+msgstr "Rekenblad"
+
+#: crates/app/src/viewer.rs
+msgid "Text document"
+msgstr "Tekstdocument"
+
+#: crates/app/src/viewer.rs
+msgid "Presentation"
+msgstr "Presentatie"
+
+#: crates/app/src/viewer.rs
+msgid "Archive"
+msgstr "Archief"
+
+#: crates/app/src/viewer.rs
+#, ream-format
+msgid "Cannot show this file: {error}"
+msgstr "Kan dit bestand niet tonen: {error}"
+
+#: crates/app/src/viewer.rs
+msgid "Unknown kind of file"
+msgstr "Onbekend soort bestand"
+
+#: crates/app/src/viewer.rs
+msgid "Edit as text"
+msgstr "Als tekst bewerken"
+
+#: crates/app/src/viewer.rs
+msgid "Play"
+msgstr "Afspelen"
+
+#: crates/app/src/viewer.rs
+msgid "Open in another program"
+msgstr "Openen in een ander programma"
+
+#: crates/app/src/viewer.rs
+msgid "Show in folder"
+msgstr "Tonen in map"
+
+#: crates/app/src/viewer.rs
+msgid "Make it smaller"
+msgstr "Kleiner maken"
+
+#: crates/app/src/viewer.rs crates/app/src/workspace.rs
+#, ream-format
+msgid "{percent}%"
+msgstr "{percent}%"
+
+#: crates/app/src/viewer.rs
+msgid "Fit it into the window"
+msgstr "Passend in het venster"
+
+#: crates/app/src/viewer.rs
+msgid "Make it larger"
+msgstr "Groter maken"
+
+#: crates/app/src/viewer.rs
+msgid "Ream cannot show this kind of file itself."
+msgstr "Ream kan dit soort bestand niet zelf tonen."
+
+#: crates/app/src/viewer.rs
+msgid "This file is not text."
+msgstr "Dit bestand is geen tekst."
+
+#. {n} is the number.
+#: crates/app/src/viewer.rs
+#, ream-format
+msgid "The first {shown} of {n} page"
+msgid_plural "The first {shown} of {n} pages"
+msgstr[0] "De eerste {shown} van {n} pagina"
+msgstr[1] "De eerste {shown} van {n} pagina's"
+
+#: crates/app/src/viewer.rs
+msgid "Video"
+msgstr "Video"
+
+#: crates/app/src/viewer.rs
+msgid "Sound"
+msgstr "Geluid"
+
+#: crates/app/src/viewer.rs
+msgid "\"Play\" opens the sound in another program."
+msgstr "\"Afspelen\" opent het geluid in een ander programma."
+
+#: crates/app/src/viewer.rs
+#, ream-format
+msgid "No still picture: {error}."
+msgstr "Geen stilstaand beeld: {error}."
+
+#: crates/app/src/viewer.rs
+#, ream-format
+msgid "Vector image, {width} × {height}"
+msgstr "Vectorafbeelding, {width} × {height}"
+
+#. {n} is the number.
+#: crates/app/src/viewer.rs
+#, ream-format
+msgid "PDF, {n} page, {width} × {height} mm"
+msgid_plural "PDF, {n} pages, {width} × {height} mm"
+msgstr[0] "PDF, {n} pagina, {width} × {height} mm"
+msgstr[1] "PDF, {n} pagina's, {width} × {height} mm"
+
+#. {n} is the number.
+#: crates/app/src/viewer.rs
+#, ream-format
+msgid "{n} byte"
+msgid_plural "{n} bytes"
+msgstr[0] "{n} byte"
+msgstr[1] "{n} bytes"
+
+#: crates/app/src/viewer.rs
+#, ream-format
+msgid "{size} KB"
+msgstr "{size} KB"
+
+#: crates/app/src/viewer.rs
+msgid "The compiler cannot read this format"
+msgstr "De compiler kan dit formaat niet lezen"
+
+#: crates/app/src/vim.rs
+msgid "You can only view this file"
+msgstr "Je kunt dit bestand alleen bekijken"
+
+#: crates/app/src/vim.rs
+msgid "Nothing to paste"
+msgstr "Niets om te plakken"
+
+#: crates/app/src/vim.rs
+#, ream-format
+msgid "Not found: {what}"
+msgstr "Niet gevonden: {what}"
+
+#: crates/app/src/vim.rs
+msgid "Not found"
+msgstr "Niet gevonden"
+
+#. {n} is the number.
+#: crates/app/src/vim.rs
+#, ream-format
+msgid "{n} change"
+msgid_plural "{n} changes"
+msgstr[0] "{n} wijziging"
+msgstr[1] "{n} wijzigingen"
+
+#: crates/app/src/vim.rs
+#, ream-format
+msgid "Not a command here: {name}"
+msgstr "Hier geen opdracht: {name}"
+
+#: crates/app/src/vim.rs
+msgid "This is not a valid pattern"
+msgstr "Dit is geen geldig patroon"
+
+#: crates/app/src/workspace/agent.rs
+msgid "Open a folder first. An agent works on a whole project."
+msgstr "Open eerst een map. Een agent werkt aan een heel project."
+
+#: crates/app/src/workspace/comment_popup.rs
+msgid "Right-click to correct it or to leave it as it is."
+msgstr "Klik met rechts om het te verbeteren of zo te laten."
+
+#: crates/app/src/workspace/comment_popup.rs crates/app/src/workspace/comments.rs
+msgid "Answer"
+msgstr "Antwoorden"
+
+#: crates/app/src/workspace/comment_popup.rs crates/app/src/workspace/comments.rs
+msgid "Resolve"
+msgstr "Afhandelen"
+
+#: crates/app/src/workspace/comments.rs
+#, ream-format
+msgid "Cannot read the comments: {error}"
+msgstr "Kan de opmerkingen niet lezen: {error}"
+
+#: crates/app/src/workspace/comments.rs
+#, ream-format
+msgid "Cannot save the comments: {error}"
+msgstr "Kan de opmerkingen niet opslaan: {error}"
+
+#: crates/app/src/workspace/comments.rs
+msgid "Only files in an open folder can have comments"
+msgstr "Alleen bestanden in een open map kunnen opmerkingen hebben"
+
+#: crates/app/src/workspace/comments.rs
+msgid "Select the text to comment on"
+msgstr "Selecteer de tekst waarover je een opmerking wilt maken"
+
+#: crates/app/src/workspace/comments.rs
+msgid "The comment was deleted"
+msgstr "De opmerking is verwijderd"
+
+#: crates/app/src/workspace/comments.rs
+msgid "Someone"
+msgstr "Iemand"
+
+#: crates/app/src/workspace/comments.rs
+msgid "just now"
+msgstr "zojuist"
+
+#: crates/app/src/workspace/comments.rs
+msgid "Write a comment"
+msgstr "Schrijf een opmerking"
+
+#: crates/app/src/workspace/comments.rs crates/app/src/workspace/library.rs
+#, ream-format
+msgid "Not added: {error}"
+msgstr "Niet toegevoegd: {error}"
+
+#: crates/app/src/workspace/comments.rs
+msgid "Add"
+msgstr "Toevoegen"
+
+#: crates/app/src/workspace/comments.rs
+msgid "Open again"
+msgstr "Heropenen"
+
+#: crates/app/src/workspace/comments.rs
+msgid "Delete"
+msgstr "Verwijderen"
+
+#: crates/app/src/workspace/comments.rs
+#, ream-format
+msgid "Comment on “{quote}”"
+msgstr "Opmerking over “{quote}”"
+
+#: crates/app/src/workspace/comments.rs
+msgid "This text is no longer in the file."
+msgstr "Deze tekst staat niet meer in het bestand."
+
+#: crates/app/src/workspace/comments.rs
+msgid "Comment on selection"
+msgstr "Opmerking bij selectie"
+
+#: crates/app/src/workspace/comments.rs
+msgid "No comments in this file. Select some text to comment on it. Comments are kept in the project, in .ream/comments.json."
+msgstr "Geen opmerkingen in dit bestand. Selecteer tekst om er een opmerking over te maken. Opmerkingen worden in het project bewaard, in .ream/comments.json."
+
+#: crates/app/src/workspace/comments.rs
+msgid "Hide resolved"
+msgstr "Afgehandelde verbergen"
+
+#: crates/app/src/workspace/comments.rs
+#, ream-format
+msgid "Show resolved: {resolved}"
+msgstr "Afgehandelde tonen: {resolved}"
+
+#: crates/app/src/workspace/comments.rs
+msgid "In other files"
+msgstr "In andere bestanden"
+
+#: crates/app/src/workspace.rs crates/app/src/workspace/files.rs
+msgid "New file"
+msgstr "Nieuw bestand"
+
+#: crates/app/src/workspace.rs crates/app/src/workspace/files.rs
+msgid "New folder"
+msgstr "Nieuwe map"
+
+#: crates/app/src/workspace/files.rs
+msgid "Rename"
+msgstr "Hernoemen"
+
+#: crates/app/src/workspace/files.rs crates/app/src/workspace/library.rs crates/app/src/workspace/mailbox.rs crates/app/src/workspace/server.rs crates/app/src/workspace/sharing.rs
+#, ream-format
+msgid "Not possible: {error}"
+msgstr "Niet mogelijk: {error}"
+
+#: crates/app/src/workspace/files.rs
+msgid "you can only view this project"
+msgstr "je kunt dit project alleen bekijken"
+
+#: crates/app/src/workspace/files.rs crates/app/src/workspace/insert_files.rs crates/app/src/workspace/rename.rs
+msgid "You can only view this project"
+msgstr "Je kunt dit project alleen bekijken"
+
+#: crates/app/src/workspace/files.rs
+#, ream-format
+msgid "Move {path} to the trash?"
+msgstr "{path} naar de prullenbak verplaatsen?"
+
+#: crates/app/src/workspace/files.rs
+msgid "Move to trash"
+msgstr "Naar prullenbak"
+
+#: crates/app/src/workspace/files.rs
+#, ream-format
+msgid "Could not move {path} to the trash: {error}"
+msgstr "Kon {path} niet naar de prullenbak verplaatsen: {error}"
+
+#: crates/app/src/workspace/fonts_offer.rs
+#, ream-format
+msgid "Use {other}, which is free and as wide"
+msgstr "Gebruik {other}, dat gratis en even breed is"
+
+#: crates/app/src/workspace/fonts_offer.rs
+msgid "Get the font"
+msgstr "Het lettertype halen"
+
+#: crates/app/src/workspace/fonts_offer.rs
+msgid "From Google Fonts, into the project's folder \"fonts\""
+msgstr "Van Google Fonts, in de map \"fonts\" van het project"
+
+#: crates/app/src/workspace/fonts_offer.rs
+msgid "Save the document first, so that the font has a place"
+msgstr "Sla het document eerst op, zodat het lettertype een plek heeft"
+
+#: crates/app/src/workspace/fonts_offer.rs
+#, ream-format
+msgid "Write {new} instead of {old} where you set the font"
+msgstr "Schrijf {new} in plaats van {old} waar je het lettertype instelt"
+
+#: crates/app/src/workspace/friends.rs
+#, ream-format
+msgid "Your friend {name}"
+msgstr "Je vriend {name}"
+
+#: crates/app/src/workspace/friends.rs
+msgid "Not in your friends list"
+msgstr "Niet in je vriendenlijst"
+
+#: crates/app/src/workspace/friends.rs
+msgid "Add friend"
+msgstr "Vriend toevoegen"
+
+#: crates/app/src/workspace/friends.rs
+msgid "Once you have added each other, you can ask to join their projects without an invite, and they yours"
+msgstr "Als jullie elkaar hebben toegevoegd, kun je zonder uitnodiging vragen om aan hun projecten mee te doen, en zij aan de jouwe"
+
+#: crates/app/src/workspace/friends.rs
+msgid "Ask to join"
+msgstr "Vragen om mee te doen"
+
+#: crates/app/src/workspace/friends.rs
+msgid "Join a friend who is sharing a project. You need no invite."
+msgstr "Doe mee met een vriend die een project deelt. Je hebt geen uitnodiging nodig."
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Open a folder first to keep versions of it"
+msgstr "Open eerst een map om er versies van te bewaren"
+
+#: crates/app/src/workspace/git_panel.rs crates/app/src/workspace/preferences.rs
+msgid "Your name"
+msgstr "Je naam"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Your email address"
+msgstr "Je e-mailadres"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "What did you change?"
+msgstr "Wat heb je gewijzigd?"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Not all documents could be saved"
+msgstr "Niet alle documenten konden worden opgeslagen"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Committed"
+msgstr "Gecommit"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Pushing…"
+msgstr "Pushen…"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Pushed"
+msgstr "Gepusht"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Pulling…"
+msgstr "Pullen…"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Everything from there is here now"
+msgstr "Alles van daar is nu hier"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "There is no text to compare in this file."
+msgstr "Er is geen tekst om te vergelijken in dit bestand."
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Open"
+msgstr "Openen"
+
+#: crates/app/src/workspace/git_panel.rs
+#, ream-format
+msgid "Include {path}"
+msgstr "{path} meenemen"
+
+#. {n} is the number.
+#: crates/app/src/workspace/git_panel.rs
+#, ream-format
+msgid "Commit {n} file"
+msgid_plural "Commit {n} files"
+msgstr[0] "{n} bestand committen"
+msgstr[1] "{n} bestanden committen"
+
+#. {n} is the number.
+#: crates/app/src/workspace/git_panel.rs
+#, ream-format
+msgid "{n} commit"
+msgid_plural "{n} commits"
+msgstr[0] "{n} commit"
+msgstr[1] "{n} commits"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Not pushed anywhere yet."
+msgstr "Nog nergens naartoe gepusht."
+
+#: crates/app/src/workspace/git_panel.rs
+#, ream-format
+msgid "Same as {name} when last compared."
+msgstr "Gelijk aan {name} bij de laatste vergelijking."
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Changes from elsewhere are being put together with yours. Look through the files with a conflict, and commit when they are right."
+msgstr "Wijzigingen van elders worden samengevoegd met de jouwe. Kijk de bestanden met een conflict na, en commit als ze goed zijn."
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Some documents are not saved. Save them to see their changes here."
+msgstr "Sommige documenten zijn niet opgeslagen. Sla ze op om hun wijzigingen hier te zien."
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Nothing changed since the last commit."
+msgstr "Niets gewijzigd sinds de laatste commit."
+
+#. {n} is the number.
+#: crates/app/src/workspace/git_panel.rs
+#, ream-format
+msgid "And {n} more file."
+msgid_plural "And {n} more files."
+msgstr[0] "En nog {n} bestand."
+msgstr[1] "En nog {n} bestanden."
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Git puts your name and email address into every commit, where others can read them. It asks this once, for all projects."
+msgstr "Git zet je naam en e-mailadres in elke commit, waar anderen ze kunnen lezen. Het vraagt dit één keer, voor alle projecten."
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "To keep a copy online, make an empty repository there, for example on GitHub, and paste its address."
+msgstr "Om online een kopie te bewaren, maak je daar een lege repository, bijvoorbeeld op GitHub, en plak je het adres hier."
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Push"
+msgstr "Pushen"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Pull"
+msgstr "Pullen"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Committing…"
+msgstr "Committen…"
+
+#: crates/app/src/workspace/git_panel.rs
+#, ream-format
+msgid "Git · {branch}"
+msgstr "Git · {branch}"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Git · no branch"
+msgstr "Git · geen branch"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Git"
+msgstr "Git"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Looking for changes…"
+msgstr "Zoeken naar wijzigingen…"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Git remembers every version of your project that you commit, and can keep a copy online. This folder does not use it yet."
+msgstr "Git onthoudt elke versie van je project die je commit, en kan online een kopie bewaren. Deze map gebruikt het nog niet."
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Start using Git here"
+msgstr "Hier Git gaan gebruiken"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Now make the first commit"
+msgstr "Maak nu de eerste commit"
+
+#: crates/app/src/workspace/go_to.rs
+msgid "Line number"
+msgstr "Regelnummer"
+
+#: crates/app/src/workspace/go_to.rs
+msgid "Go to line"
+msgstr "Ga naar regel"
+
+#: crates/app/src/workspace/go_to.rs
+msgid "No problems"
+msgstr "Geen problemen"
+
+#: crates/app/src/workspace/history.rs
+msgid "Open a folder to keep versions of it"
+msgstr "Open een map om er versies van te bewaren"
+
+#: crates/app/src/workspace/history.rs
+msgid "History"
+msgstr "Geschiedenis"
+
+#: crates/app/src/workspace/history.rs
+msgid "Automatic"
+msgstr "Automatisch"
+
+#: crates/app/src/workspace/history.rs
+msgid "Open a folder to export it"
+msgstr "Open een map om hem te exporteren"
+
+#: crates/app/src/workspace/history.rs
+#, ream-format
+msgid "The backup is in {shown}"
+msgstr "De reservekopie staat in {shown}"
+
+#: crates/app/src/workspace.rs crates/app/src/workspace/history.rs
+#, ream-format
+msgid "Could not export: {error}"
+msgstr "Kon niet exporteren: {error}"
+
+#: crates/app/src/workspace.rs crates/app/src/workspace/history.rs crates/app/src/workspace/new_project.rs
+#, ream-format
+msgid "Cannot show the file dialog: {error}"
+msgstr "Kan het bestandsvenster niet tonen: {error}"
+
+#: crates/app/src/workspace/history.rs
+msgid "Such as “Sent to my supervisor”"
+msgstr "Zoals “Naar mijn begeleider gestuurd”"
+
+#: crates/app/src/workspace/history.rs
+#, ream-format
+msgid "Cannot read the history: {error}"
+msgstr "Kan de geschiedenis niet lezen: {error}"
+
+#: crates/app/src/workspace/history.rs
+msgid "Version"
+msgstr "Versie"
+
+#: crates/app/src/workspace/history.rs
+#, ream-format
+msgid "Not kept: {error}"
+msgstr "Niet bewaard: {error}"
+
+#: crates/app/src/workspace/history.rs
+msgid "Only the changes of text files can be shown"
+msgstr "Alleen de wijzigingen van tekstbestanden kunnen worden getoond"
+
+#: crates/app/src/workspace/history.rs
+#, ream-format
+msgid "Not restored: {error}"
+msgstr "Niet hersteld: {error}"
+
+#: crates/app/src/workspace/history.rs
+#, ream-format
+msgid "The project is as in “{name}” again. How it was is kept in the history."
+msgstr "Het project is weer zoals in “{name}”. Hoe het was, staat in de geschiedenis."
+
+#: crates/app/src/workspace/history.rs
+#, ream-format
+msgid "Changed since “{name}”"
+msgstr "Gewijzigd sinds “{name}”"
+
+#: crates/app/src/workspace/history.rs
+msgid "Restore"
+msgstr "Herstellen"
+
+#: crates/app/src/workspace/history.rs
+msgid "Show"
+msgstr "Tonen"
+
+#: crates/app/src/workspace/history.rs
+msgid "Nothing has changed since."
+msgstr "Sindsdien is er niets gewijzigd."
+
+#: crates/app/src/workspace/history.rs
+msgid "Compare"
+msgstr "Vergelijken"
+
+#: crates/app/src/workspace/history.rs
+msgid "Go back: sure?"
+msgstr "Teruggaan: zeker weten?"
+
+#: crates/app/src/workspace/history.rs
+msgid "Go back…"
+msgstr "Teruggaan…"
+
+#: crates/app/src/workspace/history.rs
+msgid "Makes the whole project as it was. How it is now is kept first."
+msgstr "Maakt het hele project zoals het was. Hoe het nu is, wordt eerst bewaard."
+
+#: crates/app/src/workspace/history.rs
+msgid "Keep a version before big changes, to compare with it or go back to it later. Ream also keeps one by itself when you open a project that has changed for a day. Versions are kept in the project, in .ream/history."
+msgstr "Bewaar een versie voor grote wijzigingen, om er later mee te vergelijken of naar terug te gaan. Ream bewaart er ook zelf een als je een project opent dat een dag lang gewijzigd is. Versies worden in het project bewaard, in .ream/history."
+
+#: crates/app/src/workspace/history.rs
+msgid "Keep this version"
+msgstr "Deze versie bewaren"
+
+#: crates/app/src/workspace/history.rs
+msgid "No versions yet."
+msgstr "Nog geen versies."
+
+#: crates/app/src/workspace/import.rs
+msgid "Your Zotero library is empty."
+msgstr "Je Zotero-bibliotheek is leeg."
+
+#: crates/app/src/workspace/import.rs
+msgid "Insert citation from Zotero"
+msgstr "Citaat uit Zotero invoegen"
+
+#: crates/app/src/workspace/import.rs
+msgid "Asking Zotero…"
+msgstr "Zotero raadplegen…"
+
+#: crates/app/src/workspace/import.rs
+#, ream-format
+msgid "Nothing imported: {error}"
+msgstr "Niets geïmporteerd: {error}"
+
+#. {n} is the number.
+#: crates/app/src/workspace/import.rs
+#, ream-format
+msgid ", {n} was there already"
+msgid_plural ", {n} were there already"
+msgstr[0] ", {n} was er al"
+msgstr[1] ", {n} waren er al"
+
+#: crates/app/src/workspace/import.rs
+#, ream-format
+msgid "Sources added to {file}: {count}{known}"
+msgstr "Bronnen toegevoegd aan {file}: {count}{known}"
+
+#: crates/app/src/workspace/import.rs
+#, ream-format
+msgid "Added to {file}"
+msgstr "Toegevoegd aan {file}"
+
+#: crates/app/src/workspace/insert_code.rs
+msgid "Insert symbol or formula"
+msgstr "Symbool of formule invoegen"
+
+#: crates/app/src/workspace/insert_code.rs
+#, ream-format
+msgid "Your document needs the package {package}: {error}"
+msgstr "Je document heeft het pakket {package} nodig: {error}"
+
+#: crates/app/src/workspace/insert_code.rs
+msgid "Insert table"
+msgstr "Tabel invoegen"
+
+#: crates/app/src/workspace/insert_code.rs
+msgid "Size of the table. Change it with the arrow keys."
+msgstr "Grootte van de tabel. Wijzig die met de pijltjestoetsen."
+
+#: crates/app/src/workspace/insert_files.rs
+#, ream-format
+msgid "Insert a still picture into {title}"
+msgstr "Een stilstaand beeld invoegen in {title}"
+
+#: crates/app/src/workspace/insert_files.rs
+#, ream-format
+msgid "Convert to {ending} and insert into {title}"
+msgstr "Omzetten naar {ending} en invoegen in {title}"
+
+#: crates/app/src/workspace/insert_files.rs
+#, ream-format
+msgid "Insert into {title}"
+msgstr "Invoegen in {title}"
+
+#: crates/app/src/workspace/insert_files.rs
+msgid "Save the document first, so that it can find the files"
+msgstr "Sla het document eerst op, zodat het de bestanden kan vinden"
+
+#: crates/app/src/workspace/insert_files.rs
+msgid "Files can only go into LaTeX and Typst documents"
+msgstr "Bestanden kunnen alleen in LaTeX- en Typst-documenten"
+
+#: crates/app/src/workspace/insert_files.rs
+#, ream-format
+msgid "Cannot paste the picture: {error}"
+msgstr "Kan de afbeelding niet plakken: {error}"
+
+#: crates/app/src/workspace/insert_files.rs
+msgid "Preparing the file…"
+msgstr "Het bestand voorbereiden…"
+
+#: crates/app/src/workspace/insert_files.rs
+#, ream-format
+msgid "Not inserted: {problems}"
+msgstr "Niet ingevoegd: {problems}"
+
+#: crates/app/src/workspace/insert_files.rs
+msgid "The file is in the project, but there is no code for such files"
+msgstr "Het bestand staat in het project, maar er is geen code voor zulke bestanden"
+
+#: crates/app/src/workspace/insert_files.rs
+msgid "Copying…"
+msgstr "Kopiëren…"
+
+#: crates/app/src/workspace/insert_files.rs
+#, ream-format
+msgid "Cannot copy it: {error}"
+msgstr "Kan het niet kopiëren: {error}"
+
+#: crates/app/src/workspace/insert_files.rs
+msgid "Copied into the project"
+msgstr "Naar het project gekopieerd"
+
+#: crates/app/src/workspace/library.rs
+msgid "Typst packages"
+msgstr "Typst-pakketten"
+
+#: crates/app/src/workspace/library.rs
+msgid "Fonts"
+msgstr "Lettertypen"
+
+#: crates/app/src/workspace/library.rs
+msgid "Search, for example: diagram, thesis, chart"
+msgstr "Zoeken, bijvoorbeeld: diagram, scriptie, grafiek"
+
+#: crates/app/src/workspace/library.rs
+#, ream-format
+msgid "No list of packages: {error}"
+msgstr "Geen lijst met pakketten: {error}"
+
+#: crates/app/src/workspace/library.rs
+msgid "Asking Typst Universe…"
+msgstr "Typst Universe raadplegen…"
+
+#: crates/app/src/workspace/library.rs
+#, ream-format
+msgid "Your document uses {name} already"
+msgstr "Je document gebruikt {name} al"
+
+#: crates/app/src/workspace/library.rs
+msgid "on this computer"
+msgstr "op deze computer"
+
+#: crates/app/src/workspace/library.rs
+msgid "Read more"
+msgstr "Meer lezen"
+
+#: crates/app/src/workspace/library.rs
+msgid "Import"
+msgstr "Importeren"
+
+#: crates/app/src/workspace/library.rs crates/app/src/workspace/picker.rs
+msgid "Search"
+msgstr "Zoeken"
+
+#: crates/app/src/workspace/library.rs
+#, ream-format
+msgid "Your document now uses {family}"
+msgstr "Je document gebruikt nu {family}"
+
+#: crates/app/src/workspace/library.rs
+#, ream-format
+msgid "Your document uses {family} already"
+msgstr "Je document gebruikt {family} al"
+
+#: crates/app/src/workspace/library.rs
+msgid "No new fonts. They end in .ttf, .otf, .ttc or .otc"
+msgstr "Geen nieuwe lettertypen. Ze eindigen op .ttf, .otf, .ttc of .otc"
+
+#. {n} is the number.
+#: crates/app/src/workspace/library.rs
+#, ream-format
+msgid "Added {n} file to the project"
+msgid_plural "Added {n} files to the project"
+msgstr[0] "{n} bestand aan het project toegevoegd"
+msgstr[1] "{n} bestanden aan het project toegevoegd"
+
+#: crates/app/src/workspace/library.rs
+msgid "In this project"
+msgstr "In dit project"
+
+#: crates/app/src/workspace/library.rs
+msgid "Part of Typst, the same on every computer"
+msgstr "Onderdeel van Typst, op elke computer hetzelfde"
+
+#: crates/app/src/workspace/library.rs
+msgid "Only on this computer, so others may see another font"
+msgstr "Alleen op deze computer, dus anderen zien misschien een ander lettertype"
+
+#: crates/app/src/workspace/library.rs crates/app/src/workspace/server.rs
+msgid "Use"
+msgstr "Gebruiken"
+
+#: crates/app/src/workspace/library.rs
+#, ream-format
+msgid "Font files in the project's “{folder}” folder are used without installing them, also by the people you work with."
+msgstr "Lettertypebestanden in de map “{folder}” van het project worden gebruikt zonder ze te installeren, ook door de mensen met wie je samenwerkt."
+
+#: crates/app/src/workspace/library.rs
+msgid "Add font files…"
+msgstr "Lettertypebestanden toevoegen…"
+
+#: crates/app/src/workspace/mailbox.rs crates/app/src/workspace/sharing.rs
+msgid "Open a folder first"
+msgstr "Open eerst een map"
+
+#: crates/app/src/workspace/mailbox.rs
+msgid "Putting the project on your server…"
+msgstr "Het project op je server zetten…"
+
+#: crates/app/src/workspace/mailbox.rs
+msgid "Sealed on your server. Under Work Together, copy the invite for the others."
+msgstr "Verzegeld op je server. Kopieer onder Samenwerken de uitnodiging voor de anderen."
+
+#: crates/app/src/workspace/mailbox.rs
+msgid "You have the new key of this project."
+msgstr "Je hebt de nieuwe sleutel van dit project."
+
+#: crates/app/src/workspace/mailbox.rs
+msgid "The project is not in this folder. Choose the folder that it was shared through, once your sync program has brought it here."
+msgstr "Het project staat niet in deze map. Kies de map waarlangs het gedeeld is, zodra je synchronisatieprogramma het hier heeft gebracht."
+
+#: crates/app/src/workspace/mailbox.rs
+msgid "Choose the shared folder"
+msgstr "Kies de gedeelde map"
+
+#: crates/app/src/workspace/mailbox.rs
+#, ream-format
+msgid "Cannot go on with the shared folder: {error}"
+msgstr "Kan niet verder met de gedeelde map: {error}"
+
+#: crates/app/src/workspace/mailbox.rs
+#, ream-format
+msgid "Others who have it open cannot be reached: {reason}"
+msgstr "Anderen die het open hebben zijn niet bereikbaar: {reason}"
+
+#: crates/app/src/workspace/mailbox.rs
+msgid "Changes from the others arrived."
+msgstr "Er zijn wijzigingen van de anderen binnengekomen."
+
+#: crates/app/src/workspace/mailbox.rs
+msgid "It is syncing. Try again in a moment."
+msgstr "Het wordt gesynchroniseerd. Probeer het zo meteen opnieuw."
+
+#: crates/app/src/workspace/mailbox.rs
+msgid "Only the one who put it on the server can do this"
+msgstr "Alleen wie het op de server heeft gezet kan dit doen"
+
+#: crates/app/src/workspace/mailbox.rs
+#, ream-format
+msgid "The key stays: {error}"
+msgstr "De sleutel blijft: {error}"
+
+#: crates/app/src/workspace/mailbox.rs
+msgid "The key is new. Send the new invite to everyone who should stay."
+msgstr "De sleutel is nieuw. Stuur de nieuwe uitnodiging naar iedereen die mag blijven."
+
+#: crates/app/src/workspace/mailbox.rs
+msgid "Syncing…"
+msgstr "Synchroniseren…"
+
+#: crates/app/src/workspace/mailbox.rs
+msgid "Exchanging saved changes through the shared folder"
+msgstr "Opgeslagen wijzigingen uitwisselen via de gedeelde map"
+
+#: crates/app/src/workspace/mailbox.rs
+msgid "Sealed on the server"
+msgstr "Verzegeld op de server"
+
+#: crates/app/src/workspace/mailbox.rs
+msgid "What you save reaches the others through your server, which cannot read it"
+msgstr "Wat je opslaat bereikt de anderen via je server, die het niet kan lezen"
+
+#: crates/app/src/workspace/mailbox.rs
+msgid "Shared through a folder"
+msgstr "Gedeeld via een map"
+
+#: crates/app/src/workspace/mailbox.rs
+msgid "What you save reaches the others through the folder, and theirs reaches you"
+msgstr "Wat je opslaat bereikt de anderen via de map, en het hunne bereikt jou"
+
+#: crates/app/src/workspace/mailbox.rs
+msgid "Not synced"
+msgstr "Niet gesynchroniseerd"
+
+#: crates/app/src/workspace/mailbox.rs
+msgid "This project is sealed on a server, which cannot read it. What you save reaches the others within seconds, also when you are not online at the same time. Only people with the invite can read it; send it only to people you trust, as they can change every file."
+msgstr "Dit project is verzegeld op een server, die het niet kan lezen. Wat je opslaat bereikt de anderen binnen enkele seconden, ook als jullie niet tegelijk online zijn. Alleen mensen met de uitnodiging kunnen het lezen; stuur die alleen naar mensen die je vertrouwt, want ze kunnen elk bestand wijzigen."
+
+#: crates/app/src/workspace/mailbox.rs
+msgid "This project is shared through a folder that a sync program keeps the same on everyone's computer. What you save reaches the others, and theirs reaches you, also when you are not online at the same time. Only people with the invite can read it; send it only to people you trust, as they can change every file. They need the shared folder as well."
+msgstr "Dit project wordt gedeeld via een map die een synchronisatieprogramma op ieders computer gelijk houdt. Wat je opslaat bereikt de anderen, en het hunne bereikt jou, ook als jullie niet tegelijk online zijn. Alleen mensen met de uitnodiging kunnen het lezen; stuur die alleen naar mensen die je vertrouwt, want ze kunnen elk bestand wijzigen. Ze hebben ook de gedeelde map nodig."
+
+#: crates/app/src/workspace/mailbox.rs
+msgid "Nobody else has it open right now."
+msgstr "Niemand anders heeft het nu open."
+
+#: crates/app/src/workspace/mailbox.rs
+msgid "One other person has it open: changes go straight to them."
+msgstr "Eén andere persoon heeft het open: wijzigingen gaan direct naar die persoon."
+
+#: crates/app/src/workspace/mailbox.rs
+msgid "Connect to others who have it open"
+msgstr "Verbinden met anderen die het open hebben"
+
+#: crates/app/src/workspace/mailbox.rs
+msgid "Leaves a note in the shared folder that only people with the invite can read, with how to reach this computer. While you both have the project open, what you save reaches the other within seconds, without waiting for the sync program."
+msgstr "Laat in de gedeelde map een notitie achter die alleen mensen met de uitnodiging kunnen lezen, met hoe deze computer te bereiken is. Zolang jullie allebei het project open hebben, bereikt wat je opslaat de ander binnen enkele seconden, zonder op het synchronisatieprogramma te wachten."
+
+#: crates/app/src/workspace/mailbox.rs crates/app/src/workspace/sharing.rs
+msgid "Copy invite"
+msgstr "Uitnodiging kopiëren"
+
+#: crates/app/src/workspace/mailbox.rs
+msgid "Sync now"
+msgstr "Nu synchroniseren"
+
+#: crates/app/src/workspace/mailbox.rs
+msgid "New key: send it to all who stay"
+msgstr "Nieuwe sleutel: stuur hem naar iedereen die blijft"
+
+#: crates/app/src/workspace/mailbox.rs
+msgid "Change the key…"
+msgstr "De sleutel wijzigen…"
+
+#: crates/app/src/workspace/mailbox.rs
+msgid "To shut someone out. They keep what they have, but see nothing new. Everyone else needs the new invite."
+msgstr "Om iemand buiten te sluiten. Die houdt wat hij heeft, maar ziet niets nieuws. Alle anderen hebben de nieuwe uitnodiging nodig."
+
+#: crates/app/src/workspace/mailbox.rs
+msgid "Stop sharing it"
+msgstr "Stoppen met delen"
+
+#: crates/app/src/workspace/mailbox.rs
+msgid "This copy is not shared any more. It stays as it is."
+msgstr "Deze kopie wordt niet meer gedeeld. Hij blijft zoals hij is."
+
+#: crates/app/src/workspace/mailbox.rs
+msgid "Or share it through a folder that Nextcloud, Syncthing, Dropbox or the like keeps the same for everyone. Nobody needs to be online at the same time, and only people with your invite can read it. Changes arrive when the folder is synced."
+msgstr "Of deel het via een map die Nextcloud, Syncthing, Dropbox of iets dergelijks voor iedereen gelijk houdt. Niemand hoeft tegelijk online te zijn, en alleen mensen met je uitnodiging kunnen het lezen. Wijzigingen komen aan als de map gesynchroniseerd is."
+
+#: crates/app/src/workspace/mailbox.rs
+msgid "Share through a folder…"
+msgstr "Delen via een map…"
+
+#: crates/app/src/workspace/new_project.rs
+msgid "New project from a template"
+msgstr "Nieuw project uit een sjabloon"
+
+#: crates/app/src/workspace/new_project.rs
+#, ream-format
+msgid "Typst Universe · {description}"
+msgstr "Typst Universe · {description}"
+
+#: crates/app/src/workspace/new_project.rs
+#, ream-format
+msgid "Creating {folder}…"
+msgstr "{folder} maken…"
+
+#: crates/app/src/workspace/new_project.rs
+#, ream-format
+msgid "No new project: {error}"
+msgstr "Geen nieuw project: {error}"
+
+#: crates/app/src/workspace/new_project.rs
+#, ream-format
+msgid "Created {folder}"
+msgstr "{folder} gemaakt"
+
+#: crates/app/src/workspace/outline.rs
+#, ream-format
+msgid "{selected} of {all} word"
+msgid_plural "{selected} of {all} words"
+msgstr[0] "{selected} van {all} woord"
+msgstr[1] "{selected} van {all} woorden"
+
+#: crates/app/src/workspace/outline.rs
+#, ream-format
+msgid "{all} word"
+msgid_plural "{all} words"
+msgstr[0] "{all} woord"
+msgstr[1] "{all} woorden"
+
+#: crates/app/src/workspace/outline.rs
+msgid "No headings yet"
+msgstr "Nog geen koppen"
+
+#: crates/app/src/workspace/panes.rs crates/app/src/workspace/preferences.rs
+msgid "Files"
+msgstr "Bestanden"
+
+#: crates/app/src/workspace/panes.rs
+msgid "Preview"
+msgstr "Voorbeeld"
+
+#: crates/app/src/workspace/panes.rs
+msgid "Chat with the others"
+msgstr "Chatten met de anderen"
+
+#: crates/app/src/workspace/panes.rs
+msgid "Problems"
+msgstr "Problemen"
+
+#: crates/app/src/workspace/panes.rs
+msgid "Open files and tools"
+msgstr "Open bestanden en hulpmiddelen"
+
+#: crates/app/src/workspace/panes.rs
+msgid "Menus"
+msgstr "Menu's"
+
+#: crates/app/src/workspace/picker.rs
+msgid "This only works in LaTeX and Typst documents that you can change"
+msgstr "Dit werkt alleen in LaTeX- en Typst-documenten die je kunt wijzigen"
+
+#: crates/app/src/workspace/picker.rs
+msgid "No sources yet. They come from the .bib files in the project."
+msgstr "Nog geen bronnen. Ze komen uit de .bib-bestanden in het project."
+
+#: crates/app/src/workspace/picker.rs
+msgid "Insert citation"
+msgstr "Citaat invoegen"
+
+#: crates/app/src/workspace/picker.rs
+msgid "No labels yet. Give headings, figures or formulas one to refer to them."
+msgstr "Nog geen labels. Geef koppen, figuren of formules er een om ernaar te verwijzen."
+
+#: crates/app/src/workspace/picker.rs
+msgid "Insert reference"
+msgstr "Verwijzing invoegen"
+
+#: crates/app/src/workspace/picker.rs
+msgid "No headings yet."
+msgstr "Nog geen koppen."
+
+#: crates/app/src/workspace/picker.rs
+msgid "Go to heading"
+msgstr "Ga naar kop"
+
+#: crates/app/src/workspace/picker.rs
+msgid "All commands"
+msgstr "Alle opdrachten"
+
+#: crates/app/src/workspace/picker.rs
+msgid "Reading the project…"
+msgstr "Het project lezen…"
+
+#: crates/app/src/workspace/picker.rs
+#, ream-format
+msgid "Not inserted: {error}"
+msgstr "Niet ingevoegd: {error}"
+
+#: crates/app/src/workspace/picker.rs
+msgid "Nothing has these words."
+msgstr "Niets bevat deze woorden."
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Settings"
+msgstr "Instellingen"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Same as system"
+msgstr "Zoals het systeem"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Language of Ream"
+msgstr "Taal van Ream"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Menus and windows change at once; some messages already shown stay as they were."
+msgstr "Menu's en vensters veranderen meteen; sommige berichten die al getoond zijn blijven zoals ze waren."
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Press the keys…"
+msgstr "Druk op de toetsen…"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "None"
+msgstr "Geen"
+
+#: crates/app/src/workspace/preferences.rs
+#, ream-format
+msgid "Shortcut of {command}"
+msgstr "Sneltoets van {command}"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Shortcuts"
+msgstr "Sneltoetsen"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Click a shortcut and press the new keys. Escape keeps the old ones."
+msgstr "Klik op een sneltoets en druk op de nieuwe toetsen. Escape houdt de oude."
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Usual"
+msgstr "Gebruikelijk"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Appearance"
+msgstr "Uiterlijk"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Colours"
+msgstr "Kleuren"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Light theme"
+msgstr "Licht thema"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Dark theme"
+msgstr "Donker thema"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Dim pages in dark mode"
+msgstr "Pagina's dimmen in donkere modus"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Font of the source text"
+msgstr "Lettertype van de brontekst"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Size of the source text"
+msgstr "Grootte van de brontekst"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Size of the interface"
+msgstr "Grootte van de interface"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Makes menus, buttons and lists larger too."
+msgstr "Maakt ook menu's, knoppen en lijsten groter."
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Writing"
+msgstr "Schrijven"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Save automatically"
+msgstr "Automatisch opslaan"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Shortly after every change."
+msgstr "Kort na elke wijziging."
+
+#: crates/app/src/workspace/preferences.rs
+msgid "New documents"
+msgstr "Nieuwe documenten"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "What New document starts with. The start page offers the other one too."
+msgstr "Waarmee Nieuw document begint. De startpagina biedt ook het andere aan."
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Vim keys"
+msgstr "Vim-toetsen"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Edit text as in Vim, with normal, insert and visual mode."
+msgstr "Tekst bewerken zoals in Vim, met normale, invoeg- en visuele modus."
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Show the outline"
+msgstr "Het overzicht tonen"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Language"
+msgstr "Taal"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Check the spelling"
+msgstr "De spelling controleren"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Check the grammar"
+msgstr "De grammatica controleren"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "In English only."
+msgstr "Alleen in het Engels."
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Languages and dictionaries"
+msgstr "Talen en woordenboeken"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Help while typing"
+msgstr "Hulp tijdens het typen"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Offer better suggestions"
+msgstr "Betere suggesties aanbieden"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Whether to ask about downloading a language server."
+msgstr "Of er gevraagd wordt om een taalserver te downloaden."
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Allow shell escape"
+msgstr "Shell escape toestaan"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Lets packages such as minted run programs while building, through \\write18."
+msgstr "Laat pakketten zoals minted tijdens het bouwen programma's uitvoeren, via \\write18."
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Use the project's latexmkrc"
+msgstr "De latexmkrc van het project gebruiken"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "A latexmkrc is a program that latexmk runs before building."
+msgstr "Een latexmkrc is een programma dat latexmk voor het bouwen uitvoert."
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Running programs"
+msgstr "Programma's"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Your own projects"
+msgstr "Je eigen projecten"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "LaTeX documents cannot run programs on this computer unless you allow it here. Allow it only for documents you trust."
+msgstr "LaTeX-documenten kunnen geen programma's op deze computer uitvoeren, tenzij je dat hier toestaat. Sta het alleen toe voor documenten die je vertrouwt."
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Shared projects"
+msgstr "Gedeelde projecten"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Anyone in the session can change a shared project. Allowing these lets every one of them run programs on this computer, with your rights. They are off again when a new session starts."
+msgstr "Iedereen in de sessie kan een gedeeld project wijzigen. Als je dit toestaat, kan ieder van hen programma's op deze computer uitvoeren, met jouw rechten. Ze staan weer uit als er een nieuwe sessie begint."
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Keep for this project"
+msgstr "Bewaren voor dit project"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Keeps the two above as they are for the open project in later sessions."
+msgstr "Houdt de twee hierboven zoals ze zijn voor het open project in latere sessies."
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Updates"
+msgstr "Updates"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Look for new versions"
+msgstr "Zoeken naar nieuwe versies"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Asks GitHub at each start whether a newer Ream is out, and says so in the status bar. GitHub sees a question from your computer, as with any web page, and nothing about your projects. Ream from your system's packages is updated with them instead."
+msgstr "Vraagt GitHub bij elke start of er een nieuwere Ream is, en meldt dat in de statusbalk. GitHub ziet een vraag van je computer, zoals bij elke webpagina, en niets over je projecten. Ream uit de pakketten van je systeem wordt in plaats daarvan met die pakketten bijgewerkt."
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Working together"
+msgstr "Samenwerken"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Others see it in a shared project and at your comments."
+msgstr "Anderen zien hem in een gedeeld project en bij je opmerkingen."
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Relay"
+msgstr "Relay"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "The address of your own relay, for projects that you share. Leave it empty to use public ones."
+msgstr "Het adres van je eigen relay, voor projecten die je deelt. Laat het leeg om openbare te gebruiken."
+
+#: crates/app/src/workspace/printing.rs
+msgid "No printer is set up. Add one in the settings of your system."
+msgstr "Er is geen printer ingesteld. Voeg er een toe in de instellingen van je systeem."
+
+#: crates/app/src/workspace/printing.rs
+msgid "All, or for example 1-3, 5"
+msgstr "Alle, of bijvoorbeeld 1-3, 5"
+
+#: crates/app/src/workspace/printing.rs
+#, ream-format
+msgid "Sent to {printer} as {id}."
+msgstr "Naar {printer} gestuurd als {id}."
+
+#: crates/app/src/workspace/printing.rs
+msgid "Print"
+msgstr "Afdrukken"
+
+#: crates/app/src/workspace/printing.rs
+msgid "This file has no preview to print"
+msgstr "Dit bestand heeft geen voorbeeld om af te drukken"
+
+#: crates/app/src/workspace/printing.rs
+msgid "Nothing to print yet: there is no finished preview"
+msgstr "Nog niets om af te drukken: er is geen voltooid voorbeeld"
+
+#: crates/app/src/workspace/printing.rs
+msgid "Sent to the program that prints PDF files."
+msgstr "Naar het programma gestuurd dat PDF-bestanden afdrukt."
+
+#: crates/app/src/workspace/printing.rs
+msgid "Opened in your PDF reader: print it from there."
+msgstr "Geopend in je PDF-lezer: druk het daar af."
+
+#: crates/app/src/workspace/printing.rs
+msgid "Printer"
+msgstr "Printer"
+
+#: crates/app/src/workspace/printing.rs
+msgid "Copies"
+msgstr "Exemplaren"
+
+#: crates/app/src/workspace/printing.rs
+msgid "Pages"
+msgstr "Pagina's"
+
+#: crates/app/src/workspace/printing.rs
+msgid "Both sides of the paper"
+msgstr "Beide kanten van het papier"
+
+#: crates/app/src/workspace/recent.rs
+msgid "Recent projects"
+msgstr "Recente projecten"
+
+#: crates/app/src/workspace/rename.rs
+msgid "Put the caret on a label, reference or citation to rename it"
+msgstr "Zet de cursor op een label, verwijzing of citaat om het te hernoemen"
+
+#: crates/app/src/workspace/rename.rs
+msgid "Rename label"
+msgstr "Label hernoemen"
+
+#: crates/app/src/workspace/rename.rs
+msgid "Rename source"
+msgstr "Bron hernoemen"
+
+#: crates/app/src/workspace/rename.rs
+msgid "Changes every place in the project that uses it."
+msgstr "Wijzigt elke plek in het project die het gebruikt."
+
+#: crates/app/src/workspace/rename.rs
+#, ream-format
+msgid "Renamed {name} to {new}: {places} in {files}"
+msgstr "{name} hernoemd naar {new}: {places} in {files}"
+
+#: crates/app/src/workspace/rename.rs
+msgid "Not changed everywhere"
+msgstr "Niet overal gewijzigd"
+
+#: crates/app/src/workspace/server.rs
+#, ream-format
+msgid "Cannot go to the server: {error}"
+msgstr "Kan niet naar de server: {error}"
+
+#: crates/app/src/workspace/server.rs
+msgid "The server cannot be reached. You can go on, and what you change is merged later."
+msgstr "De server is niet bereikbaar. Je kunt doorgaan, en wat je wijzigt wordt later samengevoegd."
+
+#: crates/app/src/workspace/server.rs
+msgid "Server not reached"
+msgstr "Server niet bereikt"
+
+#: crates/app/src/workspace/server.rs
+msgid "Ream keeps trying. Click to try now."
+msgstr "Ream blijft het proberen. Klik om het nu te proberen."
+
+#: crates/app/src/workspace/server.rs
+msgid "A server keeps this project available. Whoever has an invite can come in at any time, without you, so send invites only to people you trust. Removing someone makes old invites useless. The others who were here can still come back."
+msgstr "Een server houdt dit project beschikbaar. Wie een uitnodiging heeft, kan op elk moment binnenkomen, ook zonder jou, dus stuur uitnodigingen alleen naar mensen die je vertrouwt. Iemand verwijderen maakt oude uitnodigingen onbruikbaar. De anderen die hier waren, kunnen nog steeds terugkomen."
+
+#: crates/app/src/workspace/server.rs
+msgid "A server keeps this project available. You can look at everything, but change nothing."
+msgstr "Een server houdt dit project beschikbaar. Je kunt alles bekijken, maar niets wijzigen."
+
+#: crates/app/src/workspace/server.rs
+msgid "A server keeps this project available, also when nobody else is here."
+msgstr "Een server houdt dit project beschikbaar, ook als er verder niemand is."
+
+#: crates/app/src/workspace/server.rs
+msgid "Copy invite to edit"
+msgstr "Uitnodiging om te bewerken kopiëren"
+
+#: crates/app/src/workspace/server.rs
+msgid "Copy invite to view"
+msgstr "Uitnodiging om te bekijken kopiëren"
+
+#: crates/app/src/workspace/server.rs
+msgid "This is not the code of a server. It starts with ream-server-"
+msgstr "Dit is niet de code van een server. Die begint met ream-server-"
+
+#: crates/app/src/workspace/server.rs
+#, ream-format
+msgid "Keep “{name}” on your server"
+msgstr "“{name}” op je server bewaren"
+
+#: crates/app/src/workspace/server.rs
+msgid "Keep it sealed"
+msgstr "Verzegeld bewaren"
+
+#: crates/app/src/workspace/server.rs
+msgid "Your server keeps a project available when nobody is online. Kept as it is, you work together live, and the server can read the project. Kept sealed, the server cannot read it, and what you save reaches the others within seconds."
+msgstr "Je server houdt een project beschikbaar als er niemand online is. Bewaard zoals het is, werk je live samen en kan de server het project lezen. Verzegeld bewaard kan de server het niet lezen, en bereikt wat je opslaat de anderen binnen enkele seconden."
+
+#: crates/app/src/workspace/server.rs
+msgid "Forget the server"
+msgstr "De server vergeten"
+
+#: crates/app/src/workspace/server.rs
+msgid "Use your own server…"
+msgstr "Je eigen server gebruiken…"
+
+#: crates/app/src/workspace/server.rs
+msgid "A server of your own, such as a Raspberry Pi, keeps projects available when nobody is online. Run ream-node on it and paste the code that it prints."
+msgstr "Een eigen server, zoals een Raspberry Pi, houdt projecten beschikbaar als er niemand online is. Draai ream-node erop en plak de code die het toont."
+
+#: crates/app/src/workspace/server.rs
+msgid "Removing…"
+msgstr "Verwijderen…"
+
+#: crates/app/src/workspace/server.rs
+msgid "Remove it, also for everyone else"
+msgstr "Verwijderen, ook voor alle anderen"
+
+#: crates/app/src/workspace/server.rs
+msgid "Take it off the server…"
+msgstr "Van de server halen…"
+
+#: crates/app/src/workspace/server.rs
+msgid "The server has removed its copy. Yours stays."
+msgstr "De server heeft zijn kopie verwijderd. De jouwe blijft."
+
+#: crates/app/src/workspace/session_chat.rs
+msgid "Write to everyone"
+msgstr "Schrijf naar iedereen"
+
+#: crates/app/src/workspace/session_chat.rs
+msgid "You"
+msgstr "Jij"
+
+#: crates/app/src/workspace/session_chat.rs
+msgid "Session chat"
+msgstr "Sessiechat"
+
+#: crates/app/src/workspace/session_chat.rs
+msgid "Everyone in the session reads this. It is not saved."
+msgstr "Iedereen in de sessie leest dit. Het wordt niet bewaard."
+
+#: crates/app/src/workspace/session_chat.rs
+#, ream-format
+msgid "Chat: {unseen} new"
+msgstr "Chat: {unseen} nieuw"
+
+#: crates/app/src/workspace/session_chat.rs
+msgid "Chat"
+msgstr "Chat"
+
+#: crates/app/src/workspace/sharing.rs
+#, ream-format
+msgid "Someone deleted {name}. It is in your trash."
+msgstr "Iemand heeft {name} verwijderd. Het staat in je prullenbak."
+
+#: crates/app/src/workspace/sharing.rs
+#, ream-format
+msgid "Joined with your copy in {root}. Changes made apart were merged."
+msgstr "Meegedaan met je kopie in {root}. Wijzigingen die apart gemaakt zijn, zijn samengevoegd."
+
+#: crates/app/src/workspace/sharing.rs crates/collab/src/network.rs
+msgid "The session ended"
+msgstr "De sessie is beëindigd"
+
+#: crates/app/src/workspace/sharing.rs
+msgid "The session ended. Everyone keeps their copy."
+msgstr "De sessie is beëindigd. Iedereen houdt zijn kopie."
+
+#: crates/app/src/workspace/sharing.rs
+#, ream-format
+msgid "This file is not shared: {error}"
+msgstr "Dit bestand wordt niet gedeeld: {error}"
+
+#: crates/app/src/workspace/sharing.rs
+#, ream-format
+msgid "Following {name}"
+msgstr "{name} volgen"
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Stop following. Typing or clicking in the text does so too."
+msgstr "Stoppen met volgen. Typen of klikken in de tekst doet dat ook."
+
+#: crates/app/src/workspace.rs crates/app/src/workspace/sharing.rs
+msgid "Work together"
+msgstr "Samenwerken"
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Copying to your server…"
+msgstr "Naar je server kopiëren…"
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Connecting…"
+msgstr "Verbinden…"
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Receiving the project…"
+msgstr "Het project ontvangen…"
+
+#: crates/app/src/workspace/sharing.rs
+msgid "On the server, nobody else here"
+msgstr "Op de server, verder niemand hier"
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Shared, nobody else here"
+msgstr "Gedeeld, verder niemand hier"
+
+#: crates/app/src/workspace/sharing.rs
+#, ream-format
+msgid "Only viewing, with {names}"
+msgstr "Alleen bekijken, met {names}"
+
+#: crates/app/src/workspace/sharing.rs
+#, ream-format
+msgid "With {names}"
+msgstr "Met {names}"
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Your name, as others see it"
+msgstr "Je naam, zoals anderen hem zien"
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Enter your name first"
+msgstr "Vul eerst je naam in"
+
+#: crates/app/src/workspace/sharing.rs
+#, ream-format
+msgid "Share “{folder}”"
+msgstr "“{folder}” delen"
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Share the open folder. People need your invite and your approval, and get a copy of all files. You decide who can edit them. Hidden files stay out."
+msgstr "Deel de open map. Mensen hebben je uitnodiging en je goedkeuring nodig, en krijgen een kopie van alle bestanden. Jij bepaalt wie ze mag bewerken. Verborgen bestanden blijven erbuiten."
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Open a folder to share it."
+msgstr "Open een map om hem te delen."
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Your own iroh relay, for connections that cannot be direct. Leave it empty to use public ones."
+msgstr "Je eigen iroh-relay, voor verbindingen die niet direct kunnen. Laat het leeg om openbare te gebruiken."
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Use your own relay…"
+msgstr "Je eigen relay gebruiken…"
+
+#: crates/app/src/workspace/sharing.rs
+#, ream-format
+msgid "Or join someone. The copy goes into {folder}, unless you have one from before."
+msgstr "Of doe mee met iemand. De kopie komt in {folder}, tenzij je er al een hebt van eerder."
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Join"
+msgstr "Meedoen"
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Copying the project to your server. It is yours to use in a moment…"
+msgstr "Het project naar je server kopiëren. Zo meteen kun je het gebruiken…"
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Looking for a way that others can reach you…"
+msgstr "Zoeken naar een manier waarop anderen je kunnen bereiken…"
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Waiting until the host lets you in…"
+msgstr "Wachten tot de host je binnenlaat…"
+
+#. {n} is the number.
+#: crates/app/src/workspace/sharing.rs
+#, ream-format
+msgid "Receiving the project: {n} file"
+msgid_plural "Receiving the project: {n} files"
+msgstr[0] "Het project ontvangen: {n} bestand"
+msgstr[1] "Het project ontvangen: {n} bestanden"
+
+#: crates/app/src/workspace/sharing.rs
+#, ream-format
+msgid "This is a new invite ({number}), and the one before no longer works. Those already in stay."
+msgstr "Dit is een nieuwe uitnodiging ({number}), en de vorige werkt niet meer. Wie al binnen is, blijft."
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Send this invite only to people you trust: they can read and change every file. It works until you stop sharing, and contains the network address of this computer."
+msgstr "Stuur deze uitnodiging alleen naar mensen die je vertrouwt: ze kunnen elk bestand lezen en wijzigen. Hij werkt tot je stopt met delen, en bevat het netwerkadres van deze computer."
+
+#: crates/app/src/workspace/sharing.rs
+msgid "You can look at everything. To change something, ask the host."
+msgstr "Je kunt alles bekijken. Vraag de host om iets te wijzigen."
+
+#: crates/app/src/workspace/sharing.rs
+msgid "You have a copy of the project and edit it together."
+msgstr "Je hebt een kopie van het project en bewerkt het samen."
+
+#: crates/app/src/workspace/sharing.rs
+msgid "New invite"
+msgstr "Nieuwe uitnodiging"
+
+#: crates/app/src/workspace/sharing.rs
+msgid "The invite you sent stops working. Those already in stay"
+msgstr "De uitnodiging die je stuurde werkt niet meer. Wie al binnen is, blijft"
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Decline"
+msgstr "Afwijzen"
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Only to view"
+msgstr "Alleen bekijken"
+
+#: crates/app/src/workspace/sharing.rs
+msgid "They see everything and can chat, but change nothing"
+msgstr "Ze zien alles en kunnen chatten, maar wijzigen niets"
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Let in"
+msgstr "Binnenlaten"
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Stop sharing"
+msgstr "Stoppen met delen"
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Leave"
+msgstr "Verlaten"
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Go there"
+msgstr "Ga erheen"
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Follow"
+msgstr "Volgen"
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Go wherever they go"
+msgstr "Ga mee waar ze heen gaan"
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Let edit"
+msgstr "Laten bewerken"
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Only view"
+msgstr "Alleen bekijken"
+
+#: crates/app/src/workspace/start.rs
+msgid "Ream 1.0 came out today."
+msgstr "Ream 1.0 is vandaag uitgekomen."
+
+#. {n} is the number.
+#: crates/app/src/workspace/start.rs
+#, ream-format
+msgid "Happy birthday, Ream! {n} year old today."
+msgid_plural "Happy birthday, Ream! {n} years old today."
+msgstr[0] "Gefeliciteerd, Ream! Vandaag {n} jaar oud."
+msgstr[1] "Gefeliciteerd, Ream! Vandaag {n} jaar oud."
+
+#: crates/app/src/workspace/start.rs
+msgid "Introduction"
+msgstr "Inleiding"
+
+#: crates/app/src/workspace.rs crates/app/src/workspace/viewers.rs
+#, ream-format
+msgid "Close {title}"
+msgstr "{title} sluiten"
+
+#: crates/app/src/workspace.rs
+#, ream-format
+msgid "Downloading {program} {version}…"
+msgstr "{program} {version} downloaden…"
+
+#: crates/app/src/workspace.rs
+#, ream-format
+msgid "Get {program} {version}"
+msgstr "{program} {version} halen"
+
+#: crates/app/src/workspace.rs
+msgid "This project asks for this version"
+msgstr "Dit project vraagt om deze versie"
+
+#: crates/app/src/workspace.rs
+msgid "Downloading Tectonic…"
+msgstr "Tectonic downloaden…"
+
+#: crates/app/src/workspace.rs
+msgid "Get LaTeX…"
+msgstr "LaTeX halen…"
+
+#: crates/app/src/workspace.rs
+#, ream-format
+msgid "Downloading {program}…"
+msgstr "{program} downloaden…"
+
+#: crates/app/src/workspace.rs
+msgid "Get better suggestions"
+msgstr "Betere suggesties krijgen"
+
+#: crates/app/src/workspace.rs
+#, ream-format
+msgid "Downloads {program}, which knows more commands and explains them"
+msgstr "Downloadt {program}, dat meer opdrachten kent en ze uitlegt"
+
+#: crates/app/src/workspace.rs
+msgid "Do not offer this again. It stays available in Tools"
+msgstr "Dit niet meer aanbieden. Het blijft beschikbaar onder Extra"
+
+#: crates/app/src/workspace.rs
+#, ream-format
+msgid "Ream {version} is out"
+msgstr "Ream {version} is uit"
+
+#: crates/app/src/workspace.rs
+msgid "Opens its page, with what changed and the files to download"
+msgstr "Opent de pagina ervan, met wat er veranderd is en de bestanden om te downloaden"
+
+#: crates/app/src/workspace.rs
+msgid "Not this version"
+msgstr "Niet deze versie"
+
+#: crates/app/src/workspace.rs
+msgid "Ream ran into an error last time. Report it…"
+msgstr "Ream liep de vorige keer tegen een fout aan. Meld het…"
+
+#: crates/app/src/workspace.rs
+msgid "Opens a new issue on GitHub with the report, for you to read over and send"
+msgstr "Opent een nieuw issue op GitHub met het rapport, om na te lezen en te versturen"
+
+#: crates/app/src/workspace.rs
+msgid "Do not report it"
+msgstr "Niet melden"
+
+#: crates/app/src/workspace.rs
+msgid "Downloading the dictionary…"
+msgstr "Het woordenboek downloaden…"
+
+#: crates/app/src/workspace.rs
+#, ream-format
+msgid "Check spelling in {name}"
+msgstr "Spelling controleren in het {name}"
+
+#: crates/app/src/workspace.rs
+msgid "Downloads a dictionary. Choose another language with Spelling in Tools"
+msgstr "Downloadt een woordenboek. Kies een andere taal met Spelling onder Extra"
+
+#: crates/app/src/workspace.rs
+msgid "Do not check spelling. It stays available in Tools"
+msgstr "Spelling niet controleren. Het blijft beschikbaar onder Extra"
+
+#: crates/app/src/workspace.rs
+#, ream-format
+msgid "{characters} character without spaces."
+msgid_plural "{characters} characters without spaces."
+msgstr[0] "{characters} teken zonder spaties."
+msgstr[1] "{characters} tekens zonder spaties."
+
+#: crates/app/src/workspace.rs
+#, ream-format
+msgid "{about} In this file: {here}."
+msgstr "{about} In dit bestand: {here}."
+
+#: crates/app/src/workspace.rs
+#, ream-format
+msgid "{about} Formulas, code and comments do not count."
+msgstr "{about} Formules, code en commentaar tellen niet mee."
+
+#: crates/app/src/workspace.rs
+#, ream-format
+msgid "No completion: {error}"
+msgstr "Geen aanvulling: {error}"
+
+#: crates/app/src/workspace.rs
+#, ream-format
+msgid "Cannot open {path}: {error}"
+msgstr "Kan {path} niet openen: {error}"
+
+#: crates/app/src/workspace.rs
+#, ream-format
+msgid "No preview: {error}"
+msgstr "Geen voorbeeld: {error}"
+
+#: crates/app/src/workspace.rs
+msgid "That's a full ream."
+msgstr "Dat is een volle riem."
+
+#: crates/app/src/workspace.rs
+msgid "Not saved: that file is open in another tab"
+msgstr "Niet opgeslagen: dat bestand is open in een ander tabblad"
+
+#: crates/app/src/workspace.rs
+#, ream-format
+msgid "Another program changed {name}."
+msgstr "Een ander programma heeft {name} gewijzigd."
+
+#: crates/app/src/workspace.rs
+msgid "Saving replaces that version with yours."
+msgstr "Opslaan vervangt die versie door de jouwe."
+
+#: crates/app/src/workspace.rs
+msgid "Overwrite"
+msgstr "Overschrijven"
+
+#: crates/app/src/workspace.rs
+msgid "Not formatted: the text changed meanwhile"
+msgstr "Niet opgemaakt: de tekst is intussen gewijzigd"
+
+#: crates/app/src/workspace.rs
+msgid "The layout is tidy already"
+msgstr "De opmaak is al netjes"
+
+#: crates/app/src/workspace.rs
+msgid "Formatted"
+msgstr "Opgemaakt"
+
+#: crates/app/src/workspace.rs
+#, ream-format
+msgid "Not formatted: {error}"
+msgstr "Niet opgemaakt: {error}"
+
+#: crates/app/src/workspace.rs
+msgid "Built. Ream also does this by itself while you type."
+msgstr "Gebouwd. Ream doet dit ook zelf terwijl je typt."
+
+#: crates/app/src/workspace.rs
+#, ream-format
+msgid "Not saved: another program changed {name}. Save it to decide."
+msgstr "Niet opgeslagen: een ander programma heeft {name} gewijzigd. Sla het op om te kiezen."
+
+#: crates/app/src/workspace.rs
+msgid "This file has no preview to export"
+msgstr "Dit bestand heeft geen voorbeeld om te exporteren"
+
+#: crates/app/src/workspace.rs
+msgid "Nothing to export yet: there is no finished preview"
+msgstr "Nog niets om te exporteren: er is geen voltooid voorbeeld"
+
+#: crates/app/src/workspace.rs
+msgid "Exporting…"
+msgstr "Exporteren…"
+
+#: crates/app/src/workspace.rs
+#, ream-format
+msgid "Exported {shown}, from before the current errors"
+msgstr "{shown} geëxporteerd, van voor de huidige fouten"
+
+#: crates/app/src/workspace.rs
+#, ream-format
+msgid "Exported {shown}"
+msgstr "{shown} geëxporteerd"
+
+#: crates/app/src/workspace.rs
+msgid "Saved"
+msgstr "Opgeslagen"
+
+#: crates/app/src/workspace.rs
+#, ream-format
+msgid "Could not save: {error}"
+msgstr "Kon niet opslaan: {error}"
+
+#: crates/app/src/workspace.rs
+msgid "Save your changes?"
+msgstr "Je wijzigingen opslaan?"
+
+#: crates/app/src/workspace.rs
+#, ream-format
+msgid "Not saved yet: {names}"
+msgstr "Nog niet opgeslagen: {names}"
+
+#: crates/app/src/workspace.rs
+msgid "Discard"
+msgstr "Weggooien"
+
+#: crates/app/src/workspace.rs
+msgid "New file…"
+msgstr "Nieuw bestand…"
+
+#: crates/app/src/workspace.rs
+msgid "New folder…"
+msgstr "Nieuwe map…"
+
+#: crates/app/src/workspace.rs
+msgid "Main file"
+msgstr "Hoofdbestand"
+
+#: crates/app/src/workspace.rs
+msgid "Rename…"
+msgstr "Hernoemen…"
+
+#: crates/app/src/workspace.rs
+msgid "Move to trash…"
+msgstr "Naar prullenbak…"
+
+#: crates/app/src/workspace.rs
+msgid "Light mode"
+msgstr "Lichte modus"
+
+#: crates/app/src/workspace.rs
+msgid "Dark mode"
+msgstr "Donkere modus"
+
+#: crates/app/src/workspace.rs
+msgid "Open folder"
+msgstr "Map openen"
+
+#: crates/app/src/workspace.rs
+msgid "Build now. Not needed: the preview follows while you type."
+msgstr "Nu bouwen. Niet nodig: het voorbeeld volgt terwijl je typt."
+
+#: crates/app/src/workspace.rs
+msgid "Save and build now. Not needed: every save builds."
+msgstr "Opslaan en nu bouwen. Niet nodig: elke keer opslaan bouwt."
+
+#: crates/app/src/workspace.rs
+msgid "Build now"
+msgstr "Nu bouwen"
+
+#: crates/app/src/workspace.rs
+msgid "Export PDF"
+msgstr "PDF exporteren"
+
+#: crates/app/src/workspace.rs
+msgid "Error"
+msgstr "Fout"
+
+#: crates/app/src/workspace.rs
+msgid "Warning"
+msgstr "Waarschuwing"
+
+#: crates/app/src/workspace.rs
+msgid "Install the package"
+msgstr "Het pakket installeren"
+
+#: crates/app/src/workspace.rs
+msgid "Downloading Biber…"
+msgstr "Biber downloaden…"
+
+#: crates/app/src/workspace.rs
+msgid "Get Biber"
+msgstr "Biber halen"
+
+#: crates/app/src/workspace.rs
+msgid "Log"
+msgstr "Logboek"
+
+#: crates/app/src/workspace.rs
+#, ream-format
+msgid "Ream closed unexpectedly. Restored unsaved changes: {count}"
+msgstr "Ream is onverwacht gesloten. Herstelde niet-opgeslagen wijzigingen: {count}"
+
+#: crates/app/src/workspace.rs
+msgid "Clack, clack… ding! Escape brings back this century."
+msgstr "Tik, tik… ting! Escape brengt deze eeuw terug."
+
+#: crates/app/src/workspace.rs
+msgid "New document"
+msgstr "Nieuw document"
+
+#: crates/app/src/workspace.rs
+msgid "Or in Typst"
+msgstr "Of in Typst"
+
+#: crates/app/src/workspace.rs
+msgid "Or in LaTeX"
+msgstr "Of in LaTeX"
+
+#: crates/app/src/workspace.rs
+msgid "Open a file to start writing."
+msgstr "Open een bestand om te beginnen met schrijven."
+
+#: crates/app/src/workspace.rs
+msgid "No mistakes found"
+msgstr "Geen fouten gevonden"
+
+#: crates/app/src/workspace.rs
+msgid "Make the preview smaller"
+msgstr "Het voorbeeld kleiner maken"
+
+#: crates/app/src/workspace.rs
+msgid "Fit the preview to its pane"
+msgstr "Het voorbeeld passend maken in zijn paneel"
+
+#: crates/app/src/workspace.rs
+msgid "Make the preview larger"
+msgstr "Het voorbeeld groter maken"
+
+#: crates/collab/src/network.rs
+msgid "The host did not let you in"
+msgstr "De host heeft je niet binnengelaten"
+
+#: crates/collab/src/network.rs
+#, ream-format
+msgid "The relay {relay} cannot be reached"
+msgstr "De relay {relay} is niet bereikbaar"
+
+#: crates/collab/src/network.rs
+msgid "The invite is no longer valid"
+msgstr "De uitnodiging is niet meer geldig"
+
+#: crates/collab/src/network.rs
+msgid "They do not have you as a friend yet. Ask them for an invite"
+msgstr "Ze hebben je nog niet als vriend. Vraag ze om een uitnodiging"
+
+#: crates/collab/src/network.rs
+msgid "Too many people are waiting to join"
+msgstr "Er wachten te veel mensen om mee te doen"
+
+#: crates/collab/src/network.rs
+msgid "The host ended the session"
+msgstr "De host heeft de sessie beëindigd"
+
+#: crates/collab/src/network.rs
+msgid "The host has a version of Ream that cannot share with this one. Both need the newest version."
+msgstr "De host heeft een versie van Ream die niet met deze kan delen. Allebei hebben de nieuwste versie nodig."
+
+#: crates/collab/src/network.rs
+msgid "The server has a version of Ream that cannot work with this one. Both need the newest version."
+msgstr "De server heeft een versie van Ream die niet met deze kan werken. Allebei hebben de nieuwste versie nodig."
+
+#: crates/collab/src/network.rs
+msgid "The host cannot be reached. Is the session still open?"
+msgstr "De host is niet bereikbaar. Is de sessie nog open?"
+
+#: crates/collab/src/network.rs
+msgid "The server cannot be reached"
+msgstr "De server is niet bereikbaar"
+
+#: crates/collab/src/node.rs
+msgid "The server gave no answer. Is its code still right?"
+msgstr "De server gaf geen antwoord. Klopt de code nog?"
+
+#: crates/collab/src/node.rs
+#, ream-format
+msgid "The server says: {reason}"
+msgstr "De server zegt: {reason}"
+
+#: crates/collab/src/node.rs
+msgid "The server gave no answer"
+msgstr "De server gaf geen antwoord"
+
+#: crates/language/src/names.rs
+msgid "Use only letters, digits and the signs - _ : . inside the name."
+msgstr "Gebruik in de naam alleen letters, cijfers en de tekens - _ : ."
+
+#: crates/language/src/spelling.rs
+msgid "Basque"
+msgstr "Baskisch"
+
+#: crates/language/src/spelling.rs
+msgid "Bulgarian"
+msgstr "Bulgaars"
+
+#: crates/language/src/spelling.rs
+msgid "Catalan"
+msgstr "Catalaans"
+
+#: crates/language/src/spelling.rs
+msgid "Croatian"
+msgstr "Kroatisch"
+
+#: crates/language/src/spelling.rs
+msgid "Czech"
+msgstr "Tsjechisch"
+
+#: crates/language/src/spelling.rs
+msgid "Danish"
+msgstr "Deens"
+
+#: crates/language/src/spelling.rs
+msgid "Dutch"
+msgstr "Nederlands"
+
+#: crates/language/src/spelling.rs
+msgid "English (American)"
+msgstr "Engels (Amerikaans)"
+
+#: crates/language/src/spelling.rs
+msgid "English (Australian)"
+msgstr "Engels (Australisch)"
+
+#: crates/language/src/spelling.rs
+msgid "English (British)"
+msgstr "Engels (Brits)"
+
+#: crates/language/src/spelling.rs
+msgid "English (Canadian)"
+msgstr "Engels (Canadees)"
+
+#: crates/language/src/spelling.rs
+msgid "Esperanto"
+msgstr "Esperanto"
+
+#: crates/language/src/spelling.rs
+msgid "Estonian"
+msgstr "Ests"
+
+#: crates/language/src/spelling.rs
+msgid "French"
+msgstr "Frans"
+
+#: crates/language/src/spelling.rs
+msgid "Galician"
+msgstr "Galicisch"
+
+#: crates/language/src/spelling.rs
+msgid "German"
+msgstr "Duits"
+
+#: crates/language/src/spelling.rs
+msgid "German (Austrian)"
+msgstr "Duits (Oostenrijks)"
+
+#: crates/language/src/spelling.rs
+msgid "German (Swiss)"
+msgstr "Duits (Zwitsers)"
+
+#: crates/language/src/spelling.rs
+msgid "Greek"
+msgstr "Grieks"
+
+#: crates/language/src/spelling.rs
+msgid "Hungarian"
+msgstr "Hongaars"
+
+#: crates/language/src/spelling.rs
+msgid "Icelandic"
+msgstr "IJslands"
+
+#: crates/language/src/spelling.rs
+msgid "Irish"
+msgstr "Iers"
+
+#: crates/language/src/spelling.rs
+msgid "Italian"
+msgstr "Italiaans"
+
+#: crates/language/src/spelling.rs
+msgid "Latin"
+msgstr "Latijn"
+
+#: crates/language/src/spelling.rs
+msgid "Latvian"
+msgstr "Lets"
+
+#: crates/language/src/spelling.rs
+msgid "Lithuanian"
+msgstr "Litouws"
+
+#: crates/language/src/spelling.rs
+msgid "Norwegian (Bokmål)"
+msgstr "Noors (Bokmål)"
+
+#: crates/language/src/spelling.rs
+msgid "Norwegian (Nynorsk)"
+msgstr "Noors (Nynorsk)"
+
+#: crates/language/src/spelling.rs
+msgid "Polish"
+msgstr "Pools"
+
+#: crates/language/src/spelling.rs
+msgid "Portuguese (Brazilian)"
+msgstr "Portugees (Braziliaans)"
+
+#: crates/language/src/spelling.rs
+msgid "Portuguese (European)"
+msgstr "Portugees (Europees)"
+
+#: crates/language/src/spelling.rs
+msgid "Romanian"
+msgstr "Roemeens"
+
+#: crates/language/src/spelling.rs
+msgid "Russian"
+msgstr "Russisch"
+
+#: crates/language/src/spelling.rs
+msgid "Serbian"
+msgstr "Servisch"
+
+#: crates/language/src/spelling.rs
+msgid "Slovak"
+msgstr "Slowaaks"
+
+#: crates/language/src/spelling.rs
+msgid "Slovenian"
+msgstr "Sloveens"
+
+#: crates/language/src/spelling.rs
+msgid "Spanish"
+msgstr "Spaans"
+
+#: crates/language/src/spelling.rs
+msgid "Swedish"
+msgstr "Zweeds"
+
+#: crates/language/src/spelling.rs
+msgid "Turkish"
+msgstr "Turks"
+
+#: crates/language/src/spelling.rs
+msgid "Ukrainian"
+msgstr "Oekraïens"
+
+#: crates/language/src/spelling.rs
+msgid "Vietnamese"
+msgstr "Vietnamees"
+
+#: crates/language/src/spelling.rs
+msgid "Welsh"
+msgstr "Welsh"
+
+#: crates/project/src/history.rs
+#, ream-format
+msgid "Before going back to “{name}”"
+msgstr "Voor het teruggaan naar “{name}”"
+
+#: crates/toolchain/src/agents.rs
+msgid "Node does not run on this computer"
+msgstr "Node werkt niet op deze computer"
+
+#: crates/toolchain/src/fonts.rs
+#, ream-format
+msgid "Google Fonts has no font called {family}"
+msgstr "Google Fonts heeft geen lettertype met de naam {family}"
+
+#: crates/toolchain/src/fonts.rs
+msgid "Google Fonts gave an unexpected answer"
+msgstr "Google Fonts gaf een onverwacht antwoord"
+
+#: crates/toolchain/src/git.rs
+msgid "Git is not installed. Get it from git-scm.com"
+msgstr "Git is niet geïnstalleerd. Haal het van git-scm.com"
+
+#: crates/toolchain/src/git.rs
+msgid "Fill in both your name and your email address"
+msgstr "Vul zowel je naam als je e-mailadres in"
+
+#: crates/toolchain/src/git.rs
+msgid "Say what you changed"
+msgstr "Zeg wat je gewijzigd hebt"
+
+#: crates/toolchain/src/git.rs
+msgid "Choose at least one file"
+msgstr "Kies minstens één bestand"
+
+#: crates/toolchain/src/git.rs
+msgid "Paste the address of the repository"
+msgstr "Plak het adres van de repository"
+
+#: crates/toolchain/src/git.rs
+msgid "There are no versions here"
+msgstr "Er zijn hier geen versies"
+
+#: crates/toolchain/src/git.rs
+msgid "No branch is in use"
+msgstr "Er is geen branch in gebruik"
+
+#: crates/toolchain/src/git.rs
+msgid "There is no address to push to"
+msgstr "Er is geen adres om naartoe te pushen"
+
+#: crates/toolchain/src/git.rs
+msgid "Some files changed here and elsewhere. Choose between <<<<<<< and >>>>>>> in them, and then commit"
+msgstr "Sommige bestanden zijn hier en elders gewijzigd. Kies daarin tussen <<<<<<< en >>>>>>>, en commit daarna"
+
+#: crates/toolchain/src/git.rs
+msgid "Git needs to sign in there. Do that once in a terminal, or use an address that works with your SSH key"
+msgstr "Git moet daar inloggen. Doe dat één keer in een terminal, of gebruik een adres dat met je SSH-sleutel werkt"
+
+#: crates/toolchain/src/git.rs
+msgid "Others pushed something that is not here yet. Pull first"
+msgstr "Anderen hebben iets gepusht dat hier nog niet is. Pull eerst"
+
+#: crates/toolchain/src/git.rs
+msgid "Git failed and did not say why"
+msgstr "Git is mislukt en zei niet waarom"
+
+#: crates/toolchain/src/lib.rs
+msgid "Part of Ream. A project can ask for another version"
+msgstr "Onderdeel van Ream. Een project kan om een andere versie vragen"
+
+#: crates/toolchain/src/lib.rs
+msgid "Builds LaTeX without a TeX installation"
+msgstr "Bouwt LaTeX zonder TeX-installatie"
+
+#: crates/toolchain/src/lib.rs
+msgid "Bibliographies with biblatex, when Tectonic builds them"
+msgstr "Bibliografieën met biblatex, als Tectonic ze bouwt"
+
+#: crates/toolchain/src/lib.rs
+msgid "Completion and help for Typst"
+msgstr "Aanvulling en hulp voor Typst"
+
+#: crates/toolchain/src/lib.rs
+msgid "Completion and help for LaTeX"
+msgstr "Aanvulling en hulp voor LaTeX"
+
+#: crates/toolchain/src/lib.rs
+msgid "Runs some of the AI agents"
+msgstr "Draait sommige AI-agents"
+
+#: crates/toolchain/src/texlive.rs
+msgid "For most texts; other packages can be added"
+msgstr "Voor de meeste teksten; andere pakketten kunnen worden toegevoegd"
+
+#: crates/toolchain/src/texlive.rs
+msgid "More packages, fonts and languages"
+msgstr "Meer pakketten, lettertypen en talen"
+
+#: crates/toolchain/src/texlive.rs
+msgid "Every package there is"
+msgstr "Elk pakket dat er is"
+
+#: crates/toolchain/src/zotero.rs
+msgid "Zotero does not allow it yet. In Zotero's settings, under Advanced, turn on “Allow other applications on this computer to communicate with Zotero”."
+msgstr "Zotero staat het nog niet toe. Zet in de instellingen van Zotero, onder Geavanceerd, “Andere toepassingen op deze computer toestaan om met Zotero te communiceren” aan."
+
+#: crates/toolchain/src/zotero.rs
+msgid "This Zotero is too old. Please update it."
+msgstr "Deze Zotero is te oud. Werk hem bij."
+
+#: crates/toolchain/src/zotero.rs
+msgid "Zotero is not running. Please start it and try again."
+msgstr "Zotero draait niet. Start het en probeer het opnieuw."
+
+#: crates/toolchain/src/zotero.rs
+msgid "Zotero did not answer as expected"
+msgstr "Zotero antwoordde niet zoals verwacht"
+
+#: crates/typeset/src/catalog.rs
+#, ream-format
+msgid "This list may be old: {error}"
+msgstr "Deze lijst is misschien oud: {error}"
+
+#: crates/typeset/src/eps.rs
+msgid "Ghostscript took too long"
+msgstr "Ghostscript deed er te lang over"
+
+#: crates/typeset/src/eps.rs
+msgid "Ghostscript found an error in it"
+msgstr "Ghostscript vond er een fout in"
+
+#: crates/typeset/src/fonts.rs
+msgid "Typst cannot read this font"
+msgstr "Typst kan dit lettertype niet lezen"
+
+#: crates/typeset/src/latex.rs
+msgid "Tectonic cannot run LuaLaTeX and used XeLaTeX"
+msgstr "Tectonic kan LuaLaTeX niet draaien en gebruikte XeLaTeX"
+
+#: crates/typeset/src/latex.rs
+msgid "The bibliography needs Biber in the version that fits Tectonic"
+msgstr "De bibliografie heeft Biber nodig in de versie die bij Tectonic past"
+
+#: crates/typeset/src/latex.rs
+msgid "Tectonic cannot use Biber if the file name has spaces"
+msgstr "Tectonic kan Biber niet gebruiken als de bestandsnaam spaties bevat"
+
+#: crates/typeset/src/latex.rs
+#, ream-format
+msgid "Undefined command {command}"
+msgstr "Onbekende opdracht {command}"
+
+#: crates/typeset/src/latex.rs
+#, ream-format
+msgid "Biber needs {library}, which is not on this system"
+msgstr "Biber heeft {library} nodig, en dat is niet op dit systeem"
+
+#: crates/typeset/src/latex.rs
+msgid "Biber failed to make the bibliography"
+msgstr "Biber kon de bibliografie niet maken"
+
+#: crates/typeset/src/typst.rs
+#, ream-format
+msgid "This comes from {package}"
+msgstr "Dit komt van {package}"
+
+#: crates/typeset/src/typst_program.rs
+msgid "Typst failed"
+msgstr "Typst is mislukt"
