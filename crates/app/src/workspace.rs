@@ -769,7 +769,7 @@ impl Workspace {
         let outline = self.outline.read(cx);
         let (all, here) = (outline.count, outline.count_here);
         let label = outline::describe(outline.count_selected, all);
-        let characters = outline::with_commas(all.characters);
+        let characters = ream_i18n::number(all.characters as u64);
         let mut about = trn!(
             all.characters,
             "{characters} character without spaces.",
@@ -2955,7 +2955,10 @@ fn render_zoom(preview: &Entity<Preview>, cx: &App) -> impl IntoElement + use<> 
             .tooltip(tooltip)
             .accessibility_label(tooltip)
     };
-    let percent = format!("{:.0}%", preview.read(cx).zoom());
+    let percent = tr!(
+        "{percent}%",
+        percent = ream_i18n::decimal(f64::from(preview.read(cx).zoom()), 0)
+    );
     let act = |change: fn(&mut Preview, &mut Context<Preview>)| {
         let preview = preview.clone();
         move |_: &gpui_kit::ClickEvent, _: &mut Window, cx: &mut App| preview.update(cx, change)

@@ -14,6 +14,11 @@ msgstr ""
 msgid "English"
 msgstr ""
 
+#. This number as your language writes it, such as 1.234,5 or 1 234,5.
+#. Ream writes every number the same way.
+msgid "1,234.5"
+msgstr ""
+
 #: crates/app/src/chat.rs
 msgid "Ask or describe a change"
 msgstr ""
@@ -924,8 +929,23 @@ msgstr ""
 msgid "Not installed: {error}"
 msgstr ""
 
+#: crates/app/src/tools.rs
+#, ream-format
+msgid "{done} of {total} packages"
+msgstr ""
+
 #: crates/app/src/tools.rs crates/app/src/workspace.rs
 msgid "Installing…"
+msgstr ""
+
+#: crates/app/src/tools.rs crates/app/src/viewer.rs
+#, ream-format
+msgid "{size} MB"
+msgstr ""
+
+#: crates/app/src/tools.rs
+#, ream-format
+msgid "{done} of {total} MB"
 msgstr ""
 
 #: crates/app/src/tools.rs
@@ -1021,12 +1041,22 @@ msgid "The complete LaTeX. Stays inside Ream, without special rights"
 msgstr ""
 
 #: crates/app/src/tools.rs
+#, ream-format
+msgid "{size} GB"
+msgstr ""
+
+#: crates/app/src/tools.rs
 msgid "Extend"
 msgstr ""
 
 #: crates/app/src/tools.rs
 #, ream-format
 msgid "Download ({size})"
+msgstr ""
+
+#: crates/app/src/tools.rs
+#, ream-format
+msgid "{size} GB on the disk"
 msgstr ""
 
 #: crates/app/src/tools.rs
@@ -1134,6 +1164,11 @@ msgstr ""
 msgid "Make it smaller"
 msgstr ""
 
+#: crates/app/src/viewer.rs crates/app/src/workspace.rs
+#, ream-format
+msgid "{percent}%"
+msgstr ""
+
 #: crates/app/src/viewer.rs
 msgid "Fit it into the window"
 msgstr ""
@@ -1187,6 +1222,19 @@ msgid "PDF, {n} page, {width} × {height} mm"
 msgid_plural "PDF, {n} pages, {width} × {height} mm"
 msgstr[0] ""
 msgstr[1] ""
+
+#. {n} is the number.
+#: crates/app/src/viewer.rs
+#, ream-format
+msgid "{n} byte"
+msgid_plural "{n} bytes"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/app/src/viewer.rs
+#, ream-format
+msgid "{size} KB"
+msgstr ""
 
 #: crates/app/src/viewer.rs
 msgid "The compiler cannot read this format"

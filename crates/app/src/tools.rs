@@ -462,13 +462,21 @@ fn megabytes(bytes: u64) -> u64 {
 
 fn describe(progress: &Progress) -> String {
     if let Some((done, total)) = progress.packages() {
-        return format!("{done} of {total} packages");
+        return tr!(
+            "{done} of {total} packages",
+            done = ream_i18n::number(done),
+            total = ream_i18n::number(total)
+        );
     }
     match (progress.bytes(), progress.total()) {
         (0, _) => tr!("Installing…").into(),
-        (bytes, 0) => format!("{} MB", megabytes(bytes)),
+        (bytes, 0) => tr!("{size} MB", size = ream_i18n::number(megabytes(bytes))),
         (bytes, total) if bytes >= total => tr!("Installing…").into(),
-        (bytes, total) => format!("{} of {} MB", megabytes(bytes), megabytes(total)),
+        (bytes, total) => tr!(
+            "{done} of {total} MB",
+            done = ream_i18n::number(megabytes(bytes)),
+            total = ream_i18n::number(megabytes(total))
+        ),
     }
 }
 
@@ -551,9 +559,12 @@ impl ToolList {
         } else if tools.path(tool).is_some() {
             (tr!("Installed on this system").into(), None)
         } else if let Some(newest) = newest {
-            let download = button(tr!("Download ({size} MB)", size = megabytes(newest.size)))
-                .primary()
-                .on_click(act(Tools::install));
+            let download = button(tr!(
+                "Download ({size} MB)",
+                size = ream_i18n::number(megabytes(newest.size))
+            ))
+            .primary()
+            .on_click(act(Tools::install));
             (String::new(), Some(download))
         } else {
             (tr!("Not available for this computer").into(), None)
@@ -777,9 +788,12 @@ impl ToolList {
             } else {
                 let tools = self.tools.clone();
                 let size = if download < 1000 {
-                    format!("{download} MB")
+                    tr!("{size} MB", size = ream_i18n::number(download))
                 } else {
-                    format!("{:.1} GB", f64::from(download) / 1000.)
+                    tr!(
+                        "{size} GB",
+                        size = ream_i18n::decimal(f64::from(download) / 1000., 1)
+                    )
                 };
                 // The size of an extension depends on what is there.
                 let label = match installed {
@@ -791,7 +805,10 @@ impl ToolList {
                     tools.update(cx, |tools, cx| tools.install_texlive(scheme, cx));
                 }))
             };
-            let disk = format!("{:.1} GB on the disk", f64::from(disk) / 1000.);
+            let disk = tr!(
+                "{size} GB on the disk",
+                size = ream_i18n::decimal(f64::from(disk) / 1000., 1)
+            );
             let purpose = format!("{} · {disk}", scheme.purpose());
             div()
                 .flex()
