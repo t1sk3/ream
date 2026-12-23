@@ -8,6 +8,7 @@ use ream_creators::{
     Language,
     diagram::{Arrow, Dash, Diagram, Edge, Node, Shape, Start},
     imports,
+    plot::{Data, Kind, Plot, Range, Series},
     table::{Align, Fill, Lines, Span, Table},
     write,
 };
@@ -324,6 +325,145 @@ fn diagrams_compile_in_latex() {
                 output.pdf.is_some() && errors.is_empty(),
                 "{errors:?}\n{main_text}\n{}",
                 written.text
+            );
+        }
+    }
+}
+
+/// Data with a header, and a column of errors.
+const CSV: &str = "time,value,error\n0,1,0.1\n1,2.5,0.2\n2,,0.1\n3,4.5,0.3\n4,8,0.2\n";
+
+/// Every kind of series, from a file and from formulas, with a log scale,
+/// ranges, colours, a legend and signs.
+fn plots() -> Vec<Plot> {
+    let file = |kind: Kind, error: Option<usize>| Series {
+        kind,
+        data: Data::File {
+            path: "../../data.csv".into(),
+            x: 0,
+            y: 1,
+            error,
+            header: true,
+        },
+        label: format!("{kind:?} with {SIGNS}"),
+        color: (kind == Kind::Bars).then(|| "#d62728".to_owned()),
+        bins: 4,
+    };
+    let mut full = Plot {
+        series: Kind::ALL.iter().map(|it| file(*it, None)).collect(),
+        title: format!("All of {SIGNS}"),
+        x_label: "Time (s)".into(),
+        y_label: "Value $v$".into(),
+        caption: format!("A plot with {SIGNS}"),
+        label: "fig:plot".into(),
+        ..Plot::default()
+    };
+    full.series.push(file(Kind::Both, Some(2)));
+    let formulas = Plot {
+        series: vec![
+            Series::formula("x^2 - 2x", -1.0, 3.0),
+            Series::formula("sin(2pi x) + atan(x)", -1.0, 3.0),
+            Series {
+                kind: Kind::Histogram,
+                ..Series::formula("exp(-x^2)", -2.0, 2.0)
+            },
+        ],
+        y_log: false,
+        x_range: Range {
+            min: Some(-1.0),
+            max: None,
+        },
+        ..Plot::default()
+    };
+    let log = Plot {
+        series: vec![Series::formula("10^x", 0.0, 3.0)],
+        y_log: true,
+        y_range: Range {
+            min: Some(0.5),
+            max: Some(2000.0),
+        },
+        ..Plot::default()
+    };
+    let bare = Plot {
+        series: vec![Series {
+            data: Data::File {
+                path: "../../bare.csv".into(),
+                x: 0,
+                y: 1,
+                error: None,
+                header: false,
+            },
+            ..Series::formula("x", 0.0, 1.0)
+        }],
+        ..Plot::default()
+    };
+    vec![full, formulas, log, bare]
+}
+
+/// A project with the data files, the plot and a main file that includes it.
+fn plot_project(plot: &Plot, language: Language) -> (tempfile::TempDir, String, String) {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path().canonicalize().unwrap();
+    fs::create_dir_all(root.join("created/plots")).unwrap();
+    fs::write(root.join("data.csv"), CSV).unwrap();
+    fs::write(root.join("bare.csv"), "1,2\n2,3\n3,5\n").unwrap();
+    let packages = if language == Language::Typst {
+        "../packages.typ"
+    } else {
+        ""
+    };
+    let written = write(plot, language, packages).unwrap();
+    assert!(written.code.lost.is_empty(), "{:?}", written.code.lost);
+    let main = match language {
+        Language::Typst => {
+            let packages = imports::typst::update(None, &written.code.needs, &[]);
+            fs::write(root.join("created/packages.typ"), packages).unwrap();
+            fs::write(root.join("created/plots/plot.typ"), &written.text).unwrap();
+            "#include \"created/plots/plot.typ\"\n".to_owned()
+        }
+        Language::Latex => {
+            fs::write(root.join("created/plots/plot.tex"), &written.text).unwrap();
+            let main = "\\documentclass{article}\n\\begin{document}\nSee \\ref{fig:plot}.\n\\input{created/plots/plot}\n\\end{document}\n";
+            let plan = imports::latex::plan(main, &written.code.needs, &|_| None);
+            imports::latex::apply(main, &plan)
+        }
+    };
+    (folder, main, written.text)
+}
+
+#[test]
+fn plots_compile_in_typst() {
+    for plot in plots() {
+        let (folder, main_text, text) = plot_project(&plot, Language::Typst);
+        let root = folder.path().canonicalize().unwrap();
+        let main = root.join("main.typ");
+        fs::write(&main, &main_text).unwrap();
+        let output = Compiler::new(&root, &main).unwrap().compile(&[]);
+        assert!(output.pdf.is_some(), "{:?}\n{text}", output.problems);
+    }
+}
+
+#[test]
+#[ignore = "needs LaTeX"]
+fn plots_compile_in_latex() {
+    let tectonic = env::var_os("REAM_TECTONIC").map(|path| Engine::Tectonic {
+        program: path.into(),
+        biber: None,
+    });
+    for engine in [Engine::Latexmk(None)].into_iter().chain(tectonic) {
+        for plot in plots() {
+            let (folder, main_text, text) = plot_project(&plot, Language::Latex);
+            let main = folder.path().join("main.tex");
+            fs::write(&main, &main_text).unwrap();
+            let output = Builder::new(folder.path(), &main)
+                .unwrap()
+                .build(&engine, &Cancel::default())
+                .unwrap()
+                .unwrap();
+            let errors: Vec<_> = output.problems.iter().filter(|it| it.is_error).collect();
+            assert!(
+                output.pdf.is_some() && errors.is_empty(),
+                "{errors:?}\n{main_text}\n{text}"
             );
         }
     }
