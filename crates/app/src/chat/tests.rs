@@ -734,5 +734,7 @@ fn an_at_picks_a_project_file(cx: &mut TestAppContext) {
         .iter()
         .filter_map(|it| it["name"].as_str())
         .collect();
-    assert_eq!(names, ["a.txt", "chapters/one.tex"]);
+    // Named as the system writes paths.
+    let chapter = Path::new("chapters").join("one.tex");
+    assert_eq!(names, ["a.txt", chapter.to_str().unwrap()]);
 }
