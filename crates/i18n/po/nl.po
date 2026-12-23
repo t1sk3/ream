@@ -700,6 +700,95 @@ msgstr "Schrijf pagina's als 1-3, 5"
 msgid "No program here prints PDF files"
 msgstr "Geen programma hier drukt PDF-bestanden af"
 
+#: crates/app/src/problem.rs
+msgid "The file or folder does not exist"
+msgstr "Het bestand of de map bestaat niet"
+
+#: crates/app/src/problem.rs
+msgid "You have no permission for this file or folder"
+msgstr "Je hebt geen toestemming voor dit bestand of deze map"
+
+#: crates/app/src/problem.rs
+msgid "There is already a file or folder with that name"
+msgstr "Er is al een bestand of map met die naam"
+
+#: crates/app/src/problem.rs
+msgid "The disk is full"
+msgstr "De schijf is vol"
+
+#: crates/app/src/problem.rs
+msgid "The disk can only be read, not written"
+msgstr "De schijf kan alleen gelezen worden, niet beschreven"
+
+#: crates/app/src/problem.rs
+msgid "The folder is not empty"
+msgstr "De map is niet leeg"
+
+#: crates/app/src/problem.rs
+msgid "This is a folder, not a file"
+msgstr "Dit is een map, geen bestand"
+
+#: crates/app/src/problem.rs
+msgid "This is a file, not a folder"
+msgstr "Dit is een bestand, geen map"
+
+#: crates/app/src/problem.rs
+msgid "The name is too long or has signs that are not allowed here"
+msgstr "De naam is te lang of bevat tekens die hier niet mogen"
+
+#: crates/app/src/problem.rs
+msgid "The file is too large"
+msgstr "Het bestand is te groot"
+
+#: crates/app/src/problem.rs
+msgid "Another program is using the file"
+msgstr "Een ander programma gebruikt het bestand"
+
+#: crates/app/src/problem.rs
+msgid "The connection failed. Are you online?"
+msgstr "De verbinding is mislukt. Ben je online?"
+
+#: crates/app/src/problem.rs
+msgid "There was no answer in time"
+msgstr "Er kwam niet op tijd een antwoord"
+
+#: crates/app/src/problem.rs
+msgid "There is not enough memory"
+msgstr "Er is niet genoeg geheugen"
+
+#: crates/app/src/problem.rs
+#, ream-format
+msgid "The server does not have it ({code})"
+msgstr "De server heeft het niet ({code})"
+
+#: crates/app/src/problem.rs
+#, ream-format
+msgid "The server does not allow it ({code})"
+msgstr "De server staat het niet toe ({code})"
+
+#: crates/app/src/problem.rs
+#, ream-format
+msgid "The server is busy. Try again later ({code})"
+msgstr "De server is druk. Probeer het later opnieuw ({code})"
+
+#: crates/app/src/problem.rs
+#, ream-format
+msgid "The server has a problem. Try again later ({code})"
+msgstr "De server heeft een probleem. Probeer het later opnieuw ({code})"
+
+#: crates/app/src/problem.rs
+#, ream-format
+msgid "The server answered with {code}"
+msgstr "De server antwoordde met {code}"
+
+#: crates/app/src/problem.rs
+msgid "The server cannot be found. Are you online?"
+msgstr "De server is niet te vinden. Ben je online?"
+
+#: crates/app/src/problem.rs
+msgid "The connection could not be made safe"
+msgstr "De verbinding kon niet beveiligd worden"
+
 #: crates/app/src/session.rs
 msgid "The server gave no useful answer"
 msgstr "De server gaf geen bruikbaar antwoord"
