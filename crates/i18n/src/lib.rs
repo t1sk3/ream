@@ -41,6 +41,62 @@ pub fn languages() -> Vec<Language> {
 /// Translators write the name of their language here, in that language.
 pub const LANGUAGE_NAME: &str = "English";
 
+/// Translators write this number as their language does, from which Ream
+/// learns the separators of thousands and of decimals.
+pub const NUMBER_SAMPLE: &str = "1,234.5";
+
+/// The separators of the language in use: between thousands, and before
+/// decimals.
+fn separators() -> (String, String) {
+    let sample = catalog().and_then(|it| it.text(NUMBER_SAMPLE));
+    sample
+        .and_then(read_separators)
+        .unwrap_or((",".into(), ".".into()))
+}
+
+/// The separators in a sample such as `1.234,5` or `1 234,5`.
+fn read_separators(sample: &str) -> Option<(String, String)> {
+    let rest = sample.trim().strip_prefix('1')?;
+    let at = rest.find("234")?;
+    let (group, rest) = (&rest[..at], &rest[at + 3..]);
+    let decimal = rest.strip_suffix('5')?;
+    let is_separator = |it: &str| !it.is_empty() && !it.contains(|c: char| c.is_ascii_digit());
+    (is_separator(decimal) && (group.is_empty() || is_separator(group)))
+        .then(|| (group.to_owned(), decimal.to_owned()))
+}
+
+/// A whole number as the language in use writes it, such as `3.456`.
+pub fn number(n: impl Into<i128>) -> String {
+    group(&n.into().to_string(), &separators().0)
+}
+
+/// A number with `places` decimals as the language in use writes it, such
+/// as `0,3`.
+pub fn decimal(x: f64, places: usize) -> String {
+    let (group_by, decimal) = separators();
+    let text = format!("{x:.places$}");
+    match text.split_once('.') {
+        Some((whole, part)) => format!("{}{decimal}{part}", group(whole, &group_by)),
+        None => group(&text, &group_by),
+    }
+}
+
+/// Puts `separator` between thousands of the digits in `whole`.
+fn group(whole: &str, separator: &str) -> String {
+    let (sign, digits) = match whole.strip_prefix('-') {
+        Some(digits) => ("-", digits),
+        None => ("", whole),
+    };
+    let mut result = String::from(sign);
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            result.push_str(separator);
+        }
+        result.push(digit);
+    }
+    result
+}
+
 /// Chooses the language once, before any text is shown: `chosen` if given,
 /// otherwise that of the system. English unless a translation is there.
 pub fn set_language(chosen: Option<&str>) {
@@ -167,7 +223,8 @@ macro_rules! tr_mark {
     };
 }
 
-/// A text that depends on a number, translated, with the number at `{n}`.
+/// A text that depends on a number, translated, with the number at `{n}`,
+/// written as the language writes numbers.
 ///
 /// ```
 /// # use ream_i18n::trn;
@@ -181,7 +238,7 @@ macro_rules! trn {
         let n = $n;
         $crate::fill(
             $crate::plural($one, $other, n as u64),
-            &[("n", &n as &dyn ::std::fmt::Display) $(, (stringify!($name), &$value as &dyn ::std::fmt::Display))*],
+            &[("n", &$crate::number(n as u64) as &dyn ::std::fmt::Display) $(, (stringify!($name), &$value as &dyn ::std::fmt::Display))*],
         )
     }};
 }
@@ -189,6 +246,26 @@ macro_rules! trn {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn numbers_are_written_as_the_sample_shows() {
+        assert_eq!(read_separators("1,234.5"), Some((",".into(), ".".into())));
+        assert_eq!(read_separators("1.234,5"), Some((".".into(), ",".into())));
+        assert_eq!(
+            read_separators("1\u{202f}234,5"),
+            Some(("\u{202f}".into(), ",".into()))
+        );
+        assert_eq!(read_separators("1234,5"), Some(("".into(), ",".into())));
+        assert_eq!(read_separators("1,2345"), None);
+        assert_eq!(read_separators(""), None);
+        assert_eq!(group("1234567", "."), "1.234.567");
+        assert_eq!(group("-1000", " "), "-1 000");
+        assert_eq!(group("999", "."), "999");
+        // English, as no language is chosen in tests.
+        assert_eq!(number(3456u32), "3,456");
+        assert_eq!(decimal(1234.56, 1), "1,234.6");
+        assert_eq!(decimal(0.25, 0), "0");
+    }
 
     #[test]
     fn values_go_into_their_places() {

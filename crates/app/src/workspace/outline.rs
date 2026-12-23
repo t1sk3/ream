@@ -258,32 +258,20 @@ fn read(
     report
 }
 
-/// `12 of 3,456 words`
+/// `12 of 3,456 words`, with numbers as the language writes them.
 pub(super) fn describe(selected: Option<Count>, all: Count) -> String {
     let count = all.words;
-    let all = with_commas(count);
+    let all = ream_i18n::number(count as u64);
     match selected {
         Some(selected) => trn!(
             count,
             "{selected} of {all} word",
             "{selected} of {all} words",
-            selected = with_commas(selected.words),
+            selected = ream_i18n::number(selected.words as u64),
             all = all
         ),
         None => trn!(count, "{all} word", "{all} words", all = all),
     }
-}
-
-pub(super) fn with_commas(number: usize) -> String {
-    let digits = number.to_string();
-    let mut text = String::new();
-    for (index, digit) in digits.chars().enumerate() {
-        if index > 0 && (digits.len() - index).is_multiple_of(3) {
-            text.push(',');
-        }
-        text.push(digit);
-    }
-    text
 }
 
 /// How far to indent each heading. Levels that nobody uses take no space.

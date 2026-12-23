@@ -237,6 +237,11 @@ fn template(collector: &Collector) -> String {
          \n\
          #. The name of this language, in this language, such as Nederlands.\n\
          msgid \"English\"\n\
+         msgstr \"\"\n\
+         \n\
+         #. This number as your language writes it, such as 1.234,5 or 1 234,5.\n\
+         #. Ream writes every number the same way.\n\
+         msgid \"1,234.5\"\n\
          msgstr \"\"\n",
     );
     for text in &collector.order {

@@ -566,7 +566,7 @@ impl Preview {
                         let built = (!live).then(|| {
                             tr!(
                                 "Built in {seconds} s",
-                                seconds = format!("{:.1}", start.elapsed().as_secs_f32())
+                                seconds = ream_i18n::decimal(start.elapsed().as_secs_f64(), 1)
                             )
                         });
                         let parts = built.into_iter().chain(allowed.map(String::from));

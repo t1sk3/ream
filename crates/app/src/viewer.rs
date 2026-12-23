@@ -373,7 +373,10 @@ impl Viewer {
                 .child(
                     button(
                         "fit",
-                        format!("{:.0}%", self.zoom() * 100.),
+                        tr!(
+                            "{percent}%",
+                            percent = ream_i18n::decimal(f64::from(self.zoom()) * 100., 0)
+                        ),
                         tr!("Fit it into the window"),
                     )
                     .selected(self.zoom.is_none())
@@ -575,8 +578,8 @@ fn read_picture(path: &Path, kind: Kind, scale: f32, svg: &SvgRenderer) -> Resul
                 note: None,
                 info: tr!(
                     "Vector image, {width} × {height}",
-                    width = format!("{:.0}", width),
-                    height = format!("{:.0}", height)
+                    width = ream_i18n::decimal(f64::from(width), 0),
+                    height = ream_i18n::decimal(f64::from(height), 0)
                 ),
             })
         }
@@ -636,9 +639,15 @@ fn bounded(scale: f32, width: f32, height: f32) -> f32 {
 
 fn size_of(bytes: u64) -> String {
     match bytes {
-        0..1000 => format!("{bytes} bytes"),
-        1000..1_000_000 => format!("{:.0} KB", bytes as f64 / 1e3),
-        _ => format!("{:.1} MB", bytes as f64 / 1e6),
+        0..1000 => trn!(bytes, "{n} byte", "{n} bytes"),
+        1000..1_000_000 => tr!(
+            "{size} KB",
+            size = ream_i18n::decimal(bytes as f64 / 1e3, 0)
+        ),
+        _ => tr!(
+            "{size} MB",
+            size = ream_i18n::decimal(bytes as f64 / 1e6, 1)
+        ),
     }
 }
 

@@ -120,7 +120,7 @@ impl Workspace {
         Ok(tr!(
             "Sources added to {file}: {count}{known}",
             file = file,
-            count = added.count,
+            count = ream_i18n::number(added.count as u64),
             known = known
         ))
     }

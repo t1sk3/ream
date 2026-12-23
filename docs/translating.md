@@ -8,6 +8,7 @@ Ream is written in English, and every text of its interface can be translated. A
 2. Open it in a program for translations, such as [Poedit](https://poedit.net), which is free. Poedit asks for the language and fills in the header, including how your language makes plurals. Weblate and Lokalize work too, as do other programs for `.po` files.
 3. Translate as much as you like. What you leave empty shows in English.
 4. The first text, "English", is special: write the name of your language there, in your language, such as "Nederlands". The settings show that name.
+5. The second, "1,234.5", is special too: write that number as your language does, such as "1.234,5" or "1 234,5". Ream writes all numbers that way, in word counts, sizes and the like.
 
 To try it, build Ream (see the [README](../README.md)) and start it. It follows the language of the system. To choose another one, use *Language of Ream* in the settings, which appears as soon as there is a translation; it takes effect when Ream starts again.
 
@@ -37,7 +38,7 @@ Use `trn!` for texts with a number, so that each language can use its own plural
 let label = trn!(count, "{n} file", "{n} files");
 ```
 
-Use `tr_mark!` where a text cannot be translated yet, as in a constant, and `ream_i18n::text` where it is shown. Texts that go to another computer or to an AI agent stay in English.
+Use `tr_mark!` where a text cannot be translated yet, as in a constant, and `ream_i18n::text` where it is shown. Texts that go to another computer or to an AI agent stay in English. Numbers shown to the user go through `ream_i18n::number` or `ream_i18n::decimal`, and the `{n}` of `trn!` already does.
 
 After changing texts, run this to write the template anew:
 
