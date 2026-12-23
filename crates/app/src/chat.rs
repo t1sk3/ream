@@ -16,6 +16,7 @@ use gpui_kit::{
     Render, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled as _,
     Subscription, Task, WeakEntity, Window,
     assets::IconName,
+    base::input::{Escape, IndentInline, MoveDown, MoveUp},
     component::{
         ActiveTheme as _, Icon, Selectable as _, Sizable as _,
         button::{Button, ButtonVariants as _},
@@ -54,6 +55,7 @@ use crate::{
 };
 
 pub mod changes;
+mod mention;
 
 use changes::{Line, compare, render_changes};
 
@@ -183,6 +185,12 @@ pub struct Chat {
     hidden_focus: Option<PathBuf>,
     /// Files dragged onto the chat, for the next message.
     attached: Vec<PathBuf>,
+    /// The files listed after an `@`.
+    picking: Option<mention::Picking>,
+    /// The `@` whose list the user closed.
+    dismissed: Option<usize>,
+    /// Read once per `@`.
+    project_files: Option<Vec<PathBuf>>,
     _subscriptions: [Subscription; 3],
 }
 
@@ -203,8 +211,15 @@ impl Chat {
                 .placeholder(tr!("Ask or describe a change"))
         });
         let subscription = cx.subscribe_in(&input, window, |this, _, event, window, cx| {
-            if let InputEvent::PressEnter { shift: false, .. } = event {
-                this.send(window, cx);
+            match event {
+                // Enter takes a file from the list that `@` opened.
+                InputEvent::PressEnter { shift: false, .. } => {
+                    if !this.pick(None, window, cx) {
+                        this.send(window, cx);
+                    }
+                }
+                InputEvent::Change => this.look_for_mention(cx),
+                _ => {}
             }
         });
         // The open file and the selection show above the input.
@@ -245,6 +260,9 @@ impl Chat {
             answering: Task::ready(()),
             hidden_focus: None,
             attached: Vec::new(),
+            picking: None,
+            dismissed: None,
+            project_files: None,
             _subscriptions: [subscription, tools_changed, workspace_changed],
         }
     }
@@ -1595,6 +1613,7 @@ impl Chat {
                 .overflow_hidden(),
             )
             .children(self.render_context(cx))
+            .children(self.render_picker(cx))
             .child(Textarea::new(&self.input))
             .child(
                 div()
@@ -1667,6 +1686,27 @@ impl Render for Chat {
         div()
             .id("chat")
             .track_focus(&self.focus)
+            // While `@` lists files, these keys choose among them.
+            .capture_action(cx.listener(|this, _: &MoveUp, _, cx| {
+                if !this.move_pick(-1, cx) {
+                    cx.propagate();
+                }
+            }))
+            .capture_action(cx.listener(|this, _: &MoveDown, _, cx| {
+                if !this.move_pick(1, cx) {
+                    cx.propagate();
+                }
+            }))
+            .capture_action(cx.listener(|this, _: &IndentInline, window, cx| {
+                if !this.pick(None, window, cx) {
+                    cx.propagate();
+                }
+            }))
+            .capture_action(cx.listener(|this, _: &Escape, _, cx| {
+                if !this.dismiss_pick(cx) {
+                    cx.propagate();
+                }
+            }))
             .size_full()
             .when(can_write, |panel| {
                 panel
