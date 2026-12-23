@@ -17,6 +17,14 @@ msgstr "Nederlands"
 msgid "1,234.5"
 msgstr "1.234,5"
 
+#. {n} is the number.
+#: crates/app/src/chat/changes.rs
+#, ream-format
+msgid "{n} more line is not shown"
+msgid_plural "{n} more lines are not shown"
+msgstr[0] "Nog {n} regel wordt niet getoond"
+msgstr[1] "Nog {n} regels worden niet getoond"
+
 #: crates/app/src/chat.rs
 msgid "Ask or describe a change"
 msgstr "Vraag iets of beschrijf een wijziging"
@@ -89,7 +97,7 @@ msgstr "Er ging iets mis: {error}"
 msgid "Edited {name}"
 msgstr "{name} bewerkt"
 
-#: crates/app/src/chat.rs crates/app/src/tools.rs
+#: crates/app/src/chat.rs crates/app/src/tools.rs crates/app/src/workspace/table_creator.rs
 #, ream-format
 msgid "Not changed: {error}"
 msgstr "Niet gewijzigd: {error}"
@@ -236,7 +244,7 @@ msgstr "Geen resultaten"
 msgid "OK"
 msgstr "OK"
 
-#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/files.rs crates/app/src/workspace/printing.rs
+#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/files.rs crates/app/src/workspace/printing.rs crates/app/src/workspace/table_creator.rs
 msgid "Cancel"
 msgstr "Annuleren"
 
@@ -532,7 +540,7 @@ msgstr "Label of bron hernoemen…"
 msgid "Comment on Selection"
 msgstr "Opmerking bij selectie"
 
-#: crates/app/src/menus.rs
+#: crates/app/src/menus.rs crates/app/src/workspace/table_creator.rs
 msgid "Insert"
 msgstr "Invoegen"
 
@@ -1024,7 +1032,7 @@ msgstr "De rijen zijn niet even lang"
 msgid "It is too long for a LaTeX table"
 msgstr "Te lang voor een LaTeX-tabel"
 
-#: crates/app/src/table.rs
+#: crates/app/src/table.rs crates/app/src/workspace/table_creator.rs
 msgid "Open a document first"
 msgstr "Open eerst een document"
 
@@ -1907,7 +1915,7 @@ msgstr "Citaat uit Zotero invoegen"
 msgid "Asking Zotero…"
 msgstr "Zotero raadplegen…"
 
-#: crates/app/src/workspace/import.rs
+#: crates/app/src/workspace/import.rs crates/app/src/workspace/table_creator.rs
 #, ream-format
 msgid "Nothing imported: {error}"
 msgstr "Niets geïmporteerd: {error}"
@@ -1938,14 +1946,6 @@ msgstr "Symbool of formule invoegen"
 #, ream-format
 msgid "Your document needs the package {package}: {error}"
 msgstr "Je document heeft het pakket {package} nodig: {error}"
-
-#: crates/app/src/workspace/insert_code.rs
-msgid "Insert table"
-msgstr "Tabel invoegen"
-
-#: crates/app/src/workspace/insert_code.rs
-msgid "Size of the table. Change it with the arrow keys."
-msgstr "Grootte van de tabel. Wijzig die met de pijltjestoetsen."
 
 #: crates/app/src/workspace/insert_files.rs
 #, ream-format
@@ -2950,6 +2950,104 @@ msgstr[1] "Gefeliciteerd, Ream! Vandaag {n} jaar oud."
 #: crates/app/src/workspace/start.rs
 msgid "Introduction"
 msgstr "Inleiding"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Such as “Results of the survey”"
+msgstr "Zoals “Resultaten van de enquête”"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Such as tab:results"
+msgstr "Zoals tab:resultaten"
+
+#: crates/app/src/workspace/table_creator.rs
+#, ream-format
+msgid "Only {rows} rows and {columns} columns fit; larger tables are better kept in a data file"
+msgstr "Er passen maar {rows} rijen en {columns} kolommen in; grotere tabellen staan beter in een gegevensbestand"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Left"
+msgstr "Links"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Centred"
+msgstr "Midden"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Right"
+msgstr "Rechts"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Alignment of this column. Click to change it."
+msgstr "Uitlijning van deze kolom. Klik om die te wijzigen."
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Add row"
+msgstr "Rij toevoegen"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Remove row"
+msgstr "Rij verwijderen"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Add column"
+msgstr "Kolom toevoegen"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Remove column"
+msgstr "Kolom verwijderen"
+
+#. {n} is the number.
+#: crates/app/src/workspace/table_creator.rs
+#, ream-format
+msgid "{n} header row"
+msgid_plural "{n} header rows"
+msgstr[0] "{n} kopregel"
+msgstr[1] "{n} kopregels"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Import CSV…"
+msgstr "CSV importeren…"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Paste cells from a spreadsheet into a cell to fill the table from there."
+msgstr "Plak cellen uit een rekenblad in een cel om de tabel vanaf daar te vullen."
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Caption"
+msgstr "Bijschrift"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Label"
+msgstr "Label"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Tables can only go into LaTeX and Typst documents"
+msgstr "Tabellen kunnen alleen in LaTeX- en Typst-documenten"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Table"
+msgstr "Tabel"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Save the document first, so that the table has a place"
+msgstr "Sla het document eerst op, zodat de tabel een plek heeft"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Packages for the table"
+msgstr "Pakketten voor de tabel"
+
+#: crates/app/src/workspace/table_creator.rs
+#, ream-format
+msgid "The table needs packages that {file} does not load yet. Ream adds them so:"
+msgstr "De tabel heeft pakketten nodig die {file} nog niet laadt. Ream voegt ze zo toe:"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Not now"
+msgstr "Nu niet"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Add them"
+msgstr "Toevoegen"
 
 #: crates/app/src/workspace.rs crates/app/src/workspace/viewers.rs
 #, ream-format

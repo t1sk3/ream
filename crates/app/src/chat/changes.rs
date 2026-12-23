@@ -70,10 +70,11 @@ pub fn render_changes(
         .collect();
     let hidden = lines.len().saturating_sub(MAX_SHOWN);
     let hidden = (hidden > 0).then(|| {
-        div()
-            .px_2()
-            .text_color(theme.danger)
-            .child(format!("{hidden} more lines are not shown"))
+        div().px_2().text_color(theme.danger).child(trn!(
+            hidden,
+            "{n} more line is not shown",
+            "{n} more lines are not shown"
+        ))
     });
     div()
         .id(id)

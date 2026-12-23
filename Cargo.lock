@@ -10685,6 +10685,7 @@ dependencies = [
  "notify",
  "ream-agents",
  "ream-collab",
+ "ream-creators",
  "ream-i18n",
  "ream-language",
  "ream-node",

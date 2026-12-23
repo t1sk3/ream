@@ -1,0 +1,855 @@
+//! The table creator: a grid to type in, with header rows, alignment per
+//! column, a caption and a label, and a live preview of the code it
+//! writes. The table goes into a file of its own under `created/tables`,
+//! and the line that includes it goes where the caret is.
+
+use std::{
+    env, fs,
+    path::{Component, Path, PathBuf},
+    rc::Rc,
+    sync::Arc,
+    time::Duration,
+};
+
+use anyhow::{Context as _, Result, bail};
+use gpui_kit::{
+    App, AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement,
+    ParentElement as _, PathPromptOptions, Render, RenderImage, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
+    component::{
+        ActiveTheme as _, Disableable as _, Sizable as _, WindowExt as _,
+        button::{Button, ButtonVariants as _},
+        dialog::{DialogClose, DialogFooter},
+        input::{Input, InputEvent, InputState},
+    },
+    div, img,
+    prelude::FluentBuilder as _,
+    px,
+};
+use ream_creators::{
+    Creator as _, Language, imports,
+    table::{Align, Table},
+};
+use ream_typeset::{pdf::render_pages, typst::Compiler};
+
+use super::{Workspace, rename::ProjectText};
+use crate::{
+    chat::changes::{compare, render_changes},
+    languages::language_of,
+    preview::to_image,
+};
+
+/// Larger tables are better kept in a data file.
+const MAX_ROWS: usize = 100;
+const MAX_COLUMNS: usize = 20;
+/// Typing pauses this long before the preview follows.
+const PREVIEW_DELAY: Duration = Duration::from_millis(250);
+/// The folder for created tables, in the folder of the main file.
+const FOLDER: &str = "created/tables";
+
+pub(super) struct TableCreator {
+    cells: Vec<Vec<Entity<InputState>>>,
+    header_rows: usize,
+    align: Vec<Align>,
+    caption: Entity<InputState>,
+    label: Entity<InputState>,
+    preview: Option<Arc<RenderImage>>,
+    /// What the document's language cannot show.
+    lost: Vec<String>,
+    pub(super) problem: Option<SharedString>,
+    language: Language,
+    compiler: Option<Compiler>,
+    previewing: Option<Task<()>>,
+    subscriptions: Vec<Subscription>,
+}
+
+impl TableCreator {
+    fn new(table: &Table, language: Language, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let caption = text_input(
+            &table.caption,
+            tr!("Such as “Results of the survey”"),
+            window,
+            cx,
+        );
+        let label = text_input(&table.label, tr!("Such as tab:results"), window, cx);
+        let subscriptions = [&caption, &label]
+            .map(|input| {
+                cx.subscribe_in(input, window, |this, _, event: &InputEvent, _, cx| {
+                    if let InputEvent::Change = event {
+                        this.refresh(cx);
+                    }
+                })
+            })
+            .into();
+        let mut creator = Self {
+            cells: Vec::new(),
+            header_rows: table.header_rows,
+            align: table.align.clone(),
+            caption,
+            label,
+            preview: None,
+            lost: Vec::new(),
+            problem: None,
+            language,
+            compiler: None,
+            previewing: None,
+            subscriptions,
+        };
+        let columns = table.columns();
+        for row in &table.rows {
+            let row = (0..columns).map(|column| row.get(column).map_or("", String::as_str));
+            let row: Vec<_> = row.collect();
+            creator.push_row(&row, window, cx);
+        }
+        creator.refresh(cx);
+        creator
+    }
+
+    pub(super) fn table(&self, cx: &App) -> Table {
+        let rows = self.cells.iter().map(|row| {
+            let cells = row.iter().map(|it| it.read(cx).value().to_string());
+            cells.collect()
+        });
+        let rows = without_empty_ends(rows.collect());
+        let columns = rows.first().map_or(1, Vec::len);
+        let mut align = self.align.clone();
+        align.truncate(columns);
+        // Only what is not on the left needs saying.
+        while align.last() == Some(&Align::Left) {
+            align.pop();
+        }
+        Table {
+            rows,
+            header_rows: self.header_rows.min(self.cells.len()),
+            align,
+            caption: self.caption.read(cx).value().trim().to_owned(),
+            label: self.label.read(cx).value().trim().to_owned(),
+        }
+    }
+
+    fn columns(&self) -> usize {
+        self.cells.first().map_or(0, Vec::len)
+    }
+
+    fn push_row(&mut self, texts: &[&str], window: &mut Window, cx: &mut Context<Self>) {
+        let row: Vec<_> = texts
+            .iter()
+            .map(|text| self.cell(text, window, cx))
+            .collect();
+        self.cells.push(row);
+    }
+
+    fn cell(
+        &mut self,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<InputState> {
+        let input = cx.new(|cx| InputState::new(window, cx).default_value(text.to_owned()));
+        let subscription = cx.subscribe_in(
+            &input,
+            window,
+            |this, input, event: &InputEvent, window, cx| {
+                if let InputEvent::Change = event {
+                    this.typed(input, window, cx);
+                }
+            },
+        );
+        self.subscriptions.push(subscription);
+        input
+    }
+
+    /// Text with tabs or lines in it, as a spreadsheet copies its cells, is
+    /// spread over the cells from this one on.
+    fn typed(&mut self, input: &Entity<InputState>, window: &mut Window, cx: &mut Context<Self>) {
+        let value = input.read(cx).value().to_string();
+        if value.contains(['\t', '\n']) {
+            let place = self.cells.iter().enumerate().find_map(|(row, cells)| {
+                let column = cells.iter().position(|it| it == input)?;
+                Some((row, column))
+            });
+            if let Some((row, column)) = place {
+                let rows: Vec<Vec<String>> = value
+                    .trim_end_matches(['\n', '\r'])
+                    .split('\n')
+                    .map(|line| {
+                        line.trim_end_matches('\r')
+                            .split('\t')
+                            .map(str::to_owned)
+                            .collect()
+                    })
+                    .collect();
+                self.fill(row, column, &rows, window, cx);
+            }
+        }
+        self.refresh(cx);
+    }
+
+    /// Puts `rows` into the grid from `row` and `column` on, growing it.
+    fn fill(
+        &mut self,
+        row: usize,
+        column: usize,
+        rows: &[Vec<String>],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let height = (row + rows.len()).min(MAX_ROWS);
+        let width = rows.iter().map(|it| column + it.len()).max().unwrap_or(0);
+        self.resize(
+            height.max(self.cells.len()),
+            width.clamp(self.columns(), MAX_COLUMNS),
+            window,
+            cx,
+        );
+        let cut = rows.len() > height - row || width > MAX_COLUMNS;
+        for (offset, texts) in rows.iter().take(height - row).enumerate() {
+            for (index, text) in texts
+                .iter()
+                .enumerate()
+                .take(MAX_COLUMNS.saturating_sub(column))
+            {
+                let input = self.cells[row + offset][column + index].clone();
+                input.update(cx, |it, cx| {
+                    it.set_value(text.trim().to_owned(), window, cx)
+                });
+            }
+        }
+        self.problem = cut.then(|| {
+            tr!(
+                "Only {rows} rows and {columns} columns fit; larger tables are better kept in a data file",
+                rows = MAX_ROWS,
+                columns = MAX_COLUMNS
+            )
+            .into()
+        });
+    }
+
+    fn resize(&mut self, rows: usize, columns: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let (rows, columns) = (rows.clamp(1, MAX_ROWS), columns.clamp(1, MAX_COLUMNS));
+        self.cells.truncate(rows);
+        for index in 0..self.cells.len() {
+            self.cells[index].truncate(columns);
+            while self.cells[index].len() < columns {
+                let cell = self.cell("", window, cx);
+                self.cells[index].push(cell);
+            }
+        }
+        while self.cells.len() < rows {
+            self.push_row(&vec![""; columns], window, cx);
+        }
+        self.align.resize(columns, Align::Left);
+        self.refresh(cx);
+    }
+
+    fn cycle_align(&mut self, column: usize, cx: &mut Context<Self>) {
+        self.align
+            .resize(self.columns().max(column + 1), Align::Left);
+        self.align[column] = match self.align[column] {
+            Align::Left => Align::Center,
+            Align::Center => Align::Right,
+            Align::Right => Align::Left,
+        };
+        self.refresh(cx);
+    }
+
+    fn set_header_rows(&mut self, rows: usize, cx: &mut Context<Self>) {
+        self.header_rows = rows.min(self.cells.len());
+        self.refresh(cx);
+    }
+
+    fn import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let answer = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: None,
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(files))) = answer.await else {
+                return;
+            };
+            let Some(file) = files.into_iter().next() else {
+                return;
+            };
+            let read = fs::read(&file)
+                .map_err(anyhow::Error::from)
+                .and_then(|it| crate::table::Table::read(&it));
+            this.update_in(cx, |this, window, cx| match read {
+                Ok(table) => {
+                    let rows = table.cells();
+                    this.resize(1, 1, window, cx);
+                    this.cells[0][0].update(cx, |it, cx| it.set_value("", window, cx));
+                    this.fill(0, 0, &rows, window, cx);
+                    cx.notify();
+                }
+                Err(error) => {
+                    this.problem = Some(
+                        tr!(
+                            "Nothing imported: {error}",
+                            error = crate::problem::explain(&error)
+                        )
+                        .into(),
+                    );
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Follows the table with the preview, once typing pauses.
+    fn refresh(&mut self, cx: &mut Context<Self>) {
+        self.previewing = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(PREVIEW_DELAY).await;
+            this.update(cx, |this, cx| {
+                this.show_preview(cx);
+                cx.notify();
+            })
+            .ok();
+        }));
+        cx.notify();
+    }
+
+    /// The preview is always made from the Typst code, which is quick; the
+    /// LaTeX code says the same with the same lines.
+    fn show_preview(&mut self, cx: &mut Context<Self>) {
+        let table = self.table(cx);
+        self.lost = table.write(self.language).lost;
+        let code = table.write(Language::Typst).text;
+        let main = env::temp_dir().join("ream-table-preview.typ");
+        if self.compiler.is_none() {
+            self.compiler = Compiler::new(&env::temp_dir(), &main).ok();
+        }
+        let Some(compiler) = &mut self.compiler else {
+            return;
+        };
+        let page = "#set page(width: auto, height: auto, margin: 8pt)\n";
+        let output = compiler.compile(&[(main, format!("{page}{code}"))]);
+        let image = output
+            .pdf
+            .and_then(|pdf| render_pages(pdf, 2.0).ok())
+            .and_then(|pages| pages.into_iter().next());
+        if let Some(image) = image {
+            self.preview = Some(to_image(image));
+        }
+    }
+}
+
+fn text_input(
+    text: &str,
+    placeholder: &'static str,
+    window: &mut Window,
+    cx: &mut Context<TableCreator>,
+) -> Entity<InputState> {
+    cx.new(|cx| {
+        InputState::new(window, cx)
+            .placeholder(placeholder)
+            .default_value(text.to_owned())
+    })
+}
+
+impl Render for TableCreator {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        let (muted, warning, danger) = (theme.muted_foreground, theme.warning, theme.danger);
+        let header_background = theme.muted;
+        let (rows, columns) = (self.cells.len(), self.columns());
+
+        let aligns = (0..columns).map(|column| {
+            let label = match self.align.get(column).copied().unwrap_or_default() {
+                Align::Left => tr!("Left"),
+                Align::Center => tr!("Centred"),
+                Align::Right => tr!("Right"),
+            };
+            Button::new(("align", column))
+                .w(px(110.))
+                .xsmall()
+                .ghost()
+                .label(label)
+                .tooltip(tr!("Alignment of this column. Click to change it."))
+                .on_click(cx.listener(move |this, _, _, cx| this.cycle_align(column, cx)))
+        });
+        let aligns: Vec<_> = aligns.collect();
+        let grid = self.cells.iter().enumerate().map(|(index, row)| {
+            let is_header = index < self.header_rows;
+            let cells = row
+                .iter()
+                .map(|input| div().w(px(110.)).child(Input::new(input).small()));
+            div()
+                .flex()
+                .gap_1()
+                .when(is_header, |it| {
+                    it.bg(header_background).font_weight(FontWeight::SEMIBOLD)
+                })
+                .children(cells.collect::<Vec<_>>())
+        });
+
+        let buttons = div()
+            .flex()
+            .flex_wrap()
+            .gap_1()
+            .child(button(
+                "add-row",
+                tr!("Add row"),
+                rows < MAX_ROWS,
+                cx,
+                move |this, window, cx| this.resize(rows + 1, columns, window, cx),
+            ))
+            .child(button(
+                "remove-row",
+                tr!("Remove row"),
+                rows > 1,
+                cx,
+                move |this, window, cx| this.resize(rows - 1, columns, window, cx),
+            ))
+            .child(button(
+                "add-column",
+                tr!("Add column"),
+                columns < MAX_COLUMNS,
+                cx,
+                move |this, window, cx| this.resize(rows, columns + 1, window, cx),
+            ))
+            .child(button(
+                "remove-column",
+                tr!("Remove column"),
+                columns > 1,
+                cx,
+                move |this, window, cx| this.resize(rows, columns - 1, window, cx),
+            ))
+            .child(button(
+                "header",
+                trn!(self.header_rows, "{n} header row", "{n} header rows"),
+                true,
+                cx,
+                move |this, _, cx| {
+                    let next = (this.header_rows + 1) % 3;
+                    this.set_header_rows(next, cx)
+                },
+            ))
+            .child(button(
+                "import",
+                tr!("Import CSV…"),
+                true,
+                cx,
+                |this, window, cx| this.import(window, cx),
+            ));
+
+        let field = |name: &'static str, input: &Entity<InputState>| {
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(div().w(px(80.)).text_sm().child(name))
+                .child(div().flex_1().child(Input::new(input).small()))
+        };
+
+        div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(buttons)
+            .child(
+                div()
+                    .id("table-grid")
+                    .items_start()
+                    .max_h(px(320.))
+                    .overflow_scroll()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(div().flex().gap_1().children(aligns))
+                    .children(grid.collect::<Vec<_>>()),
+            )
+            .child(div().text_xs().text_color(muted).child(tr!(
+                "Paste cells from a spreadsheet into a cell to fill the table from there."
+            )))
+            .child(field(tr!("Caption"), &self.caption))
+            .child(field(tr!("Label"), &self.label))
+            .child(
+                div()
+                    .id("table-preview")
+                    .max_h(px(240.))
+                    .overflow_scroll()
+                    .flex()
+                    .justify_center()
+                    .p_2()
+                    .bg(gpui_kit::white())
+                    .rounded_md()
+                    .children(self.preview.clone().map(|it| img(it).max_w_full())),
+            )
+            .children(
+                self.lost
+                    .iter()
+                    .map(|it| div().text_sm().text_color(warning).child(it.clone())),
+            )
+            .children(
+                self.problem
+                    .clone()
+                    .map(|it| div().text_sm().text_color(danger).child(it)),
+            )
+    }
+}
+
+fn button(
+    id: &'static str,
+    label: impl Into<SharedString>,
+    is_enabled: bool,
+    cx: &mut Context<TableCreator>,
+    action: impl Fn(&mut TableCreator, &mut Window, &mut Context<TableCreator>) + 'static,
+) -> Button {
+    Button::new(id)
+        .small()
+        .outline()
+        .label(label)
+        .disabled(!is_enabled)
+        .on_click(cx.listener(move |this, _, window, cx| action(this, window, cx)))
+}
+
+impl Workspace {
+    pub(super) fn ask_for_table(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.may_write(cx) {
+            return;
+        }
+        let Some(document) = self.active_document() else {
+            return;
+        };
+        let Some(language) = creator_language(&document.read(cx).place()) else {
+            self.status = tr!("Tables can only go into LaTeX and Typst documents").into();
+            return cx.notify();
+        };
+        let creator = cx.new(|cx| TableCreator::new(&Table::new(3, 3), language, window, cx));
+        let workspace = cx.entity();
+        let save = {
+            let creator = creator.clone();
+            Rc::new(move |window: &mut Window, cx: &mut App| -> bool {
+                let table = creator.read(cx).table(cx);
+                let saved = workspace.update(cx, |it, cx| it.save_table(&table, window, cx));
+                if let Err(error) = &saved {
+                    creator.update(cx, |it, cx| {
+                        it.problem = Some(crate::problem::explain(error).into());
+                        cx.notify();
+                    });
+                }
+                saved.is_ok()
+            })
+        };
+        window.open_dialog(cx, move |dialog, _, _| {
+            let (save, on_enter) = (save.clone(), save.clone());
+            dialog
+                .title(tr!("Table"))
+                .w(px(760.))
+                .child(creator.clone())
+                .footer(
+                    DialogFooter::new()
+                        .child(DialogClose::new().trigger(|button| button.label(tr!("Cancel"))))
+                        .child(
+                            Button::new("insert-table")
+                                .flex_1()
+                                .primary()
+                                .label(tr!("Insert"))
+                                .on_click(move |_, window, cx| {
+                                    if save(window, cx) {
+                                        window.close_dialog(cx);
+                                    }
+                                }),
+                        ),
+                )
+                .on_ok(move |_, window, cx| on_enter(window, cx))
+        });
+    }
+
+    /// Writes the table to a file of its own, includes it where the caret
+    /// is, and offers the packages that it needs.
+    pub(super) fn save_table(
+        &mut self,
+        table: &Table,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
+        let Some(document) = self.active_document() else {
+            bail!(tr!("Open a document first"));
+        };
+        let document = document.read(cx);
+        let Some(language) = creator_language(&document.place()) else {
+            bail!(tr!("Tables can only go into LaTeX and Typst documents"));
+        };
+        let Some(path) = document.path().map(Path::to_path_buf) else {
+            bail!(tr!(
+                "Save the document first, so that the table has a place"
+            ));
+        };
+        let here = path.parent().context("no folder")?.to_path_buf();
+        let main = self
+            .main_file_of(document, cx)
+            .unwrap_or_else(|| path.clone());
+        let main_folder = main.parent().map_or(here.clone(), Path::to_path_buf);
+        let folder = main_folder.join(FOLDER);
+        let file = free_name(&folder, &name_of(table), language.ending());
+
+        let written = ream_creators::write(table, language, "../packages.typ")?;
+        fs::create_dir_all(&folder)?;
+        fs::write(&file, &written.text)?;
+
+        // LaTeX reads `\input` from the main file's folder, Typst from the file's own.
+        let line = match language {
+            Language::Latex => {
+                let relative = relative(&main_folder, &file.with_extension(""));
+                format!("\\input{{{relative}}}")
+            }
+            Language::Typst => format!("#include \"{}\"", relative(&here, &file)),
+        };
+        let workspace = cx.entity();
+        window.defer(cx, {
+            move |window, cx| {
+                workspace.update(cx, |it, cx| {
+                    it.insert_block(|_| line, window, cx);
+                    if language == Language::Latex {
+                        it.offer_packages(&main, &written.code.needs, window, cx);
+                    }
+                    it.scan_folder(cx);
+                })
+            }
+        });
+        Ok(())
+    }
+
+    /// Shows what the main file lacks of `needs` as a change to it, which is
+    /// made once accepted.
+    fn offer_packages(
+        &mut self,
+        main: &Path,
+        needs: &[ream_creators::Need],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((main_text, plan)) = self.packages_plan(main, needs, cx) else {
+            return;
+        };
+        if !plan.clashes.is_empty() {
+            self.status = plan.clashes.join("; ").into();
+            cx.notify();
+        }
+        if plan.is_empty() {
+            return;
+        }
+        let new = imports::latex::apply(&main_text.text, &plan);
+        let lines = compare(&main_text.text, &new);
+        let (main, needs) = (main.to_path_buf(), needs.to_vec());
+        let name = main
+            .file_name()
+            .map_or(String::new(), |it| it.to_string_lossy().into_owned());
+        let workspace = cx.entity();
+        let add = Rc::new(move |window: &mut Window, cx: &mut App| {
+            workspace.update(cx, |it, cx| {
+                // The text may have changed since, by the include line at least.
+                let Some((file, plan)) = it.packages_plan(&main, &needs, cx) else {
+                    return;
+                };
+                let new = imports::latex::apply(&file.text, &plan);
+                if let Err(error) = it.change_text(&file, &new, window, cx) {
+                    it.status = tr!(
+                        "Not changed: {error}",
+                        error = crate::problem::explain(&error)
+                    )
+                    .into();
+                }
+                // As when the table came, LaTeX builds again with the packages,
+                // once the document has the change.
+                let workspace = cx.entity();
+                window.defer(cx, move |_, cx| {
+                    workspace.update(cx, |it, cx| it.refresh_previews(true, |_| true, cx));
+                });
+                cx.notify();
+            });
+        });
+        window.open_dialog(cx, move |dialog, _, cx| {
+            let (add, on_enter) = (add.clone(), add.clone());
+            dialog
+                .title(tr!("Packages for the table"))
+                .w(px(560.))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_2()
+                        .child(div().text_sm().child(tr!(
+                            "The table needs packages that {file} does not load yet. Ream adds them so:",
+                            file = name.clone()
+                        )))
+                        .child(render_changes(("packages", 0), &lines, px(240.), cx)),
+                )
+                .footer(
+                    DialogFooter::new()
+                        .child(DialogClose::new().trigger(|button| button.label(tr!("Not now"))))
+                        .child(
+                            Button::new("add-packages")
+                                .primary()
+                                .label(tr!("Add them"))
+                                .on_click(move |_, window, cx| {
+                                    add(window, cx);
+                                    window.close_dialog(cx);
+                                }),
+                        ),
+                )
+                .on_ok(move |_, window, cx| {
+                    on_enter(window, cx);
+                    true
+                })
+        });
+    }
+}
+
+/// Rows and columns that are empty at the end are left over from the grid.
+fn without_empty_ends(mut rows: Vec<Vec<String>>) -> Vec<Vec<String>> {
+    let is_empty = |text: &String| text.trim().is_empty();
+    while rows.len() > 1 && rows.last().is_some_and(|row| row.iter().all(is_empty)) {
+        rows.pop();
+    }
+    let used = rows
+        .iter()
+        .map(|row| {
+            row.iter()
+                .rposition(|it| !is_empty(it))
+                .map_or(0, |it| it + 1)
+        })
+        .max()
+        .unwrap_or(0)
+        .max(1);
+    for row in &mut rows {
+        row.truncate(used);
+    }
+    rows
+}
+
+impl Workspace {
+    /// The main file as it is now, and what it lacks of `needs`.
+    fn packages_plan(
+        &self,
+        main: &Path,
+        needs: &[ream_creators::Need],
+        cx: &App,
+    ) -> Option<(ProjectText, imports::latex::Plan)> {
+        let texts = self.project_texts(cx);
+        let main_text = texts.iter().find(|it| it.path == main)?;
+        let folder = main.parent().unwrap_or(main).to_path_buf();
+        let read = |name: &str| {
+            let path = folder.join(name);
+            texts
+                .iter()
+                .find(|it| it.path == path)
+                .map(|it| it.text.clone())
+                .or_else(|| fs::read_to_string(&path).ok())
+        };
+        let plan = imports::latex::plan(&main_text.text, needs, &read);
+        Some((main_text.clone(), plan))
+    }
+}
+
+fn creator_language(path: &Path) -> Option<Language> {
+    match language_of(path) {
+        "latex" => Some(Language::Latex),
+        "typst" => Some(Language::Typst),
+        _ => None,
+    }
+}
+
+/// A file name from the label or the caption, such as `results`.
+fn name_of(table: &Table) -> String {
+    let label = table.label.rsplit(':').next().unwrap_or_default();
+    let source = if label.is_empty() {
+        table.caption.as_str()
+    } else {
+        label
+    };
+    let mut name = String::new();
+    for char in source.chars().flat_map(char::to_lowercase) {
+        if char.is_ascii_alphanumeric() {
+            name.push(char);
+        } else if !name.is_empty() && !name.ends_with('-') {
+            name.push('-');
+        }
+        if name.len() >= 30 {
+            break;
+        }
+    }
+    let name = name.trim_end_matches('-');
+    if name.is_empty() {
+        "table".to_owned()
+    } else {
+        name.to_owned()
+    }
+}
+
+/// `folder/name.ending`, or with a number if that is taken.
+fn free_name(folder: &Path, name: &str, ending: &str) -> PathBuf {
+    let mut path = folder.join(format!("{name}.{ending}"));
+    let mut number = 2;
+    while path.exists() {
+        path = folder.join(format!("{name}-{number}.{ending}"));
+        number += 1;
+    }
+    path
+}
+
+/// `to` as seen from `from`, with forward slashes, as both languages want.
+fn relative(from: &Path, to: &Path) -> String {
+    let from: Vec<_> = from.components().collect();
+    let to: Vec<_> = to.components().collect();
+    let common = from.iter().zip(&to).take_while(|(a, b)| a == b).count();
+    let up = from[common..]
+        .iter()
+        .filter(|it| matches!(it, Component::Normal(_)));
+    let parts = up.map(|_| "..".to_owned()).chain(
+        to[common..]
+            .iter()
+            .map(|it| it.as_os_str().to_string_lossy().into_owned()),
+    );
+    parts.collect::<Vec<_>>().join("/")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_come_from_the_label_or_the_caption() {
+        let mut table = Table::new(1, 1);
+        assert_eq!(name_of(&table), "table");
+        table.caption = "Results of the Survey, 2026".into();
+        assert_eq!(name_of(&table), "results-of-the-survey-2026");
+        table.label = "tab:main_results".into();
+        assert_eq!(name_of(&table), "main-results");
+    }
+
+    #[test]
+    fn empty_ends_are_left_out() {
+        let rows = |it: &[&[&str]]| -> Vec<Vec<String>> {
+            it.iter()
+                .map(|row| row.iter().map(|it| it.to_string()).collect())
+                .collect()
+        };
+        assert_eq!(
+            without_empty_ends(rows(&[&["a", "", ""], &["", "b", " "], &["", "", ""]])),
+            rows(&[&["a", ""], &["", "b"]])
+        );
+        assert_eq!(
+            without_empty_ends(rows(&[&["", ""], &["", ""]])),
+            rows(&[&[""]])
+        );
+    }
+
+    #[test]
+    fn paths_are_relative_with_forward_slashes() {
+        let root = Path::new("/project");
+        assert_eq!(
+            relative(root, &root.join("created/tables/a.tex")),
+            "created/tables/a.tex"
+        );
+        assert_eq!(
+            relative(&root.join("chapters"), &root.join("created/tables/a.typ")),
+            "../created/tables/a.typ"
+        );
+    }
+}
