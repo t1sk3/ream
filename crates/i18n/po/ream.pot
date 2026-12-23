@@ -414,7 +414,7 @@ msgstr ""
 msgid "Open Folder…"
 msgstr ""
 
-#: crates/app/src/menus.rs crates/app/src/workspace.rs
+#: crates/app/src/menus.rs crates/app/src/workspace.rs crates/app/src/workspace/table_creator.rs
 msgid "Save"
 msgstr ""
 
@@ -936,6 +936,10 @@ msgstr ""
 
 #: crates/app/src/shared_editor.rs
 msgid "Comment…"
+msgstr ""
+
+#: crates/app/src/shared_editor.rs crates/app/src/workspace.rs
+msgid "Edit table…"
 msgstr ""
 
 #: crates/app/src/shortcuts.rs
@@ -2954,6 +2958,10 @@ msgid "Introduction"
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
+msgid "Someone changed the code of this table by hand. Save again to replace those changes."
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
 msgid "Such as “Results of the survey”"
 msgstr ""
 
@@ -3024,6 +3032,11 @@ msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
 msgid "Tables can only go into LaTeX and Typst documents"
+msgstr ""
+
+#: crates/app/src/workspace.rs crates/app/src/workspace/table_creator.rs
+#, ream-format
+msgid "Cannot open {path}: {error}"
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
@@ -3158,11 +3171,6 @@ msgstr ""
 #: crates/app/src/workspace.rs
 #, ream-format
 msgid "No completion: {error}"
-msgstr ""
-
-#: crates/app/src/workspace.rs
-#, ream-format
-msgid "Cannot open {path}: {error}"
 msgstr ""
 
 #: crates/app/src/workspace.rs

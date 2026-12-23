@@ -49,6 +49,23 @@ impl Language {
     }
 }
 
+/// The folder of created files, in the folder of the main file.
+pub const FOLDER: &str = "created";
+
+/// The file that a line includes, as written: `\input{created/tables/a}`,
+/// `\include{…}` or `#include "…"`.
+pub fn included(line: &str) -> Option<&str> {
+    let line = line.trim();
+    for command in ["\\input{", "\\include{"] {
+        if let Some(rest) = line.find(command).map(|it| &line[it + command.len()..]) {
+            return rest.split_once('}').map(|it| it.0.trim());
+        }
+    }
+    let rest = &line[line.find("#include")? + "#include".len()..];
+    let rest = rest.trim_start().strip_prefix('"')?;
+    rest.split_once('"').map(|it| it.0)
+}
+
 /// What created code needs from outside of its own file.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "need", rename_all = "lowercase")]
@@ -94,4 +111,23 @@ pub trait Creator: Serialize + DeserializeOwned {
     fn name() -> &'static str;
 
     fn write(&self, language: Language) -> Code;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn included_files_are_found() {
+        assert_eq!(
+            included("  \\input{created/tables/a} % x"),
+            Some("created/tables/a")
+        );
+        assert_eq!(included("\\include{ chapter }"), Some("chapter"));
+        assert_eq!(
+            included("#include \"../created/tables/a.typ\""),
+            Some("../created/tables/a.typ")
+        );
+        assert_eq!(included("\\section{Input}"), None);
+    }
 }

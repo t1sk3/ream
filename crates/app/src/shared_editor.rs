@@ -31,7 +31,7 @@ use crate::{
     language_server::{LanguageFeatures, Offered},
     languages::bibtex,
     text_commands::{self, Change, Selection},
-    workspace::{AddComment, comment_color},
+    workspace::{AddComment, EditIncluded, comment_color, includes_created_table},
 };
 
 pub use mistakes::Findings;
@@ -1181,6 +1181,15 @@ impl Render for SharedEditor {
                         let found = this.and_then(|it| it.read(cx).mistakes.suggestions.clone());
                         let menu = add_suggestions(menu, found);
                         let menu = menu.menu(tr!("Comment…"), Box::new(AddComment)).separator();
+                        let (text, caret) = (state.value(), state.cursor());
+                        let start = text[..caret].rfind('\n').map_or(0, |it| it + 1);
+                        let end = text[caret..].find('\n').map_or(text.len(), |it| caret + it);
+                        let menu = if includes_created_table(&text[start..end]) {
+                            menu.menu(tr!("Edit table…"), Box::new(EditIncluded))
+                                .separator()
+                        } else {
+                            menu
+                        };
                         default_context_menu(menu, state.context_menu_capabilities())
                     })
                     .bordered(false)
