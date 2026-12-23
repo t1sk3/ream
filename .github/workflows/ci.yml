@@ -56,7 +56,7 @@ jobs:
           else
             echo "packaging=$(has '(^|/)Cargo\.(toml|lock)$|^rust-toolchain\.toml$|^packaging/|^scripts/linux-build-tools\.sh$|^\.github/')" >> "$GITHUB_OUTPUT"
           fi
-          echo "latex=$(has '^crates/(typeset|creators)/|^\.github/')" >> "$GITHUB_OUTPUT"
+          echo "latex=$(has '^crates/(typeset|creators|language)/|^\.github/')" >> "$GITHUB_OUTPUT"
 
   test:
     strategy:
