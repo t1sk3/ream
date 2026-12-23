@@ -11,12 +11,12 @@ use crate::access::Reachable as _;
 use anyhow::Result;
 use futures_util::StreamExt as _;
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, Entity, EventEmitter, ExternalPaths, FocusHandle,
-    Focusable, Image, ImageSource, InteractiveElement as _, IntoElement, ParentElement as _,
-    Render, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled as _,
-    Subscription, Task, WeakEntity, Window,
+    AnyElement, App, AppContext as _, ClipboardEntry, Context, Entity, EventEmitter, ExternalPaths,
+    FocusHandle, Focusable, Image, ImageFormat, ImageSource, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, Role, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled as _, Subscription, Task, WeakEntity, Window,
     assets::IconName,
-    base::input::{Escape, IndentInline, MoveDown, MoveUp},
+    base::input::{Escape, IndentInline, MoveDown, MoveUp, Paste},
     component::{
         ActiveTheme as _, Disableable as _, Icon, Selectable as _, Sizable as _,
         button::{Button, ButtonVariants as _},
@@ -200,6 +200,9 @@ pub struct Chat {
     hidden_focus: Option<PathBuf>,
     /// Files dragged onto the chat, for the next message.
     attached: Vec<PathBuf>,
+    /// Where pasted pictures are kept, while the chat is open: an agent may
+    /// read them again later in the conversation.
+    pasted: Option<tempfile::TempDir>,
     /// The files listed after an `@`.
     picking: Option<mention::Picking>,
     /// The `@` whose list the user closed.
@@ -300,6 +303,7 @@ impl Chat {
             answering: Task::ready(()),
             hidden_focus: None,
             attached: Vec::new(),
+            pasted: None,
             picking: None,
             dismissed: None,
             project_files: None,
@@ -677,6 +681,71 @@ impl Chat {
             }
         }));
         prompt
+    }
+
+    /// Pictures and files from the clipboard go with the next message, as if
+    /// dropped. Returns whether there were any; text is for the input.
+    fn paste_files(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(item) = cx.read_from_clipboard() else {
+            return false;
+        };
+        let entries = item.into_entries().collect::<Vec<_>>();
+        // File managers also give the names as text.
+        let files = entries.iter().find_map(|it| match it {
+            ClipboardEntry::ExternalPaths(files) => Some(files.paths().to_vec()),
+            _ => None,
+        });
+        if let Some(files) = files.filter(|it| !it.is_empty()) {
+            self.attach(&files, cx);
+            return true;
+        }
+        let has_text = |it: &ClipboardEntry| match it {
+            ClipboardEntry::String(text) => !text.text().is_empty(),
+            _ => false,
+        };
+        if entries.iter().any(has_text) {
+            return false;
+        }
+        let Some(image) = entries.into_iter().find_map(|it| match it {
+            ClipboardEntry::Image(image) => Some(image),
+            _ => None,
+        }) else {
+            return false;
+        };
+        let ending = match image.format() {
+            ImageFormat::Jpeg => "jpg",
+            ImageFormat::Webp => "webp",
+            ImageFormat::Gif => "gif",
+            ImageFormat::Svg => "svg",
+            ImageFormat::Bmp => "bmp",
+            ImageFormat::Tiff => "tiff",
+            _ => "png",
+        };
+        let folder = match &self.pasted {
+            Some(folder) => Ok(folder.path().to_path_buf()),
+            None => tempfile::Builder::new()
+                .prefix("ream-pasted-")
+                .tempdir()
+                .map(|it| self.pasted.insert(it).path().to_path_buf()),
+        };
+        let file = folder.and_then(|folder| {
+            let count = std::fs::read_dir(&folder)?.count();
+            let file = folder.join(format!("picture-{}.{ending}", count + 1));
+            std::fs::write(&file, image.bytes())?;
+            Ok(file)
+        });
+        match file {
+            Ok(file) => self.attach(&[file], cx),
+            Err(error) => {
+                self.problem = tr!(
+                    "Cannot paste the picture: {error}",
+                    error = crate::problem::explain(&error)
+                )
+                .into();
+                cx.notify();
+            }
+        }
+        true
     }
 
     /// Files dropped on the chat go with the next message.
@@ -1729,7 +1798,16 @@ impl Chat {
             )
             .children(self.render_context(cx))
             .children(self.render_picker(cx))
-            .child(Textarea::new(&self.input))
+            .child(
+                div()
+                    // Pictures and files from the clipboard are attached.
+                    .capture_action(cx.listener(|this, _: &Paste, _, cx| {
+                        if this.paste_files(cx) {
+                            cx.stop_propagation();
+                        }
+                    }))
+                    .child(Textarea::new(&self.input)),
+            )
             .child(
                 div()
                     .flex()

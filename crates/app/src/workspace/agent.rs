@@ -7,7 +7,7 @@ use std::{
 
 use gpui_kit::{App, AppContext as _, Context, Entity, Focusable as _, Task, Window};
 use image::{ExtendedColorType, ImageEncoder as _, codecs::png::PngEncoder};
-use ream_agents::tools::{Answer, LogKind, Look, Request, Sight};
+use ream_agents::tools::{Answer, LogKind, Look, MAX_TEXT_PAGES, Request, Sight};
 use ream_project::TextFile;
 
 use super::Workspace;
@@ -250,6 +250,59 @@ impl Workspace {
                         )
                         .map_err(|error| error.to_string())?;
                     Ok(Sight::Png(png))
+                })
+            }
+            Look::Text(from, count) => {
+                let Some(document) = preview.read(cx).document() else {
+                    return Task::ready(Err("The document has not been built yet".to_string()));
+                };
+                cx.background_spawn(async move {
+                    let pages = document.page_sizes().len();
+                    let first = from.max(1);
+                    if first > pages {
+                        return Err(format!("The PDF has {pages} pages"));
+                    }
+                    let last = first
+                        .saturating_add(count.clamp(1, MAX_TEXT_PAGES))
+                        .saturating_sub(1)
+                        .min(pages);
+                    let mut text = format!("The PDF has {pages} pages.");
+                    if last < pages {
+                        text += &format!(" These are {first} to {last}.");
+                    }
+                    for page in first..=last {
+                        let words = document.text(page - 1).unwrap_or_default();
+                        text += &format!("\n\n--- Page {page} ---\n{words}");
+                    }
+                    Ok(Sight::Text(text))
+                })
+            }
+            Look::PdfFile => {
+                let Some(pdf) = preview.read(cx).pdf.clone() else {
+                    return Task::ready(Err("The document has not been built yet".to_string()));
+                };
+                let name = preview.read(cx).main().with_extension("pdf");
+                let name = name.file_name().map(|it| it.to_os_string());
+                let name = name.unwrap_or_else(|| "document.pdf".into());
+                let folder = match &self.agent_files {
+                    Some(folder) => folder.path().to_path_buf(),
+                    None => match ream_typeset::scratch::new_folder("agent-") {
+                        Ok(folder) => self.agent_files.insert(folder).path().to_path_buf(),
+                        Err(error) => return Task::ready(Err(error.to_string())),
+                    },
+                };
+                let outdated = preview.read(cx).problems.iter().any(|it| it.is_error);
+                cx.background_spawn(async move {
+                    let file = folder.join(name);
+                    fs::write(&file, &*pdf).map_err(|error| error.to_string())?;
+                    let mut text = format!(
+                        "The PDF is at {}. It is a copy, made now: ask again after a change.",
+                        file.display()
+                    );
+                    if outdated {
+                        text += " It is from before the current errors.";
+                    }
+                    Ok(Sight::Text(text))
                 })
             }
             Look::Log(kind, part) => {

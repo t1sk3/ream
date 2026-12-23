@@ -31,6 +31,29 @@ fn renders_a_latex_pdf() {
 }
 
 #[test]
+fn the_text_of_a_page_can_be_read() {
+    let pdf = std::fs::read(fixtures().join("sample.pdf")).unwrap();
+    let document = ream_typeset::pdf::Document::open(std::sync::Arc::new(pdf)).unwrap();
+    let text = document.text(0).unwrap();
+    assert!(text.starts_with("Sample paper\n"), "{text}");
+    assert!(
+        text.contains("Ligatures fi ffl, accents é ü ø ł, dashes – —, and Small Caps."),
+        "{text}"
+    );
+    assert!(text.contains("One 1.0 2.5\nTwo 3.1 4.2"), "{text}");
+    assert!(document.text(1).is_none());
+
+    let output = compile("= A heading\n\nSome words in a row, and a second paragraph.\n\nThe end.");
+    let document =
+        ream_typeset::pdf::Document::open(std::sync::Arc::new(output.pdf.unwrap())).unwrap();
+    let text = document.text(0).unwrap();
+    assert_eq!(
+        text,
+        "A heading\nSome words in a row, and a second paragraph.\nThe end."
+    );
+}
+
+#[test]
 fn unreadable_pdfs_are_errors() {
     assert!(render_pages(b"not a pdf".to_vec(), 1.0).is_err());
 }

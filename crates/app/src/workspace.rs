@@ -222,6 +222,8 @@ pub struct Workspace {
     previews: HashMap<PathBuf, OpenPreview>,
     /// Of a document that is not open here, for an agent.
     agent_preview: Option<Entity<Preview>>,
+    /// Where agents get copies of the PDF, until Ream closes.
+    agent_files: Option<tempfile::TempDir>,
     /// By language and the folder they look after. `None` if not available.
     servers: HashMap<(&'static str, PathBuf), Option<Arc<Server>>>,
     /// Kept while hidden, so that an agent can go on working.
@@ -319,6 +321,7 @@ impl Workspace {
             fonts: FontDownloads::default(),
             previews: HashMap::new(),
             agent_preview: None,
+            agent_files: None,
             servers: HashMap::new(),
             chats: None,
             chat_is_shown: false,

@@ -67,7 +67,15 @@ pub enum Look {
     Page(usize),
     /// Read a part of a log of the last build.
     Log(LogKind, Part),
+    /// Read the text of so many pages, from one counted from 1.
+    Text(usize, usize),
+    /// Get the PDF as a file.
+    PdfFile,
 }
+
+/// Pages of text in one answer, at most.
+pub const MAX_TEXT_PAGES: usize = 50;
+const DEFAULT_TEXT_PAGES: usize = 10;
 
 /// Which lines of a log an agent wants. All of them could be too much for it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -292,6 +300,33 @@ fn respond(request: &Value, looks: &Requests) -> Option<Value> {
                 "annotations": { "readOnlyHint": true },
             },
             {
+                "name": "read_pdf_text",
+                "description": "Returns the text of pages of the PDF as it was last built, page \
+                    by page, with the number of pages. Formulas and pictures come out only in \
+                    part: use view_page to see them.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "file": file,
+                        "from_page": { "type": "integer", "minimum": 1, "default": 1 },
+                        "pages": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": MAX_TEXT_PAGES,
+                            "default": DEFAULT_TEXT_PAGES,
+                        },
+                    },
+                },
+                "annotations": { "readOnlyHint": true },
+            },
+            {
+                "name": "get_pdf_file",
+                "description": "Writes the PDF as it was last built to a file outside the \
+                    project and returns its path, to read it with your own tools.",
+                "inputSchema": { "type": "object", "properties": { "file": file } },
+                "annotations": { "readOnlyHint": true },
+            },
+            {
                 "name": "read_build_log",
                 "description": "Returns lines of a full log of the last build, with their \
                     numbers. Search for a text first if the log is long. Use it if \
@@ -332,6 +367,11 @@ fn respond(request: &Value, looks: &Requests) -> Option<Value> {
             let look = match parameters["name"].as_str()? {
                 "check_document" => Look::Check,
                 "view_page" => Look::Page(number("page", 1)),
+                "read_pdf_text" => Look::Text(
+                    number("from_page", 1),
+                    number("pages", DEFAULT_TEXT_PAGES as u64),
+                ),
+                "get_pdf_file" => Look::PdfFile,
                 "read_build_log" => {
                     let name = arguments["log"].as_str().unwrap_or_default();
                     let Some(kind) = LogKind::ALL.into_iter().find(|it| it.name() == name) else {
@@ -406,6 +446,8 @@ mod tests {
                     Look::Check => Ok(Sight::Text("fine".into())),
                     Look::Page(2) => Ok(Sight::Png(b"png".to_vec())),
                     Look::Page(_) => Err("no such page".into()),
+                    Look::Text(from, count) => Ok(Sight::Text(format!("{from} {count}"))),
+                    Look::PdfFile => Ok(Sight::Text("/a.pdf".into())),
                 };
                 answer.send(sight).ok();
             }
@@ -420,7 +462,7 @@ mod tests {
         );
         writeln!(stream, r#"{{ "method": "notifications/initialized" }}"#).unwrap();
         let tools = ask(&stream, &json!({ "id": 1, "method": "tools/list" }));
-        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 3);
+        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 5);
 
         let call = |name: &str, page: u64| {
             let parameters = json!({ "name": name, "arguments": { "page": page } });
@@ -430,6 +472,8 @@ mod tests {
         assert_eq!(call("check_document", 0)["content"][0]["text"], "fine");
         assert_eq!(call("view_page", 2)["content"][0]["data"], "cG5n");
         assert_eq!(call("view_page", 3)["isError"], true);
+        assert_eq!(call("read_pdf_text", 2)["content"][0]["text"], "1 10");
+        assert_eq!(call("get_pdf_file", 0)["content"][0]["text"], "/a.pdf");
         let log = |arguments: Value| {
             let parameters = json!({ "name": "read_build_log", "arguments": arguments });
             let request = json!({ "id": 4, "method": "tools/call", "params": parameters });

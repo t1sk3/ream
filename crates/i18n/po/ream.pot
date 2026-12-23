@@ -60,6 +60,11 @@ msgstr ""
 msgid "{name}, line {line}"
 msgstr ""
 
+#: crates/app/src/chat.rs crates/app/src/workspace/insert_files.rs
+#, ream-format
+msgid "Cannot paste the picture: {error}"
+msgstr ""
+
 #: crates/app/src/chat.rs
 msgid "The open file goes with the message, and what is selected in it"
 msgstr ""
@@ -2394,11 +2399,6 @@ msgstr ""
 
 #: crates/app/src/workspace/insert_files.rs
 msgid "Files can only go into LaTeX and Typst documents"
-msgstr ""
-
-#: crates/app/src/workspace/insert_files.rs
-#, ream-format
-msgid "Cannot paste the picture: {error}"
 msgstr ""
 
 #: crates/app/src/workspace/insert_files.rs

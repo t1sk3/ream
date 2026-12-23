@@ -180,13 +180,13 @@ Open a folder, then the robot button at the top right. "Get agents…" there, or
 
 An agent is a program that runs with your rights. Changes it makes through Ream are shown as a diff first; an agent that uses its own tools decides itself when to ask.
 
-Above the input, a chip names the file you have open and the line of the caret, or the lines you selected. Each message tells the agent about it, with the selected text, so "explain this" or "fix this paragraph" needs no file name. The × on the chip leaves the file out until you open another one. Drag files onto the chat, from the file list or from outside Ream, to send them along with the next message too. Or type `@` and a few letters of a file name in the input: choose a project file from the list with the arrow keys and Enter, or click it, and it goes along the same way. Escape closes the list and keeps the `@` as you typed it. Pictures (PNG, JPEG, GIF, WebP, up to 5 MB) are shown to agents that can look at them; other agents get the file to read.
+Above the input, a chip names the file you have open and the line of the caret, or the lines you selected. Each message tells the agent about it, with the selected text, so "explain this" or "fix this paragraph" needs no file name. The × on the chip leaves the file out until you open another one. Drag files onto the chat, from the file list or from outside Ream, to send them along with the next message too, or paste them, or a screenshot, into the input. Or type `@` and a few letters of a file name in the input: choose a project file from the list with the arrow keys and Enter, or click it, and it goes along the same way. Escape closes the list and keeps the `@` as you typed it. Pictures (PNG, JPEG, GIF, WebP, up to 5 MB) are shown to agents that can look at them; other agents get the file to read.
 
 Tick "Accept edits" below the input to let agents change ordinary project files without asking. Ream remembers this per project. Commands, hidden files such as those in `.git`, and files outside of the project still ask. Each such edit gets a note in the chat with "Undo", which takes it back also when the file is not open, unless the file changed since.
 
 The plus button above the chat starts another conversation beside the current one, and the robot button one with a different agent. They can work at the same time. The clock button lists earlier conversations about the project, if the agent keeps them.
 
-Ream also offers agents two tools of its own: one builds the open document and returns its errors, the other shows a finished page as a picture.
+Ream also offers agents tools of its own: one builds the open document and returns its errors, one shows a finished page as a picture, one reads the text of the finished PDF page by page, one gives them a copy of the PDF to open with their own tools, and one reads the logs of the build.
 
 ### Tables
 

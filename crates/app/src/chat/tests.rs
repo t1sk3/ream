@@ -391,6 +391,33 @@ async fn agent_sees_the_document(cx: &mut TestAppContext) {
     assert!(ask(None, Look::Page(0)).await.is_err());
     assert!(ask(None, Look::Page(3)).await.is_err());
 
+    // Its text, page by page, and the PDF itself.
+    let Ok(Sight::Text(text)) = ask(None, Look::Text(1, 10)).await else {
+        panic!("no text");
+    };
+    assert_eq!(
+        text,
+        "The PDF has 2 pages.\n\n--- Page 1 ---\nOne\n\n--- Page 2 ---\nTwo"
+    );
+    let Ok(Sight::Text(text)) = ask(None, Look::Text(2, 1)).await else {
+        panic!("no text");
+    };
+    assert!(text.ends_with("--- Page 2 ---\nTwo"), "{text}");
+    assert!(ask(None, Look::Text(3, 1)).await.is_err());
+    let Ok(Sight::Text(answer)) = ask(None, Look::PdfFile).await else {
+        panic!("no file");
+    };
+    let path = answer
+        .strip_prefix("The PDF is at ")
+        .and_then(|it| it.split(".pdf.").next())
+        .unwrap();
+    let copy = fs::read(format!("{path}.pdf")).unwrap();
+    assert!(copy.starts_with(b"%PDF"));
+    assert!(
+        !folder.path().join("main.pdf").exists(),
+        "not in the project"
+    );
+
     fs::write(&main, "Fine\n#missing").unwrap();
     let Ok(Sight::Text(report)) = ask(None, Look::Check).await else {
         panic!("no report");
@@ -830,4 +857,49 @@ fn pictures_are_shown_to_agents_that_see(cx: &mut TestAppContext) {
             "resource_link"
         ]
     );
+}
+
+#[gpui_kit::test]
+fn a_pasted_picture_goes_with_the_next_message(cx: &mut TestAppContext) {
+    use gpui_kit::{ClipboardItem, Image, ImageFormat};
+
+    let fixture = Fixture::new(cx);
+    fixture.send(
+        json!({ "id": 2, "result": { "stopReason": "end_turn" } }),
+        cx,
+    );
+    let png = vec![137, 80, 78, 71, 1, 2, 3];
+    cx.write_to_clipboard(ClipboardItem::new_image(&Image::from_bytes(
+        ImageFormat::Png,
+        png.clone(),
+    )));
+    fixture.update(cx, |chat, _, cx| {
+        chat.takes_images = true;
+        assert!(chat.paste_files(cx));
+    });
+    let attached = fixture.chat.read_with(cx, |chat, cx| {
+        assert_eq!(chat.input.read(cx).value(), "", "no text pasted");
+        chat.attached.clone()
+    });
+    assert_eq!(attached.len(), 1);
+    assert_eq!(fs::read(&attached[0]).unwrap(), png);
+
+    // Text is left to the input.
+    cx.write_to_clipboard(ClipboardItem::new_string("words".into()));
+    fixture.update(cx, |chat, window, cx| {
+        assert!(!chat.paste_files(cx));
+        assert_eq!(chat.attached.len(), 1);
+        chat.input
+            .update(cx, |input, cx| input.set_value("Look at this", window, cx));
+        chat.send(window, cx);
+    });
+    let prompt = fixture.receive()["params"]["prompt"].clone();
+    let image = prompt
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|it| it["type"] == "image")
+        .cloned()
+        .unwrap();
+    assert_eq!(image["mimeType"], "image/png");
 }
