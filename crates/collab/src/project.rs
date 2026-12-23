@@ -1095,12 +1095,23 @@ impl SharedProject {
     /// about to write it again.
     pub fn read_files(&mut self, open: &BTreeSet<FileId>) -> Result<Vec<Message>> {
         let mut messages = Vec::new();
+        // A folder that is gone, as on a disk taken out, says nothing about
+        // its files.
+        if !self.root.is_dir() {
+            return Ok(messages);
+        }
+        // Files that other programs renamed or deleted.
+        let mut missing = Vec::new();
         for (id, file) in &mut self.files {
             let place = self.root.join(&file.path);
+            let is_gone = || fs::symlink_metadata(&place).is_err();
             match &mut file.content {
                 Content::Text { unwritten, .. } if *unwritten || open.contains(id) => {}
                 Content::Text { text, .. } => {
                     let Ok((_, disk)) = TextFile::open(&place) else {
+                        if is_gone() {
+                            missing.push(*id);
+                        }
                         continue;
                     };
                     let before = text.version();
@@ -1113,6 +1124,11 @@ impl SharedProject {
                 }
                 Content::Binary { hash, stamp } => {
                     let now = stamp_of(&place);
+                    // Without a stamp it never was on disk here.
+                    if now.is_none() && stamp.is_some() && !open.contains(id) && is_gone() {
+                        missing.push(*id);
+                        continue;
+                    }
                     let is_same = now == *stamp && !now.is_some_and(is_recent);
                     if now.is_none() || is_same || now.is_some_and(|it| it.1 > MAX_FILE) {
                         continue;
@@ -1141,6 +1157,19 @@ impl SharedProject {
             let Some((content, bytes)) = read(&place)? else {
                 continue;
             };
+            // The same content under another name: renamed.
+            let renamed = missing.iter().position(|id| {
+                let file = &self.files[id];
+                is_same(&file.content, &content)
+            });
+            if let Some(at) = renamed {
+                let id = missing.remove(at);
+                if let Some(file) = self.files.get_mut(&id) {
+                    file.path.clone_from(&path);
+                }
+                messages.push(Message::Moved { id, path });
+                continue;
+            }
             let id = new_id()?;
             messages.push(match &content {
                 Content::Text { text, .. } => Message::Text {
@@ -1156,6 +1185,10 @@ impl SharedProject {
                 },
             });
             self.insert(id, path, content);
+        }
+        for id in missing {
+            self.files.remove(&id);
+            messages.push(Message::Removed { id });
         }
         Ok(messages)
     }
@@ -1449,6 +1482,39 @@ mod tests {
         ];
         assert_eq!(state, files(&expected));
         assert!(!trio.file(0, "parts").exists() && !trio.file(1, "parts").exists());
+    }
+
+    #[test]
+    fn renames_and_deletions_by_other_programs_are_passed_on() {
+        let mut trio = Trio::new(|folder| {
+            fs::write(folder.join("main.tex"), "main").unwrap();
+            fs::write(folder.join("old.tex"), "old").unwrap();
+            fs::write(folder.join("x.png"), "\0one").unwrap();
+            fs::write(folder.join("gone.tex"), "gone").unwrap();
+        });
+        // Another program, at a guest, renames a text and an image.
+        fs::rename(trio.file(1, "old.tex"), trio.file(1, "new.tex")).unwrap();
+        fs::rename(trio.file(1, "x.png"), trio.file(1, "y.png")).unwrap();
+        // And at the host one is deleted.
+        fs::remove_file(trio.file(0, "gone.tex")).unwrap();
+        trio.look(1);
+        trio.look(0);
+        assert!(
+            trio.to_host
+                .iter()
+                .any(|it| matches!(it.1, Message::Moved { .. }))
+        );
+        assert_eq!(
+            trio.settle(),
+            files(&[("main.tex", "main"), ("new.tex", "old"), ("y.png", "\0one")])
+        );
+        // A folder that is away takes nothing with it.
+        let folder = trio.file(2, "");
+        let away = folder.with_extension("away");
+        fs::rename(&folder, &away).unwrap();
+        trio.look(2);
+        fs::rename(&away, &folder).unwrap();
+        assert_eq!(trio.settle().len(), 3);
     }
 
     #[test]

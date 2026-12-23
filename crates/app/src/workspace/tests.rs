@@ -733,6 +733,43 @@ fn share(fixture: &Fixture, cx: &mut TestAppContext) -> Entity<Session> {
 }
 
 #[gpui_kit::test]
+fn changes_by_other_programs_reach_others_at_once(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.txt", "one"), ("b.txt", "two")], cx);
+    let session = share(&fixture, cx);
+    session.update(cx, |it, _| it.sent());
+    let folder = fixture.folder.path().canonicalize().unwrap();
+    let outside = |paths: Vec<PathBuf>, came_or_went, cx: &mut TestAppContext| {
+        let changes = watch::Changes {
+            paths,
+            came_or_went,
+        };
+        fixture.update(cx, |this, window, cx| {
+            this.take_outside_changes(changes, window, cx)
+        });
+        session.update(cx, |it, _| it.sent())
+    };
+
+    fs::write(folder.join("a.txt"), "one more").unwrap();
+    let sent = outside(vec![folder.join("a.txt")], false, cx);
+    assert!(
+        sent.iter().any(|it| matches!(it, Message::Update { .. })),
+        "{sent:?}"
+    );
+
+    fs::rename(folder.join("b.txt"), folder.join("c.txt")).unwrap();
+    let paths = vec![folder.join("b.txt"), folder.join("c.txt")];
+    let sent = outside(paths, true, cx);
+    assert!(
+        matches!(&sent[..], [Message::Moved { path, .. }] if path == "c.txt"),
+        "{sent:?}"
+    );
+
+    fs::remove_file(folder.join("c.txt")).unwrap();
+    let sent = outside(vec![folder.join("c.txt")], true, cx);
+    assert!(matches!(&sent[..], [Message::Removed { .. }]), "{sent:?}");
+}
+
+#[gpui_kit::test]
 fn the_host_ignores_what_viewers_change(cx: &mut TestAppContext) {
     let fixture = Fixture::new(&[("a.txt", "one")], cx);
     let session = share(&fixture, cx);
