@@ -35,8 +35,8 @@ use ream_agents::{
     Access, Agent, Command, Conversation, Entry, Event, Events, Refusal, Reply, access, installed,
     is_hidden,
     protocol::{
-        AuthMethod, AuthMethodId, ContentBlock, McpServer, PermissionOptionKind, PlanEntryStatus,
-        ReadTextFileRequest, ReadTextFileResponse, RequestPermissionOutcome,
+        AuthMethod, AuthMethodId, ContentBlock, ImageContent, McpServer, PermissionOptionKind,
+        PlanEntryStatus, ReadTextFileRequest, ReadTextFileResponse, RequestPermissionOutcome,
         RequestPermissionRequest, RequestPermissionResponse, ResourceLink,
         SelectedPermissionOutcome, SessionId, SessionInfo, SessionUpdate, StopReason, ToolCall,
         ToolCallContent, ToolCallId, ToolCallStatus, ToolKind, WriteTextFileRequest,
@@ -157,6 +157,8 @@ pub struct Chat {
     agent: Option<Agent>,
     login_methods: Vec<AuthMethod>,
     can_load: bool,
+    /// The agent can look at pictures sent with a message.
+    takes_images: bool,
     /// Earlier conversations, while the user chooses one.
     earlier: Option<Vec<SessionInfo>>,
     listing: Task<()>,
@@ -196,6 +198,29 @@ pub struct Chat {
 
 /// Longer selections are cut, so that one message cannot fill the agent.
 const MAX_SELECTED: usize = 20_000;
+
+/// Larger pictures go as a file to read; agents refuse or shrink them.
+const MAX_PICTURE: u64 = 5 << 20;
+
+/// A picture file as an image for the agent, with its address.
+fn picture(path: &Path) -> Option<ContentBlock> {
+    use base64::{Engine as _, prelude::BASE64_STANDARD};
+    let extension = path.extension()?.to_string_lossy().to_ascii_lowercase();
+    let mime = match extension.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        _ => return None,
+    };
+    if std::fs::metadata(path).ok()?.len() > MAX_PICTURE {
+        return None;
+    }
+    let data = BASE64_STANDARD.encode(std::fs::read(path).ok()?);
+    let address = url::Url::from_file_path(path).ok()?.to_string();
+    let image = ImageContent::new(data, mime).uri(address);
+    Some(ContentBlock::Image(image))
+}
 
 impl Chat {
     pub fn new(
@@ -242,6 +267,7 @@ impl Chat {
             agent: None,
             login_methods: Vec::new(),
             can_load: false,
+            takes_images: false,
             earlier: None,
             listing: Task::ready(()),
             tools: None,
@@ -365,6 +391,7 @@ impl Chat {
                     this.login_methods = hello.auth_methods;
                     let can = hello.agent_capabilities;
                     this.can_load = can.load_session && can.session_capabilities.list.is_some();
+                    this.takes_images = can.prompt_capabilities.image;
                     match std::mem::replace(&mut this.opening, Opening::Empty) {
                         Opening::Empty => this.open_session(window, cx),
                         Opening::Earlier(session) => this.load_session(session, window, cx),
@@ -622,7 +649,15 @@ impl Chat {
             };
             prompt.push(ContentBlock::from(about.as_str()));
         }
-        prompt.extend(attached.iter().filter_map(|it| link(it)));
+        // Pictures are shown to agents that can see them; others get the
+        // file to read, as for any file.
+        prompt.extend(attached.iter().filter_map(|path| {
+            let picture = self.takes_images.then(|| picture(path)).flatten();
+            match picture {
+                Some(picture) => Some(picture),
+                None => link(path),
+            }
+        }));
         prompt
     }
 

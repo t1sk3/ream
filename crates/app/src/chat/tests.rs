@@ -738,3 +738,58 @@ fn an_at_picks_a_project_file(cx: &mut TestAppContext) {
     let chapter = Path::new("chapters").join("one.tex");
     assert_eq!(names, ["a.txt", chapter.to_str().unwrap()]);
 }
+
+#[gpui_kit::test]
+fn pictures_are_shown_to_agents_that_see(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(cx);
+    let picture = fixture.folder.join("plot.png");
+    fs::write(&picture, [137, 80, 78, 71]).unwrap();
+    let large = fixture.folder.join("scan.jpg");
+    fs::write(&large, vec![0; (5 << 20) + 1]).unwrap();
+    let mut turn = 2;
+    let mut ask = |takes_images: bool, cx: &mut TestAppContext| {
+        fixture.send(
+            json!({ "id": turn, "result": { "stopReason": "end_turn" } }),
+            cx,
+        );
+        turn += 1;
+        fixture.update(cx, |chat, window, cx| {
+            chat.takes_images = takes_images;
+            chat.attach(&[picture.clone(), large.clone()], cx);
+            chat.input
+                .update(cx, |input, cx| input.set_value("Look", window, cx));
+            chat.send(window, cx);
+        });
+        let prompt = fixture.receive()["params"]["prompt"].clone();
+        let kinds: Vec<_> = prompt
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|it| it["type"].as_str().unwrap().to_string())
+            .collect();
+        (kinds, prompt)
+    };
+
+    let (kinds, prompt) = ask(true, cx);
+    assert_eq!(
+        kinds,
+        ["text", "resource_link", "text", "image", "resource_link"]
+    );
+    assert_eq!(prompt[3]["mimeType"], "image/png");
+    assert_eq!(prompt[3]["data"], "iVBORw==");
+    let address = url::Url::from_file_path(&picture).unwrap();
+    assert_eq!(prompt[3]["uri"], address.as_str());
+
+    // Agents that cannot see get the file, as for any other.
+    let (kinds, _) = ask(false, cx);
+    assert_eq!(
+        kinds,
+        [
+            "text",
+            "resource_link",
+            "text",
+            "resource_link",
+            "resource_link"
+        ]
+    );
+}
