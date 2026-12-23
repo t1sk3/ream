@@ -31,13 +31,13 @@ use gpui_kit::{
 };
 use ream_creators::{
     Creator as _, Language,
-    plot::{Data, Kind, LILAQ, Plot, Range, Series},
+    plot::{Data, Kind, LILAQ, LineStyle, Look, Mark, Plot, Range, Series},
 };
 use ream_typeset::{pdf::render_pages, typst::Compiler};
 
 use super::{
     Workspace,
-    created::{bottom, finishing, group},
+    created::{bottom, finishing, group, toolbar},
     table_creator::{ChangedByHand, creator_language, name_from, relative},
 };
 use crate::preview::to_image;
@@ -65,6 +65,8 @@ struct Row {
     to: Entity<InputState>,
     label: Entity<InputState>,
     bins: Entity<InputState>,
+    mark_size: Entity<InputState>,
+    line_width: Entity<InputState>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -219,7 +221,11 @@ impl PlotCreator {
         let to = input(&to, "10", window, cx);
         let label = input(&series.label, tr!("Name in the legend"), window, cx);
         let bins = input(&series.bins.to_string(), "10", window, cx);
-        let mut subscriptions: Vec<_> = [&formula, &from, &to, &label, &bins]
+        let size = |it: Option<f32>| it.map_or(String::new(), |it| it.to_string());
+        let mark_size = input(&size(series.look.mark_size), tr!("as usual"), window, cx);
+        let line_width = input(&size(series.look.line_width), tr!("as usual"), window, cx);
+        let fields = [&formula, &from, &to, &label, &bins, &mark_size, &line_width];
+        let mut subscriptions: Vec<_> = fields
             .into_iter()
             .map(|it| Self::follow(it, window, cx))
             .collect();
@@ -243,6 +249,8 @@ impl PlotCreator {
             to,
             label,
             bins,
+            mark_size,
+            line_width,
             _subscriptions: subscriptions,
         });
         self.ids.push(self.next_id);
@@ -318,6 +326,7 @@ impl PlotCreator {
                     label: String::new(),
                     color: None,
                     bins: 10,
+                    look: Default::default(),
                 };
                 if header && !single {
                     // Its columns name the axes, unless they have names.
@@ -359,6 +368,9 @@ impl PlotCreator {
                 if let Some(bins) = number(&row.bins) {
                     series.bins = (bins as u32).clamp(1, 500);
                 }
+                let size = |input| number(input).filter(|it| *it > 0.0).map(|it| it as f32);
+                series.look.mark_size = size(&row.mark_size);
+                series.look.line_width = size(&row.line_width);
                 if let Data::Formula {
                     formula, from, to, ..
                 } = &mut series.data
@@ -490,10 +502,11 @@ fn is_advanced(plot: &Plot) -> bool {
         || plot.x_range != Range::default()
         || plot.y_range != Range::default()
         || plot.size() != default.size()
-        || plot
-            .series
-            .iter()
-            .any(|it| it.color.is_some() || matches!(it.data, Data::File { error: Some(_), .. }))
+        || plot.series.iter().any(|it| {
+            it.color.is_some()
+                || it.look != Look::default()
+                || matches!(it.data, Data::File { error: Some(_), .. })
+        })
 }
 
 fn kind_name(kind: Kind) -> &'static str {
@@ -503,6 +516,39 @@ fn kind_name(kind: Kind) -> &'static str {
         Kind::Both => tr!("Line and points"),
         Kind::Bars => tr!("Bars"),
         Kind::Histogram => tr!("Histogram"),
+    }
+}
+
+fn mark_name(mark: Mark) -> &'static str {
+    match mark {
+        Mark::Circle => tr!("Circle"),
+        Mark::Square => tr!("Square"),
+        Mark::Triangle => tr!("Triangle"),
+        Mark::Diamond => tr!("Diamond"),
+        Mark::Cross => tr!("Cross"),
+        Mark::Plus => tr!("Plus"),
+        Mark::Star => tr!("Star"),
+    }
+}
+
+fn mark_icon(mark: Mark) -> IconName {
+    match mark {
+        Mark::Circle => IconName::Circle,
+        Mark::Square => IconName::Square,
+        Mark::Triangle => IconName::Triangle,
+        Mark::Diamond => IconName::Diamond,
+        Mark::Cross => IconName::X,
+        Mark::Plus => IconName::Plus,
+        Mark::Star => IconName::Star,
+    }
+}
+
+fn line_style_name(style: LineStyle) -> &'static str {
+    match style {
+        LineStyle::Solid => tr!("Solid"),
+        LineStyle::Dashed => tr!("Dashed"),
+        LineStyle::Dotted => tr!("Dotted"),
+        LineStyle::DashDotted => tr!("Dash-dot"),
     }
 }
 
@@ -653,6 +699,67 @@ impl PlotCreator {
                 })),
             );
         }
+        let has_marks = matches!(row.series.kind, Kind::Points | Kind::Both);
+        let has_line = matches!(row.series.kind, Kind::Line | Kind::Both);
+        let border = cx.theme().border;
+        let mut look = toolbar();
+        if self.advanced && has_marks {
+            let chosen = row.series.look.mark;
+            let marks = group(border)
+                .child(div().text_xs().text_color(muted).child(tr!("Marks")))
+                .children(Mark::ALL.into_iter().map(|mark| {
+                    Button::new(SharedString::from(format!("mark-{id}-{mark:?}")))
+                        .small()
+                        .ghost()
+                        .icon(mark_icon(mark))
+                        .tooltip(mark_name(mark))
+                        .selected(chosen == Some(mark))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let look = &mut this.rows[index].series.look;
+                            look.mark = (look.mark != Some(mark)).then_some(mark);
+                            this.refresh(cx);
+                        }))
+                }))
+                .child(div().text_xs().text_color(muted).child(tr!("size")))
+                .child(div().w(px(64.)).child(Input::new(&row.mark_size).small()))
+                .child(div().text_xs().text_color(muted).child("pt"));
+            look = look.child(marks);
+        }
+        if self.advanced && has_line {
+            let chosen = row.series.look.line_style;
+            let line = group(border)
+                .child(div().text_xs().text_color(muted).child(tr!("Line")))
+                .children(LineStyle::ALL.into_iter().map(|style| {
+                    small(
+                        SharedString::from(format!("line-{id}-{style:?}")),
+                        line_style_name(style),
+                    )
+                    .ghost()
+                    .selected(chosen == style)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.rows[index].series.look.line_style = style;
+                        this.refresh(cx);
+                    }))
+                }))
+                .child(div().text_xs().text_color(muted).child(tr!("thickness")))
+                .child(div().w(px(64.)).child(Input::new(&row.line_width).small()))
+                .child(div().text_xs().text_color(muted).child("pt"))
+                .child(
+                    small(SharedString::from(format!("smooth-{id}")), tr!("Smooth"))
+                        .icon(IconName::Spline)
+                        .ghost()
+                        .tooltip(tr!(
+                            "A curve through the points, rather than straight pieces"
+                        ))
+                        .selected(row.series.look.smooth)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let look = &mut this.rows[index].series.look;
+                            look.smooth = !look.smooth;
+                            this.refresh(cx);
+                        })),
+                );
+            look = look.child(line);
+        }
         div()
             .flex()
             .flex_col()
@@ -684,6 +791,7 @@ impl PlotCreator {
             )
             .child(data)
             .child(more)
+            .child(look)
     }
 }
 

@@ -1424,7 +1424,17 @@ impl Workspace {
                 let saved = result.is_ok();
                 this.report_save(result, cx);
                 if saved {
-                    if needs_place {
+                    let folder = document.read(cx).path().and_then(Path::parent);
+                    let folder = folder.map(Path::to_path_buf);
+                    if let Some(folder) = folder.filter(|_| needs_place && this.folder.is_none()) {
+                        // A first file, saved with no folder open: its folder
+                        // becomes the project, with this file in front.
+                        this.open_folder(folder, window, cx);
+                        let index = this.documents.iter().position(|it| it.document == document);
+                        if let Some(index) = index {
+                            this.activate(index, window, cx);
+                        }
+                    } else if needs_place {
                         this.attach_language_server(&document, cx);
                     }
                     this.ensure_preview_of(&document, window, cx);

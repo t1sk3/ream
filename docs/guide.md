@@ -34,7 +34,7 @@ Ream installed with `dnf`, `apt` or from the AUR is updated with the rest of the
 
 ## First steps
 
-Ream starts with its logo, a button for a new document and the projects you opened last. A project is a folder: open one with *File → Open Folder…*, or a single file with *File → Open File…*. Ream keeps the list of files on the left, the text in the middle and the document on the right.
+Ream starts with its logo, a button for a new document and the projects you opened last. A project is a folder: open one with *File → Open Folder…*, or a single file with *File → Open File…*. A new document saved while no folder is open makes its folder the project. Ream keeps the list of files on the left, the text in the middle and the document on the right.
 
 *File → New* opens a new Typst document; the first one on the start page shows what Ream can do. To start in LaTeX instead, choose *New documents: LaTeX* in the settings, or use *Or in LaTeX* on the start page or *File → New LaTeX Document*: it opens a short LaTeX document with a title and a first section. *File → New from Template…* makes a project in a new folder: a paper, a thesis, a letter or slides, in LaTeX or Typst. Typst documents follow your typing. LaTeX documents are built when you save, with Ctrl+S, and the build includes what you changed in other open files without saving them; a new one that has not been saved yet is built whenever you stop typing for a moment. With several files, Ream finds the main file by itself (see [Using Ream](#using-ream) if it picks the wrong one).
 
@@ -216,7 +216,7 @@ A formula goes between dollar signs, such as `$x^2$`, written as in the document
 
 *Insert → Plot…* starts with the formula `x^2`. Type another, such as `2x^2 + sin(x)`, and the range of x it is drawn over. Formulas know x, pi, e, the signs + - * / ^ and brackets, and the functions sin, cos, tan, asin, acos, atan, exp, ln, log (base 10), sqrt and abs; angles are in radians. "Add data from a file…" plots the first two columns of a CSV file, or counts the values of its only column; the buttons below choose other columns. If the first row names the columns, they name the axes. Each series is drawn as a line, points, both, bars, or a histogram, and gets a name in the legend if you give it one. The title and the names of the axes take formulas between dollar signs.
 
-"More options" adds logarithmic axes, the range of each axis, the size of the plot, a colour per series, error bars from a column, and the code beside the preview. LaTeX draws the plot with pgfplots, Typst with the package Lilaq. Data files are read when the document compiles, so the plot follows when they change, also without Ream. "Insert" writes the plot to `created/plots`, as for tables, and "Edit plot…" opens it again.
+"More options" adds logarithmic axes, the range of each axis, the size of the plot, a colour per series, the look of its marks (a circle, square, triangle, diamond, cross, plus or star, and their size) and of its line (solid, dashed, dotted or dash-dot, its thickness, and whether it curves smoothly through the points), error bars from a column, and the code beside the preview. LaTeX draws the plot with pgfplots, Typst with the package Lilaq. Data files are read when the document compiles, so the plot follows when they change, also without Ream. "Insert" writes the plot to `created/plots`, as for tables, and "Edit plot…" opens it again.
 
 ### Equations
 

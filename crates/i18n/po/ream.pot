@@ -1659,7 +1659,7 @@ msgstr ""
 msgid "Rounded"
 msgstr ""
 
-#: crates/app/src/workspace/diagram_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs
 msgid "Circle"
 msgstr ""
 
@@ -1667,7 +1667,7 @@ msgstr ""
 msgid "Ellipse"
 msgstr ""
 
-#: crates/app/src/workspace/diagram_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs
 msgid "Diamond"
 msgstr ""
 
@@ -1703,15 +1703,15 @@ msgstr ""
 msgid "No arrowheads"
 msgstr ""
 
-#: crates/app/src/workspace/diagram_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs
 msgid "Solid"
 msgstr ""
 
-#: crates/app/src/workspace/diagram_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs
 msgid "Dashed"
 msgstr ""
 
-#: crates/app/src/workspace/diagram_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs
 msgid "Dotted"
 msgstr ""
 
@@ -2829,6 +2829,10 @@ msgid "Name in the legend"
 msgstr ""
 
 #: crates/app/src/workspace/plot_creator.rs
+msgid "as usual"
+msgstr ""
+
+#: crates/app/src/workspace/plot_creator.rs
 #, ream-format
 msgid "Column {n}"
 msgstr ""
@@ -2851,6 +2855,30 @@ msgstr ""
 
 #: crates/app/src/workspace/plot_creator.rs
 msgid "Histogram"
+msgstr ""
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Square"
+msgstr ""
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Triangle"
+msgstr ""
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Cross"
+msgstr ""
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Plus"
+msgstr ""
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Star"
+msgstr ""
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Dash-dot"
 msgstr ""
 
 #: crates/app/src/workspace/plot_creator.rs
@@ -2879,6 +2907,26 @@ msgstr ""
 
 #: crates/app/src/workspace/plot_creator.rs
 msgid "Any colour"
+msgstr ""
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Marks"
+msgstr ""
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "size"
+msgstr ""
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "thickness"
+msgstr ""
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Smooth"
+msgstr ""
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "A curve through the points, rather than straight pieces"
 msgstr ""
 
 #: crates/app/src/workspace/plot_creator.rs

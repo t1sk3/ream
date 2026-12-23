@@ -3629,9 +3629,40 @@ fn a_new_document_without_a_folder_saves_its_diagram_beside_it(cx: &mut TestAppC
         assert_eq!(document.path(), Some(target.as_path()));
         assert!(!document.is_dirty());
         assert_eq!(this.status.as_ref(), "Saved");
+        // Its folder opens as the project.
+        assert_eq!(this.folder.as_deref(), Some(folder.as_path()));
     });
     let saved = fs::read_to_string(&target).unwrap();
     assert!(saved.contains("#include \"created/diagrams/"), "{saved}");
     assert!(!saved.contains("ream:"), "{saved}");
     assert!(folder.join("created/packages.typ").exists());
+}
+
+#[gpui_kit::test]
+fn a_plot_keeps_the_look_of_its_series(cx: &mut TestAppContext) {
+    use ream_creators::plot::{Kind, LineStyle, Look, Mark, Plot, Series};
+
+    let fixture = Fixture::new(&[], cx);
+    let look = Look {
+        mark: Some(Mark::Triangle),
+        mark_size: Some(7.5),
+        line_width: Some(2.0),
+        line_style: LineStyle::Dotted,
+        smooth: true,
+    };
+    let plot = Plot {
+        series: vec![Series {
+            kind: Kind::Both,
+            look: look.clone(),
+            ..Series::formula("x^2", 0.0, 1.0)
+        }],
+        ..Plot::default()
+    };
+    let again = fixture.update(cx, |_, window, cx| {
+        let creator = cx.new(|cx| {
+            super::plot_creator::PlotCreator::new(&plot, ream_creators::Language::Typst, window, cx)
+        });
+        creator.read(cx).plot(cx)
+    });
+    assert_eq!(again.series[0].look, look);
 }

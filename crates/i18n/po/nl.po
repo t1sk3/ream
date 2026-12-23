@@ -1657,7 +1657,7 @@ msgstr "Rechthoek"
 msgid "Rounded"
 msgstr "Afgerond"
 
-#: crates/app/src/workspace/diagram_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs
 msgid "Circle"
 msgstr "Cirkel"
 
@@ -1665,7 +1665,7 @@ msgstr "Cirkel"
 msgid "Ellipse"
 msgstr "Ellips"
 
-#: crates/app/src/workspace/diagram_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs
 msgid "Diamond"
 msgstr "Ruit"
 
@@ -1701,15 +1701,15 @@ msgstr "Pijlen aan beide kanten"
 msgid "No arrowheads"
 msgstr "Geen pijlpunten"
 
-#: crates/app/src/workspace/diagram_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs
 msgid "Solid"
 msgstr "Doorgetrokken"
 
-#: crates/app/src/workspace/diagram_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs
 msgid "Dashed"
 msgstr "Gestreept"
 
-#: crates/app/src/workspace/diagram_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs
 msgid "Dotted"
 msgstr "Gestippeld"
 
@@ -2827,6 +2827,10 @@ msgid "Name in the legend"
 msgstr "Naam in de legenda"
 
 #: crates/app/src/workspace/plot_creator.rs
+msgid "as usual"
+msgstr "zoals gewoonlijk"
+
+#: crates/app/src/workspace/plot_creator.rs
 #, ream-format
 msgid "Column {n}"
 msgstr "Kolom {n}"
@@ -2850,6 +2854,30 @@ msgstr "Staven"
 #: crates/app/src/workspace/plot_creator.rs
 msgid "Histogram"
 msgstr "Histogram"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Square"
+msgstr "Vierkant"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Triangle"
+msgstr "Driehoek"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Cross"
+msgstr "Kruis"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Plus"
+msgstr "Plus"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Star"
+msgstr "Ster"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Dash-dot"
+msgstr "Streep-stip"
 
 #: crates/app/src/workspace/plot_creator.rs
 msgid "from x ="
@@ -2878,6 +2906,26 @@ msgstr "Klassen"
 #: crates/app/src/workspace/plot_creator.rs
 msgid "Any colour"
 msgstr "Elke kleur"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Marks"
+msgstr "Markeringen"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "size"
+msgstr "grootte"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "thickness"
+msgstr "dikte"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Smooth"
+msgstr "Vloeiend"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "A curve through the points, rather than straight pieces"
+msgstr "Een vloeiende lijn door de punten, in plaats van rechte stukken"
 
 #: crates/app/src/workspace/plot_creator.rs
 msgid "Add formula"
