@@ -10,7 +10,7 @@ Ream is written in English, and every text of its interface can be translated. A
 4. The first text, "English", is special: write the name of your language there, in your language, such as "Nederlands". The settings show that name.
 5. The second, "1,234.5", is special too: write that number as your language does, such as "1.234,5" or "1 234,5". Ream writes all numbers that way, in word counts, sizes and the like.
 
-To try it, build Ream (see the [README](../README.md)) and start it. It follows the language of the system. To choose another one, use *Language of Ream* in the settings, which appears as soon as there is a translation; it takes effect when Ream starts again.
+To try it, build Ream (see the [README](../README.md)) and start it. It follows the language of the system. To choose another one, use *Language of Ream* in the settings, which appears as soon as there is a translation; menus and windows change at once.
 
 ## Places and plurals
 

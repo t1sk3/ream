@@ -2050,6 +2050,7 @@ impl Workspace {
             autosave: settings.autosave,
             dim_pages: settings.dim_pages,
             appearance: settings.appearance,
+            language: ream_i18n::language(),
         };
         if self.menu_state.as_ref() == Some(&state) {
             return;
