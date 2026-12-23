@@ -142,8 +142,9 @@ impl Workspace {
             let code = written.text.trim_end().to_owned();
             (code, document.place(), written.code.needs)
         } else {
+            let path = document.path().context("no file")?;
             let (file, line, written) =
-                self.write_created(document, folder, name, model, with_paths, cx)?;
+                self.write_created(path, &main, folder, name, model, with_paths, cx)?;
             (line, file, written.code.needs)
         };
         let workspace = cx.entity();
@@ -159,23 +160,21 @@ impl Workspace {
         Ok(file)
     }
 
-    /// Writes `model` to a file of its own for `document`, which has one,
-    /// and gives that file and the line that includes it.
+    /// Writes `model` to a file of its own for the document at `path`, whose
+    /// main file is `main`, and gives that file and the line that includes it.
+    #[allow(clippy::too_many_arguments)]
     fn write_created<T: Creator>(
         &self,
-        document: &Document,
+        path: &Path,
+        main: &Path,
         folder: &str,
         name: &str,
         model: &T,
         with_paths: impl FnOnce(&T, &Path) -> T,
         cx: &App,
     ) -> Result<(PathBuf, String, ream_creators::Written)> {
-        let language = creator_language(&document.place()).context("not a document")?;
-        let path = document.path().context("no file")?.to_path_buf();
+        let language = creator_language(path).context("not a document")?;
         let here = path.parent().context("no folder")?.to_path_buf();
-        let main = self
-            .main_file_of(document, cx)
-            .unwrap_or_else(|| path.clone());
         let main_folder = main.parent().map_or(here.clone(), Path::to_path_buf);
         let folder = main_folder.join(folder);
         let file = free_name(&folder, name, language.ending());
@@ -200,10 +199,13 @@ impl Workspace {
     }
 
     /// Moves what the creators put into `document` while it had no file to
-    /// files of their own, now that it has one.
+    /// files of their own, for the file at `path` that it is about to get.
+    /// Before it gets it: the editor's colours start anew with the file's
+    /// language, and an edit at that moment would leave them out.
     pub(super) fn move_out_created(
         &mut self,
         document: &Entity<Document>,
+        path: &Path,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -213,12 +215,12 @@ impl Workspace {
         let mut problems = Vec::new();
         for block in ream_creators::inline_blocks(&text).into_iter().rev() {
             let line = ream_creators::open_inline(&text[block.clone()]).and_then(|opened| {
-                let document = document.read(cx);
                 let line = if opened.kind == Table::KIND {
                     let table = opened.model::<Table>()?;
                     let name = super::table_creator::name_of(&table);
                     let made = self.write_created(
-                        document,
+                        path,
+                        path,
                         super::table_creator::FOLDER,
                         &name,
                         &table,
@@ -230,7 +232,8 @@ impl Workspace {
                     let diagram = opened.model::<Diagram>()?;
                     let name = name_from(&diagram.label, &diagram.caption, "diagram");
                     let made = self.write_created(
-                        document,
+                        path,
+                        path,
                         super::diagram_creator::FOLDER,
                         &name,
                         &diagram,
@@ -242,7 +245,8 @@ impl Workspace {
                     let plot = opened.model::<Plot>()?;
                     let name = name_from(&plot.label, &plot.caption, "plot");
                     let made = self.write_created(
-                        document,
+                        path,
+                        path,
                         super::plot_creator::FOLDER,
                         &name,
                         &plot,

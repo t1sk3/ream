@@ -3603,3 +3603,35 @@ fn a_new_typst_document_takes_a_diagram_with_its_import(cx: &mut TestAppContext)
     let packages = fixture.disk("created/packages.typ");
     assert!(packages.contains("@preview/fletcher:"), "{packages}");
 }
+
+#[gpui_kit::test]
+fn a_new_document_without_a_folder_saves_its_diagram_beside_it(cx: &mut TestAppContext) {
+    use ream_creators::diagram::Start;
+
+    let fixture = Fixture::new(&[], cx);
+    fixture.update(cx, |this, _, _| this.folder = None);
+    fixture.update(cx, |this, window, cx| this.new_document(window, cx));
+    let diagram = Start::Flowchart.diagram();
+    fixture
+        .update(cx, |this, window, cx| {
+            this.save_diagram(&diagram, window, cx)
+        })
+        .unwrap();
+    cx.run_until_parked();
+    let folder = fixture.folder.path().canonicalize().unwrap().join("sub");
+    fs::create_dir_all(&folder).unwrap();
+    let target = folder.join("notes.typ");
+    cx.simulate_keystrokes(fixture.window, "secondary-s");
+    cx.simulate_new_path_selection(|_| Some(target.clone()));
+    cx.run_until_parked();
+    fixture.update(cx, |this, _, cx| {
+        let document = this.active_document().unwrap().read(cx);
+        assert_eq!(document.path(), Some(target.as_path()));
+        assert!(!document.is_dirty());
+        assert_eq!(this.status.as_ref(), "Saved");
+    });
+    let saved = fs::read_to_string(&target).unwrap();
+    assert!(saved.contains("#include \"created/diagrams/"), "{saved}");
+    assert!(!saved.contains("ream:"), "{saved}");
+    assert!(folder.join("created/packages.typ").exists());
+}
