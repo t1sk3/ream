@@ -536,12 +536,18 @@ fn untitled_files_are_separate(cx: &mut TestAppContext) {
     save_as("a.typ", cx);
     assert_eq!(this.disk("a.typ"), "a");
     save_as("b.typ", cx);
-    assert_eq!(this.disk("b.typ"), "#two");
+    assert_eq!(
+        this.disk("b.typ"),
+        format!("{}#two", super::start::typst_document())
+    );
     save_as("c.typ", cx);
     this.type_text("3", cx);
     cx.simulate_keystrokes(this.window, "secondary-s");
     cx.run_until_parked();
-    assert_eq!(this.disk("b.typ"), "#two");
+    assert_eq!(
+        this.disk("b.typ"),
+        format!("{}#two", super::start::typst_document())
+    );
     assert!(this.disk("c.typ").contains('3'));
 }
 
@@ -1420,9 +1426,12 @@ fn the_start_page_leads_to_a_document(cx: &mut TestAppContext) {
         this.new_document(window, cx);
         assert!(!this.is_start_page());
         let text = |this: &Workspace, cx: &App| this.active_document().unwrap().read(cx).text(cx);
-        assert_eq!(text(this, cx), WELCOME);
+        assert_eq!(
+            text(this, cx),
+            format!("{}{WELCOME}", super::start::typst_document())
+        );
         this.new_document(window, cx);
-        assert_eq!(text(this, cx), "");
+        assert_eq!(text(this, cx), super::start::typst_document());
     });
 }
 
@@ -2805,7 +2814,7 @@ fn new_documents_can_start_in_latex(cx: &mut TestAppContext) {
     fixture.update(cx, |this, window, cx| this.new_document(window, cx));
     let (place, text, _) = newest(cx);
     assert_eq!(place.extension().unwrap(), "typ");
-    assert!(text.starts_with("= Welcome"));
+    assert!(text.contains("\n= Welcome"), "{text}");
 
     cx.update(|cx| {
         Settings::update(cx, |it| {
@@ -2816,7 +2825,7 @@ fn new_documents_can_start_in_latex(cx: &mut TestAppContext) {
     fixture.update(cx, |this, window, cx| this.new_document(window, cx));
     let (place, text, live) = newest(cx);
     assert_eq!(place.extension().unwrap(), "tex");
-    assert!(text.starts_with("\\documentclass{article}"));
+    assert!(text.starts_with("\\documentclass[a4paper]{article}"));
     assert!(text.contains("\\author{Ada}"));
     // It cannot be saved first, so it builds while typing.
     assert_eq!(live, Some(true));
@@ -3596,7 +3605,7 @@ fn a_new_typst_document_takes_a_diagram_with_its_import(cx: &mut TestAppContext)
     cx.run_until_parked();
     let saved = fixture.disk("notes.typ");
     assert!(
-        saved.starts_with("= Notes\n#include \"created/diagrams/"),
+        saved.contains("\n= Notes\n#include \"created/diagrams/"),
         "{saved}"
     );
     assert!(!saved.contains("fletcher"), "{saved}");
@@ -3665,4 +3674,109 @@ fn a_plot_keeps_the_look_of_its_series(cx: &mut TestAppContext) {
         creator.read(cx).plot(cx)
     });
     assert_eq!(again.series[0].look, look);
+}
+
+#[gpui_kit::test]
+fn a_figure_is_drawn_on_and_cropped_by_hand(cx: &mut TestAppContext) {
+    use gpui_kit::{Modifiers, MouseButton, VisualTestContext, point, px};
+    use ream_creators::{
+        Language,
+        figure::{Figure, Mark},
+    };
+
+    let fixture = Fixture::new(&[("main.typ", "= Notes\n")], cx);
+    let picture = fixture
+        .folder
+        .path()
+        .canonicalize()
+        .unwrap()
+        .join("site.png");
+    fs::copy(
+        concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../creators/tests/fixtures/picture.png"
+        ),
+        &picture,
+    )
+    .unwrap();
+    fixture.open("main.typ", cx);
+    let creator = fixture.update(cx, |this, window, cx| {
+        this.open_figure_creator(&Figure::default(), Language::Typst, None, window, cx)
+    });
+    let frame = |cx: &mut TestAppContext| {
+        cx.run_until_parked();
+        cx.update_window(fixture.window, |_, window, cx| window.render_frame(cx))
+            .unwrap();
+    };
+    frame(cx);
+    fixture.update(cx, |_, window, cx| {
+        creator.update(cx, |it, cx| {
+            it.add_files(std::slice::from_ref(&picture), window, cx)
+        });
+    });
+    frame(cx);
+    // The picture is 60 by 40, so it fills the view's height, in its middle.
+    let view = creator.read_with(cx, |it, _| it.view_bounds());
+    assert!(view.size.width > px(100.), "{view:?}");
+    let (width, height) = (300.0 * 1.5, 300.0);
+    let left = (520.0 - width) / 2.0;
+    let at = |x: f32, y: f32| {
+        point(
+            view.origin.x + px(left + x * width),
+            view.origin.y + px(y * height),
+        )
+    };
+    let mut mouse = VisualTestContext::from_window(fixture.window, cx);
+    let none = Modifiers::none();
+    let drag = |mouse: &mut VisualTestContext, from, to| {
+        mouse.simulate_mouse_down(from, MouseButton::Left, none);
+        mouse.simulate_mouse_move(to, MouseButton::Left, none);
+        mouse.simulate_mouse_up(to, MouseButton::Left, none);
+    };
+    drag(&mut mouse, at(0.5, 0.5), at(0.75, 0.75));
+    let figure = |cx: &mut TestAppContext| creator.read_with(cx, |it, cx| it.figure(cx));
+    let marks = figure(cx).panels[0].marks.clone();
+    let [Mark::Arrow { from, to, .. }] = marks.as_slice() else {
+        panic!("{marks:?}");
+    };
+    assert!(
+        (from[0] - 0.5).abs() < 0.01 && (to[1] - 0.75).abs() < 0.01,
+        "{marks:?}"
+    );
+
+    // Keeping the right half moves the arrow along, to the same place on
+    // the picture.
+    creator.update(cx, |it, _| it.tool = super::figure_creator::Tool::Crop);
+    drag(&mut mouse, at(0.5, 0.02), at(0.99, 0.98));
+    let panel = figure(cx).panels[0].clone();
+    assert!((panel.crop.left - 0.45).abs() < 0.01, "{:?}", panel.crop);
+    let Mark::Arrow { from, .. } = &panel.marks[0] else {
+        panic!()
+    };
+    assert!(from[0].abs() < 0.1, "{:?}", panel.marks);
+
+    // The keys of the diagram work on the selected mark.
+    creator.update(cx, |it, _| it.mark = Some(0));
+    fixture.press("delete", cx);
+    assert!(figure(cx).panels[0].marks.is_empty());
+    fixture.press("secondary-z", cx);
+    assert_eq!(figure(cx).panels[0].marks.len(), 1);
+
+    // Inserted, it gets a file of its own, which opens again.
+    fixture.press("secondary-enter", cx);
+    frame(cx);
+    let text = fixture.workspace.read_with(cx, |this, cx| {
+        this.active_document().unwrap().read(cx).text(cx)
+    });
+    assert!(
+        text.contains("#include \"created/figures/figure.typ\""),
+        "{text}"
+    );
+    let file = fixture.folder.path().join("created/figures/figure.typ");
+    let saved = fs::read_to_string(&file).unwrap();
+    assert!(
+        saved.contains("ream-panel(\"../../site.png\", crop: (0.45"),
+        "{saved}"
+    );
+    assert_eq!(editable::kind_of_created(&file), Some(CreatedKind::Figure));
 }

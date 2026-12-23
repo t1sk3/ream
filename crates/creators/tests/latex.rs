@@ -7,6 +7,7 @@ use std::{env, fs};
 use ream_creators::{
     Language,
     diagram::{Arrow, Dash, Diagram, Edge, Node, Shape, Start},
+    figure::{self, Crop, Figure, Panel},
     imports,
     plot::{Data, Kind, LineStyle, Look, Mark, Plot, Range, Series},
     table::{Align, Fill, Lines, Span, Table},
@@ -527,6 +528,125 @@ fn a_plot_of_ten_thousand_rows_stays_quick() {
         if title == "Second" {
             let took = start.elapsed();
             assert!(took.as_secs_f64() < 3.0, "{took:?}");
+        }
+    }
+}
+
+/// Four pictures, cropped and drawn on, and one by itself.
+fn figures() -> Vec<Figure> {
+    let mut four = Figure {
+        caption: format!("Four views {SIGNS}"),
+        label: "fig:figure".into(),
+        ..Figure::default()
+    };
+    for name in ["north", "east", "south", "west"] {
+        let mut panel = Panel::new(&format!("../../pictures/{name}.png"));
+        panel.caption = format!("{name} {SIGNS}");
+        panel.label = format!("fig:{name}");
+        four.panels.push(panel);
+    }
+    four.panels[1].crop = Crop {
+        left: 0.1,
+        top: 0.2,
+        right: 0.3,
+        bottom: 0.05,
+    };
+    four.panels[2].marks = vec![
+        figure::Mark::Arrow {
+            from: [0.1, 0.1],
+            to: [0.6, 0.7],
+            color: None,
+        },
+        figure::Mark::Text {
+            at: [0.7, 0.2],
+            text: SIGNS.into(),
+            color: Some("#0000ff".into()),
+        },
+    ];
+    four.panels[3].crop.left = 0.2;
+    four.panels[3].marks = four.panels[2].marks.clone();
+    let one = Figure {
+        panels: vec![Panel::new("../../pictures/north.png")],
+        width: 0.6,
+        label: "fig:figure".into(),
+        ..Figure::default()
+    };
+    vec![four, one]
+}
+
+fn figure_project(figure: &Figure, language: Language) -> (tempfile::TempDir, String, String) {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path().canonicalize().unwrap();
+    fs::create_dir_all(root.join("created/figures")).unwrap();
+    fs::create_dir_all(root.join("pictures")).unwrap();
+    let picture = fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/picture.png"
+    ))
+    .unwrap();
+    for name in ["north", "east", "south", "west"] {
+        fs::write(root.join(format!("pictures/{name}.png")), &picture).unwrap();
+    }
+    let written = write(figure, language, "../packages.typ").unwrap();
+    assert!(written.code.lost.is_empty(), "{:?}", written.code.lost);
+    let several = figure.panels.len() > 1;
+    let main = match language {
+        Language::Typst => {
+            fs::write(root.join("created/figures/figure.typ"), &written.text).unwrap();
+            let part = if several { " and @fig:east" } else { "" };
+            format!("See @fig:figure{part}.\n#include \"created/figures/figure.typ\"\n")
+        }
+        Language::Latex => {
+            fs::write(root.join("created/figures/figure.tex"), &written.text).unwrap();
+            let part = if several { " and \\ref{fig:east}" } else { "" };
+            let main = format!(
+                "\\documentclass{{article}}\n\\begin{{document}}\nSee \\ref{{fig:figure}}{part}.\n\\input{{created/figures/figure}}\n\\end{{document}}\n"
+            );
+            let plan = imports::latex::plan(&main, &written.code.needs, &|_| None);
+            imports::latex::apply(&main, &plan)
+        }
+    };
+    (folder, main, written.text)
+}
+
+#[test]
+fn figures_compile_in_typst() {
+    for figure in figures() {
+        let (folder, main_text, text) = figure_project(&figure, Language::Typst);
+        let root = folder.path().canonicalize().unwrap();
+        let main = root.join("main.typ");
+        fs::write(&main, &main_text).unwrap();
+        let output = Compiler::new(&root, &main).unwrap().compile(&[]);
+        let problems: Vec<_> = output.problems.iter().collect();
+        assert!(
+            output.pdf.is_some() && problems.is_empty(),
+            "{problems:?}\n{text}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "needs LaTeX"]
+fn figures_compile_in_latex() {
+    let tectonic = env::var_os("REAM_TECTONIC").map(|path| Engine::Tectonic {
+        program: path.into(),
+        biber: None,
+    });
+    for engine in [Engine::Latexmk(None)].into_iter().chain(tectonic) {
+        for figure in figures() {
+            let (folder, main_text, text) = figure_project(&figure, Language::Latex);
+            let main = folder.path().join("main.tex");
+            fs::write(&main, &main_text).unwrap();
+            let output = Builder::new(folder.path(), &main)
+                .unwrap()
+                .build(&engine, &Cancel::default())
+                .unwrap()
+                .unwrap();
+            let errors: Vec<_> = output.problems.iter().filter(|it| it.is_error).collect();
+            assert!(
+                output.pdf.is_some() && errors.is_empty(),
+                "{errors:?}\n{main_text}\n{text}"
+            );
         }
     }
 }

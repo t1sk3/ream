@@ -58,6 +58,11 @@ msgstr "{name}, regels {first}–{last}"
 msgid "{name}, line {line}"
 msgstr "{name}, regel {line}"
 
+#: crates/app/src/chat.rs crates/app/src/workspace/insert_files.rs
+#, ream-format
+msgid "Cannot paste the picture: {error}"
+msgstr "Kan de afbeelding niet plakken: {error}"
+
 #: crates/app/src/chat.rs
 msgid "The open file goes with the message, and what is selected in it"
 msgstr "Het open bestand gaat mee met het bericht, en wat erin geselecteerd is"
@@ -261,7 +266,7 @@ msgstr "Geen resultaten"
 msgid "OK"
 msgstr "OK"
 
-#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/files.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/printing.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/files.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/printing.rs crates/app/src/workspace/table_creator.rs
 msgid "Cancel"
 msgstr "Annuleren"
 
@@ -429,7 +434,7 @@ msgstr "Bestand openen…"
 msgid "Open Folder…"
 msgstr "Map openen…"
 
-#: crates/app/src/menus.rs crates/app/src/workspace.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/menus.rs crates/app/src/workspace.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Save"
 msgstr "Opslaan"
 
@@ -553,7 +558,7 @@ msgstr "Label of bron hernoemen…"
 msgid "Comment on Selection"
 msgstr "Opmerking bij selectie"
 
-#: crates/app/src/menus.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/menus.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Insert"
 msgstr "Invoegen"
 
@@ -576,6 +581,10 @@ msgstr "Diagram…"
 #: crates/app/src/menus.rs
 msgid "Plot…"
 msgstr "Grafiek…"
+
+#: crates/app/src/menus.rs
+msgid "Figure…"
+msgstr "Figuur…"
 
 #: crates/app/src/menus.rs
 msgid "Citation…"
@@ -949,7 +958,7 @@ msgstr "“{word}” aan je woorden toevoegen"
 msgid "This Is Right"
 msgstr "Dit is goed"
 
-#: crates/app/src/shared_editor.rs crates/app/src/workspace/panes.rs crates/app/src/workspace/preferences.rs
+#: crates/app/src/shared_editor.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/panes.rs crates/app/src/workspace/preferences.rs
 msgid "Text"
 msgstr "Tekst"
 
@@ -1617,7 +1626,7 @@ msgstr "Dit kan alleen in LaTeX- en Typst-documenten"
 msgid "Kept in the document, not in a file of its own: {problems}"
 msgstr "In het document gebleven, niet in een eigen bestand: {problems}"
 
-#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Yellow"
 msgstr "Geel"
 
@@ -1625,11 +1634,11 @@ msgstr "Geel"
 msgid "Green"
 msgstr "Groen"
 
-#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Blue"
 msgstr "Blauw"
 
-#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Red"
 msgstr "Rood"
 
@@ -1769,11 +1778,11 @@ msgstr "Alles tonen"
 msgid "Start from:"
 msgstr "Begin met:"
 
-#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Caption"
 msgstr "Bijschrift"
 
-#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Label"
 msgstr "Label"
 
@@ -1798,7 +1807,7 @@ msgstr "Dubbelklik om een vorm toe te voegen, sleep om hem te verplaatsen, en kl
 msgid "On the canvas: Delete removes, the arrow keys move, Tab goes to the next shape, Enter edits the text and Escape comes back, {duplicate} duplicates, {undo} undoes. {insert} inserts."
 msgstr "Op het canvas: Delete verwijdert, de pijltjestoetsen verplaatsen, Tab gaat naar de volgende vorm, Enter bewerkt de tekst en Escape komt terug, {duplicate} dupliceert, {undo} maakt ongedaan. {insert} voegt in."
 
-#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "More options"
 msgstr "Meer opties"
 
@@ -1878,6 +1887,105 @@ msgstr "Vergelijkingen kunnen alleen in LaTeX- en Typst-documenten"
 #: crates/app/src/workspace/equation_creator.rs
 msgid "Equation"
 msgstr "Vergelijking"
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "White"
+msgstr "Wit"
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Black"
+msgstr "Zwart"
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Such as “The test site”"
+msgstr "Zoals “Het testterrein”"
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Such as fig:site"
+msgstr "Zoals fig:terrein"
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Text on the picture"
+msgstr "Tekst op de afbeelding"
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Its own caption"
+msgstr "Eigen bijschrift"
+
+#: crates/app/src/workspace/figure_creator.rs
+#, ream-format
+msgid "Not a picture: {files}. PNG, JPEG and PDF work in both languages."
+msgstr "Geen afbeelding: {files}. PNG, JPEG en PDF werken in beide talen."
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Add pictures, or drop them here."
+msgstr "Voeg afbeeldingen toe, of sleep ze hierheen."
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Move earlier"
+msgstr "Naar voren"
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Move later"
+msgstr "Naar achteren"
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Remove the picture"
+msgstr "Afbeelding verwijderen"
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Arrow"
+msgstr "Pijl"
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Crop"
+msgstr "Bijsnijden"
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Add pictures…"
+msgstr "Afbeeldingen toevoegen…"
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Side by side"
+msgstr "Naast elkaar"
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Whole picture"
+msgstr "Hele afbeelding"
+
+#: crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/table_creator.rs
+msgid "Width"
+msgstr "Breedte"
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "% of the width of the text"
+msgstr "% van de breedte van de tekst"
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Drag on the picture to draw an arrow. With Text, click where it goes and type. With Crop, drag over what to keep; a click keeps the whole picture."
+msgstr "Sleep over de afbeelding om een pijl te tekenen. Met Tekst klik je waar die komt en typ je. Met Bijsnijden sleep je over wat je wilt houden; een klik houdt de hele afbeelding."
+
+#: crates/app/src/workspace/figure_creator.rs
+#, ream-format
+msgid "Click an arrow or a text to select it, and drag to move it. Delete removes it, the arrow keys move it, {duplicate} copies it and {undo} undoes. Without a selection, Delete removes the picture."
+msgstr "Klik op een pijl of tekst om hem te selecteren, en sleep om hem te verplaatsen. Delete verwijdert hem, de pijltjestoetsen verplaatsen hem, {duplicate} kopieert hem en {undo} maakt ongedaan. Zonder selectie verwijdert Delete de afbeelding."
+
+#: crates/app/src/workspace/figure_creator.rs
+#, ream-format
+msgid "Each picture gets a letter, (a), (b) and so on, in the order of the list. {insert} inserts."
+msgstr "Elke afbeelding krijgt een letter, (a), (b) enzovoort, in de volgorde van de lijst. {insert} voegt in."
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Figures can only go into LaTeX and Typst documents"
+msgstr "Figuren kunnen alleen in LaTeX- en Typst-documenten"
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Add a picture first"
+msgstr "Voeg eerst een afbeelding toe"
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Figure"
+msgstr "Figuur"
 
 #: crates/app/src/workspace.rs crates/app/src/workspace/files.rs
 msgid "New file"
@@ -2393,11 +2501,6 @@ msgstr "Sla het document eerst op, zodat het de bestanden kan vinden"
 #: crates/app/src/workspace/insert_files.rs
 msgid "Files can only go into LaTeX and Typst documents"
 msgstr "Bestanden kunnen alleen in LaTeX- en Typst-documenten"
-
-#: crates/app/src/workspace/insert_files.rs
-#, ream-format
-msgid "Cannot paste the picture: {error}"
-msgstr "Kan de afbeelding niet plakken: {error}"
 
 #: crates/app/src/workspace/insert_files.rs
 msgid "Preparing the file…"
@@ -3747,10 +3850,6 @@ msgid "Align"
 msgstr "Uitlijnen"
 
 #: crates/app/src/workspace/table_creator.rs
-msgid "Width"
-msgstr "Breedte"
-
-#: crates/app/src/workspace/table_creator.rs
 msgid "Notes"
 msgstr "Toelichting"
 
@@ -4089,6 +4188,10 @@ msgid "Edit plot…"
 msgstr "Grafiek bewerken…"
 
 #: crates/app/src/workspace.rs
+msgid "Edit figure…"
+msgstr "Figuur bewerken…"
+
+#: crates/app/src/workspace.rs
 msgid "Log"
 msgstr "Logboek"
 
@@ -4187,7 +4290,7 @@ msgstr "De server zegt: {reason}"
 msgid "The server gave no answer"
 msgstr "De server gaf geen antwoord"
 
-#: crates/creators/src/diagram.rs crates/creators/src/plot.rs crates/creators/src/table.rs
+#: crates/creators/src/diagram.rs crates/creators/src/figure.rs crates/creators/src/plot.rs crates/creators/src/table.rs
 #, ream-format
 msgid "Typst cannot use {label} as a label: only letters, digits and the signs - _ : . are allowed"
 msgstr "Typst kan {label} niet als label gebruiken: alleen letters, cijfers en de tekens - _ : . mogen"
@@ -4248,6 +4351,15 @@ msgstr "Idee {n}"
 #: crates/creators/src/diagram.rs
 msgid "diagram creator"
 msgstr "diagrammaker"
+
+#: crates/creators/src/figure.rs
+#, ream-format
+msgid "LaTeX cannot show {file}: save it as PNG, JPEG or PDF"
+msgstr "LaTeX kan {file} niet tonen: sla het op als PNG, JPEG of PDF"
+
+#: crates/creators/src/figure.rs
+msgid "figure creator"
+msgstr "figuurmaker"
 
 #: crates/creators/src/file.rs
 #, ream-format

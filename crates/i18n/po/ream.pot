@@ -268,7 +268,7 @@ msgstr ""
 msgid "OK"
 msgstr ""
 
-#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/files.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/printing.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/files.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/printing.rs crates/app/src/workspace/table_creator.rs
 msgid "Cancel"
 msgstr ""
 
@@ -436,7 +436,7 @@ msgstr ""
 msgid "Open Folder…"
 msgstr ""
 
-#: crates/app/src/menus.rs crates/app/src/workspace.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/menus.rs crates/app/src/workspace.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Save"
 msgstr ""
 
@@ -560,7 +560,7 @@ msgstr ""
 msgid "Comment on Selection"
 msgstr ""
 
-#: crates/app/src/menus.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/menus.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Insert"
 msgstr ""
 
@@ -582,6 +582,10 @@ msgstr ""
 
 #: crates/app/src/menus.rs
 msgid "Plot…"
+msgstr ""
+
+#: crates/app/src/menus.rs
+msgid "Figure…"
 msgstr ""
 
 #: crates/app/src/menus.rs
@@ -956,7 +960,7 @@ msgstr ""
 msgid "This Is Right"
 msgstr ""
 
-#: crates/app/src/shared_editor.rs crates/app/src/workspace/panes.rs crates/app/src/workspace/preferences.rs
+#: crates/app/src/shared_editor.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/panes.rs crates/app/src/workspace/preferences.rs
 msgid "Text"
 msgstr ""
 
@@ -1624,7 +1628,7 @@ msgstr ""
 msgid "Kept in the document, not in a file of its own: {problems}"
 msgstr ""
 
-#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Yellow"
 msgstr ""
 
@@ -1632,11 +1636,11 @@ msgstr ""
 msgid "Green"
 msgstr ""
 
-#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Blue"
 msgstr ""
 
-#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Red"
 msgstr ""
 
@@ -1776,11 +1780,11 @@ msgstr ""
 msgid "Start from:"
 msgstr ""
 
-#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Caption"
 msgstr ""
 
-#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Label"
 msgstr ""
 
@@ -1805,7 +1809,7 @@ msgstr ""
 msgid "On the canvas: Delete removes, the arrow keys move, Tab goes to the next shape, Enter edits the text and Escape comes back, {duplicate} duplicates, {undo} undoes. {insert} inserts."
 msgstr ""
 
-#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "More options"
 msgstr ""
 
@@ -1884,6 +1888,105 @@ msgstr ""
 
 #: crates/app/src/workspace/equation_creator.rs
 msgid "Equation"
+msgstr ""
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "White"
+msgstr ""
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Black"
+msgstr ""
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Such as “The test site”"
+msgstr ""
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Such as fig:site"
+msgstr ""
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Text on the picture"
+msgstr ""
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Its own caption"
+msgstr ""
+
+#: crates/app/src/workspace/figure_creator.rs
+#, ream-format
+msgid "Not a picture: {files}. PNG, JPEG and PDF work in both languages."
+msgstr ""
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Add pictures, or drop them here."
+msgstr ""
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Move earlier"
+msgstr ""
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Move later"
+msgstr ""
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Remove the picture"
+msgstr ""
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Arrow"
+msgstr ""
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Crop"
+msgstr ""
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Add pictures…"
+msgstr ""
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Side by side"
+msgstr ""
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Whole picture"
+msgstr ""
+
+#: crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/table_creator.rs
+msgid "Width"
+msgstr ""
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "% of the width of the text"
+msgstr ""
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Drag on the picture to draw an arrow. With Text, click where it goes and type. With Crop, drag over what to keep; a click keeps the whole picture."
+msgstr ""
+
+#: crates/app/src/workspace/figure_creator.rs
+#, ream-format
+msgid "Click an arrow or a text to select it, and drag to move it. Delete removes it, the arrow keys move it, {duplicate} copies it and {undo} undoes. Without a selection, Delete removes the picture."
+msgstr ""
+
+#: crates/app/src/workspace/figure_creator.rs
+#, ream-format
+msgid "Each picture gets a letter, (a), (b) and so on, in the order of the list. {insert} inserts."
+msgstr ""
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Figures can only go into LaTeX and Typst documents"
+msgstr ""
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Add a picture first"
+msgstr ""
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Figure"
 msgstr ""
 
 #: crates/app/src/workspace.rs crates/app/src/workspace/files.rs
@@ -3749,10 +3852,6 @@ msgid "Align"
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
-msgid "Width"
-msgstr ""
-
-#: crates/app/src/workspace/table_creator.rs
 msgid "Notes"
 msgstr ""
 
@@ -4091,6 +4190,10 @@ msgid "Edit plot…"
 msgstr ""
 
 #: crates/app/src/workspace.rs
+msgid "Edit figure…"
+msgstr ""
+
+#: crates/app/src/workspace.rs
 msgid "Log"
 msgstr ""
 
@@ -4189,7 +4292,7 @@ msgstr ""
 msgid "The server gave no answer"
 msgstr ""
 
-#: crates/creators/src/diagram.rs crates/creators/src/plot.rs crates/creators/src/table.rs
+#: crates/creators/src/diagram.rs crates/creators/src/figure.rs crates/creators/src/plot.rs crates/creators/src/table.rs
 #, ream-format
 msgid "Typst cannot use {label} as a label: only letters, digits and the signs - _ : . are allowed"
 msgstr ""
@@ -4249,6 +4352,15 @@ msgstr ""
 
 #: crates/creators/src/diagram.rs
 msgid "diagram creator"
+msgstr ""
+
+#: crates/creators/src/figure.rs
+#, ream-format
+msgid "LaTeX cannot show {file}: save it as PNG, JPEG or PDF"
+msgstr ""
+
+#: crates/creators/src/figure.rs
+msgid "figure creator"
 msgstr ""
 
 #: crates/creators/src/file.rs
