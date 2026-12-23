@@ -5006,7 +5006,7 @@ msgid "Tectonic is not allowed for this project"
 msgstr ""
 
 #: crates/typeset/src/latex.rs
-msgid "Tectonic lets a document write any of your files. If you trust this project, allow it in Settings → Running programs. An installed LaTeX, such as TeX Live, needs no permission."
+msgid "Tectonic lets a document write any of your files. If you trust this project, allow it in Settings → Running programs. Otherwise an installed LaTeX, such as TeX Live, builds it, unless the project asks for a version of Tectonic under Tools → Versions for This Project…."
 msgstr ""
 
 #: crates/typeset/src/latex.rs

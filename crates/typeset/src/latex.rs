@@ -498,8 +498,9 @@ fn not_allowed(engine: &Engine) -> Output {
             tr!("Tectonic is not allowed for this project"),
             tr!(
                 "Tectonic lets a document write any of your files. If you trust this project, \
-                 allow it in Settings → Running programs. An installed LaTeX, such as TeX Live, \
-                 needs no permission."
+                 allow it in Settings → Running programs. Otherwise an installed LaTeX, such as \
+                 TeX Live, builds it, unless the project asks for a version of Tectonic under \
+                 Tools → Versions for This Project…."
             ),
         ),
     };
@@ -890,6 +891,39 @@ fn warning(line: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Stops before Tectonic would start, on every system, also where only
+    /// the other permissions are given.
+    #[test]
+    fn tectonic_does_not_start_unless_allowed() {
+        let folder = tempfile::tempdir().unwrap();
+        let main = folder.path().join("main.tex");
+        fs::write(&main, "\\documentclass{article}").unwrap();
+        let engine = Engine::Tectonic {
+            program: folder.path().join("no-such-tectonic"),
+            biber: None,
+        };
+        let builder = Builder::new(folder.path(), &main).unwrap();
+        for trust in [
+            Trust::default(),
+            Trust {
+                shell_escape: true,
+                latexmkrc: true,
+                lualatex: false,
+            },
+        ] {
+            builder.set_trust(trust);
+            let output = builder.build(&engine, &Cancel::default()).unwrap().unwrap();
+            assert!(output.pdf.is_none() && output.log.is_none());
+            assert!(output.problems[0].message.contains("Tectonic"));
+        }
+        // Allowed, it tries to start the program, which is not there.
+        builder.set_trust(Trust {
+            lualatex: true,
+            ..Trust::default()
+        });
+        assert!(builder.build(&engine, &Cancel::default()).is_err());
+    }
 
     #[test]
     fn reads_the_engine_comment() {

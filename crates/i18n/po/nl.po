@@ -5004,8 +5004,8 @@ msgid "Tectonic is not allowed for this project"
 msgstr "Tectonic is niet toegestaan voor dit project"
 
 #: crates/typeset/src/latex.rs
-msgid "Tectonic lets a document write any of your files. If you trust this project, allow it in Settings → Running programs. An installed LaTeX, such as TeX Live, needs no permission."
-msgstr "Met Tectonic kan een document al je bestanden schrijven. Als je dit project vertrouwt, sta het dan toe in Instellingen → Programma's. Een geïnstalleerde LaTeX, zoals TeX Live, heeft geen toestemming nodig."
+msgid "Tectonic lets a document write any of your files. If you trust this project, allow it in Settings → Running programs. Otherwise an installed LaTeX, such as TeX Live, builds it, unless the project asks for a version of Tectonic under Tools → Versions for This Project…."
+msgstr "Met Tectonic kan een document al je bestanden schrijven. Als je dit project vertrouwt, sta het dan toe in Instellingen → Programma's. Anders bouwt een geïnstalleerde LaTeX, zoals TeX Live, het, tenzij het project om een versie van Tectonic vraagt onder Extra → Versies voor dit project…."
 
 #: crates/typeset/src/latex.rs
 msgid "The bibliography needs Biber in the version that fits Tectonic"
