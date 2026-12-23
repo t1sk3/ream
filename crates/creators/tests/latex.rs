@@ -344,6 +344,7 @@ fn plots() -> Vec<Plot> {
             y: 1,
             error,
             header: true,
+            delimiter: ',',
         },
         label: format!("{kind:?} with {SIGNS}"),
         color: (kind == Kind::Bars).then(|| "#d62728".to_owned()),
@@ -392,6 +393,7 @@ fn plots() -> Vec<Plot> {
                 y: 1,
                 error: None,
                 header: false,
+                delimiter: ';',
             },
             ..Series::formula("x", 0.0, 1.0)
         }],
@@ -406,7 +408,7 @@ fn plot_project(plot: &Plot, language: Language) -> (tempfile::TempDir, String, 
     let root = folder.path().canonicalize().unwrap();
     fs::create_dir_all(root.join("created/plots")).unwrap();
     fs::write(root.join("data.csv"), CSV).unwrap();
-    fs::write(root.join("bare.csv"), "1,2\n2,3\n3,5\n").unwrap();
+    fs::write(root.join("bare.csv"), "1;2\n2;3\n3;5\n").unwrap();
     let packages = if language == Language::Typst {
         "../packages.typ"
     } else {

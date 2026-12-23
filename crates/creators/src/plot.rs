@@ -57,6 +57,9 @@ pub enum Data {
         /// The first row names the columns.
         #[serde(default)]
         header: bool,
+        /// What separates the columns: a comma, a semicolon or a tab.
+        #[serde(default = "comma", skip_serializing_if = "is_comma")]
+        delimiter: char,
     },
     Formula {
         formula: String,
@@ -65,6 +68,14 @@ pub enum Data {
         #[serde(default = "samples")]
         samples: u32,
     },
+}
+
+fn comma() -> char {
+    ','
+}
+
+fn is_comma(it: &char) -> bool {
+    *it == ','
 }
 
 fn samples() -> u32 {
@@ -288,7 +299,13 @@ impl Plot {
                     y,
                     error,
                     header,
+                    delimiter,
                 } => {
+                    let delimiter = match delimiter {
+                        ';' => ", delimiter: \";\"",
+                        '\t' => ", delimiter: \"\\t\"",
+                        _ => "",
+                    };
                     let needed = [Some(*x), Some(*y), *error];
                     let filled = needed
                         .iter()
@@ -298,7 +315,7 @@ impl Plot {
                         .join(" and ");
                     let skip = if *header { ".slice(1)" } else { "" };
                     before.push(format!(
-                        "#let {name} = csv(\"{}\"){skip}.filter(row => {filled})",
+                        "#let {name} = csv(\"{}\"{delimiter}){skip}.filter(row => {filled})",
                         path.replace('\\', "/").replace('"', "\\\"")
                     ));
                     let column = |it: usize| format!("{name}.map(row => float(row.at({it})))");
@@ -507,8 +524,14 @@ impl Plot {
                     y,
                     error,
                     header,
+                    delimiter,
                 } => {
-                    let mut table = vec!["col sep=comma".to_owned()];
+                    let separator = match delimiter {
+                        ';' => "semicolon",
+                        '\t' => "tab",
+                        _ => "comma",
+                    };
+                    let mut table = vec![format!("col sep={separator}")];
                     if !header {
                         table.push("header=false".into());
                     }
@@ -645,6 +668,7 @@ mod tests {
                 y: 1,
                 error: None,
                 header: true,
+                delimiter: ',',
             },
             label: String::new(),
             color: None,
