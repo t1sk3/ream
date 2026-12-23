@@ -2617,15 +2617,16 @@ fn changes_go_straight_to_those_who_have_it_open(cx: &mut TestAppContext) {
     )
     .unwrap();
     vault.discard = |path| fs::remove_file(path);
+    /// Like a sync program: a file that is being written, which Windows
+    /// does not let anyone copy, comes along the next time.
     fn copy_folder(from: &Path, to: &Path) {
         fs::create_dir_all(to).unwrap();
-        for entry in fs::read_dir(from).unwrap() {
-            let entry = entry.unwrap();
+        for entry in fs::read_dir(from).into_iter().flatten().flatten() {
             let target = to.join(entry.file_name());
             if entry.path().is_dir() {
                 copy_folder(&entry.path(), &target);
             } else {
-                fs::copy(entry.path(), target).unwrap();
+                fs::copy(entry.path(), target).ok();
             }
         }
     }
