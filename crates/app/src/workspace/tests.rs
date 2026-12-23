@@ -2971,8 +2971,7 @@ fn a_created_plot_reads_its_data_from_where_it_is(cx: &mut TestAppContext) {
         matches!(here, Some(editable::Here::Created(CreatedKind::Plot, _))),
         "{here:?} {text}"
     );
-    // pgfplots is offered for the preamble.
-    fixture.press("enter", cx);
+    // pgfplots goes into the preamble by itself.
     let text = fixture.workspace.read_with(cx, |this, cx| {
         this.active_document().unwrap().read(cx).text(cx)
     });
@@ -3084,8 +3083,7 @@ fn a_created_table_is_included_with_its_packages(cx: &mut TestAppContext) {
     };
     assert!(text(cx).starts_with("\\input{created/tables/results}\n\\documentclass"));
 
-    // The packages are offered as a change, which Enter accepts.
-    fixture.press("enter", cx);
+    // The packages go into the preamble by themselves.
     let after = text(cx);
     assert!(
         after.contains("\\usepackage{booktabs} % added by Ream\n"),
@@ -3491,4 +3489,117 @@ fn what_a_creator_made_opens_again_wherever_it_is(cx: &mut TestAppContext) {
         this.active_document().unwrap().read(cx).text(cx)
     });
     assert!(text.contains("See $a^2 + b + c$ here."), "{text}");
+}
+
+#[gpui_kit::test]
+fn a_new_document_takes_a_table_before_it_is_saved(cx: &mut TestAppContext) {
+    use ream_creators::table::Table;
+
+    let fixture = Fixture::new(&[], cx);
+    fixture.update(cx, |this, window, cx| {
+        this.new_document_in(NewDocuments::Latex, window, cx)
+    });
+    fixture.type_text("\\documentclass{article}\n\\begin{document}\n", cx);
+    let mut table = Table::new(2, 2);
+    table.rows = vec![vec!["A".into(), "B".into()], vec!["1".into(), "2".into()]];
+    table.label = "tab:first".into();
+    fixture
+        .update(cx, |this, window, cx| this.save_table(&table, window, cx))
+        .unwrap();
+    cx.run_until_parked();
+    let text = |cx: &mut TestAppContext| {
+        fixture.workspace.read_with(cx, |this, cx| {
+            this.active_document().unwrap().read(cx).text(cx)
+        })
+    };
+    // The code itself, to show at once, with its packages.
+    let inline = text(cx);
+    assert!(inline.contains("\\toprule"), "{inline}");
+    assert!(
+        inline.contains("\\usepackage{booktabs} % added by Ream"),
+        "{inline}"
+    );
+    assert_eq!(ream_creators::inline_blocks(&inline).len(), 1);
+    assert!(!fixture.folder.path().join("created").exists());
+
+    // It opens again from there.
+    let caret = inline.find("\\toprule").unwrap();
+    let here = fixture.workspace.read_with(cx, |this, cx| {
+        let document = this.active_document().unwrap().read(cx);
+        this.editable_at(document, &inline, caret, cx)
+    });
+    assert!(
+        matches!(here, Some(editable::Here::Inline(CreatedKind::Table, _))),
+        "{here:?}"
+    );
+
+    // Saving moves it to a file of its own.
+    let target = fixture
+        .folder
+        .path()
+        .canonicalize()
+        .unwrap()
+        .join("paper.tex");
+    fixture.update(cx, |this, window, cx| {
+        let document = this.active_document().unwrap().clone();
+        this.save(document, window, cx).detach();
+    });
+    cx.simulate_new_path_selection(|_| Some(target));
+    cx.run_until_parked();
+    let saved = fixture.disk("paper.tex");
+    assert!(saved.contains("\\input{created/tables/first}\n"), "{saved}");
+    assert!(!saved.contains("\\toprule"), "{saved}");
+    assert!(saved.contains("\\usepackage{booktabs}"), "{saved}");
+    let created = fixture.disk("created/tables/first.tex");
+    assert_eq!(
+        ream_creators::open(&created)
+            .unwrap()
+            .model::<Table>()
+            .unwrap(),
+        table
+    );
+}
+
+#[gpui_kit::test]
+fn a_new_typst_document_takes_a_diagram_with_its_import(cx: &mut TestAppContext) {
+    use ream_creators::diagram::Start;
+
+    let fixture = Fixture::new(&[], cx);
+    fixture.update(cx, |this, window, cx| {
+        this.new_document_in(NewDocuments::Typst, window, cx)
+    });
+    fixture.type_text("= Notes\n", cx);
+    let diagram = Start::Flowchart.diagram();
+    fixture
+        .update(cx, |this, window, cx| {
+            this.save_diagram(&diagram, window, cx)
+        })
+        .unwrap();
+    cx.run_until_parked();
+    let inline = fixture.workspace.read_with(cx, |this, cx| {
+        this.active_document().unwrap().read(cx).text(cx)
+    });
+    assert!(inline.contains("#import \"@preview/fletcher:"), "{inline}");
+    assert!(inline.contains("fletcher.diagram("), "{inline}");
+
+    let target = fixture
+        .folder
+        .path()
+        .canonicalize()
+        .unwrap()
+        .join("notes.typ");
+    fixture.update(cx, |this, window, cx| {
+        let document = this.active_document().unwrap().clone();
+        this.save(document, window, cx).detach();
+    });
+    cx.simulate_new_path_selection(|_| Some(target));
+    cx.run_until_parked();
+    let saved = fixture.disk("notes.typ");
+    assert!(
+        saved.starts_with("= Notes\n#include \"created/diagrams/"),
+        "{saved}"
+    );
+    assert!(!saved.contains("fletcher"), "{saved}");
+    let packages = fixture.disk("created/packages.typ");
+    assert!(packages.contains("@preview/fletcher:"), "{packages}");
 }

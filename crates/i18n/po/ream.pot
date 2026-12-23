@@ -1603,11 +1603,20 @@ msgid "In other files"
 msgstr ""
 
 #: crates/app/src/workspace/created.rs
+msgid "How it works"
+msgstr ""
+
+#: crates/app/src/workspace/created.rs
+msgid "The keys, and what you can click"
+msgstr ""
+
+#: crates/app/src/workspace/created.rs
 msgid "This can only go into LaTeX and Typst documents"
 msgstr ""
 
 #: crates/app/src/workspace/created.rs
-msgid "Save the document first, so that what you made has a place"
+#, ream-format
+msgid "Kept in the document, not in a file of its own: {problems}"
 msgstr ""
 
 #: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/table_creator.rs
@@ -1762,15 +1771,6 @@ msgstr ""
 msgid "Start from:"
 msgstr ""
 
-#: crates/app/src/workspace/diagram_creator.rs
-msgid "Double-click to add a shape, drag to move it, and click a shape or an arrow to change it. Drag the empty canvas, or scroll, to move around."
-msgstr ""
-
-#: crates/app/src/workspace/diagram_creator.rs
-#, ream-format
-msgid "On the canvas: Delete removes, the arrow keys move, Tab goes to the next shape, Enter edits the text and Escape comes back, {duplicate} duplicates, {undo} undoes. {insert} inserts."
-msgstr ""
-
 #: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Caption"
 msgstr ""
@@ -1789,6 +1789,15 @@ msgstr ""
 
 #: crates/app/src/workspace/diagram_creator.rs
 msgid "cm down"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Double-click to add a shape, drag to move it, and click a shape or an arrow to change it. Drag the empty canvas, or scroll, to move around."
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+#, ream-format
+msgid "On the canvas: Delete removes, the arrow keys move, Tab goes to the next shape, Enter edits the text and Escape comes back, {duplicate} duplicates, {undo} undoes. {insert} inserts."
 msgstr ""
 
 #: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
@@ -3696,16 +3705,16 @@ msgid "Width"
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
+msgid "Notes"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
 msgid "Paste cells from a spreadsheet into a cell to fill the table from there."
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
 #, ream-format
 msgid "Enter and the arrow keys go down and up, Tab goes right; past the last row, a new one comes. {insert} inserts."
-msgstr ""
-
-#: crates/app/src/workspace/table_creator.rs
-msgid "Notes"
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
@@ -3727,20 +3736,8 @@ msgid "{file} was changed by hand, so it does not follow its data: open it with 
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
-msgid "Packages for the table"
-msgstr ""
-
-#: crates/app/src/workspace/table_creator.rs
 #, ream-format
-msgid "The table needs packages that {file} does not load yet. Ream adds them so:"
-msgstr ""
-
-#: crates/app/src/workspace/table_creator.rs
-msgid "Not now"
-msgstr ""
-
-#: crates/app/src/workspace/table_creator.rs
-msgid "Add them"
+msgid "Added the packages it needs to {file}"
 msgstr ""
 
 #: crates/app/src/workspace/unneeded.rs
@@ -4209,6 +4206,10 @@ msgstr ""
 #: crates/creators/src/file.rs
 #, ream-format
 msgid "Made with Ream's {creator}, which opens it again from the next line."
+msgstr ""
+
+#: crates/creators/src/file.rs
+msgid "Saving the document moves this to a file of its own."
 msgstr ""
 
 #: crates/creators/src/file.rs

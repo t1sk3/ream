@@ -575,10 +575,16 @@ impl Render for EquationCreator {
                     .font_family(cx.theme().mono_font_family.clone())
                     .children(code.lines().map(|it| div().child(it.to_owned()))),
             )
-            .child(div().text_xs().text_color(muted).child(tr!(
-                "Tab goes to the next empty place. {insert} inserts.",
-                insert = super::diagram_creator::shortcut("enter")
-            )))
+            .child(super::created::bottom(
+                "equation-help",
+                vec![
+                    tr!(
+                        "Tab goes to the next empty place. {insert} inserts.",
+                        insert = super::diagram_creator::shortcut("enter")
+                    )
+                    .into(),
+                ],
+            ))
     }
 }
 

@@ -40,7 +40,7 @@ use ream_typeset::{pdf::render_pages, typst::Compiler};
 
 use super::{
     Workspace,
-    created::{finishing, group, toolbar},
+    created::{bottom, finishing, group, toolbar},
     table_creator::{ChangedByHand, creator_language, name_from},
 };
 use crate::preview::to_image;
@@ -1526,15 +1526,6 @@ impl Render for DiagramCreator {
                     .border_color(if is_focused { accent } else { border })
                     .child(surface),
             )
-            .child(div().text_xs().text_color(muted).child(tr!(
-                "Double-click to add a shape, drag to move it, and click a shape or an arrow to change it. Drag the empty canvas, or scroll, to move around."
-            )))
-            .child(div().text_xs().text_color(muted).child(tr!(
-                "On the canvas: Delete removes, the arrow keys move, Tab goes to the next shape, Enter edits the text and Escape comes back, {duplicate} duplicates, {undo} undoes. {insert} inserts.",
-                duplicate = shortcut("d"),
-                undo = shortcut("z"),
-                insert = shortcut("enter")
-            )))
             .child(
                 div()
                     .flex()
@@ -1608,7 +1599,23 @@ impl Render for DiagramCreator {
                     }),
             )
             .child(
-                div().child(
+                bottom(
+                    "diagram-help",
+                    vec![
+                        tr!(
+                            "Double-click to add a shape, drag to move it, and click a shape or an arrow to change it. Drag the empty canvas, or scroll, to move around."
+                        )
+                        .into(),
+                        tr!(
+                            "On the canvas: Delete removes, the arrow keys move, Tab goes to the next shape, Enter edits the text and Escape comes back, {duplicate} duplicates, {undo} undoes. {insert} inserts.",
+                            duplicate = shortcut("d"),
+                            undo = shortcut("z"),
+                            insert = shortcut("enter")
+                        )
+                        .into(),
+                    ],
+                )
+                .child(
                     icon_button("advanced", IconName::SlidersHorizontal, tr!("More options"), cx, |this, _, cx| {
                         this.advanced = !this.advanced;
                         cx.notify();
@@ -1782,7 +1789,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Result<()> {
         let name = name_from(&diagram.label, &diagram.caption, "diagram");
-        self.save_created(FOLDER, &name, |_| diagram.clone(), window, cx)
+        self.save_created(FOLDER, &name, diagram, |it, _| it.clone(), window, cx)
             .map(|_| ())
     }
 }

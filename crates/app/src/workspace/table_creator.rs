@@ -39,14 +39,10 @@ use ream_typeset::{pdf::render_pages, typst::Compiler};
 
 use super::{
     Workspace,
-    created::{group, toolbar},
+    created::{bottom, group, toolbar},
     rename::ProjectText,
 };
-use crate::{
-    chat::changes::{compare, render_changes},
-    languages::language_of,
-    preview::to_image,
-};
+use crate::{languages::language_of, preview::to_image};
 
 /// The width of a cell in the grid.
 const CELL: f32 = 140.0;
@@ -59,7 +55,7 @@ const MAX_COLUMNS: usize = 20;
 /// Typing pauses this long before the preview follows.
 const PREVIEW_DELAY: Duration = Duration::from_millis(250);
 /// The folder for created tables, in the folder of the main file.
-const FOLDER: &str = "created/tables";
+pub(super) const FOLDER: &str = "created/tables";
 /// The colours that cells can have, light enough for black text.
 const FILLS: [(&str, u32); 5] = [
     (tr_mark!("Yellow"), 0xfff2b3),
@@ -755,7 +751,7 @@ fn read_cells(file: &Path) -> Result<Vec<Vec<String>>> {
 
 /// The table with its source relative to the folder of `file`, where it
 /// is written.
-fn linked_from(table: &Table, file: &Path) -> Table {
+pub(super) fn linked_from(table: &Table, file: &Path) -> Table {
     let mut table = table.clone();
     if !table.source.is_empty() {
         let source = PathBuf::from(&table.source);
@@ -1148,13 +1144,6 @@ impl Render for TableCreator {
                             .children(grid.collect::<Vec<_>>()),
                     ),
             )
-            .child(div().text_xs().text_color(muted).child(tr!(
-                "Paste cells from a spreadsheet into a cell to fill the table from there."
-            )))
-            .child(div().text_xs().text_color(muted).child(tr!(
-                "Enter and the arrow keys go down and up, Tab goes right; past the last row, a new one comes. {insert} inserts.",
-                insert = super::diagram_creator::shortcut("enter")
-            )))
             .child(field(tr!("Caption"), &self.caption))
             .child(field(tr!("Label"), &self.label))
             .when(self.advanced, |it| {
@@ -1204,11 +1193,24 @@ impl Render for TableCreator {
                     .iter()
                     .map(|it| div().text_sm().text_color(warning).child(it.clone())),
             )
-            .child(div().child(icon_button("advanced", IconName::SlidersHorizontal, tr!("More options"), true, cx, |this, _, cx| {
+            .child(
+                bottom(
+                    "table-help",
+                    vec![
+                        tr!("Paste cells from a spreadsheet into a cell to fill the table from there.").into(),
+                        tr!(
+                            "Enter and the arrow keys go down and up, Tab goes right; past the last row, a new one comes. {insert} inserts.",
+                            insert = super::diagram_creator::shortcut("enter")
+                        )
+                        .into(),
+                    ],
+                )
+                .child(icon_button("advanced", IconName::SlidersHorizontal, tr!("More options"), true, cx, |this, _, cx| {
                     this.advanced = !this.advanced;
                     cx.notify();
                 })
-                .selected(self.advanced)))
+                .selected(self.advanced)),
+            )
             .children(
                 self.problem
                     .clone()
@@ -1325,26 +1327,8 @@ impl Workspace {
         let opened = fs::read_to_string(&file)
             .map_err(anyhow::Error::from)
             .and_then(|text| ream_creators::open(&text));
-        let opened = opened.and_then(|opened| {
-            let language = opened.language;
-            if opened.kind == <Plot as ream_creators::Creator>::KIND {
-                let plot = super::plot_creator::with_full_paths(opened.model::<Plot>()?, &file);
-                self.open_plot_creator(&plot, language, Some(file.clone()), window, cx);
-                return Ok(());
-            }
-            if opened.kind == <Diagram as ream_creators::Creator>::KIND {
-                let diagram = opened.model::<Diagram>()?;
-                self.open_diagram_creator(&diagram, language, Some(file.clone()), window, cx);
-                return Ok(());
-            }
-            let mut table = opened.model::<Table>()?;
-            if !table.source.is_empty() {
-                let folder = file.parent().unwrap_or(Path::new(""));
-                table.source = folder.join(&table.source).to_string_lossy().into_owned();
-            }
-            self.open_table_creator(&table, language, Some(file.clone()), window, cx);
-            Ok(())
-        });
+        let opened =
+            opened.and_then(|opened| self.open_in_creator(&opened, Some(file.clone()), window, cx));
         match opened {
             Ok(()) => {}
             Err(error) => {
@@ -1359,6 +1343,40 @@ impl Workspace {
                 cx.notify();
             }
         }
+    }
+
+    /// Opens what a creator made in that creator. With a `file` it is saved
+    /// back there; without, it goes where the selection is, as a new one.
+    pub(super) fn open_in_creator(
+        &mut self,
+        opened: &ream_creators::Opened,
+        file: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> anyhow::Result<()> {
+        let language = opened.language;
+        if opened.kind == <Plot as ream_creators::Creator>::KIND {
+            let mut plot = opened.model::<Plot>()?;
+            if let Some(file) = &file {
+                plot = super::plot_creator::with_full_paths(plot, file);
+            }
+            self.open_plot_creator(&plot, language, file, window, cx);
+            return Ok(());
+        }
+        if opened.kind == <Diagram as ream_creators::Creator>::KIND {
+            let diagram = opened.model::<Diagram>()?;
+            self.open_diagram_creator(&diagram, language, file, window, cx);
+            return Ok(());
+        }
+        let mut table = opened.model::<Table>()?;
+        if let Some(file) = &file
+            && !table.source.is_empty()
+        {
+            let folder = file.parent().unwrap_or(Path::new(""));
+            table.source = folder.join(&table.source).to_string_lossy().into_owned();
+        }
+        self.open_table_creator(&table, language, file, window, cx);
+        Ok(())
     }
 
     /// The window of the table creator. A table from `file` is saved back
@@ -1494,12 +1512,12 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Result<()> {
         let name = name_of(table);
-        self.save_created(FOLDER, &name, |file| linked_from(table, file), window, cx)
+        self.save_created(FOLDER, &name, table, linked_from, window, cx)
             .map(|_| ())
     }
 
-    /// Shows what the main file lacks of `needs` as a change to it, which is
-    /// made once accepted.
+    /// Adds what the main file lacks of `needs` to its preamble, and says so.
+    /// Undo takes it back, as any other change.
     pub(super) fn offer_packages(
         &mut self,
         main: &Path,
@@ -1507,7 +1525,22 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some((main_text, plan)) = self.packages_plan(main, needs, cx) else {
+        // Once the document has the include line, which takes a moment.
+        let (main, needs) = (main.to_path_buf(), needs.to_vec());
+        let workspace = cx.entity();
+        window.defer(cx, move |window, cx| {
+            workspace.update(cx, |it, cx| it.add_packages(&main, &needs, window, cx));
+        });
+    }
+
+    fn add_packages(
+        &mut self,
+        main: &Path,
+        needs: &[ream_creators::Need],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((file, plan)) = self.packages_plan(main, needs, cx) else {
             return;
         };
         if !plan.clashes.is_empty() {
@@ -1517,70 +1550,27 @@ impl Workspace {
         if plan.is_empty() {
             return;
         }
-        let new = imports::latex::apply(&main_text.text, &plan);
-        let lines = compare(&main_text.text, &new);
-        let (main, needs) = (main.to_path_buf(), needs.to_vec());
-        let name = main
-            .file_name()
-            .map_or(String::new(), |it| it.to_string_lossy().into_owned());
+        let new = imports::latex::apply(&file.text, &plan);
+        if let Err(error) = self.change_text(&file, &new, window, cx) {
+            self.status = tr!(
+                "Not changed: {error}",
+                error = crate::problem::explain(&error)
+            )
+            .into();
+            return cx.notify();
+        }
+        if plan.clashes.is_empty() {
+            let name = main
+                .file_name()
+                .map_or(String::new(), |it| it.to_string_lossy().into_owned());
+            self.status = tr!("Added the packages it needs to {file}", file = name).into();
+        }
+        // LaTeX builds again with the packages, once the document has them.
         let workspace = cx.entity();
-        let add = Rc::new(move |window: &mut Window, cx: &mut App| {
-            workspace.update(cx, |it, cx| {
-                // The text may have changed since, by the include line at least.
-                let Some((file, plan)) = it.packages_plan(&main, &needs, cx) else {
-                    return;
-                };
-                let new = imports::latex::apply(&file.text, &plan);
-                if let Err(error) = it.change_text(&file, &new, window, cx) {
-                    it.status = tr!(
-                        "Not changed: {error}",
-                        error = crate::problem::explain(&error)
-                    )
-                    .into();
-                }
-                // As when the table came, LaTeX builds again with the packages,
-                // once the document has the change.
-                let workspace = cx.entity();
-                window.defer(cx, move |_, cx| {
-                    workspace.update(cx, |it, cx| it.refresh_previews(true, |_| true, cx));
-                });
-                cx.notify();
-            });
+        window.defer(cx, move |_, cx| {
+            workspace.update(cx, |it, cx| it.refresh_previews(true, |_| true, cx));
         });
-        window.open_dialog(cx, move |dialog, _, cx| {
-            let (add, on_enter) = (add.clone(), add.clone());
-            dialog
-                .title(tr!("Packages for the table"))
-                .w(px(560.))
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap_2()
-                        .child(div().text_sm().child(tr!(
-                            "The table needs packages that {file} does not load yet. Ream adds them so:",
-                            file = name.clone()
-                        )))
-                        .child(render_changes(("packages", 0), &lines, px(240.), cx)),
-                )
-                .footer(
-                    DialogFooter::new()
-                        .child(DialogClose::new().trigger(|button| button.label(tr!("Not now"))))
-                        .child(
-                            Button::new("add-packages")
-                                .primary()
-                                .label(tr!("Add them"))
-                                .on_click(move |_, window, cx| {
-                                    add(window, cx);
-                                    window.close_dialog(cx);
-                                }),
-                        ),
-                )
-                .on_ok(move |_, window, cx| {
-                    on_enter(window, cx);
-                    true
-                })
-        });
+        cx.notify();
     }
 }
 
@@ -1639,7 +1629,7 @@ pub(super) fn creator_language(path: &Path) -> Option<Language> {
 }
 
 /// A file name from the label or the caption, such as `results`.
-fn name_of(table: &Table) -> String {
+pub(super) fn name_of(table: &Table) -> String {
     name_from(&table.label, &table.caption, "table")
 }
 

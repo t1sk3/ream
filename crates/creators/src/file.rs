@@ -11,6 +11,8 @@
 //! The hash is of the code below that line, so that changes by hand show:
 //! Ream then asks before it writes over them.
 
+use std::ops::Range;
+
 use anyhow::{Context as _, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
@@ -72,6 +74,77 @@ pub fn write<T: Creator>(model: &T, language: Language, packages: &str) -> Resul
     let header = serde_json::to_string(&header)?;
     let text = format!("{comment} {note}\n{comment}{MARK}{header}\n{}", code.text);
     Ok(Written { text, code })
+}
+
+/// Ends what a creator put in a document that has no file yet.
+const END: &str = "end";
+
+/// What a creator puts straight into a document that is not saved yet, so
+/// that it shows at once: the line Ream reads back, the code, with the
+/// Typst packages that `imports` gives for its needs, and a line that ends
+/// it. Once the document is saved, Ream moves it to a file of its own.
+pub fn write_inline<T: Creator>(
+    model: &T,
+    language: Language,
+    imports: impl FnOnce(&[Need]) -> String,
+) -> Result<Written> {
+    let mut code = model.write(language);
+    if language == Language::Typst {
+        let imports = imports(&code.needs);
+        if !imports.trim().is_empty() {
+            code.text = format!("{}\n{}", imports.trim_end(), code.text);
+        }
+    }
+    if !code.text.ends_with('\n') {
+        code.text.push('\n');
+    }
+    let header = Header {
+        kind: T::KIND.to_owned(),
+        version: VERSION,
+        language,
+        hash: hash(&code.text),
+        needs: code.needs.clone(),
+        model: serde_json::to_value(model)?,
+    };
+    let comment = language.comment();
+    let note = tr!("Saving the document moves this to a file of its own.");
+    let header = serde_json::to_string(&header)?;
+    let text = format!(
+        "{comment}{MARK}{header}\n{}{comment}{MARK}{END}. {note}\n",
+        code.text
+    );
+    Ok(Written { text, code })
+}
+
+/// Where `text` has what a creator put into it with [`write_inline`]:
+/// from the line Ream reads back to the end of the line that ends it.
+pub fn inline_blocks(text: &str) -> Vec<Range<usize>> {
+    let mut blocks = Vec::new();
+    let mut start = None;
+    let mut at = 0;
+    for line in text.split_inclusive('\n') {
+        let mark = ["%", "//"]
+            .iter()
+            .find_map(|comment| line.trim().strip_prefix(comment)?.strip_prefix(MARK));
+        match mark {
+            Some(rest) if rest.starts_with('{') => start = Some(at),
+            Some(rest) if rest.starts_with(END) => {
+                if let Some(start) = start.take() {
+                    blocks.push(start..at + line.len());
+                }
+            }
+            _ => {}
+        }
+        at += line.len();
+    }
+    blocks
+}
+
+/// Reads what [`write_inline`] put into a document, given by [`inline_blocks`].
+pub fn open_inline(block: &str) -> Result<Opened> {
+    let body = block.trim_end();
+    let body = body.rfind('\n').map_or(body, |it| &body[..it + 1]);
+    open(body)
 }
 
 /// A created file, opened again.
@@ -178,6 +251,24 @@ mod tests {
 
         let changed = written.text.replace("Ada", "Grace");
         assert!(open(&changed).unwrap().is_changed_by_hand);
+    }
+
+    #[test]
+    fn what_goes_into_an_unsaved_document_is_found_again() {
+        let imports = |_: &[Need]| "#import \"@preview/a:1.0.0\"\n".to_owned();
+        for language in [Language::Typst, Language::Latex] {
+            let written = write_inline(&table(), language, imports).unwrap();
+            let text = format!("Before.\n{}After.\n", written.text);
+            let blocks = inline_blocks(&text);
+            assert_eq!(blocks.len(), 1, "{text}");
+            let block = &text[blocks[0].clone()];
+            assert_eq!(block, written.text);
+            let opened = open_inline(block).unwrap();
+            assert!(!opened.is_changed_by_hand);
+            assert_eq!(opened.model::<Table>().unwrap(), table());
+        }
+        // An end without a start is not one.
+        assert!(inline_blocks("% ream: end.\n").is_empty());
     }
 
     #[test]

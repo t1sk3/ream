@@ -1393,6 +1393,11 @@ impl Workspace {
                         return false;
                     }
                 }
+                // What the creators put into it moves to files of its own.
+                this.update_in(cx, |this, window, cx| {
+                    this.move_out_created(&document, window, cx)
+                })
+                .ok();
             } else if document.update(cx, |document, cx| document.conflicts_with_disk(cx)) {
                 let question = cx.update(|window, cx| {
                     let name = document.read(cx).title();

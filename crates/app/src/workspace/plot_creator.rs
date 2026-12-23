@@ -37,7 +37,7 @@ use ream_typeset::{pdf::render_pages, typst::Compiler};
 
 use super::{
     Workspace,
-    created::{finishing, group},
+    created::{bottom, finishing, group},
     table_creator::{ChangedByHand, creator_language, name_from, relative},
 };
 use crate::preview::to_image;
@@ -852,12 +852,18 @@ impl Render for PlotCreator {
                         )
                     }),
             )
-            .child(div().text_xs().text_color(muted).child(tr!(
-                "Enter in a formula goes to the next one, or adds one after the last. {insert} inserts.",
-                insert = super::diagram_creator::shortcut("enter")
-            )))
             .child(
-                div().child(
+                bottom(
+                    "plot-help",
+                    vec![
+                        tr!(
+                            "Enter in a formula goes to the next one, or adds one after the last. {insert} inserts.",
+                            insert = super::diagram_creator::shortcut("enter")
+                        )
+                        .into(),
+                    ],
+                )
+                .child(
                     small("advanced", tr!("More options"))
                         .icon(IconName::SlidersHorizontal)
                         .selected(self.advanced)
@@ -975,14 +981,8 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Result<()> {
         let name = name_from(&plot.label, &plot.caption, "plot");
-        self.save_created(
-            FOLDER,
-            &name,
-            |file| with_paths_from(plot, file),
-            window,
-            cx,
-        )
-        .map(|_| ())
+        self.save_created(FOLDER, &name, plot, with_paths_from, window, cx)
+            .map(|_| ())
     }
 }
 

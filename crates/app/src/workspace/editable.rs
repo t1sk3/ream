@@ -28,13 +28,15 @@ use crate::{document::Document, languages::language_of};
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Here {
     Created(CreatedKind, PathBuf),
+    /// Still in the document, which has no file yet.
+    Inline(CreatedKind, Range<usize>),
     Equation(Range<usize>),
 }
 
 impl Here {
     pub(super) fn label(&self) -> SharedString {
         match self {
-            Self::Created(kind, _) => kind.edit_label().into(),
+            Self::Created(kind, _) | Self::Inline(kind, _) => kind.edit_label().into(),
             Self::Equation(_) => tr!("Edit equation…").into(),
         }
     }
@@ -49,7 +51,10 @@ pub(super) type HereCache = Option<((EntityId, usize), Option<Here>)>;
 /// The kind of a file that a creator made, by what the file says.
 pub(super) fn kind_of_created(file: &Path) -> Option<CreatedKind> {
     let text = fs::read_to_string(file).ok()?;
-    let opened = ream_creators::open(&text).ok()?;
+    kind_of(&ream_creators::open(&text).ok()?)
+}
+
+fn kind_of(opened: &ream_creators::Opened) -> Option<CreatedKind> {
     [
         (Table::KIND, CreatedKind::Table),
         (Diagram::KIND, CreatedKind::Diagram),
@@ -97,6 +102,14 @@ impl Workspace {
         cx: &App,
     ) -> Option<Here> {
         let caret = caret.min(text.len());
+        for block in ream_creators::inline_blocks(text) {
+            if block.contains(&caret)
+                && let Ok(opened) = ream_creators::open_inline(&text[block.clone()])
+                && let Some(kind) = kind_of(&opened)
+            {
+                return Some(Here::Inline(kind, block));
+            }
+        }
         let start = text[..caret].rfind('\n').map_or(0, |it| it + 1);
         let end = text[caret..].find('\n').map_or(text.len(), |it| caret + it);
         if let Some(file) = self.included_file(document, &text[start..end], cx)
@@ -153,6 +166,19 @@ impl Workspace {
         };
         match self.editable_at(document.read(cx), &text, caret, cx) {
             Some(Here::Created(_, file)) => self.edit_created(file, window, cx),
+            Some(Here::Inline(_, block)) => {
+                let Ok(opened) = ream_creators::open_inline(&text[block.clone()]) else {
+                    return;
+                };
+                // Without its line break, so that the new one replaces it whole.
+                let end = block.end - usize::from(text[..block.end].ends_with('\n'));
+                let editor = document.read(cx).editor.clone();
+                editor.update(cx, |it, cx| it.select_bytes(block.start..end, cx));
+                if let Err(error) = self.open_in_creator(&opened, None, window, cx) {
+                    self.status = crate::problem::explain(&error).into();
+                    cx.notify();
+                }
+            }
             Some(Here::Equation(range)) => {
                 let editor = document.read(cx).editor.clone();
                 editor.update(cx, |it, cx| it.select_bytes(range, cx));
