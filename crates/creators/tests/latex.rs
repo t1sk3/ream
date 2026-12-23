@@ -6,7 +6,7 @@ use std::{env, fs};
 
 use ream_creators::{
     Language, imports,
-    table::{Align, Table},
+    table::{Align, Fill, Lines, Span, Table},
     write,
 };
 use ream_typeset::{
@@ -31,7 +31,87 @@ fn tables() -> Vec<Table> {
     let mut headers = Table::new(4, 2);
     headers.header_rows = 2;
     headers.caption = "Two header rows".into();
-    vec![full, plain, headers]
+    vec![
+        full,
+        plain,
+        headers,
+        merged(Lines::Booktabs),
+        merged(Lines::Grid),
+        long(),
+    ]
+}
+
+/// Merged and coloured cells, numbers at their decimal point, a fixed
+/// width and notes.
+fn merged(lines: Lines) -> Table {
+    let mut table = Table::new(5, 4);
+    table.rows = vec![
+        vec![
+            "Group".into(),
+            "Results".into(),
+            "".into(),
+            "Comment".into(),
+        ],
+        vec![
+            "A".into(),
+            "1.5".into(),
+            "12.25".into(),
+            "A long comment that wraps in its column".into(),
+        ],
+        vec!["".into(), "-3".into(), "n/a".into(), SIGNS.into()],
+        vec!["B".into(), "100.125".into(), "0.5".into(), "".into()],
+        vec!["C".into(), "".into(), "7".into(), "".into()],
+    ];
+    table.align = vec![Align::Left, Align::Decimal, Align::Decimal, Align::Center];
+    table.widths = vec![None, None, None, Some(3.5)];
+    table.spans = vec![
+        Span {
+            row: 0,
+            column: 1,
+            rows: 1,
+            columns: 2,
+        },
+        Span {
+            row: 1,
+            column: 0,
+            rows: 2,
+            columns: 1,
+        },
+        Span {
+            row: 3,
+            column: 2,
+            rows: 2,
+            columns: 2,
+        },
+    ];
+    table.fills = vec![
+        Fill {
+            row: 0,
+            column: 1,
+            color: "#ffeeaa".into(),
+        },
+        Fill {
+            row: 4,
+            column: 0,
+            color: "aaccff".into(),
+        },
+    ];
+    table.lines = lines;
+    table.notes = format!("Source: a survey. {SIGNS}");
+    table.caption = "Merged".into();
+    table
+}
+
+/// Over several pages, with a caption and notes.
+fn long() -> Table {
+    let mut table = Table::new(0, 2);
+    table.rows = (0..120)
+        .map(|it| vec![format!("Row {it}"), format!("{}", it * 7)])
+        .collect();
+    table.long = true;
+    table.caption = "Long".into();
+    table.notes = "Numbers made up.".into();
+    table
 }
 
 #[test]
