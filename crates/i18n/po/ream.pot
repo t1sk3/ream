@@ -1867,6 +1867,16 @@ msgstr ""
 msgid "you can only view this project"
 msgstr ""
 
+#: crates/app/src/workspace/files.rs
+#, ream-format
+msgid "Moved {name} to {folder}"
+msgstr ""
+
+#: crates/app/src/workspace/files.rs
+#, ream-format
+msgid "Cannot move {name} there: {error}"
+msgstr ""
+
 #: crates/app/src/workspace/files.rs crates/app/src/workspace/insert_files.rs crates/app/src/workspace/rename.rs
 msgid "You can only view this project"
 msgstr ""

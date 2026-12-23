@@ -395,6 +395,39 @@ fn renaming_keeps_open_documents_and_the_main_file(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn files_dragged_to_a_folder_move_there(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("main.typ", "a")], cx);
+    let folder = fixture.folder.path().canonicalize().unwrap();
+    fs::create_dir(folder.join("parts")).unwrap();
+    fs::write(folder.join("parts/other.typ"), "b").unwrap();
+    fixture.open("main.typ", cx);
+    fixture.type_text("x", cx);
+    fixture.update(cx, |this, window, cx| {
+        this.move_into_folder(&folder.join("main.typ"), &folder.join("parts"), window, cx);
+        assert!(this.status.contains("Moved main.typ"), "{}", this.status);
+        // A folder does not go into itself, and nothing is overwritten.
+        this.move_into_folder(&folder.join("parts"), &folder.join("parts"), window, cx);
+        fs::write(folder.join("other.typ"), "c").unwrap();
+        this.move_into_folder(&folder.join("other.typ"), &folder.join("parts"), window, cx);
+        assert!(
+            this.status.contains("Cannot move other.typ"),
+            "{}",
+            this.status
+        );
+    });
+    assert_eq!(fixture.tabs(cx), ["main.typ"]);
+    fixture.press(key!("s"), cx);
+    assert_eq!(fixture.disk("parts/main.typ"), "xa");
+    assert_eq!(fixture.disk("parts/other.typ"), "b");
+    assert!(!folder.join("main.typ").exists());
+    // And back to the top.
+    fixture.update(cx, |this, window, cx| {
+        this.move_into_folder(&folder.join("parts/main.typ"), &folder, window, cx);
+    });
+    assert_eq!(fixture.disk("main.typ"), "xa");
+}
+
+#[gpui_kit::test]
 fn deleting_keeps_documents_with_changes(cx: &mut TestAppContext) {
     let fixture = Fixture::new(&[("a.txt", "a"), ("b.txt", "b")], cx);
     let folder = fixture.folder.path().canonicalize().unwrap();
@@ -742,6 +775,7 @@ fn changes_by_other_programs_reach_others_at_once(cx: &mut TestAppContext) {
         let changes = watch::Changes {
             paths,
             came_or_went,
+            ..watch::Changes::default()
         };
         fixture.update(cx, |this, window, cx| {
             this.take_outside_changes(changes, window, cx)
@@ -2818,6 +2852,7 @@ fn changes_by_other_programs_are_built(cx: &mut TestAppContext) {
     let changes = watch::Changes {
         paths: vec![folder.join("part.typ")],
         came_or_went: false,
+        ..watch::Changes::default()
     };
     fixture.update(cx, |this, window, cx| {
         this.take_outside_changes(changes, window, cx)
@@ -2830,6 +2865,7 @@ fn changes_by_other_programs_are_built(cx: &mut TestAppContext) {
     let changes = watch::Changes {
         paths: vec![folder.join("main.typ")],
         came_or_went: false,
+        ..watch::Changes::default()
     };
     fixture.update(cx, |this, window, cx| {
         this.take_outside_changes(changes, window, cx)
