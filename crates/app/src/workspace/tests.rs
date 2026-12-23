@@ -2832,7 +2832,10 @@ fn packages_go_with_the_last_created_file_that_needs_them(cx: &mut TestAppContex
     fs::create_dir_all(&tables).unwrap();
     fs::write(tables.join("a.tex"), &simple).unwrap();
     fs::write(tables.join("b.tex"), &simple).unwrap();
-    let main = fixture.folder.path().join("main.tex");
+    // As the project spells it: on macOS and Windows not as the fixture.
+    let main = fixture.update(cx, |this, _, _| {
+        this.folder.clone().unwrap().join("main.tex")
+    });
 
     // multirow is needed by none, booktabs by both.
     fixture.update(cx, |this, window, cx| {
