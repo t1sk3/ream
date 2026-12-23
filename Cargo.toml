@@ -74,6 +74,7 @@ loro = "1.21"
 lsp-types = "0.97"
 image = { version = "0.25", default-features = false, features = ["png", "bmp", "gif", "tiff", "webp"] }
 notify = "9"
+rust-i18n = "4"
 # One Typst release across all of its crates.
 typst = "=0.15.1"
 typst-ide = "=0.15.1"

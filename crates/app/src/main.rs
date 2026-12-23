@@ -6,6 +6,7 @@ mod access;
 mod assets;
 mod chat;
 mod chats;
+mod component_texts;
 mod crash;
 mod document;
 mod insert;

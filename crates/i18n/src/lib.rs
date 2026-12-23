@@ -161,6 +161,12 @@ pub fn lookup(english: &str) -> &str {
     catalog().and_then(|it| it.text(english)).unwrap_or(english)
 }
 
+/// `english` in the language in use, or nothing where no translation has
+/// it, so that whoever asks can look elsewhere.
+pub fn translation(english: &str) -> Option<&'static str> {
+    catalog().and_then(|it| it.text(english))
+}
+
 /// The form for `n`. Use [`trn!`] instead.
 pub fn plural(one: &'static str, other: &'static str, n: u64) -> &'static str {
     match catalog().and_then(|it| it.plural(one, n)) {
