@@ -26,6 +26,8 @@ pub struct MenuState {
     pub autosave: bool,
     pub dim_pages: bool,
     pub appearance: Appearance,
+    /// The menus are built again in another language.
+    pub language: Option<&'static str>,
 }
 
 pub fn set_menus(state: &MenuState, cx: &mut App) {

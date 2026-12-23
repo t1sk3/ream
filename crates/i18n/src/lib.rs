@@ -8,14 +8,24 @@
 mod plural;
 mod po;
 
-use std::{fmt::Display, sync::OnceLock};
+use std::{
+    collections::HashMap,
+    fmt::Display,
+    sync::{Mutex, RwLock},
+};
 
 pub use po::Catalog;
 
 // `LANGUAGES`: the code of each language and its `.po` file.
 include!(concat!(env!("OUT_DIR"), "/languages.rs"));
 
-static CATALOG: OnceLock<Option<(&'static str, Catalog)>> = OnceLock::new();
+/// The translation in use, `None` for English.
+static CATALOG: RwLock<Option<&'static (&'static str, Catalog)>> = RwLock::new(None);
+
+/// Every translation read so far. They are kept for as long as Ream runs,
+/// as texts from them may still be on screen after a switch.
+static READ: Mutex<Option<HashMap<&'static str, &'static (&'static str, Catalog)>>> =
+    Mutex::new(None);
 
 /// A language that Ream can be used in.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -97,22 +107,27 @@ fn group(whole: &str, separator: &str) -> String {
     result
 }
 
-/// Chooses the language once, before any text is shown: `chosen` if given,
-/// otherwise that of the system. English unless a translation is there.
+/// Chooses the language: `chosen` if given, otherwise that of the system.
+/// English unless a translation is there. Texts shown afterwards are in
+/// the new language.
 pub fn set_language(chosen: Option<&str>) {
-    CATALOG.get_or_init(|| {
-        let wanted: Vec<String> = match chosen {
-            Some(code) => vec![code.to_owned()],
-            None => sys_locale::get_locales().collect(),
-        };
-        let &(code, text) = best_match(&wanted)?;
-        Some((code, Catalog::parse(text)))
+    let wanted: Vec<String> = match chosen {
+        Some(code) => vec![code.to_owned()],
+        None => sys_locale::get_locales().collect(),
+    };
+    let catalog = best_match(&wanted).map(|&(code, text)| {
+        let mut read = READ.lock().expect("translations lock");
+        let read = read.get_or_insert_with(HashMap::new);
+        *read
+            .entry(code)
+            .or_insert_with(|| Box::leak(Box::new((code, Catalog::parse(text)))))
     });
+    *CATALOG.write().expect("translation lock") = catalog;
 }
 
 /// The code of the language in use, or `None` for English.
 pub fn language() -> Option<&'static str> {
-    CATALOG.get()?.as_ref().map(|it| it.0)
+    CATALOG.read().expect("translation lock").map(|it| it.0)
 }
 
 /// The first wanted language with a translation, such as `pt_BR` for
@@ -131,7 +146,7 @@ fn best_match(wanted: &[String]) -> Option<&'static (&'static str, &'static str)
 }
 
 fn catalog() -> Option<&'static Catalog> {
-    CATALOG.get()?.as_ref().map(|it| &it.1)
+    CATALOG.read().expect("translation lock").map(|it| &it.1)
 }
 
 /// `english` in the language in use. Use [`tr!`] instead, which the

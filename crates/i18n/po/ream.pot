@@ -2186,7 +2186,7 @@ msgid "Language of Ream"
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
-msgid "Takes effect when Ream starts again."
+msgid "Menus and windows change at once; some messages already shown stay as they were."
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs

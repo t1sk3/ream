@@ -245,8 +245,24 @@ struct UsualFont(SharedString);
 impl Global for UsualFont {}
 
 /// Before the first window.
+/// The language that the texts are in, as the settings name it.
+struct ShownLanguage(String);
+
+impl Global for ShownLanguage {}
+
 pub fn init(settings: Settings, cx: &mut App) {
+    cx.set_global(ShownLanguage(settings.language.clone()));
     cx.set_global(settings);
+    // A new language shows at once, in every window and menu.
+    cx.observe_global::<Settings>(|cx| {
+        let wanted = cx.global::<Settings>().language.clone();
+        if cx.global::<ShownLanguage>().0 != wanted {
+            ream_i18n::set_language(Some(wanted.as_str()).filter(|it| !it.is_empty()));
+            cx.set_global(ShownLanguage(wanted));
+            cx.refresh_windows();
+        }
+    })
+    .detach();
     cx.set_global(UsualFont(cx.theme().mono_font_family.clone()));
     crate::themes::load(cx);
 }

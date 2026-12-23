@@ -91,8 +91,9 @@ fn interface_language() -> Option<SettingItem> {
         |it, value| it.language = value,
     );
     Some(
-        SettingItem::new(tr!("Language of Ream"), field)
-            .description(tr!("Takes effect when Ream starts again.")),
+        SettingItem::new(tr!("Language of Ream"), field).description(tr!(
+            "Menus and windows change at once; some messages already shown stay as they were."
+        )),
     )
 }
 
