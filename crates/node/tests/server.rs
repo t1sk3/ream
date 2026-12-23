@@ -8,6 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use futures_util::stream::FusedStream as _;
 use ream_collab::{
     Event, Events, Invites, Link, Manage, Message, Person, Reach, Role, SharedProject, host, join,
     node::{Kept, Reply, Request, ask, is_code},
@@ -188,9 +189,18 @@ impl Guest {
         }
     }
 
+    /// Once what it sent has arrived.
     fn leave(mut self) {
         self.project.write_files(&BTreeSet::new()).unwrap();
         self.project.save(true).unwrap();
+        let Self { link, events, .. } = self;
+        drop(link);
+        let mut events = events;
+        wait("the end", || match events.try_recv() {
+            Ok(Event::Ended(_)) => Some(()),
+            Ok(_) => None,
+            Err(_) => events.is_terminated().then_some(()),
+        });
     }
 }
 
