@@ -733,6 +733,142 @@ fn share(fixture: &Fixture, cx: &mut TestAppContext) -> Entity<Session> {
 }
 
 #[gpui_kit::test]
+fn changes_by_other_programs_reach_others_at_once(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.txt", "one"), ("b.txt", "two")], cx);
+    let session = share(&fixture, cx);
+    session.update(cx, |it, _| it.sent());
+    let folder = fixture.folder.path().canonicalize().unwrap();
+    let outside = |paths: Vec<PathBuf>, came_or_went, cx: &mut TestAppContext| {
+        let changes = watch::Changes {
+            paths,
+            came_or_went,
+        };
+        fixture.update(cx, |this, window, cx| {
+            this.take_outside_changes(changes, window, cx)
+        });
+        session.update(cx, |it, _| it.sent())
+    };
+
+    fs::write(folder.join("a.txt"), "one more").unwrap();
+    let sent = outside(vec![folder.join("a.txt")], false, cx);
+    assert!(
+        sent.iter().any(|it| matches!(it, Message::Update { .. })),
+        "{sent:?}"
+    );
+
+    fs::rename(folder.join("b.txt"), folder.join("c.txt")).unwrap();
+    let paths = vec![folder.join("b.txt"), folder.join("c.txt")];
+    let sent = outside(paths, true, cx);
+    assert!(
+        matches!(&sent[..], [Message::Moved { path, .. }] if path == "c.txt"),
+        "{sent:?}"
+    );
+
+    fs::remove_file(folder.join("c.txt")).unwrap();
+    let sent = outside(vec![folder.join("c.txt")], true, cx);
+    assert!(matches!(&sent[..], [Message::Removed { .. }]), "{sent:?}");
+}
+
+#[gpui_kit::test]
+fn the_host_hands_the_session_over(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.txt", "one")], cx);
+    let session = share(&fixture, cx);
+    session.update(cx, |it, _| it.sent());
+    session.update(cx, |it, cx| it.hand_over_to(1, cx));
+    let sent = session.update(cx, |it, _| it.sent());
+    assert!(
+        matches!(&sent[..], [Message::HandOver { roles }] if roles.is_empty()),
+        "{sent:?}"
+    );
+    assert!(session.read_with(cx, |it, _| it.is_handing_over()));
+    // Only the one who was asked says where it goes on.
+    let elsewhere = Message::NewHost {
+        invite: "elsewhere".into(),
+    };
+    fixture.update(cx, |_, window, cx| {
+        session.update(cx, |session, cx| {
+            let message = elsewhere.clone();
+            session.deliver(Event::Message { from: 2, message }, window, cx);
+        });
+    });
+    cx.executor().advance_clock(Duration::from_secs(3));
+    cx.run_until_parked();
+    fixture
+        .workspace
+        .read_with(cx, |this, _| assert!(this.session.is_some()));
+    deliver(&fixture, &session, elsewhere, cx);
+    cx.executor().advance_clock(Duration::from_secs(3));
+    cx.run_until_parked();
+    // We follow, which this made-up invite does not allow.
+    fixture.workspace.read_with(cx, |this, _| {
+        assert!(this.status.starts_with("Cannot follow"), "{}", this.status);
+    });
+}
+
+#[gpui_kit::test]
+fn an_editor_takes_over_and_lets_the_others_in(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[], cx);
+    let theirs = tempfile::tempdir().unwrap();
+    fs::write(theirs.path().join("main.txt"), "hello").unwrap();
+    let host = SharedProject::share(theirs.path(), &[], None).unwrap();
+    let place = tempfile::tempdir().unwrap();
+    let session = fixture.update(cx, |this, window, cx| {
+        let session = cx.new(|_| Session::offline_guest(place.path()));
+        this.use_session(session.clone(), window, cx);
+        session
+    });
+    let welcome = Message::Welcome {
+        project: "Thesis".into(),
+        id: host.id(),
+        you: 3,
+        main: Some("main.txt".into()),
+        role: Role::Editor,
+        is_server: false,
+    };
+    deliver(&fixture, &session, welcome, cx);
+    for message in host.text_messages().unwrap() {
+        deliver(&fixture, &session, message, cx);
+    }
+    deliver(&fixture, &session, Message::Ready, cx);
+    assert!(!session.read_with(cx, |it, _| it.is_host()));
+
+    let bob: ream_collab::PersonKey = format!("58{}", "66".repeat(31)).parse().unwrap();
+    let roles = vec![
+        (Some(bob), "Bob".into(), Role::Viewer),
+        (None, "Cy".into(), Role::Editor),
+    ];
+    deliver(&fixture, &session, Message::HandOver { roles }, cx);
+    assert!(session.read_with(cx, |it, _| it.is_host()));
+    let asks = |peer, name: &str, key, secret| Event::Asks {
+        peer,
+        name: name.into(),
+        key,
+        secret,
+    };
+    fixture.update(cx, |_, window, cx| {
+        session.update(cx, |session, cx| {
+            // Bob keeps his role, also if he says another name. Cy has no key.
+            session.deliver(asks(7, "Cy", Some(bob), Some(usize::MAX)), window, cx);
+            session.deliver(asks(8, "Cy", None, Some(usize::MAX)), window, cx);
+            // A stranger with an old invite has to ask.
+            session.deliver(asks(9, "Cy", None, Some(0)), window, cx);
+            // Only those let in join.
+            for peer in [7, 8] {
+                session.deliver(Event::Joined(peer), window, cx);
+            }
+        });
+    });
+    session.read_with(cx, |it, _| {
+        let people: Vec<_> = it.people().iter().map(|it| (it.id, it.role)).collect();
+        assert_eq!(
+            people,
+            [(0, Role::Editor), (7, Role::Viewer), (8, Role::Editor)]
+        );
+        assert_eq!(it.asking()[0].id, 9);
+    });
+}
+
+#[gpui_kit::test]
 fn the_host_ignores_what_viewers_change(cx: &mut TestAppContext) {
     let fixture = Fixture::new(&[("a.txt", "one")], cx);
     let session = share(&fixture, cx);
@@ -2481,15 +2617,16 @@ fn changes_go_straight_to_those_who_have_it_open(cx: &mut TestAppContext) {
     )
     .unwrap();
     vault.discard = |path| fs::remove_file(path);
+    /// Like a sync program: a file that is being written, which Windows
+    /// does not let anyone copy, comes along the next time.
     fn copy_folder(from: &Path, to: &Path) {
         fs::create_dir_all(to).unwrap();
-        for entry in fs::read_dir(from).unwrap() {
-            let entry = entry.unwrap();
+        for entry in fs::read_dir(from).into_iter().flatten().flatten() {
             let target = to.join(entry.file_name());
             if entry.path().is_dir() {
                 copy_folder(&entry.path(), &target);
             } else {
-                fs::copy(entry.path(), target).unwrap();
+                fs::copy(entry.path(), target).ok();
             }
         }
     }
@@ -2542,6 +2679,42 @@ fn changes_go_straight_to_those_who_have_it_open(cx: &mut TestAppContext) {
         let name = it.unwrap().file_name().to_string_lossy().into_owned();
         name.starts_with(&format!("{:016x}", vault.writer()))
     }));
+
+    // Carets and remarks go the same way.
+    let talker = link.talker();
+    talker.caret("Bo".into(), Some(("main.typ".into(), 2, 5)));
+    talker.say("Bo".into(), "Hello there".into());
+    let (mut ours, mut theirs) = (None, None);
+    for _ in 0..1000 {
+        cx.executor().advance_clock(Duration::from_millis(300));
+        cx.run_until_parked();
+        theirs = fixture.update(cx, |this, _, cx| {
+            let talk = this.sealed.as_ref()?.talk.clone()?;
+            let talk = talk.read(cx);
+            let editor = this.active_document()?.read(cx).editor.clone();
+            let peers = editor
+                .read(cx)
+                .peers()
+                .iter()
+                .map(|it| (it.name.to_string(), it.anchor, it.head));
+            Some((peers.collect::<Vec<_>>(), talk.count))
+        });
+        while let Ok(event) = events.try_recv() {
+            if let NearbyEvent::Caret { place, .. } = event {
+                ours = place;
+            }
+        }
+        if ours.is_some()
+            && theirs
+                .as_ref()
+                .is_some_and(|it| it.1 == 1 && !it.0.is_empty())
+        {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(theirs, Some((vec![("Bo".to_string(), 2, 5)], 1)));
+    assert_eq!(ours.map(|it| it.0), Some("main.typ".to_string()));
     fixture.update(cx, |this, _, cx| this.set_nearby(false, cx));
 }
 

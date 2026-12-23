@@ -383,7 +383,8 @@ impl Work {
             | Message::Binary { .. }
             | Message::Update { .. }
             | Message::Moved { .. }
-            | Message::Removed { .. } => {
+            | Message::Removed { .. }
+            | Message::Folder { .. } => {
                 if self.may_change(from) {
                     self.take(from, message)?;
                 }

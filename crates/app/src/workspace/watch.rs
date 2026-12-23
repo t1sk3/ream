@@ -132,6 +132,9 @@ impl Workspace {
         self.follow_linked_tables(&changes.paths, cx);
         if changes.came_or_went {
             self.scan_folder(cx);
+        } else {
+            // Others get it at once, not when Ream comes to the front.
+            self.compare_session_with_disk(cx);
         }
         if outside {
             self.use_versions(cx);

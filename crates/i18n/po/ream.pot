@@ -3155,6 +3155,15 @@ msgstr ""
 msgid "Joined with your copy in {root}. Changes made apart were merged."
 msgstr ""
 
+#: crates/app/src/workspace/sharing.rs
+#, ream-format
+msgid "Cannot follow the session to its new host: {error}"
+msgstr ""
+
+#: crates/app/src/workspace/sharing.rs
+msgid "The session moved to its new host"
+msgstr ""
+
 #: crates/app/src/workspace/sharing.rs crates/collab/src/network.rs
 msgid "The session ended"
 msgstr ""
@@ -3336,6 +3345,14 @@ msgstr ""
 
 #: crates/app/src/workspace/sharing.rs
 msgid "Only view"
+msgstr ""
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Hand over"
+msgstr ""
+
+#: crates/app/src/workspace/sharing.rs
+msgid "They go on as the host, and everyone follows them with their copy"
 msgstr ""
 
 #: crates/app/src/workspace/start.rs
