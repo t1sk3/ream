@@ -2809,6 +2809,7 @@ impl Workspace {
         let session_chat = self.shown_talk();
         let comments = self.comments.panel.clone();
         let git = self.git.clone();
+        // A name for each set of panels, which have their own sizes.
         h_resizable(SharedString::from(format!(
             "window-{}-{}-{}-{}",
             comments.is_some(),
