@@ -116,6 +116,10 @@ impl Workspace {
             }),
             cx.subscribe_in(&session, window, Self::on_session_event),
         ];
+        // A guest learns where its copy is when the project arrives.
+        if let Some(root) = session.read(cx).root().map(Path::to_path_buf) {
+            Self::mark_shared(&root, cx);
+        }
         let talk = Talk::Session(session.clone());
         let chat = cx.new(|cx| SessionChat::new(talk, window, cx));
         self.session = Some(OpenSession {
@@ -151,6 +155,7 @@ impl Workspace {
                 let Some(root) = session.read(cx).root().map(Path::to_path_buf) else {
                     return;
                 };
+                Self::mark_shared(&root, cx);
                 for open in &self.documents {
                     let document = &open.document;
                     let is_inside = document

@@ -6,9 +6,19 @@ use std::{env, fs};
 
 use ream_language::source::{Id, Kind, NewSource};
 use ream_typeset::{
-    latex::{Builder, Cancel, Engine},
+    latex::{Builder, Cancel, Engine, Trust},
     typst::Compiler,
 };
+
+/// Builds as in the user's own projects, where Tectonic may run.
+fn own_builder(folder: &std::path::Path, main: &std::path::Path) -> Builder {
+    let builder = Builder::new(folder, main).unwrap();
+    builder.set_trust(Trust {
+        lualatex: true,
+        ..Trust::default()
+    });
+    builder
+}
 
 /// One of each kind, from the answers of doi.org, Open Library and arXiv,
 /// and by hand with signs that need care.
@@ -125,8 +135,7 @@ fn new_sources_compile_in_latex() {
             fs::write(folder.path().join("sources.bib"), &bibtex).unwrap();
             let main = folder.path().join("main.tex");
             fs::write(&main, main_text).unwrap();
-            let output = Builder::new(folder.path(), &main)
-                .unwrap()
+            let output = own_builder(folder.path(), &main)
                 .build(&engine, &Cancel::default())
                 .unwrap()
                 .unwrap();

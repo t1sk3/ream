@@ -982,8 +982,9 @@ impl Workspace {
     }
 
     fn open_folder(&mut self, folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        // A session belongs to one folder.
+        // A session belongs to one folder, and so does a shared folder.
         self.end_session(cx);
+        self.sealed = None;
         self.show_folder(folder, window, cx);
         self.keep_daily_version(cx);
         self.open_sealed(cx);
@@ -995,7 +996,11 @@ impl Workspace {
         self.close_untouched_welcome(cx);
         self.active = 0;
         recent::remember(&folder, cx);
-        self.folder = Some(folder);
+        self.folder = Some(folder.clone());
+        // What was allowed for another shared project is not for this one.
+        if self.is_shared(cx) {
+            Settings::update(cx, |it| it.begin_session(Some(&folder)));
+        }
         self.read_versions();
         self.comments = ProjectComments::default();
         self.load_comments(cx);
@@ -1217,24 +1222,52 @@ impl Workspace {
                 (document.place(), document.text(cx))
             })
             .collect();
-        let trust = self.trust(cx);
+        let main = preview.read(cx).main().to_path_buf();
+        let trust = self.trust(Some(&main), cx);
         preview.update(cx, |preview, cx| preview.refresh(open, trust, cx));
     }
 
-    /// What the user allows LaTeX to run here: the settings for shared
-    /// projects during a session, else those for their own.
-    fn trust(&self, cx: &App) -> Trust {
+    /// What the user allows LaTeX to do when it builds `main`: the settings
+    /// for shared projects if others can change it or the open project, else
+    /// those for their own.
+    fn trust(&self, main: Option<&Path>, cx: &App) -> Trust {
         let settings = cx.global::<Settings>();
-        if self.session.is_some() {
+        if self.is_shared(cx) || main.is_some_and(|it| is_from_others(it, cx)) {
             Trust {
                 shell_escape: settings.shared_shell_escape,
                 latexmkrc: settings.shared_latexmkrc,
+                lualatex: settings.shared_lualatex,
             }
         } else {
             Trust {
                 shell_escape: settings.own_shell_escape,
                 latexmkrc: settings.own_latexmkrc,
+                lualatex: !settings.no_own_lualatex,
             }
+        }
+    }
+
+    /// Whether others can change the open project, or could before: during
+    /// a session, on a server or through a folder, and also later, without
+    /// a connection. A copy in the folder for joined projects counts as
+    /// shared, as nothing else may tell where it came from.
+    pub(super) fn is_shared(&self, cx: &App) -> bool {
+        if self.session.is_some() || self.sealed.is_some() || self.returning.is_some() {
+            return true;
+        }
+        self.folder
+            .as_deref()
+            .is_some_and(|folder| is_from_others(folder, cx))
+    }
+
+    /// From now on, this project counts as shared, also after the
+    /// session or without the shared folder.
+    pub(super) fn mark_shared(folder: &Path, cx: &mut App) {
+        if !cx.global::<Settings>().from_others.contains(folder) {
+            let folder = folder.to_path_buf();
+            Settings::update(cx, |it| {
+                it.from_others.insert(folder);
+            });
         }
     }
 
@@ -3135,3 +3168,20 @@ fn render_zoom(preview: &Entity<Preview>, cx: &App) -> impl IntoElement + use<> 
 
 #[cfg(test)]
 mod tests;
+
+/// Whether a folder or file belongs to a project that others could change:
+/// one that was in a session, on a server or in a shared folder, or that is
+/// in the folder for joined projects.
+fn is_from_others(path: &Path, cx: &App) -> bool {
+    let settings = cx.global::<Settings>();
+    let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let is_in =
+        |it: &Path| path.starts_with(it) || it.canonicalize().is_ok_and(|it| path.starts_with(it));
+    settings.from_others.iter().any(|it| is_in(it))
+        || settings.server_projects.iter().any(|it| is_in(&it.folder))
+        || settings.sealed.iter().any(|it| is_in(&it.folder))
+        || is_in(&crate::session::default_folder())
+        || path
+            .ancestors()
+            .any(|it| ream_collab::was_in_session(&crate::session::store(), it))
+}

@@ -61,19 +61,25 @@ pub struct Builder {
     unsaved: Option<(PathBuf, tempfile::TempDir)>,
 }
 
-/// What a build may let the document do, which both mean running programs
-/// on this computer. Neither is allowed unless the user says so.
+/// What a build may let the document do, which all mean that it can reach
+/// beyond its project on this computer. None is allowed unless the user says
+/// so.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Trust {
     /// Packages such as minted run programs through `\write18`.
     pub shell_escape: bool,
-    /// The project's `latexmkrc`, which is a Perl program.
+    /// The project's `latexmkrc`, which is a Perl program, and its
+    /// `biber.conf`, which can send Biber's output anywhere.
     pub latexmkrc: bool,
+    /// LuaLaTeX, whose Lua can read and write any file of the user, also
+    /// without shell escape, and Tectonic, which writes the files that a
+    /// document opens wherever their names point.
+    pub lualatex: bool,
 }
 
 impl Trust {
     pub fn is_any(self) -> bool {
-        self.shell_escape || self.latexmkrc
+        self.shell_escape || self.latexmkrc || self.lualatex
     }
 }
 
@@ -242,6 +248,17 @@ impl Builder {
         let name = main.file_name().context("the file has no name")?;
         let mut console = tempfile::tempfile()?;
         let trust = *self.trust.lock().expect("trust lock");
+        // The one place that every way to LuaLaTeX passes: the comment, the
+        // latexmkrc and an error that asks for it. Tectonic has no Lua, but
+        // nothing keeps its \openout in the project, and a project can ask
+        // for it by its version.
+        let writes_anywhere = match engine {
+            Engine::Latexmk(_) => program == Program::Lua,
+            Engine::Tectonic { .. } => true,
+        };
+        if writes_anywhere && !trust.lualatex {
+            return Ok(Some(not_allowed(engine)));
+        }
 
         // A name starting with a dash must not be read as an option.
         let input = Path::new(".").join(name);
@@ -268,6 +285,11 @@ impl Builder {
                 } else {
                     "-latexoption=-no-shell-escape"
                 });
+                // Biber reads a biber.conf from the project folder, which can
+                // name any file for its output.
+                if !trust.latexmkrc {
+                    command.args(["-e", "$biber = 'biber --noconf %O %S'"]);
+                }
                 command
                     .args(["-interaction=nonstopmode", "-file-line-error", "-synctex=1"])
                     .arg(program.option())
@@ -281,7 +303,11 @@ impl Builder {
                         .then_some("-g"),
                     )
                     // Do not break log lines after 79 characters.
-                    .env("max_print_line", "10000");
+                    .env("max_print_line", "10000")
+                    // TeX writes only below the folder it builds in and the
+                    // build folder, whatever the configuration of TeX says.
+                    // A setting for one program would come before this one.
+                    .envs(OPENOUT.iter().map(|it| (*it, "p")));
             }
             Engine::Tectonic {
                 program: tectonic,
@@ -430,6 +456,68 @@ impl Builder {
 }
 
 const SHOWN: &str = "shown.pdf";
+
+/// The setting of TeX Live that allows writing files anywhere, and its forms
+/// for single programs, which win over it.
+const OPENOUT: &[&str] = &[
+    "openout_any",
+    "openout_any_pdftex",
+    "openout_any.pdftex",
+    "openout_any_pdflatex",
+    "openout_any.pdflatex",
+    "openout_any_xetex",
+    "openout_any.xetex",
+    "openout_any_xelatex",
+    "openout_any.xelatex",
+    "openout_any_luatex",
+    "openout_any.luatex",
+    "openout_any_luahbtex",
+    "openout_any.luahbtex",
+    "openout_any_lualatex",
+    "openout_any.lualatex",
+    "openout_any_latex",
+    "openout_any.latex",
+    "openout_any_bibtex",
+    "openout_any.bibtex",
+    "openout_any_bibtex8",
+    "openout_any.bibtex8",
+];
+
+/// Instead of a build: LuaLaTeX or Tectonic would have run, and neither
+/// is allowed. Nothing ran.
+fn not_allowed(engine: &Engine) -> Output {
+    let (message, hint) = match engine {
+        Engine::Latexmk(_) => (
+            tr!("LuaLaTeX is not allowed for this project"),
+            tr!(
+                "LuaLaTeX lets a document read and write any of your files. If you trust this \
+                 project, allow it in Settings → Running programs."
+            ),
+        ),
+        Engine::Tectonic { .. } => (
+            tr!("Tectonic is not allowed for this project"),
+            tr!(
+                "Tectonic lets a document write any of your files. If you trust this project, \
+                 allow it in Settings → Running programs. Otherwise an installed LaTeX, such as \
+                 TeX Live, builds it, unless the project asks for a version of Tectonic under \
+                 Tools → Versions for This Project…."
+            ),
+        ),
+    };
+    let problem = Problem {
+        is_error: true,
+        message: message.into(),
+        hints: vec![hint.into()],
+        place: None,
+    };
+    Output {
+        pdf: None,
+        problems: vec![problem],
+        log: None,
+        bibliography: None,
+        console: None,
+    }
+}
 
 impl Builder {
     /// What is at a point of the last good document.
@@ -803,6 +891,39 @@ fn warning(line: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Stops before Tectonic would start, on every system, also where only
+    /// the other permissions are given.
+    #[test]
+    fn tectonic_does_not_start_unless_allowed() {
+        let folder = tempfile::tempdir().unwrap();
+        let main = folder.path().join("main.tex");
+        fs::write(&main, "\\documentclass{article}").unwrap();
+        let engine = Engine::Tectonic {
+            program: folder.path().join("no-such-tectonic"),
+            biber: None,
+        };
+        let builder = Builder::new(folder.path(), &main).unwrap();
+        for trust in [
+            Trust::default(),
+            Trust {
+                shell_escape: true,
+                latexmkrc: true,
+                lualatex: false,
+            },
+        ] {
+            builder.set_trust(trust);
+            let output = builder.build(&engine, &Cancel::default()).unwrap().unwrap();
+            assert!(output.pdf.is_none() && output.log.is_none());
+            assert!(output.problems[0].message.contains("Tectonic"));
+        }
+        // Allowed, it tries to start the program, which is not there.
+        builder.set_trust(Trust {
+            lualatex: true,
+            ..Trust::default()
+        });
+        assert!(builder.build(&engine, &Cancel::default()).is_err());
+    }
 
     #[test]
     fn reads_the_engine_comment() {

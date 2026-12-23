@@ -17,7 +17,7 @@ mod wire;
 pub use iroh::RelayUrl;
 
 pub use identity::{Friend, PersonKey};
-pub use memory::ProjectId;
+pub use memory::{ProjectId, was_in_session};
 pub use network::{
     Event, Events, Host, Link, Peer, REFUSED, Reach, Secret, host, host_with, is_same_secret, join,
     join_friend, new_secret, relay_address,

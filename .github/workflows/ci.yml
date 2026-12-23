@@ -119,7 +119,11 @@ jobs:
           echo "8533d07f9ccbd7a65824b9e0459041bca34af1eb33daba48f59215593753a3b7  tectonic.tar.gz" | sha256sum -c
           mkdir -p "$RUNNER_TEMP/tectonic" && tar -xzf tectonic.tar.gz -C "$RUNNER_TEMP/tectonic"
           echo "REAM_TECTONIC=$RUNNER_TEMP/tectonic/tectonic" >> "$GITHUB_ENV"
+      # A TeX that lets documents write anywhere: Ream must not depend on
+      # the stricter usual setting (tex_writes_nowhere_else).
       - run: cargo test --workspace --locked --test latex -- --ignored --skip uses_fonts_of_the_project
+        env:
+          openout_any: a
 
   # Programs to try out, attached to the run. They are not signed.
   build-linux:

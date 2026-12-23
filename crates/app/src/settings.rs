@@ -72,11 +72,23 @@ pub struct Settings {
     /// the project's latexmkrc.
     pub own_shell_escape: bool,
     pub own_latexmkrc: bool,
+    /// Do not let LuaLaTeX or Tectonic build the user's own projects, which
+    /// they do unless the user says so.
+    pub no_own_lualatex: bool,
     /// The same for shared projects, which others can change. Off again
     /// when a session starts, except in `trusted_shared` projects.
     pub shared_shell_escape: bool,
     pub shared_latexmkrc: bool,
+    pub shared_lualatex: bool,
     pub trusted_shared: BTreeSet<PathBuf>,
+    /// What is kept for each of the `trusted_shared` projects: shell escape,
+    /// latexmkrc, and LuaLaTeX with Tectonic. Another shared project never
+    /// gets them.
+    pub kept_trust: BTreeMap<PathBuf, [bool; 3]>,
+    /// Project folders that others could change: shared by the user or
+    /// joined, in a session, on a server or through a folder. They stay
+    /// shared projects after that, also without a connection.
+    pub from_others: BTreeSet<PathBuf>,
     pub hide_outline: bool,
     pub no_spelling: bool,
     pub no_grammar: bool,
@@ -130,9 +142,28 @@ impl Settings {
     /// Running programs in a shared project is off again for each session,
     /// unless the user keeps it for this project.
     pub fn begin_session(&mut self, folder: Option<&Path>) {
-        if !folder.is_some_and(|it| self.trusted_shared.contains(it)) {
-            self.shared_shell_escape = false;
-            self.shared_latexmkrc = false;
+        let kept = folder
+            .filter(|it| self.trusted_shared.contains(*it))
+            .and_then(|it| self.kept_trust.get(it).copied())
+            .unwrap_or_default();
+        [
+            self.shared_shell_escape,
+            self.shared_latexmkrc,
+            self.shared_lualatex,
+        ] = kept;
+    }
+
+    /// Keeps what is allowed now for `folder`, if the user keeps it.
+    pub fn remember_kept(&mut self, folder: &Path) {
+        if self.trusted_shared.contains(folder) {
+            let now = [
+                self.shared_shell_escape,
+                self.shared_latexmkrc,
+                self.shared_lualatex,
+            ];
+            self.kept_trust.insert(folder.to_path_buf(), now);
+        } else {
+            self.kept_trust.remove(folder);
         }
     }
 
@@ -321,15 +352,28 @@ mod tests {
             own_shell_escape: true,
             shared_shell_escape: true,
             shared_latexmkrc: true,
+            shared_lualatex: true,
             ..Settings::default()
         };
         let kept = Path::new("/kept");
         settings.trusted_shared.insert(kept.to_path_buf());
+        settings.remember_kept(kept);
         settings.begin_session(Some(kept));
         assert!(settings.shared_shell_escape && settings.shared_latexmkrc);
+        assert!(settings.shared_lualatex);
         settings.begin_session(Some(Path::new("/other")));
         assert!(!settings.shared_shell_escape && !settings.shared_latexmkrc);
+        assert!(!settings.shared_lualatex);
+        // What was allowed for another project does not reach a kept one.
+        settings.shared_shell_escape = true;
+        settings.shared_lualatex = false;
+        settings.begin_session(Some(kept));
+        assert!(settings.shared_lualatex && settings.shared_latexmkrc);
+        // Kept, but with nothing remembered yet, as in older settings.
+        settings.trusted_shared.insert(PathBuf::from("/old"));
+        settings.begin_session(Some(Path::new("/old")));
+        assert!(!settings.shared_shell_escape && !settings.shared_lualatex);
         // The user's own projects keep what they allowed.
-        assert!(settings.own_shell_escape);
+        assert!(settings.own_shell_escape && !settings.no_own_lualatex);
     }
 }

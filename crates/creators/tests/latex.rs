@@ -14,9 +14,19 @@ use ream_creators::{
     write,
 };
 use ream_typeset::{
-    latex::{Builder, Cancel, Engine},
+    latex::{Builder, Cancel, Engine, Trust},
     typst::Compiler,
 };
+
+/// Builds as in the user's own projects, where Tectonic may run.
+fn own_builder(folder: &std::path::Path, main: &std::path::Path) -> Builder {
+    let builder = Builder::new(folder, main).unwrap();
+    builder.set_trust(Trust {
+        lualatex: true,
+        ..Trust::default()
+    });
+    builder
+}
 
 const SIGNS: &str = "50% & $5 #1 *a* _b_ {c} ~d ^e \\f [g] <h> @i =j -k +l /m 'n' \"o\"";
 
@@ -190,8 +200,7 @@ fn tables_compile_in_latex() {
             let main_text = imports::latex::apply(main, &plan);
             let main = folder.path().join("main.tex");
             fs::write(&main, &main_text).unwrap();
-            let output = Builder::new(folder.path(), &main)
-                .unwrap()
+            let output = own_builder(folder.path(), &main)
                 .build(&engine, &Cancel::default())
                 .unwrap()
                 .unwrap();
@@ -316,8 +325,7 @@ fn diagrams_compile_in_latex() {
             let main_text = imports::latex::apply(main, &plan);
             let main = folder.path().join("main.tex");
             fs::write(&main, &main_text).unwrap();
-            let output = Builder::new(folder.path(), &main)
-                .unwrap()
+            let output = own_builder(folder.path(), &main)
                 .build(&engine, &Cancel::default())
                 .unwrap()
                 .unwrap();
@@ -470,8 +478,7 @@ fn plots_compile_in_latex() {
             let (folder, main_text, text) = plot_project(&plot, Language::Latex);
             let main = folder.path().join("main.tex");
             fs::write(&main, &main_text).unwrap();
-            let output = Builder::new(folder.path(), &main)
-                .unwrap()
+            let output = own_builder(folder.path(), &main)
                 .build(&engine, &Cancel::default())
                 .unwrap()
                 .unwrap();
@@ -637,8 +644,7 @@ fn figures_compile_in_latex() {
             let (folder, main_text, text) = figure_project(&figure, Language::Latex);
             let main = folder.path().join("main.tex");
             fs::write(&main, &main_text).unwrap();
-            let output = Builder::new(folder.path(), &main)
-                .unwrap()
+            let output = own_builder(folder.path(), &main)
                 .build(&engine, &Cancel::default())
                 .unwrap()
                 .unwrap();

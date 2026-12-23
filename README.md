@@ -108,7 +108,7 @@ cargo test -p ream downloaded_agents -- --ignored              # downloads real 
 
 The first build compiles several hundred crates and takes a while. In RustRover, open the folder and use the shared run configurations: Ream, Ream (Typst sample), Tests and Clippy.
 
-Opening a `.tex` file builds it. Ream chooses between pdfLaTeX, XeLaTeX and LuaLaTeX by itself; `% !TEX program = lualatex` at the top of the main file decides it. It does not run `latexmkrc` files and turns shell escape off, because both can run programs; from a `latexmkrc` it only reads which of the three to use. If a document needs either, as minted needs shell escape, allow it in *Settings → Running programs*, apart for your own projects and for shared ones. The status bar then says so after each build.
+Opening a `.tex` file builds it. Ream chooses between pdfLaTeX, XeLaTeX and LuaLaTeX by itself; `% !TEX program = lualatex` at the top of the main file decides it. It does not run `latexmkrc` files and turns shell escape off, because both can run programs; from a `latexmkrc` it only reads which of the three to use. If a document needs either, as minted needs shell escape, allow it in *Settings → Running programs*, apart for your own projects and for shared ones. The status bar then says so after each build. LuaLaTeX lets a document read and write any of your files, and Tectonic lets it write them, so shared projects do not build with either unless you allow that there too; your own projects do, and a project you downloaded counts as your own. [docs/security.md](docs/security.md) has the details.
 
 ## Builds
 

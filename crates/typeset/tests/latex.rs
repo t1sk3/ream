@@ -28,6 +28,18 @@ fn engines() -> Vec<Engine> {
         .collect()
 }
 
+/// Tectonic runs only where the user allows it, as they do for their own
+/// projects by default. These tests are about building, not about that.
+fn allow_tectonic(builder: Builder, engine: &Engine) -> Builder {
+    if matches!(engine, Engine::Tectonic { .. }) {
+        builder.set_trust(Trust {
+            lualatex: true,
+            ..Trust::default()
+        });
+    }
+    builder
+}
+
 fn build(engine: &Engine, text: &str) -> (ream_typeset::Output, tempfile::TempDir) {
     build_named("main file.tex", engine, text)
 }
@@ -47,8 +59,7 @@ fn build_named(
     .unwrap();
     // Must be ignored: this would be a program from the project.
     fs::write(folder.path().join(".latexmkrc"), "die 'ran project code';").unwrap();
-    let output = Builder::new(folder.path(), &main)
-        .unwrap()
+    let output = allow_tectonic(Builder::new(folder.path(), &main).unwrap(), engine)
         .build(engine, &Cancel::default())
         .unwrap()
         .unwrap();
@@ -116,7 +127,7 @@ fn tries_again_after_an_error() {
         let text =
             "\\documentclass{article}\\usepackage{reamnew}\\begin{document}Hi\\end{document}";
         fs::write(&main, text).unwrap();
-        let builder = Builder::new(folder.path(), &main).unwrap();
+        let builder = allow_tectonic(Builder::new(folder.path(), &main).unwrap(), &engine);
         let build = || builder.build(&engine, &Cancel::default()).unwrap().unwrap();
         let message = build().problems[0].message.clone();
         assert!(message.contains("reamnew.sty"), "{message}");
@@ -139,7 +150,17 @@ fn finds_the_program_that_packages_need() {
         let text = format!(
             "\\documentclass{{article}}\\usepackage{{{package}}}\\begin{{document}}Hi\\end{{document}}"
         );
-        let (output, _folder) = build(&Engine::Latexmk(None), &text);
+        let folder = tempfile::tempdir().unwrap();
+        let main = folder.path().join("main.tex");
+        fs::write(&main, text).unwrap();
+        let builder = Builder::new(folder.path(), &main).unwrap();
+        // As in the user's own projects.
+        builder.set_trust(Trust {
+            lualatex: true,
+            ..Trust::default()
+        });
+        let output = builder.build(&Engine::Latexmk(None), &Cancel::default());
+        let output = output.unwrap().unwrap();
         assert!(output.pdf.is_some(), "{package}: {:?}", output.problems);
     }
 }
@@ -167,6 +188,10 @@ fn uses_fonts_of_the_project() {
             );
             fs::write(&main, text).unwrap();
             let builder = Builder::new(root.path(), &main).unwrap();
+            builder.set_trust(Trust {
+                lualatex: true,
+                ..Trust::default()
+            });
             let engine = Engine::Latexmk(None);
             let output = builder.build(&engine, &Cancel::default()).unwrap().unwrap();
             assert!(
@@ -198,6 +223,7 @@ fn endless_documents_can_be_cancelled() {
         let main = folder.path().join("main.tex");
         fs::write(&main, "\\def\\x{\\x}\\x").unwrap();
         let builder = Builder::new(main.parent().unwrap(), &main).unwrap();
+        let builder = allow_tectonic(builder, &engine);
         let cancel = Cancel::default();
         let stop = cancel.clone();
         let start = Instant::now();
@@ -225,6 +251,7 @@ fn jumps_between_source_and_pages() {
     .unwrap();
         fs::write(&part, "\n\nSecond page\n").unwrap();
         let builder = Builder::new(main.parent().unwrap(), &main).unwrap();
+        let builder = allow_tectonic(builder, &engine);
         builder.build(&engine, &Cancel::default()).unwrap().unwrap();
         let spot = builder.spot_of(&part, 3).unwrap().unwrap();
         assert_eq!(spot.page, 1);
@@ -240,7 +267,7 @@ fn jumps_between_source_and_pages() {
 fn builds_a_text_without_a_file() {
     for engine in engines() {
         let place = std::path::PathBuf::from("/untitled-2.tex");
-        let builder = Builder::unsaved(&place).unwrap();
+        let builder = allow_tectonic(Builder::unsaved(&place).unwrap(), &engine);
         let text = "\\documentclass{article}\n\\begin{document}\nHello\n\\end{document}\n";
         let open = vec![(place.clone(), text.to_string())];
         let output = builder.build_open(&engine, &open, &Cancel::default());
@@ -279,7 +306,7 @@ fn builds_with_unsaved_text_of_other_files() {
         )
         .unwrap();
         fs::write(&chapter, "Saved\n").unwrap();
-        let builder = Builder::new(&root, &main).unwrap();
+        let builder = allow_tectonic(Builder::new(&root, &main).unwrap(), &engine);
         let cancel = Cancel::default();
 
         // An unsaved mistake is found, in the file where it is.
@@ -345,6 +372,7 @@ fn programs_run_only_when_allowed() {
     builder.set_trust(Trust {
         shell_escape: true,
         latexmkrc: false,
+        lualatex: false,
     });
     // Without a change of the text, latexmk must still run LaTeX again.
     builder.build(&engine, &cancel).unwrap().unwrap();
@@ -353,7 +381,231 @@ fn programs_run_only_when_allowed() {
     builder.set_trust(Trust {
         shell_escape: false,
         latexmkrc: true,
+        lualatex: false,
     });
     builder.build(&engine, &cancel).unwrap().unwrap();
     assert!(ran("rc-ran.txt"));
+}
+
+/// A project whose document, built with LuaLaTeX, tries to write a file in
+/// `outside`, a folder of its own made by the test. Lua reads the path from
+/// a file, so that no character of it means something to TeX.
+fn writes_outside(outside: &std::path::Path) -> (tempfile::TempDir, std::path::PathBuf) {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path().canonicalize().unwrap();
+    let target = outside.join("written.txt");
+    // `io.open` follows openout_any in newer LuaTeX, `io.output` does not.
+    let lua = format!(
+        "local path = [==[{}]==]\n\
+         local file = io.open(path, 'w')\n\
+         if file then file:write('written') file:close()\n\
+         else io.output(path) io.write('written') io.close() end\n\
+         texio.write_nl('safer=' .. tostring(status.safer_option))\n",
+        target.display()
+    );
+    fs::write(root.join("write.lua"), lua).unwrap();
+    fs::write(
+        root.join("main.tex"),
+        "\\documentclass{article}\n\\begin{document}\n\\directlua{dofile('write.lua')}\nText\n\\end{document}\n",
+    )
+    .unwrap();
+    (folder, root)
+}
+
+/// Why LuaLaTeX needs a permission of its own: without shell escape, the
+/// real `lualatex` still lets a document write anywhere the user can.
+#[test]
+#[ignore = "needs LaTeX"]
+fn lualatex_lets_a_document_write_outside_its_project() {
+    let outside = tempfile::tempdir().unwrap();
+    let (_folder, root) = writes_outside(outside.path());
+    let version = std::process::Command::new("lualatex")
+        .arg("--version")
+        .output()
+        .unwrap();
+    let version = String::from_utf8_lossy(&version.stdout);
+    assert!(version.starts_with("This is Lua"), "not LuaTeX: {version}");
+    let build = tempfile::tempdir().unwrap();
+    let status = std::process::Command::new("lualatex")
+        .args(["-no-shell-escape", "-interaction=nonstopmode"])
+        .arg(format!("-output-directory={}", build.path().display()))
+        .arg("main.tex")
+        .current_dir(&root)
+        .stdout(std::process::Stdio::null())
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let log = fs::read_to_string(build.path().join("main.log")).unwrap();
+    // Not a LuaTeX that was started with --safer, which would hide the risk.
+    assert!(log.contains("safer=0"), "{log}");
+    assert!(outside.path().join("written.txt").exists());
+}
+
+/// Every way in which a build comes to LuaLaTeX stops before it starts,
+/// unless LuaLaTeX is allowed, and never falls back to another program.
+#[test]
+#[ignore = "needs LaTeX"]
+fn lualatex_runs_only_when_allowed() {
+    let engine = Engine::Latexmk(None);
+    let cancel = Cancel::default();
+    let lua_only = "\\documentclass{article}\\usepackage{luacode}\n";
+    let routes: [(&str, &str, Option<&str>); 3] = [
+        ("the comment", "% !TEX program = lualatex\n", None),
+        ("latexmkrc", "", Some("$pdf_mode = 4;\n")),
+        ("an error", lua_only, None),
+    ];
+    for (route, start, rc) in routes {
+        for allowed in [false, true] {
+            let outside = tempfile::tempdir().unwrap();
+            let (_folder, root) = writes_outside(outside.path());
+            let main = root.join("main.tex");
+            let text = fs::read_to_string(&main).unwrap();
+            let text = if start == lua_only {
+                text.replace("\\documentclass{article}\n", start)
+            } else {
+                format!("{start}{text}")
+            };
+            fs::write(&main, text).unwrap();
+            if let Some(rc) = rc {
+                fs::write(root.join("latexmkrc"), rc).unwrap();
+            }
+            let builder = Builder::new(&root, &main).unwrap();
+            builder.set_trust(Trust {
+                lualatex: allowed,
+                ..Trust::default()
+            });
+            let output = builder.build(&engine, &cancel).unwrap().unwrap();
+            let written = outside.path().join("written.txt").exists();
+            assert_eq!(written, allowed, "{route}: {:?}", output.problems);
+            if allowed {
+                assert!(output.pdf.is_some(), "{route}: {:?}", output.problems);
+            } else {
+                assert!(output.pdf.is_none(), "{route}");
+                assert!(
+                    output.problems[0].message.contains("LuaLaTeX"),
+                    "{route}: {:?}",
+                    output.problems
+                );
+                assert!(output.log.is_none(), "{route}: LuaLaTeX ran");
+            }
+        }
+    }
+}
+
+/// The document of `tex_writes_nowhere_else`, which writes to `target`.
+fn opens_a_file(target: &std::path::Path) -> String {
+    // TeX reads a path with forward slashes on every system, and
+    // \detokenize keeps a `~` of a short Windows name from expanding.
+    let target = target.display().to_string().replace('\\', "/");
+    format!(
+        "\\documentclass{{article}}\\begin{{document}}\\newwrite\\out\\immediate\\openout\\out={{\"\\detokenize{{{target}}}\"}}\\immediate\\write\\out{{written}}\\immediate\\closeout\\out Text\\end{{document}}"
+    )
+}
+
+/// TeX itself writes only into the project and the build folder, also where
+/// the configuration of TeX would allow more. CI runs this with
+/// `openout_any=a`, which allows writing anywhere. Tectonic does not run
+/// at all in a shared project, as nothing would stop it.
+#[test]
+#[ignore = "needs LaTeX"]
+fn tex_writes_nowhere_else() {
+    for engine in engines() {
+        let outside = tempfile::tempdir().unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let main = folder.path().join("main.tex");
+        fs::write(&main, opens_a_file(&outside.path().join("written.txt"))).unwrap();
+        // As in a shared project: nothing allowed.
+        let builder = Builder::new(folder.path(), &main).unwrap();
+        let output = builder.build(&engine, &Cancel::default()).unwrap().unwrap();
+        assert!(!outside.path().join("written.txt").exists(), "{engine:?}");
+        match engine {
+            // TeX itself refused it, so the test cannot pass for another reason.
+            Engine::Latexmk(_) => {
+                let log = output.log.unwrap_or_default();
+                assert!(log.contains("I can't write on file"), "{log}");
+            }
+            Engine::Tectonic { .. } => {
+                assert!(output.pdf.is_none() && output.log.is_none(), "Tectonic ran");
+                assert!(
+                    output.problems[0].message.contains("Tectonic"),
+                    "{:?}",
+                    output.problems
+                );
+            }
+        }
+    }
+}
+
+/// Why Tectonic needs the permission: also with `--untrusted`, it writes a
+/// file that a document opens wherever its name points. If a newer Tectonic
+/// stops that, this fails, and it could build shared projects again.
+#[test]
+#[ignore = "needs LaTeX"]
+fn tectonic_lets_a_document_write_outside_its_project() {
+    let Some(engine) = engines()
+        .into_iter()
+        .find(|it| matches!(it, Engine::Tectonic { .. }))
+    else {
+        return;
+    };
+    let outside = tempfile::tempdir().unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let main = folder.path().join("main.tex");
+    fs::write(&main, opens_a_file(&outside.path().join("written.txt"))).unwrap();
+    let builder = allow_tectonic(Builder::new(folder.path(), &main).unwrap(), &engine);
+    let output = builder.build(&engine, &Cancel::default()).unwrap().unwrap();
+    assert!(output.pdf.is_some(), "{:?}", output.problems);
+    assert!(outside.path().join("written.txt").exists());
+}
+
+/// A `biber.conf` in the project could send Biber's output anywhere, so it
+/// counts as a setting of the project, as the latexmkrc does.
+#[test]
+#[ignore = "needs LaTeX and Biber"]
+fn the_biber_settings_of_a_project_are_ignored() {
+    let engine = Engine::Latexmk(None);
+    for allowed in [false, true] {
+        let outside = tempfile::tempdir().unwrap();
+        let target = outside.path().join("written.bbl");
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path().canonicalize().unwrap();
+        fs::write(
+            root.join("refs.bib"),
+            "@book{knuth, author={Donald Knuth}, title={The {\\TeX}book}, year={1984}, publisher={A}}",
+        )
+        .unwrap();
+        fs::write(
+            root.join("biber.conf"),
+            format!(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<config>\n<output_file>{}</output_file>\n</config>\n",
+                target.display()
+            ),
+        )
+        .unwrap();
+        let main = root.join("main.tex");
+        fs::write(
+            &main,
+            "\\documentclass{article}\\usepackage{biblatex}\\addbibresource{refs.bib}\\begin{document}Hi \\cite{knuth}.\\printbibliography\\end{document}",
+        )
+        .unwrap();
+        let builder = Builder::new(&root, &main).unwrap();
+        builder.set_trust(Trust {
+            latexmkrc: allowed,
+            ..Trust::default()
+        });
+        let output = builder.build(&engine, &Cancel::default()).unwrap().unwrap();
+        assert_eq!(target.exists(), allowed, "{:?}", output.problems);
+        if !allowed {
+            assert!(output.pdf.is_some(), "{:?}", output.problems);
+            let biber = output.bibliography.unwrap_or_default();
+            assert!(biber.contains("This is Biber"), "{biber}");
+            assert!(!biber.contains("biber.conf"), "{biber}");
+            let undefined = |it: &ream_typeset::Problem| it.message.contains("undefined");
+            assert!(
+                !output.problems.iter().any(undefined),
+                "{:?}",
+                output.problems
+            );
+        }
+    }
 }

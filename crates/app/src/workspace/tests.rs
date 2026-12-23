@@ -761,6 +761,20 @@ fn a_joined_project_is_opened(cx: &mut TestAppContext) {
         .workspace
         .read_with(cx, |this, _| assert!(this.session.is_none()));
     assert!(root.join("main.txt").exists());
+    // It came from others, so it stays a shared project, but the folder
+    // that was open before is still the user's own.
+    fixture.workspace.read_with(cx, |this, cx| {
+        assert!(this.is_shared(cx));
+        let from_others = &cx.global::<Settings>().from_others;
+        assert!(!from_others.iter().any(|it| {
+            fixture
+                .folder
+                .path()
+                .canonicalize()
+                .unwrap()
+                .starts_with(it)
+        }));
+    });
 }
 
 /// Shares the folder of the fixture, with one guest and no network.
@@ -2891,8 +2905,14 @@ fn changes_by_other_programs_are_built(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn programs_are_allowed_by_the_settings_for_own_projects(cx: &mut TestAppContext) {
     let fixture = Fixture::new(&[("main.tex", "\\documentclass{article}")], cx);
-    let trust = |cx: &mut TestAppContext| fixture.update(cx, |this, _, cx| this.trust(cx));
-    assert_eq!(trust(cx), Trust::default());
+    let trust = |cx: &mut TestAppContext| fixture.update(cx, |this, _, cx| this.trust(None, cx));
+    assert_eq!(
+        trust(cx),
+        Trust {
+            lualatex: true,
+            ..Trust::default()
+        }
+    );
     cx.update(|cx| {
         Settings::update(cx, |it| {
             it.own_latexmkrc = true;
@@ -2904,9 +2924,157 @@ fn programs_are_allowed_by_the_settings_for_own_projects(cx: &mut TestAppContext
         trust(cx),
         Trust {
             shell_escape: false,
-            latexmkrc: true
+            latexmkrc: true,
+            // LuaLaTeX goes on working in the user's own projects.
+            lualatex: true,
         }
     );
+    // Settings inside the project change nothing.
+    let write = |name: &str, text: &str| fs::write(fixture.folder.path().join(name), text).unwrap();
+    write(
+        "settings.json",
+        "{\"own_shell_escape\": true, \"shared_lualatex\": true}",
+    );
+    write(
+        "ream.toml",
+        "own_shell_escape = true\nshared_lualatex = true\n",
+    );
+    cx.run_until_parked();
+    assert!(!trust(cx).shell_escape);
+    cx.update(|cx| Settings::update(cx, |it| it.no_own_lualatex = true));
+    assert!(!trust(cx).lualatex);
+}
+
+#[gpui_kit::test]
+fn projects_from_others_stay_shared(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("main.tex", "\\documentclass{article}")], cx);
+    let shared = |cx: &mut TestAppContext| {
+        fixture.update(cx, |this, _, cx| (this.is_shared(cx), this.trust(None, cx)))
+    };
+    assert_eq!(
+        shared(cx),
+        (
+            false,
+            Trust {
+                lualatex: true,
+                ..Trust::default()
+            }
+        )
+    );
+
+    // During a session, others can change it, also when the user allowed
+    // LuaLaTeX for shared projects before: that is off again.
+    cx.update(|cx| Settings::update(cx, |it| it.shared_lualatex = true));
+    let session = fixture.update(cx, |this, window, cx| {
+        let root = this.folder.clone().unwrap();
+        let session = cx.new(|_| Session::offline(&root, &[]));
+        this.use_session(session.clone(), window, cx);
+        session
+    });
+    assert_eq!(shared(cx), (true, Trust::default()));
+
+    // After the session, and without any connection, it is still theirs too.
+    fixture.update(cx, |_, window, cx| {
+        let event = Event::Ended("The session ended".into());
+        session.update(cx, |it, cx| it.deliver(event, window, cx));
+    });
+    cx.run_until_parked();
+    fixture.update(cx, |this, _, _| assert!(this.session.is_none()));
+    assert_eq!(shared(cx), (true, Trust::default()));
+
+    // Opened again, it is shared, and what was allowed before is not.
+    cx.update(|cx| Settings::update(cx, |it| it.shared_lualatex = true));
+    let folder = fixture.folder.path().to_path_buf();
+    fixture.update(cx, |this, window, cx| {
+        this.show_folder(folder.clone(), window, cx)
+    });
+    assert_eq!(shared(cx), (true, Trust::default()));
+    // Unless the user keeps it for this project.
+    let kept = folder.canonicalize().unwrap();
+    cx.update(|cx| {
+        Settings::update(cx, |it| {
+            it.shared_lualatex = true;
+            it.trusted_shared.insert(kept.clone());
+            it.remember_kept(&kept);
+        })
+    });
+    fixture.update(cx, |this, window, cx| {
+        this.show_folder(folder.clone(), window, cx)
+    });
+    assert!(shared(cx).1.lualatex);
+}
+
+#[gpui_kit::test]
+fn a_file_from_others_is_shared_without_its_folder(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("mine.tex", "\\documentclass{article}")], cx);
+    let place = tempfile::tempdir().unwrap();
+    let theirs = place.path().canonicalize().unwrap().join("theirs");
+    fs::create_dir(&theirs).unwrap();
+    let main = theirs.join("main.tex");
+    fs::write(&main, "\\documentclass{article}").unwrap();
+    cx.update(|cx| {
+        Settings::update(cx, |it| {
+            it.from_others.insert(theirs.clone());
+        })
+    });
+    let trust = |main: &Path, cx: &mut TestAppContext| {
+        fixture.update(cx, |this, _, cx| this.trust(Some(main), cx))
+    };
+    // Built while the user's own folder is open, or with no folder at all.
+    assert!(!trust(&main, cx).lualatex);
+    assert!(trust(&fixture.folder.path().join("mine.tex"), cx).lualatex);
+    fixture.update(cx, |this, _, _| this.folder = None);
+    assert!(!trust(&main, cx).lualatex);
+    // Or with a folder open that holds it.
+    let above = place.path().to_path_buf();
+    fixture.update(cx, |this, window, cx| this.show_folder(above, window, cx));
+    assert!(!trust(&main, cx).lualatex);
+}
+
+#[gpui_kit::test]
+fn copies_on_a_server_and_in_shared_folders_are_shared(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let fixture = Fixture::new(&[("main.tex", "\\documentclass{article}")], cx);
+    let is_shared = |cx: &mut TestAppContext| fixture.update(cx, |this, _, cx| this.is_shared(cx));
+    let folder = fixture.folder.path().canonicalize().unwrap();
+
+    // A copy of a project on a server, while the server cannot be reached.
+    cx.update(|cx| {
+        Settings::update(cx, |it| {
+            it.server_projects.push(crate::settings::ServerProject {
+                invite: "invite".into(),
+                folder: folder.clone(),
+            })
+        })
+    });
+    assert!(is_shared(cx));
+    cx.update(|cx| Settings::update(cx, |it| it.server_projects.clear()));
+    assert!(!is_shared(cx));
+
+    // Through a folder, and after that was given up.
+    let through = tempfile::tempdir().unwrap();
+    fixture.update(cx, |this, _, cx| {
+        this.share_through(through.path(), cx).unwrap()
+    });
+    cx.run_until_parked();
+    assert!(is_shared(cx));
+    fixture.update(cx, |this, _, cx| {
+        this.sealed = None;
+        Settings::update(cx, |it| it.sealed.clear());
+    });
+    assert!(is_shared(cx));
+
+    // Going on to a folder of the user's own leaves all that behind.
+    fixture.update(cx, |this, _, cx| {
+        this.share_through(through.path(), cx).unwrap()
+    });
+    cx.run_until_parked();
+    let own = tempfile::tempdir().unwrap();
+    fixture.update(cx, |this, window, cx| {
+        this.open_folder(own.path().to_path_buf(), window, cx)
+    });
+    cx.run_until_parked();
+    assert!(!is_shared(cx));
 }
 
 #[gpui_kit::test]

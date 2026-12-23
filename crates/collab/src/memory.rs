@@ -50,12 +50,24 @@ pub(crate) struct Memory {
     _lock: File,
 }
 
+/// The name of the files for the copy in `root`.
+fn name_of(root: &Path) -> String {
+    let digest = Sha256::digest(root.as_os_str().as_encoded_bytes());
+    digest[..16].iter().map(|it| format!("{it:02x}")).collect()
+}
+
+/// Whether the folder `root` was in a session on this computer, shared or
+/// joined, by what the `store` remembers.
+pub fn was_in_session(store: &Path, root: &Path) -> bool {
+    let name = name_of(root);
+    store.join(format!("{name}.{END}")).exists() || store.join(format!("{name}.lock")).exists()
+}
+
 impl Memory {
     /// For the copy in `root`. `None` if a session uses it already.
     pub fn open(store: &Path, root: &Path) -> Result<Option<Self>> {
         fs::create_dir_all(store)?;
-        let digest = Sha256::digest(root.as_os_str().as_encoded_bytes());
-        let name: String = digest[..16].iter().map(|it| format!("{it:02x}")).collect();
+        let name = name_of(root);
         let lock = File::create(store.join(format!("{name}.lock")))?;
         match lock.try_lock() {
             Ok(()) => Ok(Some(Self {
@@ -111,4 +123,30 @@ pub(crate) fn find(store: &Path, project: ProjectId) -> Option<(Memory, Saved)> 
 fn read(file: &Path) -> Option<Saved> {
     let bytes: io::Result<Vec<u8>> = fs::read(file);
     postcard::from_bytes(&bytes.ok()?).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn folders_in_a_session_are_remembered() {
+        let store = tempfile::tempdir().unwrap();
+        let (shared, other) = (Path::new("/a/shared"), Path::new("/a/other"));
+        assert!(!was_in_session(store.path(), shared));
+        let memory = Memory::open(store.path(), shared).unwrap().unwrap();
+        // Also while the session runs, before anything was saved.
+        assert!(was_in_session(store.path(), shared));
+        memory
+            .save(&Saved {
+                project: [1; 16],
+                root: shared.to_path_buf(),
+                clean: true,
+                files: Vec::new(),
+            })
+            .unwrap();
+        drop(memory);
+        assert!(was_in_session(store.path(), shared));
+        assert!(!was_in_session(store.path(), other));
+    }
 }
