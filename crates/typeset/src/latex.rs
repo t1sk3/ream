@@ -767,13 +767,22 @@ fn file_line_error(line: &str) -> Option<(Place, &str)> {
     loop {
         let colon = from + line[from..].find(':')?;
         let rest = &line[colon + 1..];
+        let path = &line[..colon];
+        let has_ending = Path::new(path).extension().is_some();
+        // Tectonic names a file as `\input` did, often without `.tex`.
+        let is_bare = !has_ending && !path.is_empty() && !path.contains(char::is_whitespace);
         if let Some((number, message)) = rest.split_once(": ")
             && let Ok(number) = number.parse()
-            && Path::new(&line[..colon]).extension().is_some()
+            && (has_ending || is_bare)
         {
-            let file = line[..colon].trim_start_matches("./");
+            let file = path.trim_start_matches("./");
+            let file = if has_ending {
+                PathBuf::from(file)
+            } else {
+                PathBuf::from(format!("{file}.tex"))
+            };
             let place = Place {
-                file: PathBuf::from(file),
+                file,
                 line: number,
                 range: None,
             };
@@ -909,6 +918,18 @@ error: the XeTeX engine had an unrecoverable error
         let summary: Vec<_> = problems.iter().map(|it| it.message.as_str()).collect();
         assert_eq!(summary, ["Undefined command \\wrong", &warning[15..]]);
         assert_eq!(problems[0].place.as_ref().unwrap().line, 2);
+
+        // As `\input{chapters/one}` named it.
+        let bare = parse_tectonic(
+            "error: chapters/one:2: Undefined control sequence\n",
+            "",
+            false,
+        );
+        let place = bare[0].place.as_ref().unwrap();
+        assert_eq!(
+            (place.file.to_str().unwrap(), place.line),
+            ("chapters/one.tex", 2)
+        );
 
         let offline = parse_tectonic("error: failed to fetch\n", "", false);
         assert_eq!(offline[0].message, "failed to fetch");
