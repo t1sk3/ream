@@ -203,8 +203,8 @@ fn tables_compile_in_latex() {
     }
 }
 
-/// Every shape, arrow and line, with colour, bends, a loop, two lines of
-/// text and signs.
+/// Every shape, arrow and line, with colour, thickness, bends, a loop, a
+/// formula, two lines of text and signs.
 fn diagram() -> Diagram {
     let shapes = [
         Shape::Rectangle,
@@ -228,6 +228,7 @@ fn diagram() -> Diagram {
             },
             shape: *shape,
             fill: (index == 1).then(|| "#d6e6ff".to_owned()),
+            thick: index == 2,
         })
         .collect();
     let arrows = [Arrow::Forward, Arrow::Back, Arrow::Both, Arrow::None];
@@ -237,13 +238,15 @@ fn diagram() -> Diagram {
             from: index * 10,
             to: (index + 1) * 10,
             text: if index == 2 {
-                "yes".into()
+                // A formula that reads the same in both languages.
+                "yes, $x^2$".into()
             } else {
                 String::new()
             },
             arrow: arrows[index as usize % 4],
             bend: if index == 3 { 30.0 } else { 0.0 },
             dash: dashes[index as usize % 3],
+            thick: index == 1,
         })
         .collect();
     edges.push(Edge {
@@ -253,6 +256,7 @@ fn diagram() -> Diagram {
         arrow: Arrow::Forward,
         bend: 0.0,
         dash: Dash::Solid,
+        thick: false,
     });
     Diagram {
         nodes,

@@ -1587,8 +1587,8 @@ msgid "Grey"
 msgstr "Grijs"
 
 #: crates/app/src/workspace/diagram_creator.rs
-msgid "Text of the shape or arrow"
-msgstr "Tekst van de vorm of pijl"
+msgid "Text of the shape or arrow; formulas go between $ signs"
+msgstr "Tekst van de vorm of pijl; formules staan tussen $-tekens"
 
 #: crates/app/src/workspace/diagram_creator.rs
 msgid "Such as “How a request is handled”"
@@ -1675,8 +1675,36 @@ msgid "Turn around"
 msgstr "Omdraaien"
 
 #: crates/app/src/workspace/diagram_creator.rs
+msgid "Thick"
+msgstr "Dik"
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "To front"
+msgstr "Naar voren"
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "To back"
+msgstr "Naar achteren"
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Across"
+msgstr "Opzij"
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Down"
+msgstr "Omlaag"
+
+#: crates/app/src/workspace/diagram_creator.rs
 msgid "Add shape"
 msgstr "Vorm toevoegen"
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Tidy up"
+msgstr "Netjes zetten"
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Puts each shape below the ones that lead to it"
+msgstr "Zet elke vorm onder de vormen die ernaartoe leiden"
 
 #: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "More options"

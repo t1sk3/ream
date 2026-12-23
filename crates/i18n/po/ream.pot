@@ -1589,7 +1589,7 @@ msgid "Grey"
 msgstr ""
 
 #: crates/app/src/workspace/diagram_creator.rs
-msgid "Text of the shape or arrow"
+msgid "Text of the shape or arrow; formulas go between $ signs"
 msgstr ""
 
 #: crates/app/src/workspace/diagram_creator.rs
@@ -1677,7 +1677,35 @@ msgid "Turn around"
 msgstr ""
 
 #: crates/app/src/workspace/diagram_creator.rs
+msgid "Thick"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "To front"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "To back"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Across"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Down"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
 msgid "Add shape"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Tidy up"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Puts each shape below the ones that lead to it"
 msgstr ""
 
 #: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/table_creator.rs

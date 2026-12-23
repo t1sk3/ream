@@ -85,6 +85,9 @@ pub(super) struct DiagramCreator {
     label: Entity<InputState>,
     column: Entity<InputState>,
     row: Entity<InputState>,
+    /// The place of the selected shape, in steps across and down.
+    across: Entity<InputState>,
+    down: Entity<InputState>,
     preview: Option<Arc<RenderImage>>,
     code: SharedString,
     lost: Vec<String>,
@@ -112,7 +115,12 @@ impl DiagramCreator {
                         .default_value(text.to_owned())
                 })
             };
-        let text = input("", tr!("Text of the shape or arrow"), window, cx);
+        let text = input(
+            "",
+            tr!("Text of the shape or arrow; formulas go between $ signs"),
+            window,
+            cx,
+        );
         let caption = input(
             &diagram.caption,
             tr!("Such as “How a request is handled”"),
@@ -123,6 +131,8 @@ impl DiagramCreator {
         let (across, down) = diagram.steps();
         let column = input(&across.to_string(), "3", window, cx);
         let row = input(&down.to_string(), "1.8", window, cx);
+        let across = input("", "0", window, cx);
+        let down = input("", "0", window, cx);
         let mut subscriptions =
             vec![
                 cx.subscribe_in(&text, window, |this, input, event: &InputEvent, _, cx| {
@@ -132,6 +142,18 @@ impl DiagramCreator {
                     }
                 }),
             ];
+        for (input, is_across) in [(&across, true), (&down, false)] {
+            subscriptions.push(cx.subscribe_in(
+                input,
+                window,
+                move |this, input, event: &InputEvent, _, cx| {
+                    if let InputEvent::Change = event {
+                        let value = input.read(cx).value().trim().replace(',', ".");
+                        this.set_place(value.parse().ok(), is_across, cx);
+                    }
+                },
+            ));
+        }
         for other in [&caption, &label, &column, &row] {
             subscriptions.push(cx.subscribe_in(
                 other,
@@ -156,6 +178,8 @@ impl DiagramCreator {
             label,
             column,
             row,
+            across,
+            down,
             preview: None,
             code: SharedString::default(),
             lost: Vec::new(),
@@ -328,7 +352,54 @@ impl DiagramCreator {
         self.text.update(cx, |it, cx| {
             it.set_value(text.unwrap_or_default(), window, cx)
         });
+        self.show_place(window, cx);
         cx.notify();
+    }
+
+    /// Shows the place of the selected shape in its fields.
+    fn show_place(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let place = match self.selected {
+            Some(Selected::Node(id)) => self.diagram.node(id).map(|it| (it.x, it.y)),
+            _ => None,
+        };
+        let (across, down) = place.map_or((String::new(), String::new()), |(x, y)| {
+            (x.to_string(), y.to_string())
+        });
+        self.across
+            .update(cx, |it, cx| it.set_value(across, window, cx));
+        self.down
+            .update(cx, |it, cx| it.set_value(down, window, cx));
+    }
+
+    fn set_place(&mut self, value: Option<f32>, is_across: bool, cx: &mut Context<Self>) {
+        let Some(value) = value.filter(|it| it.is_finite() && (0.0..=100.0).contains(it)) else {
+            return;
+        };
+        let Some(node) = self.selected_node() else {
+            return;
+        };
+        let place = if is_across { &mut node.x } else { &mut node.y };
+        if *place != value {
+            *place = value;
+            self.refresh(cx);
+        }
+    }
+
+    /// Shapes later in the list are drawn over earlier ones.
+    fn move_selected_to(&mut self, front: bool, cx: &mut Context<Self>) {
+        let Some(Selected::Node(id)) = self.selected else {
+            return;
+        };
+        let Some(at) = self.diagram.nodes.iter().position(|it| it.id == id) else {
+            return;
+        };
+        let node = self.diagram.nodes.remove(at);
+        if front {
+            self.diagram.nodes.push(node);
+        } else {
+            self.diagram.nodes.insert(0, node);
+        }
+        self.refresh(cx);
     }
 
     fn set_text(&mut self, text: String, cx: &mut Context<Self>) {
@@ -381,6 +452,7 @@ impl DiagramCreator {
             text: String::new(),
             shape: self.shape,
             fill: None,
+            thick: false,
         });
         // A new shape after a selected one follows it.
         if let Some(Selected::Node(from)) = self.selected {
@@ -391,6 +463,7 @@ impl DiagramCreator {
                 arrow: Arrow::Forward,
                 bend: 0.0,
                 dash: Dash::Solid,
+                thick: false,
             });
         }
         self.select(Some(Selected::Node(id)), window, cx);
@@ -429,6 +502,7 @@ impl DiagramCreator {
                 arrow: Arrow::Forward,
                 bend: 0.0,
                 dash: Dash::Solid,
+                thick: false,
             });
             let index = self.diagram.edges.len() - 1;
             self.select(Some(Selected::Edge(index)), window, cx);
@@ -470,8 +544,9 @@ impl DiagramCreator {
         }
     }
 
-    fn on_mouse_up(&mut self, cx: &mut Context<Self>) {
+    fn on_mouse_up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.dragging.take().is_some() {
+            self.show_place(window, cx);
             self.refresh(cx);
         }
     }
@@ -594,7 +669,8 @@ fn pixels(origin: Point<Pixels>, at: Point<f32>) -> Point<Pixels> {
 /// What the canvas paints: outlines, fills, lines and arrowheads.
 struct Drawing {
     fills: Vec<(Vec<Point<f32>>, u32)>,
-    lines: Vec<(Vec<Point<f32>>, bool)>,
+    /// With whether they are selected, and thick.
+    lines: Vec<(Vec<Point<f32>>, bool, bool)>,
     heads: Vec<Vec<Point<f32>>>,
 }
 
@@ -618,7 +694,7 @@ impl DiagramCreator {
             let is_selected =
                 self.selected == Some(Selected::Node(node.id)) || self.connecting == Some(node.id);
             if node.shape != Shape::Text || is_selected {
-                drawing.lines.push((outline, is_selected));
+                drawing.lines.push((outline, is_selected, node.thick));
             }
         }
         for (index, edge) in self.diagram.edges.iter().enumerate() {
@@ -657,7 +733,7 @@ impl DiagramCreator {
                 }
             };
             for piece in pieces {
-                drawing.lines.push((piece, is_selected));
+                drawing.lines.push((piece, is_selected, edge.thick));
             }
         }
         drawing
@@ -676,8 +752,9 @@ fn paint(drawing: Drawing, bounds: Bounds<Pixels>, accent: gpui_kit::Hsla, windo
             window.paint_path(path, rgb(color));
         }
     }
-    for (points, is_selected) in drawing.lines {
-        let mut path = PathBuilder::stroke(px(if is_selected { 2.0 } else { 1.0 }));
+    for (points, is_selected, is_thick) in drawing.lines {
+        let width = if is_selected || is_thick { 2.0 } else { 1.0 };
+        let mut path = PathBuilder::stroke(px(width));
         path.move_to(pixels(origin, points[0]));
         for at in &points[1..] {
             path.line_to(pixels(origin, *at));
@@ -794,7 +871,7 @@ impl Render for DiagramCreator {
             )
             .on_mouse_up(
                 MouseButton::Left,
-                cx.listener(|this, _, _, cx| this.on_mouse_up(cx)),
+                cx.listener(|this, _, window, cx| this.on_mouse_up(window, cx)),
             );
 
         let shapes = [
@@ -959,6 +1036,45 @@ impl Render for DiagramCreator {
                 },
             ));
         }
+        // More of the selected shape or arrow.
+        let mut more = div().flex().flex_wrap().items_center().gap_1();
+        let is_thick = match self.selected {
+            Some(Selected::Node(id)) => self.diagram.node(id).is_some_and(|it| it.thick),
+            Some(Selected::Edge(index)) => self.diagram.edges.get(index).is_some_and(|it| it.thick),
+            None => false,
+        };
+        if self.advanced && (has_node || has_edge) {
+            more = more.child(
+                small_button("thick", tr!("Thick"), cx, |this, _, cx| {
+                    if let Some(node) = this.selected_node() {
+                        node.thick = !node.thick;
+                    } else if let Some(edge) = this.selected_edge() {
+                        edge.thick = !edge.thick;
+                    }
+                    this.refresh(cx);
+                })
+                .selected(is_thick),
+            );
+        }
+        if self.advanced && has_node {
+            let place = |name: &'static str, input: &Entity<InputState>| {
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .child(div().text_xs().text_color(muted).child(name))
+                    .child(div().w(px(64.)).child(Input::new(input).small()))
+            };
+            more = more
+                .child(small_button("front", tr!("To front"), cx, |this, _, cx| {
+                    this.move_selected_to(true, cx)
+                }))
+                .child(small_button("back", tr!("To back"), cx, |this, _, cx| {
+                    this.move_selected_to(false, cx)
+                }))
+                .child(place(tr!("Across"), &self.across))
+                .child(place(tr!("Down"), &self.down));
+        }
         if has_node || has_edge {
             selection = selection.child(
                 small_button("remove", tr!("Remove"), cx, |this, window, cx| {
@@ -991,6 +1107,14 @@ impl Render for DiagramCreator {
                     .child(small_button("add", tr!("Add shape"), cx, |this, window, cx| {
                         this.add_node(None, window, cx)
                     }))
+                    .child(
+                        small_button("arrange", tr!("Tidy up"), cx, |this, window, cx| {
+                            this.diagram.arrange();
+                            this.show_place(window, cx);
+                            this.refresh(cx);
+                        })
+                        .tooltip(tr!("Puts each shape below the ones that lead to it")),
+                    )
                     .child(
                         small_button("advanced", tr!("More options"), cx, |this, _, cx| {
                             this.advanced = !this.advanced;
@@ -1029,6 +1153,7 @@ impl Render for DiagramCreator {
                     .child(div().flex_1().child(Input::new(&self.text).small().disabled(!has_node && !has_edge)))
                     .child(selection),
             )
+            .when(self.advanced && (has_node || has_edge), |it| it.child(more))
             .child(field(tr!("Caption"), &self.caption))
             .child(field(tr!("Label"), &self.label))
             .when(self.advanced, |it| {

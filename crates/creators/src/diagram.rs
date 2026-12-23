@@ -12,6 +12,8 @@ use crate::{
 
 /// The version of Fletcher that diagrams are written for.
 pub const FLETCHER: &str = "0.6.0";
+/// As TikZ's `very thick`.
+const THICK: &str = "1.2pt";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -61,6 +63,9 @@ pub struct Node {
     /// Six hexadecimal digits, such as `#d6e6ff`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fill: Option<String>,
+    /// A thicker outline.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub thick: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -76,6 +81,8 @@ pub struct Edge {
     pub bend: f32,
     #[serde(default, skip_serializing_if = "is_default")]
     pub dash: Dash,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub thick: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -138,6 +145,173 @@ impl Diagram {
             .filter(|it| self.node(it.from).is_some() && self.node(it.to).is_some())
     }
 
+    /// Places the shapes in rows by the arrows between them: each below
+    /// the ones that lead to it, and in its row near those it is joined to.
+    /// Arrows that lead back, as in a loop of a flowchart, do not count.
+    pub fn arrange(&mut self) {
+        let count = self.nodes.len();
+        let index: std::collections::HashMap<u32, usize> = self
+            .nodes
+            .iter()
+            .enumerate()
+            .map(|(at, it)| (it.id, at))
+            .collect();
+        let links: Vec<(usize, usize)> = self
+            .edges()
+            .filter(|it| it.from != it.to)
+            .map(|it| (index[&it.from], index[&it.to]))
+            .collect();
+        let after = |node: usize| links.iter().filter(move |it| it.0 == node).map(|it| it.1);
+
+        // Depth first from shapes that nothing leads to, then the rest; an
+        // arrow to a shape still being visited leads back.
+        let has_way_in: Vec<bool> = (0..count)
+            .map(|it| links.iter().any(|l| l.1 == it))
+            .collect();
+        let roots = (0..count).filter(|it| !has_way_in[*it]);
+        let mut state = vec![0u8; count];
+        let mut back = std::collections::HashSet::new();
+        let mut order = Vec::new();
+        for root in roots.chain(0..count) {
+            if state[root] != 0 {
+                continue;
+            }
+            let mut stack = vec![(root, after(root).collect::<Vec<_>>())];
+            state[root] = 1;
+            while let Some((node, next)) = stack.last_mut() {
+                let node = *node;
+                if let Some(to) = next.pop() {
+                    match state[to] {
+                        0 => {
+                            state[to] = 1;
+                            stack.push((to, after(to).collect()));
+                        }
+                        1 => {
+                            back.insert((node, to));
+                        }
+                        _ => {}
+                    }
+                } else {
+                    state[node] = 2;
+                    order.push(node);
+                    stack.pop();
+                }
+            }
+        }
+        order.reverse();
+        let forward: Vec<(usize, usize)> = links
+            .iter()
+            .copied()
+            .filter(|it| !back.contains(it))
+            .collect();
+        let mut row = vec![0usize; count];
+        for &node in &order {
+            for &(from, to) in &forward {
+                if from == node {
+                    row[to] = row[to].max(row[node] + 1);
+                }
+            }
+        }
+
+        // Rows in the order of the shapes, then sorted a few times by the
+        // mean place of their neighbours in the row above, and below.
+        let rows = row.iter().max().map_or(0, |it| it + 1);
+        let mut lines: Vec<Vec<usize>> = vec![Vec::new(); rows];
+        for node in 0..count {
+            lines[row[node]].push(node);
+        }
+        let mut place = vec![0.0f32; count];
+        let set_places = |lines: &[Vec<usize>], place: &mut [f32]| {
+            for line in lines {
+                for (at, &node) in line.iter().enumerate() {
+                    place[node] = at as f32;
+                }
+            }
+        };
+        set_places(&lines, &mut place);
+        for sweep in 0..4 {
+            let downwards = sweep % 2 == 0;
+            let range: Vec<usize> = if downwards {
+                (1..rows).collect()
+            } else {
+                (0..rows.saturating_sub(1)).rev().collect()
+            };
+            for at in range {
+                let mean = |node: usize| {
+                    let near: Vec<f32> = forward
+                        .iter()
+                        .filter_map(|&(from, to)| match downwards {
+                            true if to == node => Some(place[from]),
+                            false if from == node => Some(place[to]),
+                            _ => None,
+                        })
+                        .collect();
+                    if near.is_empty() {
+                        place[node]
+                    } else {
+                        near.iter().sum::<f32>() / near.len() as f32
+                    }
+                };
+                let mut keyed: Vec<(f32, usize)> =
+                    lines[at].iter().map(|&it| (mean(it), it)).collect();
+                keyed.sort_by(|a, b| a.0.total_cmp(&b.0));
+                lines[at] = keyed.into_iter().map(|it| it.1).collect();
+                set_places(&lines, &mut place);
+            }
+        }
+
+        // Each row centred under the widest, then moved under the mean
+        // place of what it is joined to, above and then below, keeping
+        // a step between shapes.
+        let widest = lines.iter().map(Vec::len).max().unwrap_or(0) as f32;
+        let mut x = vec![0.0f32; count];
+        for line in &lines {
+            let start = (widest - line.len() as f32) / 2.0;
+            for (at, &node) in line.iter().enumerate() {
+                x[node] = start + at as f32;
+            }
+        }
+        let rows_down: Vec<usize> = (1..rows).collect();
+        let rows_up: Vec<usize> = (0..rows.saturating_sub(1)).rev().collect();
+        for (range, downwards) in [(&rows_down, true), (&rows_up, false), (&rows_down, true)] {
+            for &at in range {
+                let wanted: Vec<f32> = lines[at]
+                    .iter()
+                    .map(|&node| {
+                        let near: Vec<f32> = forward
+                            .iter()
+                            .filter_map(|&(from, to)| match downwards {
+                                true if to == node && row[from] + 1 == at => Some(x[from]),
+                                false if from == node && row[to] == at + 1 => Some(x[to]),
+                                _ => None,
+                            })
+                            .collect();
+                        if near.is_empty() {
+                            x[node]
+                        } else {
+                            near.iter().sum::<f32>() / near.len() as f32
+                        }
+                    })
+                    .collect();
+                let mut placed = wanted.clone();
+                for at in 1..placed.len() {
+                    placed[at] = placed[at].max(placed[at - 1] + 1.0);
+                }
+                let shift = wanted.iter().zip(&placed).map(|(a, b)| a - b).sum::<f32>()
+                    / placed.len().max(1) as f32;
+                for (&node, place) in lines[at].iter().zip(placed) {
+                    x[node] = place + shift;
+                }
+            }
+        }
+        // To half steps, from 0.
+        let least = x.iter().copied().fold(f32::INFINITY, f32::min);
+        for node in 0..count {
+            self.nodes[node].x = ((x[node] - least) * 2.0).round() / 2.0;
+            self.nodes[node].y = row[node] as f32;
+        }
+    }
+
     /// The distances across and down, within reason.
     pub fn steps(&self) -> (f32, f32) {
         let sane = |it: f32, default: f32| {
@@ -189,6 +363,9 @@ impl Diagram {
             if let Some(hex) = Self::color(&node.fill) {
                 settings.push(format!("fill: rgb(\"#{hex}\")"));
             }
+            if node.thick && node.shape != Shape::Text {
+                settings.push(format!("stroke: {THICK}"));
+            }
             lines.push(format!("fletcher.node({}),", settings.join(", ")));
         }
         for edge in self.edges() {
@@ -214,6 +391,9 @@ impl Diagram {
             settings.push(format!("\"{marks}\""));
             if !edge.text.trim().is_empty() {
                 settings.push(format!("[{}]", typst_text(&edge.text)));
+            }
+            if edge.thick {
+                settings.push(format!("stroke: {THICK}"));
             }
             if from.id == to.id {
                 // A loop, above the shape as in TikZ.
@@ -295,6 +475,9 @@ impl Diagram {
             }
             if node.shape != Shape::Text {
                 style.push("inner sep=6pt".to_owned());
+                if node.thick {
+                    style.push("very thick".to_owned());
+                }
             }
             if node.text.contains('\n') {
                 style.push("align=center".to_owned());
@@ -335,6 +518,9 @@ impl Diagram {
                 Dash::Solid => {}
                 Dash::Dashed => style.push("dashed".into()),
                 Dash::Dotted => style.push("dotted".into()),
+            }
+            if edge.thick {
+                style.push("very thick".into());
             }
             let bend = if from == to {
                 "[loop above]".to_owned()
@@ -414,6 +600,7 @@ impl Start {
             text: text.to_owned(),
             shape,
             fill: None,
+            thick: false,
         };
         let edge = |from: u32, to: u32, text: &str, arrow: Arrow, bend: f32| Edge {
             from,
@@ -422,6 +609,7 @@ impl Start {
             arrow,
             bend,
             dash: Dash::Solid,
+            thick: false,
         };
         let (nodes, edges) = match self {
             Start::Flowchart => (
@@ -500,13 +688,49 @@ fn library(name: &str) -> Need {
 
 /// Text of a shape or an arrow, where a new line breaks it.
 fn typst_text(text: &str) -> String {
-    let lines: Vec<_> = text.trim().lines().map(escape_typst).collect();
+    let lines: Vec<_> = text
+        .trim()
+        .lines()
+        .map(|it| with_formulas(it, escape_typst))
+        .collect();
     lines.join(" \\\n")
 }
 
 fn latex_text(text: &str) -> String {
-    let lines: Vec<_> = text.trim().lines().map(escape_latex).collect();
+    let lines: Vec<_> = text
+        .trim()
+        .lines()
+        .map(|it| with_formulas(it, escape_latex))
+        .collect();
     lines.join(" \\\\ ")
+}
+
+/// Text in which formulas between dollars stay as they are, written in
+/// the language of the document; the rest is escaped. A lone dollar is
+/// text.
+fn with_formulas(line: &str, escape: fn(&str) -> String) -> String {
+    // The escapes trim; spaces next to a formula belong.
+    let escape = |text: &str| {
+        let start = &text[..text.len() - text.trim_start().len()];
+        let end = &text[text.trim_end().len()..];
+        if text.trim().is_empty() {
+            text.to_owned()
+        } else {
+            format!("{start}{}{end}", escape(text.trim()))
+        }
+    };
+    let mut written = String::new();
+    let mut rest = line;
+    while let Some(start) = rest.find('$') {
+        let Some(length) = rest[start + 1..].find('$') else {
+            break;
+        };
+        let end = start + 1 + length;
+        written += &escape(&rest[..start]);
+        written += &rest[start..=end];
+        rest = &rest[end + 1..];
+    }
+    written + &escape(rest)
 }
 
 impl Creator for Diagram {
@@ -536,6 +760,7 @@ mod tests {
             text: format!("N{id}"),
             shape,
             fill: None,
+            thick: false,
         }
     }
 
@@ -547,6 +772,7 @@ mod tests {
             arrow: Arrow::Forward,
             bend: 0.0,
             dash: Dash::Solid,
+            thick: false,
         }
     }
 
@@ -645,5 +871,74 @@ mod tests {
             ..Diagram::default()
         };
         assert_eq!(odd.steps(), (3.0, 1.8));
+    }
+
+    #[test]
+    fn formulas_stay_as_they_are() {
+        assert_eq!(
+            with_formulas("cost $x_1$ & 5%", escape_latex),
+            "cost $x_1$ \\& 5\\%"
+        );
+        assert_eq!(with_formulas("only $5", escape_latex), "only \\$5");
+        assert_eq!(
+            with_formulas("$a$ and $b$ #", escape_typst),
+            "$a$ and $b$ \\#"
+        );
+    }
+
+    #[test]
+    fn arranging_puts_steps_below_what_leads_to_them() {
+        let mut flow = Start::Flowchart.diagram();
+        for node in &mut flow.nodes {
+            (node.x, node.y) = (7.0, 7.0);
+        }
+        flow.arrange();
+        let place = |id: u32| {
+            let it = flow.node(id).unwrap();
+            (it.x, it.y)
+        };
+        // The way back from "Change it" does not count: it stays a step.
+        assert_eq!(place(0).1, 0.0);
+        assert_eq!(place(1).1, 1.0);
+        assert_eq!(place(2).1, 2.0);
+        assert_eq!((place(3).1, place(4).1), (3.0, 3.0));
+        assert_ne!(place(3).0, place(4).0);
+
+        let mut tree = Start::Tree.diagram();
+        tree.arrange();
+        let root = tree.node(0).unwrap();
+        assert_eq!(root.y, 0.0);
+        let rows: Vec<f32> = tree.nodes.iter().map(|it| it.y).collect();
+        assert_eq!(rows, [0.0, 1.0, 1.0, 2.0, 2.0]);
+        // B's children stay together, under B rather than under A.
+        let x = |id: u32| tree.node(id).unwrap().x;
+        assert!(x(2) > x(1) && x(3) > x(1) && x(4) > x(1), "{tree:?}");
+
+        // Shapes on their own, and a loop of arrows, still get places.
+        let mut ring = Diagram {
+            nodes: (0..3).map(|it| node(it, 0.0, 0.0, Shape::Circle)).collect(),
+            edges: (0..3)
+                .map(|it| Edge {
+                    from: it,
+                    to: (it + 1) % 3,
+                    text: String::new(),
+                    arrow: Arrow::Forward,
+                    bend: 0.0,
+                    dash: Dash::Solid,
+                    thick: false,
+                })
+                .collect(),
+            ..Diagram::default()
+        };
+        ring.nodes.push(node(9, 0.0, 0.0, Shape::Text));
+        ring.arrange();
+        let mut places: Vec<_> = ring
+            .nodes
+            .iter()
+            .map(|it| (it.x as i32 * 10, it.y as i32))
+            .collect();
+        places.sort();
+        places.dedup();
+        assert_eq!(places.len(), 4, "{places:?}");
     }
 }
