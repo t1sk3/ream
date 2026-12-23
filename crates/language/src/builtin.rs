@@ -12,7 +12,7 @@ use lsp_types::{CompletionItem, CompletionItemKind, CompletionTextEdit, Range, T
 
 use crate::{
     MAX_COMPLETIONS, Snippet,
-    structure::{self, Label, Source},
+    structure::{self, Label, OwnCommands, Pattern, Source},
     text,
 };
 
@@ -105,16 +105,28 @@ enum Wanted {
         is_end: bool,
     },
     Labels,
+    /// Through a command of the document's own, which adds text around them.
+    OwnLabels(Pattern),
     Sources,
     LabelsAndSources,
     /// With one of these endings. `true` leaves the ending out.
     Files(&'static [&'static str], bool),
+    /// The argument of another command, which may be one of the document's.
+    Argument(String),
 }
 
 impl Builtin {
     fn wanted(&self, text: &str, offset: usize) -> Option<(Wanted, Bytes<usize>)> {
         match self.language {
-            "latex" => in_latex(text, offset),
+            "latex" => match in_latex(text, offset)? {
+                (Wanted::Argument(command), range) => {
+                    let others = self.texts(&["tex"]);
+                    let own = self.own_commands(text, &others);
+                    let pattern = own.references.get(&command).filter(|it| it.argument == 0);
+                    Some((Wanted::OwnLabels(pattern?.clone()), range))
+                }
+                wanted => Some(wanted),
+            },
             "typst" => in_typst(text, offset),
             "bibtex" => in_bibtex(text, offset),
             _ => None,
@@ -153,6 +165,12 @@ impl Builtin {
                 CompletionItemKind::REFERENCE,
                 "label",
             ),
+            Wanted::OwnLabels(ref pattern) => {
+                let names = self.label_names(text).into_iter();
+                let names = names.filter_map(|it| pattern.strip(&it).map(str::to_string));
+                (names.collect(), CompletionItemKind::REFERENCE, "label")
+            }
+            Wanted::Argument(_) => return Vec::new(),
             Wanted::Sources => (
                 self.source_keys(text),
                 CompletionItemKind::REFERENCE,
@@ -263,7 +281,7 @@ impl Builtin {
         found
     }
 
-    fn texts(&self, endings: &[&str]) -> Vec<String> {
+    pub(crate) fn texts(&self, endings: &[&str]) -> Vec<String> {
         let files = self.files(endings).into_iter();
         files
             .filter(|it| fs::metadata(it).is_ok_and(|it| it.len() < MAX_SOURCE))
@@ -278,11 +296,23 @@ impl Builtin {
         } else {
             "tex"
         };
-        let mut labels = structure::labels(text, self.language);
-        for other in self.texts(&[ending]) {
-            labels.extend(structure::labels(&other, self.language));
+        let others = self.texts(&[ending]);
+        let own = self.own_commands(text, &others);
+        let mut labels = structure::labels_with(text, self.language, &own);
+        for other in others {
+            labels.extend(structure::labels_with(&other, self.language, &own));
         }
         labels
+    }
+
+    /// Commands that the project's LaTeX files define themselves.
+    pub fn own_commands(&self, text: &str, others: &[String]) -> OwnCommands {
+        match self.language {
+            "latex" => {
+                OwnCommands::of(std::iter::once(text).chain(others.iter().map(String::as_str)))
+            }
+            _ => OwnCommands::default(),
+        }
     }
 
     /// Those of all bibliographies in the project.
@@ -323,6 +353,11 @@ impl Builtin {
                 return (range, format!("{before}{name}{after}"));
             }
             Some((Wanted::Labels, range)) if !is_source => return (range, name.to_string()),
+            Some((Wanted::OwnLabels(pattern), range)) if !is_source => {
+                if let Some(inside) = pattern.strip(name) {
+                    return (range, inside.to_string());
+                }
+            }
             // With the sign that is there already.
             Some((Wanted::LabelsAndSources, range)) => {
                 let range = range.start - 1..range.end;
@@ -551,6 +586,9 @@ fn in_latex(text: &str, offset: usize) -> Option<(Wanted, Bytes<usize>)> {
         "bibliography" => Wanted::Files(&["bib"], true),
         "usepackage" | "RequirePackage" => Wanted::Words(PACKAGES, Kind::MODULE, "package"),
         "documentclass" => Wanted::Words(CLASSES, Kind::CLASS, "class"),
+        _ if command.chars().all(|it| it.is_ascii_alphabetic()) => {
+            Wanted::Argument(command.to_string())
+        }
         _ => return None,
     };
     let argument = offset - line.len() + open + 1;
@@ -689,6 +727,16 @@ mod tests {
         for text in ["plain|", "% \\sec|", "a \\\\sec|", "\\textbf{wor|"] {
             assert!(ask(text).is_empty(), "{text}");
         }
+    }
+
+    #[test]
+    fn completes_for_commands_of_the_document() {
+        let project = Project::new("own commands");
+        let defined = "\\newcommand{\\secref}[1]{Section~\\ref{sec:#1}}\n";
+        let ask = |text: &str| project.ask("latex", &format!("{defined}{text}"));
+        // Only those that fit, without what the command adds.
+        assert_eq!(ask("\\label{other} \\secref{|}"), ["one"]);
+        assert_eq!(ask("\\unknown{|}"), Vec::<String>::new());
     }
 
     #[test]

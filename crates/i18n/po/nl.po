@@ -4094,6 +4094,11 @@ msgstr "tabelmaker"
 msgid "Use only letters, digits and the signs - _ : . inside the name."
 msgstr "Gebruik in de naam alleen letters, cijfers en de tekens - _ : ."
 
+#: crates/language/src/names.rs
+#, ream-format
+msgid "A command writes this name as {pattern}, so the new name has to fit that."
+msgstr "Een commando schrijft deze naam als {pattern}, dus de nieuwe naam moet daarin passen."
+
 #: crates/language/src/spelling.rs
 msgid "Basque"
 msgstr "Baskisch"

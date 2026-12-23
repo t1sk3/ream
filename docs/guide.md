@@ -101,7 +101,7 @@ Everything works without a mouse: F6 goes around the parts of the window, Tab to
 
 "Citation from Zotero…" in the Insert menu needs a running Zotero with "Allow other applications on this computer to communicate with Zotero" turned on, in its settings under Advanced. The source is copied into the project's bibliography, so others do not need Zotero.
 
-The outline below the files shows the headings of the whole document.
+The outline below the files shows the headings of the whole document. In LaTeX, commands that the document defines itself count too: after `\newcommand{\mysection}[1]{\section{#1}\label{sec:#1}}`, `\mysection{Results}` is a heading with the label `sec:Results`, and after `\newcommand{\secref}[1]{Section~\ref{sec:#1}}`, `\secref{` suggests the labels that start with `sec:`. Renaming such a label (F2) changes these places as well.
 
 Parts of a document, such as chapters, show the preview of the main file that includes them, with `\include` or `\input` in LaTeX and `#include` in Typst. If Ream picks the wrong one, right-click the main file in the file tree and choose "Main file"; `% !TEX root = ../thesis.tex` at the top of a LaTeX part works too.
 

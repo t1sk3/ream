@@ -114,17 +114,18 @@ impl Workspace {
         if let Some(problem) = names::problem_with(name, new, &all) {
             bail!("{problem}");
         }
+        let own = names::own_commands(&all);
         let (mut places, mut files) = (0, 0);
         let mut result = Ok(());
         for file in texts {
-            let found_places = names::places(name, &file.text, file.language);
+            let found_places = names::places(name, new, &file.text, file.language, &own);
             if found_places.is_empty() {
                 continue;
             }
             let mut text = file.text.clone();
             // From the back, so that the places of the others stay right.
-            for place in found_places.iter().rev() {
-                text.replace_range(place.clone(), new);
+            for (place, write) in found_places.iter().rev() {
+                text.replace_range(place.clone(), write);
             }
             if let Err(error) = self.change_text(&file, &text, window, cx) {
                 result = Err(error);

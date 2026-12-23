@@ -4096,6 +4096,11 @@ msgstr ""
 msgid "Use only letters, digits and the signs - _ : . inside the name."
 msgstr ""
 
+#: crates/language/src/names.rs
+#, ream-format
+msgid "A command writes this name as {pattern}, so the new name has to fit that."
+msgstr ""
+
 #: crates/language/src/spelling.rs
 msgid "Basque"
 msgstr ""
