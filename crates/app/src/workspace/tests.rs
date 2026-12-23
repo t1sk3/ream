@@ -770,6 +770,94 @@ fn changes_by_other_programs_reach_others_at_once(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_host_hands_the_session_over(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.txt", "one")], cx);
+    let session = share(&fixture, cx);
+    session.update(cx, |it, _| it.sent());
+    session.update(cx, |it, cx| it.hand_over_to(1, cx));
+    let sent = session.update(cx, |it, _| it.sent());
+    assert!(
+        matches!(&sent[..], [Message::HandOver { roles }] if roles.is_empty()),
+        "{sent:?}"
+    );
+    assert!(session.read_with(cx, |it, _| it.is_handing_over()));
+    // Only the one who was asked says where it goes on.
+    let elsewhere = Message::NewHost {
+        invite: "elsewhere".into(),
+    };
+    fixture.update(cx, |_, window, cx| {
+        session.update(cx, |session, cx| {
+            let message = elsewhere.clone();
+            session.deliver(Event::Message { from: 2, message }, window, cx);
+        });
+    });
+    cx.executor().advance_clock(Duration::from_secs(3));
+    cx.run_until_parked();
+    fixture
+        .workspace
+        .read_with(cx, |this, _| assert!(this.session.is_some()));
+    deliver(&fixture, &session, elsewhere, cx);
+    cx.executor().advance_clock(Duration::from_secs(3));
+    cx.run_until_parked();
+    // We follow, which this made-up invite does not allow.
+    fixture.workspace.read_with(cx, |this, _| {
+        assert!(this.status.starts_with("Cannot follow"), "{}", this.status);
+    });
+}
+
+#[gpui_kit::test]
+fn an_editor_takes_over_and_lets_the_others_in(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[], cx);
+    let theirs = tempfile::tempdir().unwrap();
+    fs::write(theirs.path().join("main.txt"), "hello").unwrap();
+    let host = SharedProject::share(theirs.path(), &[], None).unwrap();
+    let place = tempfile::tempdir().unwrap();
+    let session = fixture.update(cx, |this, window, cx| {
+        let session = cx.new(|_| Session::offline_guest(place.path()));
+        this.use_session(session.clone(), window, cx);
+        session
+    });
+    let welcome = Message::Welcome {
+        project: "Thesis".into(),
+        id: host.id(),
+        you: 3,
+        main: Some("main.txt".into()),
+        role: Role::Editor,
+        is_server: false,
+    };
+    deliver(&fixture, &session, welcome, cx);
+    for message in host.text_messages().unwrap() {
+        deliver(&fixture, &session, message, cx);
+    }
+    deliver(&fixture, &session, Message::Ready, cx);
+    assert!(!session.read_with(cx, |it, _| it.is_host()));
+
+    let bob: ream_collab::PersonKey = format!("58{}", "66".repeat(31)).parse().unwrap();
+    let roles = vec![(bob, Role::Viewer)];
+    deliver(&fixture, &session, Message::HandOver { roles }, cx);
+    assert!(session.read_with(cx, |it, _| it.is_host()));
+    let asks = |peer, key, secret| Event::Asks {
+        peer,
+        name: "Someone".into(),
+        key,
+        secret,
+    };
+    fixture.update(cx, |_, window, cx| {
+        session.update(cx, |session, cx| {
+            // Bob keeps his role; a stranger with an old invite has to ask.
+            session.deliver(asks(7, Some(bob), Some(usize::MAX)), window, cx);
+            session.deliver(asks(8, None, Some(0)), window, cx);
+            session.deliver(Event::Joined(7), window, cx);
+        });
+    });
+    session.read_with(cx, |it, _| {
+        let people: Vec<_> = it.people().iter().map(|it| (it.id, it.role)).collect();
+        assert_eq!(people, [(0, Role::Editor), (7, Role::Viewer)]);
+        assert_eq!(it.asking().len(), 1);
+    });
+}
+
+#[gpui_kit::test]
 fn the_host_ignores_what_viewers_change(cx: &mut TestAppContext) {
     let fixture = Fixture::new(&[("a.txt", "one")], cx);
     let session = share(&fixture, cx);

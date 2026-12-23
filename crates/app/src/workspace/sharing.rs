@@ -185,6 +185,7 @@ impl Workspace {
                 self.receive_comments(*from, comments.clone(), cx);
             }
             SessionEvent::Kept(kept) => self.go_to_server(kept, window, cx),
+            SessionEvent::MoveTo(invite) => self.move_session(invite.clone(), window, cx),
             SessionEvent::Ended(reason) => {
                 self.save_shared(cx);
                 self.session = None;
@@ -249,6 +250,22 @@ impl Workspace {
                 }
             });
         }
+    }
+
+    /// The session goes on with another host: we join them, with our copy.
+    fn move_session(&mut self, invite: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.end_session(cx);
+        let name = cx.global::<Settings>().name.clone();
+        if let Err(error) = self.join_project(&Door::Invite(invite), &name, window, cx) {
+            self.status = tr!(
+                "Cannot follow the session to its new host: {error}",
+                error = crate::problem::explain(&error)
+            )
+            .into();
+        } else {
+            self.status = tr!("The session moved to its new host").into();
+        }
+        cx.notify();
     }
 
     /// Stops sharing or leaves. Everyone keeps their copy.
@@ -865,6 +882,20 @@ impl SharingPanel {
                     session.update(cx, |session, cx| session.set_role(id, role, cx));
                 })
         });
+        // The host can leave without ending the session for the others.
+        let can_take_over = state.is_host() && !is_me && !is_viewer && !state.is_handing_over();
+        let hand_over = can_take_over.then(|| {
+            let session = session.clone();
+            Button::new(("hand-over", id))
+                .small()
+                .label(tr!("Hand over"))
+                .tooltip(tr!(
+                    "They go on as the host, and everyone follows them with their copy"
+                ))
+                .on_click(move |_, _, cx| {
+                    session.update(cx, |session, cx| session.hand_over_to(id, cx));
+                })
+        });
         let muted = cx.theme().muted_foreground;
         let session = session.clone();
         div()
@@ -880,6 +911,7 @@ impl SharingPanel {
             .children(friends::add_button(id, &session, cx))
             .children(follow)
             .children(role)
+            .children(hand_over)
             .when(state.is_in_charge() && !is_me, |row| {
                 row.child(
                     Button::new(("remove", id))

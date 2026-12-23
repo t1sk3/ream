@@ -51,6 +51,9 @@ pub enum SessionEvent {
     Comments { from: Peer, comments: Vec<Comment> },
     /// A server has the project now, and goes on as the host.
     Kept(Kept),
+    /// Someone else goes on as the host. Everyone joins them with this
+    /// invite and their copy.
+    MoveTo(String),
     /// Why it is over. Nothing is sent afterwards.
     Ended(SharedString),
 }
@@ -128,6 +131,15 @@ pub struct Session {
     /// From a server, for its owner.
     invites: Option<Invites>,
     handover: Option<Handover>,
+    /// For the host: the editor who was asked to take over.
+    handing_to: Option<Peer>,
+    /// For the one who takes over: the line to the old host, to tell where
+    /// the session goes on.
+    old_host: Option<Link>,
+    /// For the one who took over: the invite that those who follow use, and
+    /// the roles they keep.
+    followers: Option<(usize, BTreeMap<PersonKey, Role>)>,
+    moving: Option<Task<()>>,
     carets: BTreeMap<Peer, Place>,
     /// Texts in an editor.
     open: Vec<OpenText>,
@@ -200,7 +212,105 @@ impl Session {
     }
 
     pub fn is_handing_over(&self) -> bool {
-        self.handover.is_some()
+        self.handover.is_some() || self.handing_to.is_some()
+    }
+
+    /// Asks an editor to go on as the host, so that the session goes on
+    /// when we leave. Everyone follows them, we too.
+    pub fn hand_over_to(&mut self, peer: Peer, cx: &mut Context<Self>) {
+        let is_editor = |it: &Person| it.id == peer && it.role == Role::Editor;
+        if !self.is_host() || peer == HOST || !self.people.iter().any(is_editor) {
+            return;
+        }
+        let others = self
+            .people
+            .iter()
+            .filter(|it| it.id != peer && it.id != HOST);
+        let roles = others
+            .filter_map(|it| Some((*self.keys.get(&it.id)?, it.role)))
+            .collect();
+        self.handing_to = Some(peer);
+        self.send_to(peer, Message::HandOver { roles });
+        cx.notify();
+    }
+
+    /// The editor we asked is ready: everyone goes there.
+    fn pass_on_host(&mut self, to: Peer, invite: String, cx: &mut Context<Self>) {
+        let people = self.people.iter().map(|it| it.id);
+        let others: Vec<_> = people.filter(|it| *it != to && *it != HOST).collect();
+        for peer in others {
+            self.send_to(
+                peer,
+                Message::NewHost {
+                    invite: invite.clone(),
+                },
+            );
+        }
+        // Once the others have it, we follow them.
+        self.moving = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_secs(2)).await;
+            this.update(cx, |_, cx| cx.emit(SessionEvent::MoveTo(invite)))
+                .ok();
+        }));
+    }
+
+    /// Goes on as the host, with our copy of the project.
+    fn take_over(
+        &mut self,
+        roles: Vec<(PersonKey, Role)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
+        let Some(project) = &mut self.project else {
+            return Ok(());
+        };
+        project.become_host();
+        let reach = self.relay.clone().map_or(Reach::Internet, Reach::Relay);
+        let (host, events) = if cfg!(test) {
+            (None, None)
+        } else {
+            let (host, events) = host(reach, None);
+            (Some(host), Some(events))
+        };
+        let name = self.people.iter().find(|it| it.id == self.me);
+        let name = name.map(|it| it.name.clone()).unwrap_or_default();
+        let old = std::mem::replace(
+            &mut self.line,
+            host.map_or_else(|| Line::Closed(Vec::new()), Line::Host),
+        );
+        if let Line::Guest(link) = old {
+            self.old_host = Some(link);
+        }
+        if let Some(events) = events {
+            self._events = Self::listen(events, window, cx);
+        }
+        if cfg!(test) {
+            self.invite = Some("invite".into());
+        }
+        self.followers = Some((usize::MAX, roles.into_iter().collect()));
+        self.me = HOST;
+        self.people = vec![Person {
+            id: HOST,
+            name,
+            role: Role::Editor,
+        }];
+        self.carets.clear();
+        self.show_carets(cx);
+        self.stage = Stage::Connecting;
+        Ok(())
+    }
+
+    /// Once others can reach us as the host, the old host passes on how.
+    fn call_followers(&mut self) -> Result<()> {
+        let (Some(link), Line::Host(host)) = (&self.old_host, &self.line) else {
+            return Ok(());
+        };
+        let (door, invite) = host.new_invite()?;
+        link.send(Message::NewHost { invite });
+        if let Some((secret, _)) = &mut self.followers {
+            *secret = door;
+        }
+        Ok(())
     }
 
     /// The invite with which we joined a server, to come back later.
@@ -270,6 +380,10 @@ impl Session {
             is_server: false,
             invites: None,
             handover: None,
+            handing_to: None,
+            old_host: None,
+            followers: None,
+            moving: None,
             carets: BTreeMap::new(),
             open: Vec::new(),
             active: None,
@@ -496,7 +610,7 @@ impl Session {
             Event::Invite(invite) => {
                 self.invite = Some(invite.into());
                 self.stage = Stage::Live;
-                if let Err(error) = self.call_server(cx) {
+                if let Err(error) = self.call_server(cx).and_then(|()| self.call_followers()) {
                     self.end(format!("{error:#}").into(), cx);
                 }
             }
@@ -516,6 +630,12 @@ impl Session {
                 });
                 if is_server {
                     self.admit(peer, Role::Viewer, cx);
+                } else if let Some((door, roles)) = &self.followers
+                    && secret == Some(*door)
+                {
+                    // They were in the session before it was handed over.
+                    let role = key.and_then(|it| roles.get(&it).copied());
+                    self.admit(peer, role.unwrap_or(Role::Viewer), cx);
                 }
             }
             Event::Admitted { host, relay } => {
@@ -701,6 +821,12 @@ impl Session {
                 self.demoted.remove(&from);
                 return Ok(());
             }
+            Message::NewHost { invite } if self.is_host() => {
+                if self.handing_to == Some(from) {
+                    self.pass_on_host(from, invite, cx);
+                }
+                return Ok(());
+            }
             Message::Caret(caret) if self.is_host() => Message::Caret(Caret {
                 person: from,
                 ..caret
@@ -792,6 +918,11 @@ impl Session {
                 self.send(Message::Role(role), None);
             }
             Message::Invites(invites) => self.invites = Some(invites),
+            Message::HandOver { roles } if !self.is_host() && self.role == Role::Editor => {
+                self.take_over(roles, window, cx)?;
+            }
+            Message::NewHost { invite } if !self.is_host() => cx.emit(SessionEvent::MoveTo(invite)),
+            Message::HandOver { .. } | Message::NewHost { .. } => {}
             Message::Comments(_) | Message::Manage(_) => {}
             Message::Remark(remark) => self.hear(remark),
             Message::Remarks(remarks) => {

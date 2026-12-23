@@ -310,6 +310,13 @@ impl SharedProject {
         self.id
     }
 
+    /// Goes on as the host's copy, when the host hands the session over.
+    pub fn become_host(&mut self) {
+        self.is_host = true;
+        self.is_viewer = false;
+        self.offline = None;
+    }
+
     /// Whether this copy is from an earlier session.
     pub fn is_old(&self) -> bool {
         self.is_old
