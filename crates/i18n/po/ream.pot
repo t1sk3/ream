@@ -1739,6 +1739,10 @@ msgid "Down"
 msgstr ""
 
 #: crates/app/src/workspace/diagram_creator.rs
+msgid "Duplicate"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
 msgid "Add shape"
 msgstr ""
 
@@ -1750,6 +1754,10 @@ msgstr ""
 msgid "Puts each shape below the ones that lead to it"
 msgstr ""
 
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Show all"
+msgstr ""
+
 #: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "More options"
 msgstr ""
@@ -1759,7 +1767,7 @@ msgid "Start from:"
 msgstr ""
 
 #: crates/app/src/workspace/diagram_creator.rs
-msgid "Double-click to add a shape, drag to move it, and click a shape or an arrow to change it."
+msgid "Double-click to add a shape, drag to move it, and click a shape or an arrow to change it. Drag the empty canvas, or scroll, to move around."
 msgstr ""
 
 #: crates/app/src/workspace/diagram_creator.rs
@@ -3669,6 +3677,14 @@ msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
 msgid "Split"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Align"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Width"
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs

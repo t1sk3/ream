@@ -18,6 +18,7 @@ use gpui_kit::{
     App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, ObjectFit,
     ParentElement as _, PathPromptOptions, Render, RenderImage, SharedString,
     StatefulInteractiveElement as _, Styled as _, StyledImage as _, Subscription, Task, Window,
+    assets::IconName,
     component::{
         ActiveTheme as _, Selectable as _, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
@@ -521,7 +522,7 @@ impl PlotCreator {
                     SharedString::from(format!("kind-{id}-{kind:?}")),
                     kind_name(kind),
                 )
-                .xsmall()
+                .small()
                 .selected(row.series.kind == kind)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.rows[index].series.kind = kind;
@@ -553,7 +554,7 @@ impl PlotCreator {
                     if none {
                         buttons.push(
                             small(SharedString::from(format!("{axis}-{id}-none")), tr!("none"))
-                                .xsmall()
+                                .small()
                                 .selected(chosen.is_none()),
                         );
                     }
@@ -563,7 +564,7 @@ impl PlotCreator {
                                 SharedString::from(format!("{axis}-{id}-{at}")),
                                 column.clone(),
                             )
-                            .xsmall()
+                            .small()
                             .selected(chosen == Some(at)),
                         );
                     }
@@ -628,7 +629,7 @@ impl PlotCreator {
                 let chosen = row.series.color.as_deref() == Some(hex.as_str());
                 more = more.child(
                     Button::new(SharedString::from(format!("color-{id}-{color}")))
-                        .xsmall()
+                        .small()
                         .outline()
                         .selected(chosen)
                         .tooltip(ream_i18n::translation(name).unwrap_or(name))
@@ -644,7 +645,7 @@ impl PlotCreator {
                     SharedString::from(format!("color-{id}-auto")),
                     tr!("Any colour"),
                 )
-                .xsmall()
+                .small()
                 .selected(row.series.color.is_none())
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.rows[index].series.color = None;
@@ -671,7 +672,8 @@ impl PlotCreator {
                     .child(div().w(px(180.)).child(Input::new(&row.label).small()))
                     .child(
                         small(SharedString::from(format!("remove-{id}")), tr!("Remove"))
-                            .xsmall()
+                            .icon(IconName::Trash)
+                            .small()
                             .danger()
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.rows.remove(index);
@@ -728,16 +730,19 @@ impl Render for PlotCreator {
                     .items_center()
                     .gap_1()
                     .child(
-                        small("add-formula", tr!("Add formula")).on_click(
+                        small("add-formula", tr!("Add formula"))
+                            .icon(IconName::SquareFunction).on_click(
                             cx.listener(|this, _, window, cx| this.add_formula(window, cx)),
                         ),
                     )
                     .child(
                         small("add-file", tr!("Add data from a file…"))
+                            .icon(IconName::FileSpreadsheet)
                             .on_click(cx.listener(|this, _, window, cx| this.add_file(window, cx))),
                     )
                     .child(
                         small("advanced", tr!("More options"))
+                            .icon(IconName::SlidersHorizontal)
                             .selected(self.advanced)
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.advanced = !this.advanced;

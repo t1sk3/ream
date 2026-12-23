@@ -3325,6 +3325,25 @@ fn the_diagram_creator_works_with_keys(cx: &mut TestAppContext) {
     key("secondary-z", cx);
     assert_eq!(diagram(cx).nodes[0].text, first.nodes[0].text);
 
+    // The plane is endless: a shape goes further left than any, and the
+    // others keep their places beside it.
+    let before = diagram(cx);
+    let lowest = before
+        .nodes
+        .iter()
+        .map(|it| it.x)
+        .fold(f32::INFINITY, f32::min);
+    let steps = ((before.nodes[0].x - lowest) / 0.5) as usize + 2;
+    for _ in 0..steps {
+        key("left", cx);
+    }
+    let after = diagram(cx);
+    assert_eq!(after.nodes[0].x, 0.0);
+    for (old, new) in before.nodes.iter().zip(&after.nodes).skip(1) {
+        assert_eq!(new.x - old.x, 1.0, "the others move by the same");
+    }
+    key("secondary-z", cx);
+
     // Escape lets go first, and then closes as usual.
     key("escape", cx);
     assert_eq!(selected(cx), "nothing");

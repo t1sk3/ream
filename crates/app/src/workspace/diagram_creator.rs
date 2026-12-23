@@ -15,10 +15,11 @@ use std::{
 
 use anyhow::Result;
 use gpui_kit::{
-    App, AppContext as _, Bounds, Context, Entity, FocusHandle, InteractiveElement as _,
-    IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, ObjectFit, ParentElement as _,
-    PathBuilder, Pixels, Point, Render, RenderImage, SharedString, StatefulInteractiveElement as _,
-    Styled as _, StyledImage as _, Subscription, Task, Window,
+    AnyElement, App, AppContext as _, Bounds, Context, Entity, FocusHandle, Hsla,
+    InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, ObjectFit,
+    ParentElement as _, PathBuilder, Pixels, Point, Render, RenderImage, ScrollEvent, SharedString,
+    StatefulInteractiveElement as _, Styled as _, StyledImage as _, Subscription, Task, Window,
+    assets::IconName,
     base::input::Escape,
     canvas,
     component::{
@@ -87,6 +88,9 @@ pub const KEY_CONTEXT: &str = "DiagramCanvas";
 /// How many changes can be undone.
 const MAX_UNDO: usize = 200;
 
+/// The height of the canvas, which shows a part of the endless plane.
+const CANVAS_HEIGHT: f32 = 340.0;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Selected {
     Node(u32),
@@ -111,6 +115,12 @@ pub(super) struct DiagramCreator {
     connecting: Option<u32>,
     /// The node being dragged, and where on it the pointer took it.
     dragging: Option<(u32, Point<f32>)>,
+    /// How far the plane is moved in the canvas, in pixels.
+    view: Point<f32>,
+    /// Where the pointer took the empty plane to move it, and the view then.
+    panning: Option<(Point<Pixels>, Point<f32>)>,
+    /// The view goes to what is drawn once the canvas has a size.
+    wants_centering: bool,
     /// Shapes that double-clicks add.
     shape: Shape,
     /// Every option, and the code beside the preview.
@@ -214,6 +224,9 @@ impl DiagramCreator {
             selected: None,
             connecting: None,
             dragging: None,
+            view: point(0.0, 0.0),
+            panning: None,
+            wants_centering: true,
             shape: Shape::Rounded,
             advanced: false,
             canvas: Rc::default(),
@@ -278,6 +291,7 @@ impl DiagramCreator {
     fn start_from(&mut self, start: Start, window: &mut Window, cx: &mut Context<Self>) {
         self.diagram.nodes = start.diagram().nodes;
         self.diagram.edges = start.diagram().edges;
+        self.wants_centering = true;
         self.select(None, window, cx);
         self.refresh(cx);
     }
@@ -285,14 +299,67 @@ impl DiagramCreator {
     // Places: grid steps of the model and pixels of the canvas.
 
     fn to_canvas(&self, x: f32, y: f32) -> Point<f32> {
-        point(MARGIN + x * STEP.0, MARGIN + y * STEP.1)
+        point(
+            MARGIN + x * STEP.0 + self.view.x,
+            MARGIN + y * STEP.1 + self.view.y,
+        )
+    }
+
+    /// Moves the view so that what is drawn is in the middle. Returns false
+    /// before the canvas has been laid out.
+    fn center_view(&mut self) -> bool {
+        let size = self.canvas.get().size;
+        let (wide, high) = (f32::from(size.width), f32::from(size.height));
+        if wide <= 0.0 || high <= 0.0 {
+            return false;
+        }
+        let mut found: Option<(f32, f32, f32, f32)> = None;
+        for node in &self.diagram.nodes {
+            let (x, y) = (MARGIN + node.x * STEP.0, MARGIN + node.y * STEP.1);
+            let (width, height) = Self::half_size(node);
+            let (left, top, right, bottom) = (x - width, y - height, x + width, y + height);
+            found = Some(match found {
+                None => (left, top, right, bottom),
+                Some((a, b, c, d)) => (a.min(left), b.min(top), c.max(right), d.max(bottom)),
+            });
+        }
+        let (left, top, right, bottom) = found.unwrap_or((MARGIN, MARGIN, MARGIN, MARGIN));
+        self.view = point(
+            wide / 2.0 - (left + right) / 2.0,
+            high / 2.0 - (top + bottom) / 2.0,
+        );
+        true
+    }
+
+    /// Shapes moved above or left of the others start the grid again, so
+    /// that the places stay positive; the view moves along, and nothing
+    /// seems to move.
+    fn normalize(&mut self) {
+        let lowest = |place: fn(&Node) -> f32| {
+            let places = self.diagram.nodes.iter().map(place);
+            places.fold(f32::INFINITY, f32::min)
+        };
+        let (x, y) = (lowest(|it| it.x), lowest(|it| it.y));
+        let shift = (
+            if x < 0.0 { -x } else { 0.0 },
+            if y < 0.0 { -y } else { 0.0 },
+        );
+        if shift == (0.0, 0.0) {
+            return;
+        }
+        for node in &mut self.diagram.nodes {
+            node.x += shift.0;
+            node.y += shift.1;
+        }
+        self.view.x -= shift.0 * STEP.0;
+        self.view.y -= shift.1 * STEP.1;
     }
 
     /// Where in the canvas the pointer is, in grid steps.
     fn to_grid(&self, position: Point<Pixels>) -> Point<f32> {
         let origin = self.canvas.get().origin;
-        let x = f32::from(position.x - origin.x);
-        let y = f32::from(position.y - origin.y);
+        let x = f32::from(position.x - origin.x) - self.view.x;
+        let y = f32::from(position.y - origin.y) - self.view.y;
         point((x - MARGIN) / STEP.0, (y - MARGIN) / STEP.1)
     }
 
@@ -522,8 +589,8 @@ impl DiagramCreator {
         let Some(node) = self.selected_node() else {
             return;
         };
-        node.x = snap(node.x + x).max(0.0);
-        node.y = snap(node.y + y).max(0.0);
+        node.x = snap(node.x + x);
+        node.y = snap(node.y + y);
         self.show_place(window, cx);
         self.refresh(cx);
     }
@@ -681,11 +748,24 @@ impl DiagramCreator {
             self.select(None, window, cx);
             self.add_node(Some(at), window, cx);
         } else {
+            // The empty plane moves along with the pointer.
+            self.panning = Some((event.position, self.view));
             self.select(None, window, cx);
         }
     }
 
     fn on_mouse_move(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
+        if let Some((from, view)) = self.panning {
+            if event.pressed_button != Some(MouseButton::Left) {
+                self.panning = None;
+                return;
+            }
+            self.view = point(
+                view.x + f32::from(event.position.x - from.x),
+                view.y + f32::from(event.position.y - from.y),
+            );
+            return cx.notify();
+        }
         let Some((id, grip)) = self.dragging else {
             return;
         };
@@ -694,7 +774,7 @@ impl DiagramCreator {
             return self.refresh(cx);
         }
         let at = self.to_grid(event.position);
-        let (x, y) = (snap(at.x - grip.x).max(0.0), snap(at.y - grip.y).max(0.0));
+        let (x, y) = (snap(at.x - grip.x), snap(at.y - grip.y));
         if let Some(node) = self.diagram.nodes.iter_mut().find(|it| it.id == id)
             && (node.x, node.y) != (x, y)
         {
@@ -705,6 +785,7 @@ impl DiagramCreator {
     }
 
     fn on_mouse_up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.panning = None;
         if self.dragging.take().is_some() {
             self.show_place(window, cx);
             self.refresh(cx);
@@ -713,6 +794,7 @@ impl DiagramCreator {
 
     /// Follows the diagram with the preview and the code, once changes pause.
     fn refresh(&mut self, cx: &mut Context<Self>) {
+        self.normalize();
         self.remember();
         let diagram = self.diagram(cx);
         let written = diagram.write(self.language);
@@ -909,8 +991,30 @@ impl DiagramCreator {
     }
 }
 
-fn paint(drawing: Drawing, bounds: Bounds<Pixels>, accent: gpui_kit::Hsla, window: &mut Window) {
+fn paint(
+    drawing: Drawing,
+    bounds: Bounds<Pixels>,
+    view: Point<f32>,
+    accent: gpui_kit::Hsla,
+    window: &mut Window,
+) {
     let origin = bounds.origin;
+    // A dot where the grid has a whole step, so that the plane reads as one.
+    let (wide, high) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+    let dot = rgb(0xcfcfcf);
+    let mut x = (MARGIN + view.x).rem_euclid(STEP.0);
+    while x < wide {
+        let mut y = (MARGIN + view.y).rem_euclid(STEP.1);
+        while y < high {
+            let at = pixels(origin, point(x - 1.0, y - 1.0));
+            window.paint_quad(gpui_kit::fill(
+                Bounds::new(at, gpui_kit::size(px(2.0), px(2.0))),
+                dot,
+            ));
+            y += STEP.1;
+        }
+        x += STEP.0;
+    }
     for (points, color) in drawing.fills {
         let mut path = PathBuilder::fill();
         path.move_to(pixels(origin, points[0]));
@@ -950,6 +1054,14 @@ fn paint(drawing: Drawing, bounds: Bounds<Pixels>, accent: gpui_kit::Hsla, windo
 
 impl Render for DiagramCreator {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.wants_centering {
+            if self.center_view() {
+                self.wants_centering = false;
+            } else {
+                // The canvas gets its size in this frame.
+                window.request_animation_frame();
+            }
+        }
         let theme = cx.theme();
         let (muted, warning, danger, border) = (
             theme.muted_foreground,
@@ -957,23 +1069,16 @@ impl Render for DiagramCreator {
             theme.danger,
             theme.border,
         );
+        let foreground = theme.foreground;
         let accent = theme.blue;
         let mono = theme.mono_font_family.clone();
 
-        // The canvas grows with the diagram.
-        let (wide, high) = self
-            .diagram
-            .nodes
-            .iter()
-            .fold((4.0f32, 3.0f32), |(x, y), it| {
-                (x.max(it.x + 1.0), y.max(it.y + 1.0))
-            });
-        let size = (MARGIN * 2.0 + wide * STEP.0, MARGIN * 2.0 + high * STEP.1);
         let drawing = self.drawing();
         let bounds = self.canvas.clone();
+        let view = self.view;
         let painter = canvas(
             move |found, _, _| bounds.set(found),
-            move |found, (), window, _| paint(drawing, found, accent, window),
+            move |found, (), window, _| paint(drawing, found, view, accent, window),
         );
         let texts = self.diagram.nodes.iter().map(|node| {
             let center = self.to_canvas(node.x, node.y);
@@ -1061,9 +1166,9 @@ impl Render for DiagramCreator {
             .on_action(cx.listener(|this, _: &UndoChange, window, cx| this.undo(false, window, cx)))
             .on_action(cx.listener(|this, _: &RedoChange, window, cx| this.undo(true, window, cx)))
             .relative()
-            .min_w_full()
-            .w(px(size.0))
-            .h(px(size.1))
+            .w_full()
+            .h(px(CANVAS_HEIGHT))
+            .overflow_hidden()
             .bg(gpui_kit::white())
             .child(painter.absolute().size_full())
             .children(texts.collect::<Vec<_>>())
@@ -1080,7 +1185,13 @@ impl Render for DiagramCreator {
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|this, _, window, cx| this.on_mouse_up(window, cx)),
-            );
+            )
+            .on_scroll(cx.listener(|this, event: &ScrollEvent, _, cx| {
+                let delta = event.delta.pixel_delta(px(20.));
+                this.view.x += f32::from(delta.x);
+                this.view.y += f32::from(delta.y);
+                cx.notify();
+            }));
 
         let shapes = [
             (Shape::Rectangle, tr!("Box")),
@@ -1099,9 +1210,19 @@ impl Render for DiagramCreator {
             .into_iter()
             .map(|(shape, name)| {
                 Button::new(SharedString::from(format!("shape-{name}")))
-                    .small()
                     .outline()
-                    .label(name)
+                    .w(px(72.))
+                    .h(px(46.))
+                    .tooltip(name)
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .items_center()
+                            .gap_0p5()
+                            .child(shape_icon(shape, foreground))
+                            .child(div().text_xs().child(name)),
+                    )
                     .selected(selected_shape == shape)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.shape = shape;
@@ -1135,7 +1256,7 @@ impl Render for DiagramCreator {
             .iter()
             .map(|&(name, color)| {
                 Button::new(("diagram-fill", color as usize))
-                    .xsmall()
+                    .small()
                     .outline()
                     .disabled(!has_node)
                     .tooltip(ream_i18n::translation(name).unwrap_or(name))
@@ -1152,8 +1273,9 @@ impl Render for DiagramCreator {
         if has_node {
             selection = selection
                 .children(swatches)
-                .child(small_button(
+                .child(icon_button(
                     "no-fill",
+                    IconName::Eraser,
                     tr!("No colour"),
                     cx,
                     |this, _, cx| {
@@ -1164,12 +1286,18 @@ impl Render for DiagramCreator {
                     },
                 ))
                 .child(
-                    small_button("connect", tr!("Arrow to…"), cx, |this, _, cx| {
-                        if let Some(Selected::Node(id)) = this.selected {
-                            this.connecting = Some(id);
-                        }
-                        cx.notify();
-                    })
+                    icon_button(
+                        "connect",
+                        IconName::MoveRight,
+                        tr!("Arrow to…"),
+                        cx,
+                        |this, _, cx| {
+                            if let Some(Selected::Node(id)) = this.selected {
+                                this.connecting = Some(id);
+                            }
+                            cx.notify();
+                        },
+                    )
                     .selected(self.connecting.is_some())
                     .tooltip(tr!("Then click the shape that the arrow goes to")),
                 );
@@ -1181,37 +1309,50 @@ impl Render for DiagramCreator {
                 Arrow::Both => tr!("Arrows at both ends"),
                 Arrow::None => tr!("No arrowheads"),
             };
-            selection = selection.child(small_button("arrow", arrow, cx, |this, _, cx| {
-                if let Some(edge) = this.selected_edge() {
-                    edge.arrow = match edge.arrow {
-                        Arrow::Forward => Arrow::Both,
-                        Arrow::Both => Arrow::Back,
-                        Arrow::Back => Arrow::None,
-                        Arrow::None => Arrow::Forward,
-                    };
-                }
-                this.refresh(cx);
-            }));
+            selection = selection.child(icon_button(
+                "arrow",
+                IconName::ArrowRight,
+                arrow,
+                cx,
+                |this, _, cx| {
+                    if let Some(edge) = this.selected_edge() {
+                        edge.arrow = match edge.arrow {
+                            Arrow::Forward => Arrow::Both,
+                            Arrow::Both => Arrow::Back,
+                            Arrow::Back => Arrow::None,
+                            Arrow::None => Arrow::Forward,
+                        };
+                    }
+                    this.refresh(cx);
+                },
+            ));
             if self.advanced {
                 let dash = match edge.dash {
                     Dash::Solid => tr!("Solid"),
                     Dash::Dashed => tr!("Dashed"),
                     Dash::Dotted => tr!("Dotted"),
                 };
-                selection = selection.child(small_button("dash", dash, cx, |this, _, cx| {
-                    if let Some(edge) = this.selected_edge() {
-                        edge.dash = match edge.dash {
-                            Dash::Solid => Dash::Dashed,
-                            Dash::Dashed => Dash::Dotted,
-                            Dash::Dotted => Dash::Solid,
-                        };
-                    }
-                    this.refresh(cx);
-                }));
+                selection = selection.child(icon_button(
+                    "dash",
+                    IconName::Ellipsis,
+                    dash,
+                    cx,
+                    |this, _, cx| {
+                        if let Some(edge) = this.selected_edge() {
+                            edge.dash = match edge.dash {
+                                Dash::Solid => Dash::Dashed,
+                                Dash::Dashed => Dash::Dotted,
+                                Dash::Dotted => Dash::Solid,
+                            };
+                        }
+                        this.refresh(cx);
+                    },
+                ));
             }
             selection = selection
-                .child(small_button(
+                .child(icon_button(
                     "bend-left",
+                    IconName::Spline,
                     tr!("Bend left"),
                     cx,
                     |this, _, cx| {
@@ -1221,8 +1362,9 @@ impl Render for DiagramCreator {
                         this.refresh(cx);
                     },
                 ))
-                .child(small_button(
+                .child(icon_button(
                     "bend-right",
+                    IconName::Spline,
                     tr!("Bend right"),
                     cx,
                     |this, _, cx| {
@@ -1232,8 +1374,9 @@ impl Render for DiagramCreator {
                         this.refresh(cx);
                     },
                 ));
-            selection = selection.child(small_button(
+            selection = selection.child(icon_button(
                 "reverse",
+                IconName::ArrowLeftRight,
                 tr!("Turn around"),
                 cx,
                 |this, _, cx| {
@@ -1253,7 +1396,7 @@ impl Render for DiagramCreator {
         };
         if self.advanced && (has_node || has_edge) {
             more = more.child(
-                small_button("thick", tr!("Thick"), cx, |this, _, cx| {
+                icon_button("thick", IconName::Bold, tr!("Thick"), cx, |this, _, cx| {
                     if let Some(node) = this.selected_node() {
                         node.thick = !node.thick;
                     } else if let Some(edge) = this.selected_edge() {
@@ -1274,20 +1417,41 @@ impl Render for DiagramCreator {
                     .child(div().w(px(64.)).child(Input::new(input).small()))
             };
             more = more
-                .child(small_button("front", tr!("To front"), cx, |this, _, cx| {
-                    this.move_selected_to(true, cx)
-                }))
-                .child(small_button("back", tr!("To back"), cx, |this, _, cx| {
-                    this.move_selected_to(false, cx)
-                }))
+                .child(icon_button(
+                    "front",
+                    IconName::BringToFront,
+                    tr!("To front"),
+                    cx,
+                    |this, _, cx| this.move_selected_to(true, cx),
+                ))
+                .child(icon_button(
+                    "back",
+                    IconName::SendToBack,
+                    tr!("To back"),
+                    cx,
+                    |this, _, cx| this.move_selected_to(false, cx),
+                ))
                 .child(place(tr!("Across"), &self.across))
                 .child(place(tr!("Down"), &self.down));
         }
+        if has_node {
+            selection = selection.child(icon_button(
+                "duplicate",
+                IconName::Copy,
+                tr!("Duplicate"),
+                cx,
+                |this, window, cx| this.duplicate(window, cx),
+            ));
+        }
         if has_node || has_edge {
             selection = selection.child(
-                small_button("remove", tr!("Remove"), cx, |this, window, cx| {
-                    this.remove_selected(window, cx)
-                })
+                icon_button(
+                    "remove",
+                    IconName::Trash,
+                    tr!("Remove"),
+                    cx,
+                    |this, window, cx| this.remove_selected(window, cx),
+                )
                 .danger(),
             );
         }
@@ -1312,31 +1476,42 @@ impl Render for DiagramCreator {
                     .items_center()
                     .gap_1()
                     .children(shape_buttons)
-                    .child(small_button("add", tr!("Add shape"), cx, |this, window, cx| {
+                    .child(icon_button("add", IconName::SquarePlus, tr!("Add shape"), cx, |this, window, cx| {
                         this.add_node(None, window, cx)
                     }))
                     .child(
-                        small_button("undo", tr!("Undo"), cx, |this, window, cx| {
+                        icon_button("undo", IconName::Undo2, tr!("Undo"), cx, |this, window, cx| {
                             this.undo(false, window, cx)
                         })
                         .disabled(self.past.is_empty()),
                     )
                     .child(
-                        small_button("redo", tr!("Redo"), cx, |this, window, cx| {
+                        icon_button("redo", IconName::Redo2, tr!("Redo"), cx, |this, window, cx| {
                             this.undo(true, window, cx)
                         })
                         .disabled(self.future.is_empty()),
                     )
                     .child(
-                        small_button("arrange", tr!("Tidy up"), cx, |this, window, cx| {
+                        icon_button("arrange", IconName::WandSparkles, tr!("Tidy up"), cx, |this, window, cx| {
                             this.diagram.arrange();
+                            this.wants_centering = true;
                             this.show_place(window, cx);
                             this.refresh(cx);
                         })
                         .tooltip(tr!("Puts each shape below the ones that lead to it")),
                     )
+                    .child(icon_button(
+                        "show-all",
+                        IconName::Scan,
+                        tr!("Show all"),
+                        cx,
+                        |this, _, cx| {
+                            this.wants_centering = true;
+                            cx.notify();
+                        },
+                    ))
                     .child(
-                        small_button("advanced", tr!("More options"), cx, |this, _, cx| {
+                        icon_button("advanced", IconName::SlidersHorizontal, tr!("More options"), cx, |this, _, cx| {
                             this.advanced = !this.advanced;
                             cx.notify();
                         })
@@ -1354,16 +1529,15 @@ impl Render for DiagramCreator {
             )
             .child(
                 div()
-                    .id("diagram-scroll")
-                    .max_h(px(300.))
-                    .overflow_scroll()
+                    .id("diagram-frame")
+                    .overflow_hidden()
                     .rounded_md()
                     .border_1()
                     .border_color(if is_focused { accent } else { border })
                     .child(surface),
             )
             .child(div().text_xs().text_color(muted).child(tr!(
-                "Double-click to add a shape, drag to move it, and click a shape or an arrow to change it."
+                "Double-click to add a shape, drag to move it, and click a shape or an arrow to change it. Drag the empty canvas, or scroll, to move around."
             )))
             .child(div().text_xs().text_color(muted).child(tr!(
                 "On the canvas: Delete removes, the arrow keys move, Tab goes to the next shape, Enter edits the text and Escape comes back, {duplicate} duplicates, {undo} undoes. {insert} inserts.",
@@ -1460,6 +1634,48 @@ pub(super) fn shortcut(key: &str) -> String {
     } else {
         format!("Ctrl+{key}")
     }
+}
+
+/// The outline of a shape, small, for its button.
+fn shape_icon(shape: Shape, color: Hsla) -> AnyElement {
+    if shape == Shape::Text {
+        return div().h(px(18.)).text_sm().child("Aa").into_any_element();
+    }
+    let half = match shape {
+        Shape::Circle => (8.0, 8.0),
+        _ => (13.0, 8.0),
+    };
+    canvas(
+        |_, _, _| (),
+        move |bounds, (), window, _| {
+            let center = point(
+                f32::from(bounds.size.width) / 2.0,
+                f32::from(bounds.size.height) / 2.0,
+            );
+            let points = outline(shape, center, half);
+            let mut path = PathBuilder::stroke(px(1.2));
+            path.move_to(pixels(bounds.origin, points[0]));
+            for at in &points[1..] {
+                path.line_to(pixels(bounds.origin, *at));
+            }
+            if let Ok(path) = path.build() {
+                window.paint_path(path, color);
+            }
+        },
+    )
+    .w(px(30.))
+    .h(px(18.))
+    .into_any_element()
+}
+
+fn icon_button(
+    id: &'static str,
+    icon: IconName,
+    label: impl Into<SharedString>,
+    cx: &mut Context<DiagramCreator>,
+    action: impl Fn(&mut DiagramCreator, &mut Window, &mut Context<DiagramCreator>) + 'static,
+) -> Button {
+    small_button(id, label, cx, action).icon(icon)
 }
 
 fn small_button(

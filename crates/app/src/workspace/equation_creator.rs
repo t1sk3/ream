@@ -14,6 +14,7 @@ use gpui_kit::{
     App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, ObjectFit,
     ParentElement as _, Render, RenderImage, SharedString, StatefulInteractiveElement as _,
     Styled as _, StyledImage as _, Subscription, Task, Window,
+    assets::IconName,
     component::{
         ActiveTheme as _, Selectable as _, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
@@ -375,18 +376,33 @@ fn preview(
         *compiler = Compiler::new(&env::temp_dir(), &main).ok();
     }
     let page = "#set page(width: auto, height: auto, margin: 8pt)\n#set text(size: 14pt)\n";
-    let body = if language == "typst" {
-        format!("$ {code} $")
-    } else {
-        // Enough backticks that the code cannot end the raw text.
-        let ticks = "`".repeat(code.matches('`').count().max(2) + 1);
-        format!("#import \"@preview/mitex:{MITEX}\": mitex\n#mitex({ticks}{code}{ticks})")
-    };
+    let body = preview_body(code, language);
     let output = compiler
         .as_mut()?
         .compile(&[(main, format!("{page}{body}"))]);
     let page = render_pages(output.pdf?, 2.0).ok()?.into_iter().next()?;
     Some(to_image(page))
+}
+
+/// The Typst that shows `code`. LaTeX goes to MiTeX as a string: in raw
+/// text with three backticks, what follows them would be read as the name
+/// of a language, such as the `a` of `a^2`.
+fn preview_body(code: &str, language: &str) -> String {
+    if language == "typst" {
+        return format!("$ {code} $");
+    }
+    let mut quoted = String::with_capacity(code.len() + 2);
+    for sign in code.chars() {
+        match sign {
+            '\\' => quoted.push_str("\\\\"),
+            '"' => quoted.push_str("\\\""),
+            '\n' => quoted.push_str("\\n"),
+            '\r' => {}
+            '\t' => quoted.push_str("\\t"),
+            _ => quoted.push(sign),
+        }
+    }
+    format!("#import \"@preview/mitex:{MITEX}\": mitex\n#mitex(\"{quoted}\")")
 }
 
 impl Render for EquationCreator {
@@ -424,6 +440,8 @@ impl Render for EquationCreator {
                 Button::new(SharedString::from(format!("sign-{at}")))
                     .small()
                     .outline()
+                    // All the same size, as keys on a keyboard.
+                    .min_w(px(36.))
                     .label(symbol.sign)
                     .tooltip(format!("{}: {}", symbol.name, Snippet::parse(code).text))
                     .on_click(cx.listener(move |this, _, window, cx| this.put(code, window, cx)))
@@ -442,6 +460,7 @@ impl Render for EquationCreator {
                 Button::new("put-matrix")
                     .small()
                     .outline()
+                    .icon(IconName::Grid3x3)
                     .label(tr!("Put in"))
                     .on_click(cx.listener(|this, _, window, cx| this.put_matrix(window, cx))),
             )
@@ -449,6 +468,7 @@ impl Render for EquationCreator {
                 Button::new("put-steps")
                     .small()
                     .outline()
+                    .icon(IconName::Equal)
                     .label(tr!("Steps lined up at ="))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.put(steps(language), window, cx)
@@ -707,6 +727,21 @@ mod tests {
             equation("a &= b \\\n  &= c", Place::Display, "", "typst", false),
             "$\n  a &= b \\\n    &= c\n$"
         );
+    }
+
+    #[test]
+    fn latex_reaches_the_preview_whole() {
+        let body = preview_body("a^2 + x\\frac{a}{b}", "latex");
+        assert!(
+            body.ends_with("#mitex(\"a^2 + x\\\\frac{a}{b}\")"),
+            "{body}"
+        );
+        let body = preview_body("\\text{\"`x`\"}\n", "latex");
+        assert!(
+            body.ends_with("#mitex(\"\\\\text{\\\"`x`\\\"}\\n\")"),
+            "{body}"
+        );
+        assert_eq!(preview_body("a^2", "typst"), "$ a^2 $");
     }
 
     #[test]

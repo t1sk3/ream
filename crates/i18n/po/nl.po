@@ -1737,6 +1737,10 @@ msgid "Down"
 msgstr "Omlaag"
 
 #: crates/app/src/workspace/diagram_creator.rs
+msgid "Duplicate"
+msgstr "Dupliceren"
+
+#: crates/app/src/workspace/diagram_creator.rs
 msgid "Add shape"
 msgstr "Vorm toevoegen"
 
@@ -1748,6 +1752,10 @@ msgstr "Netjes zetten"
 msgid "Puts each shape below the ones that lead to it"
 msgstr "Zet elke vorm onder de vormen die ernaartoe leiden"
 
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Show all"
+msgstr "Alles tonen"
+
 #: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "More options"
 msgstr "Meer opties"
@@ -1757,8 +1765,8 @@ msgid "Start from:"
 msgstr "Begin met:"
 
 #: crates/app/src/workspace/diagram_creator.rs
-msgid "Double-click to add a shape, drag to move it, and click a shape or an arrow to change it."
-msgstr "Dubbelklik om een vorm toe te voegen, sleep om hem te verplaatsen, en klik op een vorm of pijl om hem te veranderen."
+msgid "Double-click to add a shape, drag to move it, and click a shape or an arrow to change it. Drag the empty canvas, or scroll, to move around."
+msgstr "Dubbelklik om een vorm toe te voegen, sleep om hem te verplaatsen, en klik op een vorm of pijl om hem te veranderen. Sleep het lege canvas, of scrol, om je te verplaatsen."
 
 #: crates/app/src/workspace/diagram_creator.rs
 #, ream-format
@@ -3668,6 +3676,14 @@ msgstr "Samenvoegen naar onder"
 #: crates/app/src/workspace/table_creator.rs
 msgid "Split"
 msgstr "Splitsen"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Align"
+msgstr "Uitlijnen"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Width"
+msgstr "Breedte"
 
 #: crates/app/src/workspace/table_creator.rs
 msgid "Paste cells from a spreadsheet into a cell to fill the table from there."
