@@ -129,6 +129,7 @@ impl Workspace {
                 None => outside = true,
             }
         }
+        self.follow_linked_tables(&changes.paths, cx);
         if changes.came_or_went {
             self.scan_folder(cx);
         }

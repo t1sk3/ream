@@ -77,6 +77,11 @@ pub struct Table {
     /// It may go over several pages, with the header on each.
     #[serde(default, skip_serializing_if = "is_default")]
     pub long: bool,
+    /// The CSV file that the cells come from, relative to the folder of the
+    /// table's own file, with forward slashes. Typst reads it itself; for
+    /// LaTeX, Ream writes the cells again when it changes.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub source: String,
 }
 
 fn one() -> usize {
@@ -111,6 +116,7 @@ impl Table {
             widths: Vec::new(),
             notes: String::new(),
             long: false,
+            source: String::new(),
         }
     }
 
@@ -273,9 +279,19 @@ impl Table {
         if is_booktabs {
             table += "  table.hline(),\n";
         }
+        let is_linked = !self.source.is_empty();
+        if is_linked && (!self.spans.is_empty() || !self.fills.is_empty()) {
+            lost.push(
+                tr!("Cells read from a file cannot be merged or coloured in Typst").to_owned(),
+            );
+        }
         if header > 0 {
             table += "  table.header(\n";
-            for cells in (0..header).filter_map(row) {
+            if is_linked {
+                table +=
+                    &format!("    ..data.slice(0, calc.min({header}, data.len())).flatten(),\n");
+            }
+            for cells in (0..header).filter(|_| !is_linked).filter_map(row) {
                 table += &format!("    {cells}\n");
             }
             table += "  ),\n";
@@ -283,7 +299,10 @@ impl Table {
                 table += "  table.hline(stroke: 0.5pt),\n";
             }
         }
-        for cells in (header..grid.len()).filter_map(row) {
+        if is_linked {
+            table += &format!("  ..data.slice(calc.min({header}, data.len())).flatten(),\n");
+        }
+        for cells in (header..grid.len()).filter(|_| !is_linked).filter_map(row) {
             table += &format!("  {cells}\n");
         }
         if is_booktabs {
@@ -335,6 +354,12 @@ impl Table {
                 indent(&body),
                 label.unwrap_or_default()
             )
+        };
+        let text = if is_linked {
+            let source = self.source.replace('\\', "\\\\").replace('"', "\\\"");
+            format!("#let data = csv(\"{source}\")\n{text}")
+        } else {
+            text
         };
         Code {
             text,
