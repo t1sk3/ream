@@ -10692,6 +10692,7 @@ dependencies = [
  "ream-toolchain",
  "ream-typeset",
  "regex",
+ "rust-i18n",
  "serde",
  "serde_json",
  "similar",

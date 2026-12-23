@@ -222,6 +222,118 @@ msgstr ""
 msgid "Starting…"
 msgstr ""
 
+#: crates/app/src/component_texts.rs
+msgid "Please select"
+msgstr ""
+
+#: crates/app/src/component_texts.rs
+msgid "Search..."
+msgstr ""
+
+#: crates/app/src/component_texts.rs
+msgid "No results"
+msgstr ""
+
+#: crates/app/src/component_texts.rs
+msgid "OK"
+msgstr ""
+
+#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/files.rs crates/app/src/workspace/printing.rs
+msgid "Cancel"
+msgstr ""
+
+#: crates/app/src/component_texts.rs crates/app/src/menus.rs
+msgid "Copy"
+msgstr ""
+
+#: crates/app/src/component_texts.rs
+msgid "Decrement"
+msgstr ""
+
+#: crates/app/src/component_texts.rs
+msgid "Increment"
+msgstr ""
+
+#: crates/app/src/component_texts.rs
+msgid "Replace"
+msgstr ""
+
+#: crates/app/src/component_texts.rs
+msgid "Replace All"
+msgstr ""
+
+#: crates/app/src/component_texts.rs
+msgid "Whole Word"
+msgstr ""
+
+#: crates/app/src/component_texts.rs
+msgid "Clear"
+msgstr ""
+
+#: crates/app/src/component_texts.rs crates/app/src/menus.rs
+msgid "Cut"
+msgstr ""
+
+#: crates/app/src/component_texts.rs crates/app/src/menus.rs
+msgid "Paste"
+msgstr ""
+
+#: crates/app/src/component_texts.rs crates/app/src/menus.rs
+msgid "Select All"
+msgstr ""
+
+#: crates/app/src/component_texts.rs
+msgid "No Guesses Found"
+msgstr ""
+
+#: crates/app/src/component_texts.rs
+msgid "Learn Spelling"
+msgstr ""
+
+#: crates/app/src/component_texts.rs
+msgid "Go to Definition"
+msgstr ""
+
+#: crates/app/src/component_texts.rs
+msgid "Show Code Actions"
+msgstr ""
+
+#: crates/app/src/component_texts.rs
+msgid "Show password"
+msgstr ""
+
+#: crates/app/src/component_texts.rs
+msgid "Hide password"
+msgstr ""
+
+#: crates/app/src/component_texts.rs
+msgid "No matching settings"
+msgstr ""
+
+#: crates/app/src/component_texts.rs
+msgid "Try a different keyword."
+msgstr ""
+
+#: crates/app/src/component_texts.rs
+msgid "Reset All"
+msgstr ""
+
+#: crates/app/src/component_texts.rs
+msgid "Minimize"
+msgstr ""
+
+#: crates/app/src/component_texts.rs
+msgid "Maximize"
+msgstr ""
+
+#: crates/app/src/component_texts.rs crates/app/src/workspace/history.rs
+msgid "Restore"
+msgstr ""
+
+#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace/history.rs
+msgid "Close"
+msgstr ""
+
 #: crates/app/src/crash.rs
 msgid ""
 "What were you doing when it happened?\n"
@@ -352,22 +464,6 @@ msgstr ""
 
 #: crates/app/src/menus.rs
 msgid "Redo"
-msgstr ""
-
-#: crates/app/src/menus.rs
-msgid "Cut"
-msgstr ""
-
-#: crates/app/src/menus.rs
-msgid "Copy"
-msgstr ""
-
-#: crates/app/src/menus.rs
-msgid "Paste"
-msgstr ""
-
-#: crates/app/src/menus.rs
-msgid "Select All"
 msgstr ""
 
 #: crates/app/src/menus.rs
@@ -1050,10 +1146,6 @@ msgstr ""
 msgid "Version {version}"
 msgstr ""
 
-#: crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/files.rs crates/app/src/workspace/printing.rs
-msgid "Cancel"
-msgstr ""
-
 #: crates/app/src/tools.rs
 #, ream-format
 msgid "Update to {version}"
@@ -1103,10 +1195,6 @@ msgstr ""
 
 #: crates/app/src/tools.rs
 msgid "Any"
-msgstr ""
-
-#: crates/app/src/tools.rs crates/app/src/workspace/history.rs
-msgid "Close"
 msgstr ""
 
 #: crates/app/src/tools.rs crates/app/src/workspace/preferences.rs
@@ -1771,10 +1859,6 @@ msgstr ""
 #: crates/app/src/workspace/history.rs
 #, ream-format
 msgid "Changed since “{name}”"
-msgstr ""
-
-#: crates/app/src/workspace/history.rs
-msgid "Restore"
 msgstr ""
 
 #: crates/app/src/workspace/history.rs

@@ -250,6 +250,7 @@ impl Global for UsualFont {}
 pub fn follow_language() {
     let code = ream_i18n::language().unwrap_or("en").replace('_', "-");
     gpui_kit::component::set_locale(&code);
+    crate::component_texts::lend();
 }
 
 /// The language that the texts are in, as the settings name it.

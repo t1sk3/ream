@@ -220,6 +220,118 @@ msgstr "Bezig…"
 msgid "Starting…"
 msgstr "Starten…"
 
+#: crates/app/src/component_texts.rs
+msgid "Please select"
+msgstr "Kies…"
+
+#: crates/app/src/component_texts.rs
+msgid "Search..."
+msgstr "Zoeken…"
+
+#: crates/app/src/component_texts.rs
+msgid "No results"
+msgstr "Geen resultaten"
+
+#: crates/app/src/component_texts.rs
+msgid "OK"
+msgstr "OK"
+
+#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/files.rs crates/app/src/workspace/printing.rs
+msgid "Cancel"
+msgstr "Annuleren"
+
+#: crates/app/src/component_texts.rs crates/app/src/menus.rs
+msgid "Copy"
+msgstr "Kopiëren"
+
+#: crates/app/src/component_texts.rs
+msgid "Decrement"
+msgstr "Verlagen"
+
+#: crates/app/src/component_texts.rs
+msgid "Increment"
+msgstr "Verhogen"
+
+#: crates/app/src/component_texts.rs
+msgid "Replace"
+msgstr "Vervangen"
+
+#: crates/app/src/component_texts.rs
+msgid "Replace All"
+msgstr "Alles vervangen"
+
+#: crates/app/src/component_texts.rs
+msgid "Whole Word"
+msgstr "Heel woord"
+
+#: crates/app/src/component_texts.rs
+msgid "Clear"
+msgstr "Wissen"
+
+#: crates/app/src/component_texts.rs crates/app/src/menus.rs
+msgid "Cut"
+msgstr "Knippen"
+
+#: crates/app/src/component_texts.rs crates/app/src/menus.rs
+msgid "Paste"
+msgstr "Plakken"
+
+#: crates/app/src/component_texts.rs crates/app/src/menus.rs
+msgid "Select All"
+msgstr "Alles selecteren"
+
+#: crates/app/src/component_texts.rs
+msgid "No Guesses Found"
+msgstr "Geen suggesties gevonden"
+
+#: crates/app/src/component_texts.rs
+msgid "Learn Spelling"
+msgstr "Spelling leren"
+
+#: crates/app/src/component_texts.rs
+msgid "Go to Definition"
+msgstr "Ga naar definitie"
+
+#: crates/app/src/component_texts.rs
+msgid "Show Code Actions"
+msgstr "Codeacties tonen"
+
+#: crates/app/src/component_texts.rs
+msgid "Show password"
+msgstr "Wachtwoord tonen"
+
+#: crates/app/src/component_texts.rs
+msgid "Hide password"
+msgstr "Wachtwoord verbergen"
+
+#: crates/app/src/component_texts.rs
+msgid "No matching settings"
+msgstr "Geen instellingen gevonden"
+
+#: crates/app/src/component_texts.rs
+msgid "Try a different keyword."
+msgstr "Probeer een ander zoekwoord."
+
+#: crates/app/src/component_texts.rs
+msgid "Reset All"
+msgstr "Alles terugzetten"
+
+#: crates/app/src/component_texts.rs
+msgid "Minimize"
+msgstr "Minimaliseren"
+
+#: crates/app/src/component_texts.rs
+msgid "Maximize"
+msgstr "Maximaliseren"
+
+#: crates/app/src/component_texts.rs crates/app/src/workspace/history.rs
+msgid "Restore"
+msgstr "Herstellen"
+
+#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace/history.rs
+msgid "Close"
+msgstr "Sluiten"
+
 #: crates/app/src/crash.rs
 msgid ""
 "What were you doing when it happened?\n"
@@ -351,22 +463,6 @@ msgstr "Ongedaan maken"
 #: crates/app/src/menus.rs
 msgid "Redo"
 msgstr "Opnieuw"
-
-#: crates/app/src/menus.rs
-msgid "Cut"
-msgstr "Knippen"
-
-#: crates/app/src/menus.rs
-msgid "Copy"
-msgstr "Kopiëren"
-
-#: crates/app/src/menus.rs
-msgid "Paste"
-msgstr "Plakken"
-
-#: crates/app/src/menus.rs
-msgid "Select All"
-msgstr "Alles selecteren"
 
 #: crates/app/src/menus.rs
 msgid "Find…"
@@ -1048,10 +1144,6 @@ msgstr "Versies voor dit project"
 msgid "Version {version}"
 msgstr "Versie {version}"
 
-#: crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/files.rs crates/app/src/workspace/printing.rs
-msgid "Cancel"
-msgstr "Annuleren"
-
 #: crates/app/src/tools.rs
 #, ream-format
 msgid "Update to {version}"
@@ -1102,10 +1194,6 @@ msgstr "Altijd {version}"
 #: crates/app/src/tools.rs
 msgid "Any"
 msgstr "Elke"
-
-#: crates/app/src/tools.rs crates/app/src/workspace/history.rs
-msgid "Close"
-msgstr "Sluiten"
 
 #: crates/app/src/tools.rs crates/app/src/workspace/preferences.rs
 msgid "Choose…"
@@ -1770,10 +1858,6 @@ msgstr "Het project is weer zoals in “{name}”. Hoe het was, staat in de gesc
 #, ream-format
 msgid "Changed since “{name}”"
 msgstr "Gewijzigd sinds “{name}”"
-
-#: crates/app/src/workspace/history.rs
-msgid "Restore"
-msgstr "Herstellen"
 
 #: crates/app/src/workspace/history.rs
 msgid "Show"

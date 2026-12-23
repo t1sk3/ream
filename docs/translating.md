@@ -20,6 +20,8 @@ Texts that depend on a number come in a singular and a plural, such as `{n} file
 
 Programs and names stay as they are: LaTeX, Typst, Git, Tectonic, Zotero and Ream itself.
 
+A few texts, such as "Search..." and "Please select", come from the library that draws buttons, lists and fields. Ream gives that library your translation of them, so translate them like the rest; the template lists them under `crates/app/src/component_texts.rs`.
+
 ## When Ream changes
 
 The template `ream.pot` holds every text of the current code. To bring a translation up to date, open it in Poedit and choose *Translation → Update from POT File…* with the new template. Changed texts are then marked as fuzzy, which means they need a look; Ream shows them in English until the mark is removed.
