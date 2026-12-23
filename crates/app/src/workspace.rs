@@ -146,6 +146,7 @@ gpui_kit::actions!(
         ToggleSessionChat,
         ToggleComments,
         AddComment,
+        EditIncluded,
         GoToLine,
         GoToHeading,
         InsertCitation,
@@ -1042,7 +1043,7 @@ impl Workspace {
         }
     }
 
-    fn main_file_for(&self, path: &Path, text: &str, cx: &App) -> Option<PathBuf> {
+    pub(super) fn main_file_for(&self, path: &Path, text: &str, cx: &App) -> Option<PathBuf> {
         let language = language_of(path);
         if let Some(main) = self.chosen_main_file(cx)
             && self.folder.as_ref().is_some_and(|it| path.starts_with(it))
@@ -1909,6 +1910,11 @@ impl Workspace {
                     this.ask_for_name(Naming::NewFolder(path), window, cx);
                 }))
                 .separator()
+            } else if is_created_table(&path) {
+                menu.item(item(tr!("Edit table…"), |this, path, window, cx| {
+                    this.edit_created(path, window, cx);
+                }))
+                .separator()
             } else if can_compile(&path) {
                 let is_main = menu_main.as_ref() == Some(&path);
                 menu.item(
@@ -2392,6 +2398,21 @@ fn render_biber_offer(cx: &App) -> Option<impl IntoElement + use<>> {
 
 /// Handles a command that moves the focus. A menu gives the focus back to where
 /// it was right after the command, so this waits for that.
+/// A file of the table creator, by where it is.
+fn is_created_table(path: &Path) -> bool {
+    path.parent()
+        .is_some_and(|it| it.ends_with(Path::new(ream_creators::FOLDER).join("tables")))
+        && ream_creators::Language::of(path).is_some()
+}
+
+/// Whether the line includes a created table, so that it can be edited.
+pub fn includes_created_table(line: &str) -> bool {
+    ream_creators::included(line).is_some_and(|it| {
+        let it = it.replace('\\', "/");
+        it.contains(&format!("{}/tables/", ream_creators::FOLDER))
+    })
+}
+
 fn after_menu<A: Clone + 'static>(
     cx: &Context<Workspace>,
     act: fn(&mut Workspace, &A, &mut Window, &mut Context<Workspace>),
@@ -2783,6 +2804,9 @@ impl Render for Workspace {
             }))
             .on_action(after_menu(cx, |this, _: &AddComment, window, cx| {
                 this.start_comment(window, cx);
+            }))
+            .on_action(after_menu(cx, |this, _: &EditIncluded, window, cx| {
+                this.edit_included(window, cx);
             }))
             .on_action(after_menu(cx, |this, _: &GoToLine, window, cx| {
                 this.ask_for_line(window, cx);

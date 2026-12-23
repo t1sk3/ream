@@ -194,6 +194,8 @@ Ream also offers agents two tools of its own: one builds the open document and r
 
 "Insert" writes the table to a file of its own, such as `created/tables/results.tex`, and puts the line that includes it at the caret. The code is ordinary LaTeX or Typst, so the file also works without Ream. In LaTeX, the table uses booktabs; if the main file does not load it yet, Ream shows the line it would add to the preamble and adds it once you agree. Such lines end in `% added by Ream`.
 
+To change a table later, right-click the line that includes it, or its file in the file list, and choose "Edit table…". If someone changed the table's code by hand since, Ream says so and replaces those changes only if you save again.
+
 ### Images and other files
 
 The start page lists the folders that you had open before.

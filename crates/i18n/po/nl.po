@@ -412,7 +412,7 @@ msgstr "Bestand openen…"
 msgid "Open Folder…"
 msgstr "Map openen…"
 
-#: crates/app/src/menus.rs crates/app/src/workspace.rs
+#: crates/app/src/menus.rs crates/app/src/workspace.rs crates/app/src/workspace/table_creator.rs
 msgid "Save"
 msgstr "Opslaan"
 
@@ -935,6 +935,10 @@ msgstr "Tekst"
 #: crates/app/src/shared_editor.rs
 msgid "Comment…"
 msgstr "Opmerking…"
+
+#: crates/app/src/shared_editor.rs crates/app/src/workspace.rs
+msgid "Edit table…"
+msgstr "Tabel bewerken…"
 
 #: crates/app/src/shortcuts.rs
 msgid "Command"
@@ -2952,6 +2956,10 @@ msgid "Introduction"
 msgstr "Inleiding"
 
 #: crates/app/src/workspace/table_creator.rs
+msgid "Someone changed the code of this table by hand. Save again to replace those changes."
+msgstr "Iemand heeft de code van deze tabel met de hand gewijzigd. Sla opnieuw op om die wijzigingen te vervangen."
+
+#: crates/app/src/workspace/table_creator.rs
 msgid "Such as “Results of the survey”"
 msgstr "Zoals “Resultaten van de enquête”"
 
@@ -3023,6 +3031,11 @@ msgstr "Label"
 #: crates/app/src/workspace/table_creator.rs
 msgid "Tables can only go into LaTeX and Typst documents"
 msgstr "Tabellen kunnen alleen in LaTeX- en Typst-documenten"
+
+#: crates/app/src/workspace.rs crates/app/src/workspace/table_creator.rs
+#, ream-format
+msgid "Cannot open {path}: {error}"
+msgstr "Kan {path} niet openen: {error}"
 
 #: crates/app/src/workspace/table_creator.rs
 msgid "Table"
@@ -3157,11 +3170,6 @@ msgstr "{about} Formules, code en commentaar tellen niet mee."
 #, ream-format
 msgid "No completion: {error}"
 msgstr "Geen aanvulling: {error}"
-
-#: crates/app/src/workspace.rs
-#, ream-format
-msgid "Cannot open {path}: {error}"
-msgstr "Kan {path} niet openen: {error}"
 
 #: crates/app/src/workspace.rs
 #, ream-format

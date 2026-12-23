@@ -2697,4 +2697,43 @@ fn a_created_table_is_included_with_its_packages(cx: &mut TestAppContext) {
             .join("created/tables/results-2.tex")
             .exists()
     );
+
+    // The include line opens it again, and saving writes it back there.
+    fixture.press("up", cx);
+    fixture.press("up", cx);
+    fixture.update(cx, |this, window, cx| this.edit_included(window, cx));
+    let is_open = cx
+        .update_window(fixture.window, |_, window, cx| window.has_active_dialog(cx))
+        .unwrap();
+    assert!(is_open);
+    let file = fixture.folder.path().join("created/tables/results.tex");
+    table.caption = "Again".into();
+    fixture
+        .update(cx, |this, window, cx| {
+            this.save_table_again(&table, &file, false, window, cx)
+        })
+        .unwrap();
+    let opened = ream_creators::open(&fixture.disk("created/tables/results.tex")).unwrap();
+    assert_eq!(opened.model::<Table>().unwrap().caption, "Again");
+
+    // Changes by hand are only replaced when asked again.
+    let by_hand = fixture
+        .disk("created/tables/results.tex")
+        .replace("Again", "By hand");
+    fs::write(&file, &by_hand).unwrap();
+    let refused = fixture.update(cx, |this, window, cx| {
+        this.save_table_again(&table, &file, false, window, cx)
+    });
+    assert!(refused.is_err());
+    assert_eq!(fixture.disk("created/tables/results.tex"), by_hand);
+    fixture
+        .update(cx, |this, window, cx| {
+            this.save_table_again(&table, &file, true, window, cx)
+        })
+        .unwrap();
+    assert!(
+        !fixture
+            .disk("created/tables/results.tex")
+            .contains("By hand")
+    );
 }

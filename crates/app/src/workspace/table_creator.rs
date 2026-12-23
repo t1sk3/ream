@@ -47,7 +47,23 @@ const PREVIEW_DELAY: Duration = Duration::from_millis(250);
 /// The folder for created tables, in the folder of the main file.
 const FOLDER: &str = "created/tables";
 
+/// Saving would replace changes made by hand to the code.
+#[derive(Debug)]
+struct ChangedByHand;
+
+impl std::fmt::Display for ChangedByHand {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(tr!(
+            "Someone changed the code of this table by hand. Save again to replace those changes."
+        ))
+    }
+}
+
+impl std::error::Error for ChangedByHand {}
+
 pub(super) struct TableCreator {
+    /// Saving was asked once already, and the changes by hand may go.
+    overwrites_changes: bool,
     cells: Vec<Vec<Entity<InputState>>>,
     header_rows: usize,
     align: Vec<Align>,
@@ -82,6 +98,7 @@ impl TableCreator {
             })
             .into();
         let mut creator = Self {
+            overwrites_changes: false,
             cells: Vec::new(),
             header_rows: table.header_rows,
             align: table.align.clone(),
@@ -519,24 +536,116 @@ impl Workspace {
             self.status = tr!("Tables can only go into LaTeX and Typst documents").into();
             return cx.notify();
         };
-        let creator = cx.new(|cx| TableCreator::new(&Table::new(3, 3), language, window, cx));
+        self.open_table_creator(&Table::new(3, 3), language, None, window, cx);
+    }
+
+    /// Opens the created table that the line at the caret includes.
+    pub(super) fn edit_included(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(document) = self.active_document() else {
+            return;
+        };
+        let document = document.read(cx);
+        let Some(path) = document.path().map(Path::to_path_buf) else {
+            return;
+        };
+        let text = document.text(cx);
+        let (one, _) = document.editor.read(cx).selection(cx);
+        let start = text[..one].rfind('\n').map_or(0, |it| it + 1);
+        let end = text[one..].find('\n').map_or(text.len(), |it| one + it);
+        let Some(included) = ream_creators::included(&text[start..end]) else {
+            return;
+        };
+        let file = match creator_language(&path) {
+            Some(Language::Latex) => {
+                let main = self
+                    .main_file_of(document, cx)
+                    .unwrap_or_else(|| path.clone());
+                let file = main.parent().unwrap_or(&main).join(included);
+                if file.extension().is_some() {
+                    file
+                } else {
+                    file.with_extension("tex")
+                }
+            }
+            _ => match included.strip_prefix('/') {
+                Some(inside) => self.folder.clone().unwrap_or_default().join(inside),
+                None => path.parent().unwrap_or(&path).join(included),
+            },
+        };
+        self.edit_created(file, window, cx);
+    }
+
+    /// Opens a created file again in its creator.
+    pub(super) fn edit_created(
+        &mut self,
+        file: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let opened = fs::read_to_string(&file)
+            .map_err(anyhow::Error::from)
+            .and_then(|text| ream_creators::open(&text))
+            .and_then(|opened| Ok((opened.language, opened.model::<Table>()?)));
+        match opened {
+            Ok((language, table)) => {
+                self.open_table_creator(&table, language, Some(file), window, cx)
+            }
+            Err(error) => {
+                self.status = tr!(
+                    "Cannot open {path}: {error}",
+                    path = file
+                        .file_name()
+                        .map_or(String::new(), |it| it.to_string_lossy().into_owned()),
+                    error = crate::problem::explain(&error)
+                )
+                .into();
+                cx.notify();
+            }
+        }
+    }
+
+    /// The window of the table creator. A table from `file` is saved back
+    /// there; a new one goes to a file of its own, included at the caret.
+    fn open_table_creator(
+        &mut self,
+        table: &Table,
+        language: Language,
+        file: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let creator = cx.new(|cx| TableCreator::new(table, language, window, cx));
         let workspace = cx.entity();
+        let is_new = file.is_none();
         let save = {
             let creator = creator.clone();
             Rc::new(move |window: &mut Window, cx: &mut App| -> bool {
                 let table = creator.read(cx).table(cx);
-                let saved = workspace.update(cx, |it, cx| it.save_table(&table, window, cx));
-                if let Err(error) = &saved {
-                    creator.update(cx, |it, cx| {
-                        it.problem = Some(crate::problem::explain(error).into());
-                        cx.notify();
-                    });
+                let saved = match &file {
+                    None => workspace.update(cx, |it, cx| it.save_table(&table, window, cx)),
+                    Some(file) => {
+                        let is_sure = creator.read(cx).overwrites_changes;
+                        workspace.update(cx, |it, cx| {
+                            it.save_table_again(&table, file, is_sure, window, cx)
+                        })
+                    }
+                };
+                match saved {
+                    Ok(()) => true,
+                    Err(error) => {
+                        creator.update(cx, |it, cx| {
+                            it.overwrites_changes |= error.is::<ChangedByHand>();
+                            it.problem = Some(crate::problem::explain(&error).into());
+                            cx.notify();
+                        });
+                        false
+                    }
                 }
-                saved.is_ok()
             })
         };
         window.open_dialog(cx, move |dialog, _, _| {
             let (save, on_enter) = (save.clone(), save.clone());
+            let label = if is_new { tr!("Insert") } else { tr!("Save") };
             dialog
                 .title(tr!("Table"))
                 .w(px(760.))
@@ -545,10 +654,10 @@ impl Workspace {
                     DialogFooter::new()
                         .child(DialogClose::new().trigger(|button| button.label(tr!("Cancel"))))
                         .child(
-                            Button::new("insert-table")
+                            Button::new("save-table")
                                 .flex_1()
                                 .primary()
-                                .label(tr!("Insert"))
+                                .label(label)
                                 .on_click(move |_, window, cx| {
                                     if save(window, cx) {
                                         window.close_dialog(cx);
@@ -558,6 +667,37 @@ impl Workspace {
                 )
                 .on_ok(move |_, window, cx| on_enter(window, cx))
         });
+    }
+
+    /// Writes a created table back to its file, unless someone changed the
+    /// code there by hand and `is_sure` is not set.
+    pub(super) fn save_table_again(
+        &mut self,
+        table: &Table,
+        file: &Path,
+        is_sure: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
+        let language = creator_language(file).context("not a document")?;
+        let old = fs::read_to_string(file)?;
+        if !is_sure && ream_creators::open(&old).is_ok_and(|it| it.is_changed_by_hand) {
+            return Err(ChangedByHand.into());
+        }
+        let written = ream_creators::write(table, language, "../packages.typ")?;
+        fs::write(file, &written.text)?;
+        if language == Language::Latex
+            && let Some(main) = self.main_file_for(file, &old, cx)
+            && main.as_path() != file
+        {
+            let workspace = cx.entity();
+            window.defer(cx, move |window, cx| {
+                workspace.update(cx, |it, cx| {
+                    it.offer_packages(&main, &written.code.needs, window, cx)
+                });
+            });
+        }
+        Ok(())
     }
 
     /// Writes the table to a file of its own, includes it where the caret
