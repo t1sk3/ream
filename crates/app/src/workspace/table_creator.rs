@@ -27,7 +27,9 @@ use gpui_kit::{
     px,
 };
 use ream_creators::{
-    Creator as _, Language, imports,
+    Creator as _, Language,
+    diagram::Diagram,
+    imports,
     table::{Align, Fill, Lines, Place, Span, Table},
 };
 use ream_typeset::{pdf::render_pages, typst::Compiler};
@@ -994,7 +996,7 @@ impl Workspace {
         self.open_table_creator(&Table::new(3, 3), language, None, window, cx);
     }
 
-    /// Opens the created table that the line at the caret includes.
+    /// Opens what the line at the caret includes in its creator.
     pub(super) fn edit_included(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(document) = self.active_document() else {
             return;
@@ -1039,16 +1041,24 @@ impl Workspace {
     ) {
         let opened = fs::read_to_string(&file)
             .map_err(anyhow::Error::from)
-            .and_then(|text| ream_creators::open(&text))
-            .and_then(|opened| Ok((opened.language, opened.model::<Table>()?)));
-        match opened {
-            Ok((language, mut table)) => {
-                if !table.source.is_empty() {
-                    let folder = file.parent().unwrap_or(Path::new(""));
-                    table.source = folder.join(&table.source).to_string_lossy().into_owned();
-                }
-                self.open_table_creator(&table, language, Some(file), window, cx)
+            .and_then(|text| ream_creators::open(&text));
+        let opened = opened.and_then(|opened| {
+            let language = opened.language;
+            if opened.kind == <Diagram as ream_creators::Creator>::KIND {
+                let diagram = opened.model::<Diagram>()?;
+                self.open_diagram_creator(&diagram, language, Some(file.clone()), window, cx);
+                return Ok(());
             }
+            let mut table = opened.model::<Table>()?;
+            if !table.source.is_empty() {
+                let folder = file.parent().unwrap_or(Path::new(""));
+                table.source = folder.join(&table.source).to_string_lossy().into_owned();
+            }
+            self.open_table_creator(&table, language, Some(file.clone()), window, cx);
+            Ok(())
+        });
+        match opened {
+            Ok(()) => {}
             Err(error) => {
                 self.status = tr!(
                     "Cannot open {path}: {error}",

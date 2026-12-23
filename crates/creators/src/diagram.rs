@@ -430,12 +430,14 @@ impl Start {
                     node(1, 0.0, 1.0, tr!("Do something"), Shape::Rectangle),
                     node(2, 0.0, 2.0, tr!("Done?"), Shape::Diamond),
                     node(3, 0.0, 3.0, tr!("End"), Shape::Rounded),
+                    node(4, 1.0, 2.0, tr!("Change it"), Shape::Rectangle),
                 ],
                 vec![
                     edge(0, 1, "", Arrow::Forward, 0.0),
                     edge(1, 2, "", Arrow::Forward, 0.0),
                     edge(2, 3, tr!("yes"), Arrow::Forward, 0.0),
-                    edge(2, 1, tr!("no"), Arrow::Forward, 60.0),
+                    edge(2, 4, tr!("no"), Arrow::Forward, 0.0),
+                    edge(4, 1, "", Arrow::Forward, 0.0),
                 ],
             ),
             Start::Tree => (
