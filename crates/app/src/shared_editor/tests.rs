@@ -139,6 +139,42 @@ fn remote_edits_leave_the_caret_in_place(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn remote_edits_above_leave_the_view_in_place(cx: &mut TestAppContext) {
+    let text: String = (0..300).map(|it| format!("line {it}\n")).collect();
+    let mut session = Session::start(&text, cx);
+    let top_line = |session: &Session, cx: &mut TestAppContext| {
+        session.with_window(cx, |editor, window, cx| {
+            window.render_frame(cx);
+            let state = editor.read(cx).state.read(cx);
+            let bounds = state.input_bounds();
+            let at = state
+                .index_for_mouse_position(
+                    bounds.origin + gpui_kit::point(gpui_kit::px(1.), gpui_kit::px(1.)),
+                )
+                .0;
+            let text = state.text().to_string();
+            text[at..].lines().next().unwrap_or_default().to_owned()
+        })
+    };
+    session.with_window(cx, |editor, window, cx| {
+        let state = editor.read(cx).state.clone();
+        let line_height = state.read(cx).line_height().unwrap();
+        state.update(cx, |state, cx| {
+            state.set_scroll_y_f64(-f64::from(f32::from(line_height)) * 100., cx)
+        });
+        window.render_frame(cx);
+    });
+    let before = top_line(&session, cx);
+    assert_ne!(before, "line 0");
+    session.peer_edits(TextEdit::new(0..0, "new\n".repeat(10)), cx);
+    assert_eq!(top_line(&session, cx), before);
+    // Lines removed above, and an edit below, which changes nothing.
+    session.peer_edits(TextEdit::new(0..40, ""), cx);
+    session.peer_edits(TextEdit::new(text.len() - 9..text.len() - 9, "\n\n"), cx);
+    assert_eq!(top_line(&session, cx), before);
+}
+
+#[gpui_kit::test]
 fn undo_only_reverts_local_typing(cx: &mut TestAppContext) {
     let mut session = Session::start("base", cx);
     session.caret(0, cx);

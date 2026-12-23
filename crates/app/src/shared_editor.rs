@@ -884,9 +884,25 @@ impl SharedEditor {
         self.state.update(cx, |state, cx| {
             let mut selections = state.selections();
             let scroll = state.scroll_y_f64();
+            // The text at the top of the view stays there: lines that others
+            // add or remove above it move the view along.
+            let bounds = state.input_bounds();
+            let mut top = state
+                .index_for_mouse_position(bounds.origin + point(px(1.), px(1.)))
+                .0;
+            let mut lines_above = 0_i64;
             for edit in &edits {
+                if edit.range.end <= top {
+                    let removed = state.text().slice(edit.range.clone()).to_string();
+                    lines_above += lines_in(&edit.new_text) - lines_in(&removed);
+                }
+                top = edit.map_offset(top);
                 apply_edit(state, edit, window, cx);
             }
+            let line_height = state
+                .line_height()
+                .map_or(0., |it| f64::from(f32::from(it)));
+            let scroll = scroll - lines_above as f64 * line_height;
             if follow {
                 let caret = edits
                     .last()
@@ -1006,6 +1022,10 @@ fn line_edits(old: &str, new: &str) -> Vec<TextEdit> {
     }
     edits.retain(|it| !it.is_empty());
     edits
+}
+
+fn lines_in(text: &str) -> i64 {
+    text.matches('\n').count() as i64
 }
 
 fn apply_edit(
