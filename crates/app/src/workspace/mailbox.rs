@@ -10,7 +10,7 @@ use std::{
 
 use anyhow::{Context as _, Result};
 use gpui_kit::{
-    App, AppContext as _, ClipboardItem, Context, IntoElement, ParentElement as _,
+    App, AppContext as _, ClipboardItem, Context, Entity, IntoElement, ParentElement as _,
     PathPromptOptions, Styled as _, Task, Window,
     component::{
         ActiveTheme as _, Sizable as _, WindowExt as _,
@@ -30,11 +30,19 @@ use ream_collab::{
 };
 use serde::{Deserialize, Serialize};
 
-use super::{Workspace, sharing::SharingPanel};
-use crate::{
-    session::{default_folder, new_folder, store},
-    settings::Settings,
+use super::{
+    Workspace,
+    session_chat::{FolderTalk, SessionChat},
+    sharing::SharingPanel,
 };
+use crate::{
+    session::{color_of, default_folder, new_folder, store},
+    settings::Settings,
+    shared_editor::PeerCaret,
+};
+
+/// How often our caret goes to others who have the project open.
+const CARET_PAUSE: Duration = Duration::from_millis(300);
 
 /// How often to look into the mailbox while the project is open.
 const PAUSE: Duration = Duration::from_secs(20);
@@ -104,10 +112,17 @@ pub(super) struct Sealed {
     again: bool,
     state: State,
     /// Others who have it open, when the project wants that.
-    nearby: Option<(Nearby, Task<()>)>,
+    nearby: Option<(Nearby, [Task<()>; 2])>,
     /// Changes that they passed on, for the next sync.
     arrived: Vec<(String, Vec<u8>)>,
     pub(super) people: usize,
+    /// Their carets and what they write, while they have it open too.
+    pub(super) talk: Option<Entity<FolderTalk>>,
+    /// Made when it is first shown.
+    pub(super) chat: Option<Entity<SessionChat>>,
+    pub(super) chat_is_shown: bool,
+    /// The open files that show the carets of others.
+    with_carets: Vec<PathBuf>,
     _timer: Task<()>,
 }
 
@@ -318,6 +333,10 @@ impl Workspace {
             nearby: None,
             arrived: Vec::new(),
             people: 0,
+            talk: None,
+            chat: None,
+            chat_is_shown: false,
+            with_carets: Vec::new(),
             _timer: timer,
         });
         if wants_nearby {
@@ -336,6 +355,10 @@ impl Workspace {
             return;
         };
         let (link, mut events) = nearby(mailbox, vault.keys().clone(), vault.writer(), reach());
+        let name = cx.global::<Settings>().name.clone();
+        let (talker, writer) = (link.talker(), vault.writer());
+        sealed.talk = Some(cx.new(|_| FolderTalk::new(talker, writer, name)));
+        sealed.chat = None;
         let folder = sealed.project.folder.clone();
         let listening = cx.spawn(async move |this, cx| {
             use futures_util::StreamExt as _;
@@ -357,6 +380,32 @@ impl Workspace {
                             this.sync_sealed(cx);
                         }
                         NearbyEvent::People(people) => sealed.people = people,
+                        NearbyEvent::Caret {
+                            writer,
+                            name,
+                            place,
+                        } => {
+                            if let Some(talk) = &sealed.talk {
+                                talk.update(cx, |it, _| it.carets.insert(writer, (name, place)));
+                            }
+                            this.show_folder_carets(true, cx);
+                        }
+                        NearbyEvent::Remark { writer, name, text } => {
+                            if let Some(talk) = &sealed.talk {
+                                let remark = ream_collab::Remark {
+                                    person: writer,
+                                    name,
+                                    text,
+                                };
+                                talk.update(cx, |it, cx| it.hear(remark, cx));
+                            }
+                        }
+                        NearbyEvent::Left(writer) => {
+                            if let Some(talk) = &sealed.talk {
+                                talk.update(cx, |it, _| it.carets.remove(&writer));
+                            }
+                            this.show_folder_carets(true, cx);
+                        }
                         NearbyEvent::Ended(reason) => {
                             sealed.people = 0;
                             this.status = tr!(
@@ -374,7 +423,98 @@ impl Workspace {
                 }
             }
         });
-        sealed.nearby = Some((link, listening));
+        // Our caret goes along, as in a live session.
+        let carets = cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(CARET_PAUSE).await;
+                let done = this.update(cx, |this, cx| {
+                    this.send_folder_caret(cx);
+                    this.show_folder_carets(false, cx);
+                });
+                if done.is_err() {
+                    break;
+                }
+            }
+        });
+        sealed.nearby = Some((link, [listening, carets]));
+    }
+
+    /// Tells the others who have the project open where our caret is.
+    fn send_folder_caret(&mut self, cx: &mut Context<Self>) {
+        let Some(sealed) = &self.sealed else { return };
+        let Some(talk) = sealed.talk.clone() else {
+            return;
+        };
+        let folder = sealed.project.folder.clone();
+        let place = self.active_document().and_then(|document| {
+            let document = document.read(cx);
+            let path = document.path()?.strip_prefix(&folder).ok()?;
+            let parts: Option<Vec<_>> = path
+                .components()
+                .map(|it| it.as_os_str().to_str())
+                .collect();
+            let (anchor, head) = document.editor.read(cx).selection(cx);
+            Some((parts?.join("/"), anchor, head))
+        });
+        talk.update(cx, |it, _| it.send_caret(place));
+    }
+
+    /// Shows where the others are, in the files that are open. `again` when
+    /// a caret moved; otherwise only for files that opened since.
+    fn show_folder_carets(&mut self, again: bool, cx: &mut Context<Self>) {
+        let Some(sealed) = &mut self.sealed else {
+            return;
+        };
+        let Some(talk) = sealed.talk.clone() else {
+            return;
+        };
+        let folder = sealed.project.folder.clone();
+        let open: Vec<_> = self
+            .documents
+            .iter()
+            .filter_map(|it| it.document.read(cx).path().map(Path::to_path_buf))
+            .collect();
+        if !again && open == sealed.with_carets {
+            return;
+        }
+        sealed.with_carets.clone_from(&open);
+        let carets = talk.read(cx).carets.clone();
+        for open in &self.documents {
+            let document = open.document.read(cx);
+            let Some(path) = document.path().and_then(|it| it.strip_prefix(&folder).ok()) else {
+                continue;
+            };
+            let parts: Option<Vec<_>> = path
+                .components()
+                .map(|it| it.as_os_str().to_str())
+                .collect();
+            let Some(name) = parts.map(|it| it.join("/")) else {
+                continue;
+            };
+            let text = document.text(cx);
+            // Their text may differ from ours for a moment.
+            let fit = |mut at: usize| {
+                at = at.min(text.len());
+                while !text.is_char_boundary(at) {
+                    at -= 1;
+                }
+                at
+            };
+            let peers = carets
+                .iter()
+                .filter_map(|(writer, (person, place))| {
+                    let (file, anchor, head) = place.as_ref()?;
+                    (*file == name).then(|| PeerCaret {
+                        anchor: fit(*anchor),
+                        head: fit(*head),
+                        color: color_of(*writer),
+                        name: person.clone().into(),
+                    })
+                })
+                .collect();
+            let editor = document.editor.clone();
+            editor.update(cx, |it, cx| it.set_peers(peers, cx));
+        }
     }
 
     /// Turns connecting to others who have it open on or off, for this project.

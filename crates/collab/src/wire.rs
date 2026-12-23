@@ -4,7 +4,7 @@ use anyhow::{Context as _, Result, ensure};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
 
-use crate::{ProjectId, comments::Comment};
+use crate::{ProjectId, comments::Comment, identity::PersonKey};
 
 /// Stays with a file when it is renamed. Random, so that everyone can make one.
 pub type FileId = u64;
@@ -111,6 +111,23 @@ pub enum Message {
     Manage(Manage),
     /// A server tells an owner how to invite others.
     Invites(Invites),
+    /// An empty folder came, or a shared one went. It stays shared when files
+    /// go into it. The host sends it back to the sender too, so that all
+    /// take the changes of a folder in the same order.
+    Folder {
+        path: String,
+        is_there: bool,
+    },
+    /// The host asks an editor to go on as the host, with the roles that
+    /// those who follow keep: by their key, or else by their name.
+    HandOver {
+        roles: Vec<(Option<PersonKey>, String, Role)>,
+    },
+    /// Where the session goes on: from the new host to the old one, who
+    /// passes it on to everyone.
+    NewHost {
+        invite: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

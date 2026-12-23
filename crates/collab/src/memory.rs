@@ -40,6 +40,8 @@ pub(crate) enum SavedContent {
     /// A snapshot with its history.
     Text(Vec<u8>),
     Binary(Hash),
+    /// An empty folder, or one that was empty when it was shared.
+    Folder,
 }
 
 /// The place for one copy. Only one session can have it at a time.

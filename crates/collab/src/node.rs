@@ -16,7 +16,7 @@ use crate::{
     wire,
 };
 
-const ALPN: &[u8] = b"ream/node/1";
+const ALPN: &[u8] = b"ream/node/2";
 const CODE_PREFIX: &str = "ream-server-";
 const PLACE_PREFIX: &str = "ream-place-";
 /// Files of sealed projects are as large as those in sessions.

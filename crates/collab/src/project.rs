@@ -83,6 +83,9 @@ struct Offline {
     /// The last state that this copy and the host had in common.
     base: BTreeMap<FileId, Base>,
     seen: BTreeSet<FileId>,
+    /// The same for folders.
+    folders: BTreeSet<String>,
+    seen_folders: BTreeSet<String>,
     renamed: Vec<FileId>,
     news: Vec<Message>,
 }
@@ -114,6 +117,8 @@ pub struct SharedProject {
     /// What changes here stays here.
     is_viewer: bool,
     files: BTreeMap<FileId, File>,
+    /// Folders that are shared of their own, as they were empty.
+    folders: BTreeSet<String>,
     /// Deleted by others, but still on disk because that failed.
     leftovers: BTreeSet<PathBuf>,
     /// Gets rid of a file that someone else deleted.
@@ -157,6 +162,9 @@ impl SharedProject {
             };
             this.insert(new_id()?, path, content);
         }
+        for (path, _) in this.folders_on_disk() {
+            this.folders.insert(path);
+        }
         this.save(false)?;
         Ok(this)
     }
@@ -174,6 +182,12 @@ impl SharedProject {
         for SavedFile { id, path, content } in saved.files {
             let place = root.join(&path);
             let content = match content {
+                SavedContent::Folder => {
+                    if this.check_folders(&path).is_ok() && fs::create_dir_all(&place).is_ok() {
+                        this.folders.insert(path);
+                    }
+                    continue;
+                }
                 SavedContent::Text(snapshot) => {
                     let text = SharedText::from_snapshot(&snapshot)?;
                     let disk = TextFile::open(&place).ok().map(|it| it.1);
@@ -206,11 +220,12 @@ impl SharedProject {
         if let Some((memory, saved)) = store.and_then(|it| memory::find(it, id)) {
             let mut this = Self::empty(saved.root.clone());
             this.id = id;
-            let base = this.restore(saved, &[])?;
+            let (base, folders) = this.restore(saved, &[])?;
             this.memory = Some(memory);
             this.is_old = true;
             this.offline = Some(Offline {
                 base,
+                folders,
                 ..Offline::default()
             });
             return Ok(this);
@@ -245,6 +260,12 @@ impl SharedProject {
                 continue;
             }
             let place = this.root.join(&path);
+            if let SavedContent::Folder = content {
+                fs::create_dir_all(&place)?;
+                offline.folders.insert(path.clone());
+                this.folders.insert(path);
+                continue;
+            }
             let aside = || {
                 if fs::symlink_metadata(&place).is_ok() {
                     fs::rename(&place, free_place(&place, |_| true))?;
@@ -271,6 +292,7 @@ impl SharedProject {
                     }
                     (Content::Binary { hash, stamp }, BaseContent::Binary(hash))
                 }
+                SavedContent::Folder => continue,
             };
             let base = Base {
                 path: path.clone(),
@@ -288,6 +310,13 @@ impl SharedProject {
         self.id
     }
 
+    /// Goes on as the host's copy, when the host hands the session over.
+    pub fn become_host(&mut self) {
+        self.is_host = true;
+        self.is_viewer = false;
+        self.offline = None;
+    }
+
     /// Whether this copy is from an earlier session.
     pub fn is_old(&self) -> bool {
         self.is_old
@@ -299,11 +328,20 @@ impl SharedProject {
         &mut self,
         saved: Saved,
         open: &[(PathBuf, Vec<u8>)],
-    ) -> Result<BTreeMap<FileId, Base>> {
+    ) -> Result<(BTreeMap<FileId, Base>, BTreeSet<String>)> {
         let mut base = BTreeMap::new();
+        let mut folders = BTreeSet::new();
         let mut disk: BTreeMap<String, PathBuf> = self.files_on_disk().into_iter().collect();
         let mut missing = Vec::new();
         for SavedFile { id, path, content } in saved.files {
+            if let SavedContent::Folder = content {
+                // Deleted meanwhile if it is gone.
+                if self.check_folders(&path).is_ok() && self.root.join(&path).is_dir() {
+                    self.folders.insert(path.clone());
+                }
+                folders.insert(path);
+                continue;
+            }
             let Some(place) = disk.remove(&path) else {
                 missing.push((id, path, content));
                 continue;
@@ -333,6 +371,7 @@ impl SharedProject {
                     let hash = hash_of(&now);
                     (Content::Binary { hash, stamp }, BaseContent::Binary(was))
                 }
+                SavedContent::Folder => continue,
             };
             let was = Base {
                 path: path.clone(),
@@ -362,6 +401,7 @@ impl SharedProject {
                     let stamp = None;
                     (Content::Binary { hash, stamp }, BaseContent::Binary(hash))
                 }
+                SavedContent::Folder => continue,
             };
             if let Some(index) = new.iter().position(|(_, it)| is_same(it, &content)) {
                 // With the history that the others know.
@@ -369,7 +409,7 @@ impl SharedProject {
             }
             base.insert(id, Base { path, content: was });
         }
-        Ok(base)
+        Ok((base, folders))
     }
 
     /// Remembers this copy for the next session. `clean` if this one is over
@@ -402,6 +442,13 @@ impl SharedProject {
                 content,
             });
         }
+        for path in &self.folders {
+            files.push(SavedFile {
+                id: 0,
+                path: path.clone(),
+                content: SavedContent::Folder,
+            });
+        }
         memory.save(&Saved {
             project: self.id,
             root: self.root.clone(),
@@ -421,6 +468,7 @@ impl SharedProject {
             is_host: false,
             is_viewer: false,
             files: BTreeMap::new(),
+            folders: BTreeSet::new(),
             leftovers: BTreeSet::new(),
             discard: manage::move_to_trash,
         }
@@ -448,6 +496,27 @@ impl SharedProject {
         }
         files.sort();
         files
+    }
+
+    /// Folders with nothing in them that is shared.
+    fn folders_on_disk(&self) -> Vec<(String, PathBuf)> {
+        let mut folders = Vec::new();
+        let mut entries = scan(&self.root);
+        while let Some(Entry { path, children, .. }) = entries.pop() {
+            let Some(children) = children else {
+                continue;
+            };
+            let is_plain = fs::symlink_metadata(&path).is_ok_and(|it| it.is_dir());
+            if children.is_empty()
+                && is_plain
+                && let Some(name) = self.name_of(&path)
+            {
+                folders.push((name, path));
+            }
+            entries.extend(children);
+        }
+        folders.sort();
+        folders
     }
 
     /// What the others call a file of ours.
@@ -491,6 +560,13 @@ impl SharedProject {
                 });
             }
         }
+        for path in &self.folders {
+            let path = path.clone();
+            messages.push(Message::Folder {
+                path,
+                is_there: true,
+            });
+        }
         Ok(messages)
     }
 
@@ -523,6 +599,22 @@ impl SharedProject {
     /// Applies what someone else did. Other messages than those about files
     /// do nothing.
     pub fn take(&mut self, message: Message) -> Result<Taken> {
+        if let Message::Folder {
+            path,
+            is_there: true,
+        } = &message
+            && let Some(offline) = &mut self.offline
+        {
+            offline.seen_folders.insert(path.clone());
+            if offline.folders.contains(path) && !self.folders.contains(path) {
+                // We deleted it.
+                offline.news.push(Message::Folder {
+                    path: path.clone(),
+                    is_there: false,
+                });
+                return Ok(Taken::default());
+            }
+        }
         if let Message::Text { id, .. } | Message::Binary { id, base: None, .. } = &message
             && let Some(mut offline) = self.offline.take()
         {
@@ -633,6 +725,12 @@ impl SharedProject {
                     self.take_removal(*id)?;
                 }
             }
+            for path in offline.folders.difference(&offline.seen_folders) {
+                // Deleted by others meanwhile.
+                if self.folders.contains(path) {
+                    self.take_folder(path.clone(), false)?;
+                }
+            }
             news = offline.news;
             for id in offline.renamed {
                 if let Some(file) = self.files.get(&id) {
@@ -663,6 +761,7 @@ impl SharedProject {
             Message::Update { id, update } => self.take_update(id, update),
             Message::Moved { id, path } => self.take_move(id, &path),
             Message::Removed { id } => self.take_removal(id),
+            Message::Folder { path, is_there } => self.take_folder(path, is_there),
             _ => Ok(Taken::default()),
         }
     }
@@ -809,11 +908,12 @@ impl SharedProject {
             let (from, to) = (self.root.join(&old), self.root.join(&actual));
             if from.exists() {
                 rename(&from, &to)?;
-                self.tidy_folders(&from);
             }
             if let Some(file) = self.files.get_mut(&id) {
                 file.path.clone_from(&actual);
             }
+            // Now that the file is no longer counted there.
+            self.tidy_folders(&from);
             taken.changes.push(Change::Moved { from, to });
         }
         if self.is_host {
@@ -940,19 +1040,75 @@ impl SharedProject {
         Ok(())
     }
 
-    /// Removes folders that have nothing left in them, as they are not shared.
+    /// Removes folders that have nothing left in them, unless they are
+    /// shared themselves.
     fn tidy_folders(&self, gone: &Path) {
         for folder in gone.ancestors().skip(1) {
-            if folder == self.root || fs::remove_dir(folder).is_err() {
+            if folder == self.root || self.is_in_use(folder) || fs::remove_dir(folder).is_err() {
                 break;
             }
         }
     }
 
+    /// Whether a shared file or folder is in `folder`, or is it.
+    fn is_in_use(&self, folder: &Path) -> bool {
+        let files = self.files.values().map(|it| &it.path);
+        let mut paths = files.chain(&self.folders);
+        paths.any(|it| self.root.join(it).starts_with(folder))
+    }
+
+    /// Someone made an empty folder, or deleted a shared one.
+    fn take_folder(&mut self, path: String, is_there: bool) -> Result<Taken> {
+        let mut taken = Taken::default();
+        self.check_folders(&path)?;
+        let place = self.root.join(&path);
+        if is_there {
+            let is_file = fs::symlink_metadata(&place).is_ok_and(|it| !it.is_dir());
+            if is_file || self.files.values().any(|it| it.path == path) {
+                // A file has that name. The folder is not made.
+                return Ok(taken);
+            }
+            fs::create_dir_all(&place)?;
+            if self.folders.insert(path.clone()) {
+                taken.changes.push(Change::Files);
+            }
+        } else if self.folders.remove(&path) {
+            // Only if nothing else is in it: files in it go their own way.
+            if !self.is_in_use(&place) && fs::remove_dir(&place).is_ok() {
+                self.tidy_folders(&place);
+                taken.changes.push(Change::Removed(place));
+            }
+        }
+        if self.is_host {
+            let message = Message::Folder { path, is_there };
+            taken.relay.push(message.clone());
+            taken.reply.push(message);
+        }
+        Ok(taken)
+    }
+
     /// The user renamed a file or folder, which is done on disk already.
     /// Returns what the others have to know.
     pub fn moved(&mut self, old: &Path, new: &Path) -> Vec<Message> {
-        let mut messages = Vec::new();
+        let mut messages = self.left_empty(old);
+        for (path, is_there) in self.folders_in(old) {
+            let place = self.root.join(&path);
+            let rest = place.strip_prefix(old).unwrap_or(Path::new(""));
+            let to = if rest.as_os_str().is_empty() {
+                new.to_path_buf()
+            } else {
+                new.join(rest)
+            };
+            self.folders.remove(&path);
+            messages.push(Message::Folder { path, is_there });
+            if let Some(path) = self.name_of(&to) {
+                self.folders.insert(path.clone());
+                messages.push(Message::Folder {
+                    path,
+                    is_there: true,
+                });
+            }
+        }
         for id in self.ids_in(old) {
             let Some(from) = self.location(id) else {
                 continue;
@@ -983,13 +1139,41 @@ impl SharedProject {
 
     /// The user deleted a file or folder.
     pub fn removed(&mut self, path: &Path) -> Vec<Message> {
-        let ids = self.ids_in(path);
-        ids.into_iter()
-            .map(|id| {
-                self.files.remove(&id);
-                Message::Removed { id }
-            })
-            .collect()
+        let mut messages = self.left_empty(path);
+        for id in self.ids_in(path) {
+            self.files.remove(&id);
+            messages.push(Message::Removed { id });
+        }
+        for (path, is_there) in self.folders_in(path) {
+            self.folders.remove(&path);
+            messages.push(Message::Folder { path, is_there });
+        }
+        messages
+    }
+
+    /// Shared folders that are `path` or in it, to tell that they are gone.
+    fn folders_in(&self, path: &Path) -> Vec<(String, bool)> {
+        let folders = self.folders.iter();
+        let folders = folders.filter(|it| self.root.join(it).starts_with(path));
+        folders.map(|it| (it.clone(), false)).collect()
+    }
+
+    /// The folder that `gone` leaves empty stays, also for the others, who
+    /// would otherwise tidy it away.
+    fn left_empty(&mut self, gone: &Path) -> Vec<Message> {
+        let Some(folder) = gone.parent().filter(|it| *it != self.root) else {
+            return Vec::new();
+        };
+        let is_empty = folder.is_dir() && scan(folder).is_empty();
+        let name = self.name_of(folder).filter(|_| is_empty);
+        let Some(path) = name.filter(|it| !self.folders.contains(it)) else {
+            return Vec::new();
+        };
+        self.folders.insert(path.clone());
+        vec![Message::Folder {
+            path,
+            is_there: true,
+        }]
     }
 
     fn ids_in(&self, path: &Path) -> Vec<FileId> {
@@ -1095,12 +1279,23 @@ impl SharedProject {
     /// about to write it again.
     pub fn read_files(&mut self, open: &BTreeSet<FileId>) -> Result<Vec<Message>> {
         let mut messages = Vec::new();
+        // A folder that is gone, as on a disk taken out, says nothing about
+        // its files.
+        if !self.root.is_dir() {
+            return Ok(messages);
+        }
+        // Files that other programs renamed or deleted.
+        let mut missing = Vec::new();
         for (id, file) in &mut self.files {
             let place = self.root.join(&file.path);
+            let is_gone = || fs::symlink_metadata(&place).is_err();
             match &mut file.content {
                 Content::Text { unwritten, .. } if *unwritten || open.contains(id) => {}
                 Content::Text { text, .. } => {
                     let Ok((_, disk)) = TextFile::open(&place) else {
+                        if is_gone() {
+                            missing.push(*id);
+                        }
                         continue;
                     };
                     let before = text.version();
@@ -1113,6 +1308,11 @@ impl SharedProject {
                 }
                 Content::Binary { hash, stamp } => {
                     let now = stamp_of(&place);
+                    // Without a stamp it never was on disk here.
+                    if now.is_none() && stamp.is_some() && !open.contains(id) && is_gone() {
+                        missing.push(*id);
+                        continue;
+                    }
                     let is_same = now == *stamp && !now.is_some_and(is_recent);
                     if now.is_none() || is_same || now.is_some_and(|it| it.1 > MAX_FILE) {
                         continue;
@@ -1133,7 +1333,25 @@ impl SharedProject {
                 }
             }
         }
+        // Folders that came or went.
+        let gone: Vec<_> = self
+            .folders
+            .iter()
+            .filter(|it| !self.root.join(it).is_dir())
+            .cloned()
+            .collect();
+        for path in gone {
+            self.folders.remove(&path);
+            let is_there = false;
+            messages.push(Message::Folder { path, is_there });
+        }
         let known: BTreeSet<_> = self.files.values().map(|it| it.path.clone()).collect();
+        for (path, _) in self.folders_on_disk() {
+            if !known.contains(&path) && self.folders.insert(path.clone()) {
+                let is_there = true;
+                messages.push(Message::Folder { path, is_there });
+            }
+        }
         for (path, place) in self.files_on_disk() {
             if known.contains(&path) || self.leftovers.contains(&place) {
                 continue;
@@ -1141,6 +1359,19 @@ impl SharedProject {
             let Some((content, bytes)) = read(&place)? else {
                 continue;
             };
+            // The same content under another name: renamed.
+            let renamed = missing.iter().position(|id| {
+                let file = &self.files[id];
+                is_same(&file.content, &content)
+            });
+            if let Some(at) = renamed {
+                let id = missing.remove(at);
+                if let Some(file) = self.files.get_mut(&id) {
+                    file.path.clone_from(&path);
+                }
+                messages.push(Message::Moved { id, path });
+                continue;
+            }
             let id = new_id()?;
             messages.push(match &content {
                 Content::Text { text, .. } => Message::Text {
@@ -1156,6 +1387,10 @@ impl SharedProject {
                 },
             });
             self.insert(id, path, content);
+        }
+        for id in missing {
+            self.files.remove(&id);
+            messages.push(Message::Removed { id });
         }
         Ok(messages)
     }
@@ -1405,7 +1640,10 @@ mod tests {
                 assert_eq!(copy.read_files(&NONE).unwrap(), []);
                 let files = copy.files_on_disk().into_iter();
                 let read = |it: PathBuf| String::from_utf8_lossy(&fs::read(it).unwrap()).into();
-                files.map(|(name, place)| (name, read(place))).collect()
+                let mut state: Vec<_> = files.map(|(name, place)| (name, read(place))).collect();
+                let folders = copy.folders_on_disk().into_iter();
+                state.extend(folders.map(|(name, _)| (format!("{name}/"), String::new())));
+                state
             };
             let states: Vec<_> = self.copies.iter_mut().map(state).collect();
             assert_eq!(states[0], states[1]);
@@ -1449,6 +1687,95 @@ mod tests {
         ];
         assert_eq!(state, files(&expected));
         assert!(!trio.file(0, "parts").exists() && !trio.file(1, "parts").exists());
+    }
+
+    #[test]
+    fn empty_folders_are_shared() {
+        let mut trio = Trio::new(|folder| {
+            fs::write(folder.join("main.tex"), "main").unwrap();
+            fs::create_dir_all(folder.join("figures/old")).unwrap();
+            fs::create_dir(folder.join("parts")).unwrap();
+            fs::write(folder.join("parts/a.tex"), "a").unwrap();
+        });
+        assert!(trio.file(2, "figures/old").is_dir());
+        // Made by a guest, and by two at once.
+        fs::create_dir(trio.file(1, "data")).unwrap();
+        fs::create_dir(trio.file(1, "notes")).unwrap();
+        fs::create_dir(trio.file(2, "notes")).unwrap();
+        trio.look(1);
+        trio.look(2);
+        let state = trio.settle();
+        assert_eq!(
+            state,
+            files(&[
+                ("main.tex", "main"),
+                ("parts/a.tex", "a"),
+                ("data/", ""),
+                ("figures/old/", ""),
+                ("notes/", ""),
+            ])
+        );
+        // The last file of a folder deleted, folders renamed and deleted in Ream.
+        trio.delete(2, "parts/a.tex");
+        trio.rename(1, "figures", "pictures");
+        let gone = trio.file(0, "data");
+        fs::remove_dir(&gone).unwrap();
+        let news = trio.copies[0].removed(&gone);
+        trio.send(0, news);
+        assert_eq!(
+            trio.settle(),
+            files(&[
+                ("main.tex", "main"),
+                ("notes/", ""),
+                ("parts/", ""),
+                ("pictures/old/", ""),
+            ])
+        );
+        // A file in a shared folder, and that folder deleted with it.
+        fs::write(trio.file(1, "notes/one.tex"), "one").unwrap();
+        trio.look(1);
+        trio.settle();
+        let notes = trio.file(2, "notes");
+        fs::remove_dir_all(&notes).unwrap();
+        let news = trio.copies[2].removed(&notes);
+        trio.send(2, news);
+        assert_eq!(
+            trio.settle(),
+            files(&[("main.tex", "main"), ("parts/", ""), ("pictures/old/", "")])
+        );
+    }
+
+    #[test]
+    fn renames_and_deletions_by_other_programs_are_passed_on() {
+        let mut trio = Trio::new(|folder| {
+            fs::write(folder.join("main.tex"), "main").unwrap();
+            fs::write(folder.join("old.tex"), "old").unwrap();
+            fs::write(folder.join("x.png"), "\0one").unwrap();
+            fs::write(folder.join("gone.tex"), "gone").unwrap();
+        });
+        // Another program, at a guest, renames a text and an image.
+        fs::rename(trio.file(1, "old.tex"), trio.file(1, "new.tex")).unwrap();
+        fs::rename(trio.file(1, "x.png"), trio.file(1, "y.png")).unwrap();
+        // And at the host one is deleted.
+        fs::remove_file(trio.file(0, "gone.tex")).unwrap();
+        trio.look(1);
+        trio.look(0);
+        assert!(
+            trio.to_host
+                .iter()
+                .any(|it| matches!(it.1, Message::Moved { .. }))
+        );
+        assert_eq!(
+            trio.settle(),
+            files(&[("main.tex", "main"), ("new.tex", "old"), ("y.png", "\0one")])
+        );
+        // A folder that is away takes nothing with it.
+        let folder = trio.file(2, "");
+        let away = folder.with_extension("away");
+        fs::rename(&folder, &away).unwrap();
+        trio.look(2);
+        fs::rename(&away, &folder).unwrap();
+        assert_eq!(trio.settle().len(), 3);
     }
 
     #[test]
@@ -1524,7 +1851,7 @@ mod tests {
                 let (name, other) = (NAMES[random(6)], NAMES[random(6)]);
                 let name = &trio.real_name(who, name);
                 let exists = trio.file(who, name).exists();
-                match random(8) {
+                match random(10) {
                     0 | 1 => {
                         let start = if name.ends_with("png") { "\0" } else { "" };
                         let file = trio.file(who, name);
@@ -1539,6 +1866,33 @@ mod tests {
                         trio.rename(who, name, other);
                     }
                     3 if exists => trio.delete(who, name),
+                    // Folders, empty or not.
+                    4 => {
+                        let folder = trio.file(who, ["d", "e", "e/f"][random(3)]);
+                        if !folder.exists() {
+                            trio.copies[who].write_files(&NONE).unwrap();
+                            fs::create_dir_all(folder).unwrap();
+                            trio.look(who);
+                        }
+                    }
+                    5 => {
+                        let (from, to) = (trio.file(who, "d"), trio.file(who, "e"));
+                        if from.is_dir() && !to.exists() {
+                            trio.copies[who].write_files(&NONE).unwrap();
+                            fs::rename(&from, &to).unwrap();
+                            let news = trio.copies[who].moved(&from, &to);
+                            trio.send(who, news);
+                        }
+                    }
+                    6 => {
+                        let folder = trio.file(who, ["d", "e"][random(2)]);
+                        if folder.is_dir() {
+                            trio.copies[who].write_files(&NONE).unwrap();
+                            fs::remove_dir_all(&folder).unwrap();
+                            let news = trio.copies[who].removed(&folder);
+                            trio.send(who, news);
+                        }
+                    }
                     _ => trio.deliver_one(random(3)),
                 }
             }
@@ -1596,12 +1950,41 @@ mod tests {
                 copy.save(clean).unwrap();
                 let files = copy.files_on_disk().into_iter();
                 let read = |it: PathBuf| String::from_utf8_lossy(&fs::read(it).unwrap()).into();
-                files.map(|(name, place)| (name, read(place))).collect()
+                let mut state: Vec<_> = files.map(|(name, place)| (name, read(place))).collect();
+                let folders = copy.folders_on_disk().into_iter();
+                state.extend(folders.map(|(name, _)| (format!("{name}/"), String::new())));
+                state
             };
             let (ours, theirs) = (state(&mut host), state(&mut guest));
             assert_eq!(ours, theirs);
             ours
         }
+    }
+
+    #[test]
+    fn folders_made_and_deleted_apart_are_merged() {
+        let pair = Pair::new();
+        let make = |who: usize, name: &str| fs::create_dir_all(pair.file(who, name)).unwrap();
+        let delete = |who: usize, name: &str| fs::remove_dir(pair.file(who, name)).unwrap();
+        fs::write(pair.file(0, "main.tex"), "main").unwrap();
+        for name in ["host", "guest", "both", "kept"] {
+            make(0, name);
+        }
+        assert_eq!(pair.meet(true).len(), 5);
+        delete(0, "host");
+        delete(1, "guest");
+        delete(0, "both");
+        delete(1, "both");
+        make(0, "new by host");
+        make(1, "new by guest");
+        let expected = [
+            ("main.tex", "main"),
+            ("kept/", ""),
+            ("new by guest/", ""),
+            ("new by host/", ""),
+        ];
+        assert_eq!(pair.meet(true), files(&expected));
+        assert_eq!(pair.meet(false), files(&expected));
     }
 
     #[test]

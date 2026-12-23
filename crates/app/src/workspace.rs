@@ -2710,8 +2710,7 @@ impl Render for Workspace {
             ),
         );
         let chat = self.chats.clone().filter(|_| self.chat_is_shown);
-        let session = self.session.as_ref().filter(|it| it.chat_is_shown);
-        let session_chat = session.map(|it| it.chat.clone());
+        let session_chat = self.shown_talk();
         let comments = self.comments.panel.clone();
         let git = self.git.clone();
         let theme = cx.theme();

@@ -9,7 +9,7 @@ In a live session everyone types in the same files at the same time, sees each o
 3. The others choose *Work Together…*, paste the invite, and *Join*. You decide for each person whether they may edit, only view, or not come in.
 4. They get a copy of the project in `Documents/Ream`, unless they had one from before, and from then on everyone sees every keystroke.
 
-The session lasts as long as the person who shares keeps it open. Everyone keeps their copy afterwards; the next session merges what each changed in the meantime.
+The session lasts as long as the person who shares keeps it open. To leave without ending it for the others, they choose *Hand over* next to someone who may edit: that person goes on as the host, and everyone moves there with their copy, the one who shared too. Everyone keeps their copy afterwards; the next session merges what each changed in the meantime.
 
 ## Tips
 

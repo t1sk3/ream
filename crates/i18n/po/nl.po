@@ -3153,6 +3153,15 @@ msgstr "Iemand heeft {name} verwijderd. Het staat in je prullenbak."
 msgid "Joined with your copy in {root}. Changes made apart were merged."
 msgstr "Meegedaan met je kopie in {root}. Wijzigingen die apart gemaakt zijn, zijn samengevoegd."
 
+#: crates/app/src/workspace/sharing.rs
+#, ream-format
+msgid "Cannot follow the session to its new host: {error}"
+msgstr "Kan de sessie niet volgen naar de nieuwe host: {error}"
+
+#: crates/app/src/workspace/sharing.rs
+msgid "The session moved to its new host"
+msgstr "De sessie is verhuisd naar de nieuwe host"
+
 #: crates/app/src/workspace/sharing.rs crates/collab/src/network.rs
 msgid "The session ended"
 msgstr "De sessie is beëindigd"
@@ -3335,6 +3344,14 @@ msgstr "Laten bewerken"
 #: crates/app/src/workspace/sharing.rs
 msgid "Only view"
 msgstr "Alleen bekijken"
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Hand over"
+msgstr "Overdragen"
+
+#: crates/app/src/workspace/sharing.rs
+msgid "They go on as the host, and everyone follows them with their copy"
+msgstr "Zij gaan verder als host, en iedereen volgt met de eigen kopie"
 
 #: crates/app/src/workspace/start.rs
 msgid "Ream 1.0 came out today."

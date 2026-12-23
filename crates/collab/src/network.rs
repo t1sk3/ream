@@ -32,7 +32,7 @@ use crate::{
     wire::{self, MAX_MESSAGE, Message},
 };
 
-const ALPN: &[u8] = b"ream/session/5";
+const ALPN: &[u8] = b"ream/session/6";
 const INVITE_PREFIX: &str = "ream-";
 const MAX_HELLO: usize = 4096;
 const MAX_NAME: usize = 60;
