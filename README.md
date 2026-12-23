@@ -74,6 +74,7 @@ Every push to GitHub that changes more than documents runs the tests and builds 
 | `crates/toolchain` | Finds, downloads and removes the programs Ream uses. |
 | `crates/collab` | Mergeable documents (Loro) and peer-to-peer sync (iroh). |
 | `crates/node` | `ream-node`, the server that keeps projects available. |
+| `crates/creators` | Visual editors that write Typst or LaTeX, such as tables: their models, the code in both languages, and the packages they need, kept in one place. |
 | `crates/i18n` | Translations of the interface: the `tr!` macros and the `.po` files. |
 
 ## Translating
