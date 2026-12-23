@@ -2958,6 +2958,26 @@ msgid "Introduction"
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
+msgid "Yellow"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Green"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Blue"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Red"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Grey"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
 msgid "Someone changed the code of this table by hand. Save again to replace those changes."
 msgstr ""
 
@@ -2967,6 +2987,14 @@ msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
 msgid "Such as tab:results"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Such as where the numbers come from"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Width, cm"
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
@@ -2987,7 +3015,11 @@ msgid "Right"
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
-msgid "Alignment of this column. Click to change it."
+msgid "At the point"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Alignment of this column. Click to change it. “At the point” lines numbers up at their decimal point."
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
@@ -3019,6 +3051,42 @@ msgid "Import CSV…"
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
+msgid "Lines above and below"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Lines around every cell"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "No lines"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Over several pages"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Cell with the caret:"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Merge right"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Merge down"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Split"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "No colour"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
 msgid "Paste cells from a spreadsheet into a cell to fill the table from there."
 msgstr ""
 
@@ -3028,6 +3096,10 @@ msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
 msgid "Label"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Notes"
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
@@ -3473,6 +3545,10 @@ msgstr ""
 
 #: crates/creators/src/imports/typst.rs
 msgid "The packages of the files that Ream's creators make. Ream keeps this file up to date."
+msgstr ""
+
+#: crates/creators/src/table.rs
+msgid "Typst cannot line numbers up at their decimal point, so they are on the right"
 msgstr ""
 
 #: crates/creators/src/table.rs

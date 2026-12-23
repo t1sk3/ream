@@ -192,7 +192,9 @@ Ream also offers agents two tools of its own: one builds the open document and r
 
 *Insert → Table…* opens a grid to type in. Paste cells copied from a spreadsheet into a cell to fill the table from there, or import a CSV file. The buttons above the columns set their alignment, and the caption and label go below. The preview shows the table as it will look.
 
-"Insert" writes the table to a file of its own, such as `created/tables/results.tex`, and puts the line that includes it at the caret. The code is ordinary LaTeX or Typst, so the file also works without Ream. In LaTeX, the table uses booktabs; if the main file does not load it yet, Ream shows the line it would add to the preamble and adds it once you agree. Such lines end in `% added by Ream`.
+The row of buttons for the cell with the caret merges it with the cell to its right or below, splits it again, and gives it a colour. A column can line numbers up at their decimal point, and can have a width in centimetres, in which its text wraps. Lines go above and below the table and under the header, around every cell, or nowhere. Notes, such as where the numbers come from, go under the table. "Over several pages" lets a long table go on over the next page, with the header repeated. Typst cannot line numbers up at their point, and says so; they go on the right there.
+
+"Insert" writes the table to a file of its own, such as `created/tables/results.tex`, and puts the line that includes it at the caret. The code is ordinary LaTeX or Typst, so the file also works without Ream. In LaTeX, the table uses packages such as booktabs; if the main file does not load them yet, Ream shows the lines it would add to the preamble and adds it once you agree. Such lines end in `% added by Ream`.
 
 To change a table later, right-click the line that includes it, or its file in the file list, and choose "Edit table…". If someone changed the table's code by hand since, Ream says so and replaces those changes only if you save again.
 

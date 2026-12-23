@@ -1,6 +1,6 @@
-//! The table creator: a grid to type in, with header rows, alignment per
-//! column, a caption and a label, and a live preview of the code it
-//! writes. The table goes into a file of its own under `created/tables`,
+//! The table creator: a grid to type in, with header rows, alignment and
+//! width per column, merged and coloured cells, lines, a caption, a label
+//! and notes, and a live preview of the code it writes. The table goes into a file of its own under `created/tables`,
 //! and the line that includes it goes where the caret is.
 
 use std::{
@@ -17,7 +17,7 @@ use gpui_kit::{
     ParentElement as _, PathPromptOptions, Render, RenderImage, SharedString,
     StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
     component::{
-        ActiveTheme as _, Disableable as _, Sizable as _, WindowExt as _,
+        ActiveTheme as _, Disableable as _, Selectable as _, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
         dialog::{DialogClose, DialogFooter},
         input::{Input, InputEvent, InputState},
@@ -28,7 +28,7 @@ use gpui_kit::{
 };
 use ream_creators::{
     Creator as _, Language, imports,
-    table::{Align, Table},
+    table::{Align, Fill, Lines, Place, Span, Table},
 };
 use ream_typeset::{pdf::render_pages, typst::Compiler};
 
@@ -46,6 +46,14 @@ const MAX_COLUMNS: usize = 20;
 const PREVIEW_DELAY: Duration = Duration::from_millis(250);
 /// The folder for created tables, in the folder of the main file.
 const FOLDER: &str = "created/tables";
+/// The colours that cells can have, light enough for black text.
+const FILLS: [(&str, u32); 5] = [
+    (tr_mark!("Yellow"), 0xfff2b3),
+    (tr_mark!("Green"), 0xd4f0d4),
+    (tr_mark!("Blue"), 0xd6e6ff),
+    (tr_mark!("Red"), 0xffd6d6),
+    (tr_mark!("Grey"), 0xe8e8e8),
+];
 
 /// Saving would replace changes made by hand to the code.
 #[derive(Debug)]
@@ -67,6 +75,15 @@ pub(super) struct TableCreator {
     cells: Vec<Vec<Entity<InputState>>>,
     header_rows: usize,
     align: Vec<Align>,
+    /// Per column, in centimetres, as typed.
+    widths: Vec<Entity<InputState>>,
+    spans: Vec<Span>,
+    fills: Vec<Fill>,
+    lines: Lines,
+    long: bool,
+    /// The cell with the caret, which merging and colours are for.
+    current: Option<(usize, usize)>,
+    notes: Entity<InputState>,
     caption: Entity<InputState>,
     label: Entity<InputState>,
     preview: Option<Arc<RenderImage>>,
@@ -80,7 +97,12 @@ pub(super) struct TableCreator {
 }
 
 impl TableCreator {
-    fn new(table: &Table, language: Language, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub(super) fn new(
+        table: &Table,
+        language: Language,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let caption = text_input(
             &table.caption,
             tr!("Such as “Results of the survey”"),
@@ -88,7 +110,13 @@ impl TableCreator {
             cx,
         );
         let label = text_input(&table.label, tr!("Such as tab:results"), window, cx);
-        let subscriptions = [&caption, &label]
+        let notes = text_input(
+            &table.notes,
+            tr!("Such as where the numbers come from"),
+            window,
+            cx,
+        );
+        let subscriptions = [&caption, &label, &notes]
             .map(|input| {
                 cx.subscribe_in(input, window, |this, _, event: &InputEvent, _, cx| {
                     if let InputEvent::Change = event {
@@ -102,6 +130,13 @@ impl TableCreator {
             cells: Vec::new(),
             header_rows: table.header_rows,
             align: table.align.clone(),
+            widths: Vec::new(),
+            spans: table.spans.clone(),
+            fills: table.fills.clone(),
+            lines: table.lines,
+            long: table.long,
+            current: None,
+            notes,
             caption,
             label,
             preview: None,
@@ -117,6 +152,13 @@ impl TableCreator {
             let row = (0..columns).map(|column| row.get(column).map_or("", String::as_str));
             let row: Vec<_> = row.collect();
             creator.push_row(&row, window, cx);
+        }
+        for column in 0..columns {
+            let width = table
+                .width_of(column)
+                .map_or(String::new(), |it| it.to_string());
+            let input = creator.width_input(&width, window, cx);
+            creator.widths.push(input);
         }
         creator.refresh(cx);
         creator
@@ -135,13 +177,114 @@ impl TableCreator {
         while align.last() == Some(&Align::Left) {
             align.pop();
         }
+        let height = rows.len();
+        let mut widths: Vec<_> = self.widths[..columns.min(self.widths.len())]
+            .iter()
+            .map(|it| centimetres(&it.read(cx).value()))
+            .collect();
+        while widths.last() == Some(&None) {
+            widths.pop();
+        }
+        let inside = |row: usize, column: usize| row < height && column < columns;
         Table {
             rows,
             header_rows: self.header_rows.min(self.cells.len()),
             align,
             caption: self.caption.read(cx).value().trim().to_owned(),
             label: self.label.read(cx).value().trim().to_owned(),
+            spans: (self.spans.iter())
+                .filter(|it| inside(it.row, it.column))
+                .copied()
+                .collect(),
+            fills: (self.fills.iter())
+                .filter(|it| inside(it.row, it.column))
+                .cloned()
+                .collect(),
+            lines: self.lines,
+            widths,
+            notes: self.notes.read(cx).value().trim().to_owned(),
+            long: self.long,
         }
+    }
+
+    /// Where merged cells are, as the table will have them.
+    fn layout(&self) -> Vec<Vec<Place>> {
+        let mut table = Table::new(self.cells.len(), self.columns());
+        table.header_rows = self.header_rows;
+        table.spans = self.spans.clone();
+        table.layout()
+    }
+
+    /// The cell that the current one is part of.
+    fn current_cell(&self) -> Option<(usize, usize)> {
+        let (row, column) = self.current?;
+        match *self.layout().get(row)?.get(column)? {
+            Place::Cell { .. } => Some((row, column)),
+            Place::Covered { row, column } => Some((row, column)),
+        }
+    }
+
+    /// Makes the current cell one row or column larger.
+    fn merge(&mut self, rows: usize, columns: usize, cx: &mut Context<Self>) {
+        let Some((row, column)) = self.current_cell() else {
+            return;
+        };
+        let Place::Cell {
+            rows: high,
+            columns: wide,
+        } = self.layout()[row][column]
+        else {
+            return;
+        };
+        let (high, wide) = (high + rows, wide + columns);
+        // Merged cells that the larger one covers come apart.
+        self.spans.retain(|it| {
+            let is_inside =
+                (row..row + high).contains(&it.row) && (column..column + wide).contains(&it.column);
+            !is_inside
+        });
+        self.spans.push(Span {
+            row,
+            column,
+            rows: high,
+            columns: wide,
+        });
+        self.refresh(cx);
+    }
+
+    fn split(&mut self, cx: &mut Context<Self>) {
+        if let Some((row, column)) = self.current_cell() {
+            self.spans.retain(|it| (it.row, it.column) != (row, column));
+            self.refresh(cx);
+        }
+    }
+
+    fn colour(&mut self, color: Option<u32>, cx: &mut Context<Self>) {
+        let Some((row, column)) = self.current_cell() else {
+            return;
+        };
+        self.fills.retain(|it| (it.row, it.column) != (row, column));
+        if let Some(color) = color {
+            let color = format!("#{color:06x}");
+            self.fills.push(Fill { row, column, color });
+        }
+        self.refresh(cx);
+    }
+
+    fn width_input(
+        &mut self,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<InputState> {
+        let input = text_input(text, tr!("Width, cm"), window, cx);
+        let subscription = cx.subscribe_in(&input, window, |this, _, event: &InputEvent, _, cx| {
+            if let InputEvent::Change = event {
+                this.refresh(cx);
+            }
+        });
+        self.subscriptions.push(subscription);
+        input
     }
 
     fn columns(&self) -> usize {
@@ -166,10 +309,16 @@ impl TableCreator {
         let subscription = cx.subscribe_in(
             &input,
             window,
-            |this, input, event: &InputEvent, window, cx| {
-                if let InputEvent::Change = event {
-                    this.typed(input, window, cx);
+            |this, input, event: &InputEvent, window, cx| match event {
+                InputEvent::Change => this.typed(input, window, cx),
+                InputEvent::Focus => {
+                    this.current = this.cells.iter().enumerate().find_map(|(row, cells)| {
+                        let column = cells.iter().position(|it| it == input)?;
+                        Some((row, column))
+                    });
+                    cx.notify();
                 }
+                _ => {}
             },
         );
         self.subscriptions.push(subscription);
@@ -256,6 +405,11 @@ impl TableCreator {
             self.push_row(&vec![""; columns], window, cx);
         }
         self.align.resize(columns, Align::Left);
+        self.widths.truncate(columns);
+        while self.widths.len() < columns {
+            let input = self.width_input("", window, cx);
+            self.widths.push(input);
+        }
         self.refresh(cx);
     }
 
@@ -265,7 +419,8 @@ impl TableCreator {
         self.align[column] = match self.align[column] {
             Align::Left => Align::Center,
             Align::Center => Align::Right,
-            Align::Right => Align::Left,
+            Align::Right => Align::Decimal,
+            Align::Decimal => Align::Left,
         };
         self.refresh(cx);
     }
@@ -354,6 +509,12 @@ impl TableCreator {
     }
 }
 
+/// A width as typed, with a point or a comma.
+fn centimetres(text: &str) -> Option<f32> {
+    let width: f32 = text.trim().replace(',', ".").parse().ok()?;
+    (width.is_finite() && width > 0.0).then_some(width.min(100.0))
+}
+
 fn text_input(
     text: &str,
     placeholder: &'static str,
@@ -379,21 +540,50 @@ impl Render for TableCreator {
                 Align::Left => tr!("Left"),
                 Align::Center => tr!("Centred"),
                 Align::Right => tr!("Right"),
+                Align::Decimal => tr!("At the point"),
             };
             Button::new(("align", column))
                 .w(px(110.))
                 .xsmall()
                 .ghost()
                 .label(label)
-                .tooltip(tr!("Alignment of this column. Click to change it."))
+                .tooltip(tr!(
+                    "Alignment of this column. Click to change it. “At the point” lines numbers up at their decimal point."
+                ))
                 .on_click(cx.listener(move |this, _, _, cx| this.cycle_align(column, cx)))
         });
         let aligns: Vec<_> = aligns.collect();
+        let widths: Vec<_> = (self.widths.iter())
+            .map(|input| div().w(px(110.)).child(Input::new(input).xsmall()))
+            .collect();
+        let layout = self.layout();
+        let accent = theme.primary;
+        let fill_of = |row: usize, column: usize| {
+            let fill = self
+                .fills
+                .iter()
+                .rev()
+                .find(|it| (it.row, it.column) == (row, column))?;
+            u32::from_str_radix(fill.color.trim_start_matches('#'), 16).ok()
+        };
         let grid = self.cells.iter().enumerate().map(|(index, row)| {
             let is_header = index < self.header_rows;
-            let cells = row
-                .iter()
-                .map(|input| div().w(px(110.)).child(Input::new(input).small()));
+            let layout = &layout;
+            let cells = row.iter().enumerate().map(move |(column, input)| {
+                let place = layout[index][column];
+                let is_covered = matches!(place, Place::Covered { .. });
+                let is_merged =
+                    matches!(place, Place::Cell { rows, columns } if rows * columns > 1);
+                div()
+                    .w(px(110.))
+                    .rounded_sm()
+                    .when_some(fill_of(index, column), |it, color| {
+                        it.bg(gpui_kit::rgb(color)).text_color(gpui_kit::black())
+                    })
+                    .when(is_merged, |it| it.border_1().border_color(accent))
+                    .when(is_covered, |it| it.opacity(0.4))
+                    .child(Input::new(input).small().disabled(is_covered))
+            });
             div()
                 .flex()
                 .gap_1()
@@ -451,6 +641,104 @@ impl Render for TableCreator {
                 true,
                 cx,
                 |this, window, cx| this.import(window, cx),
+            ))
+            .child(button(
+                "lines",
+                match self.lines {
+                    Lines::Booktabs => tr!("Lines above and below"),
+                    Lines::Grid => tr!("Lines around every cell"),
+                    Lines::None => tr!("No lines"),
+                },
+                true,
+                cx,
+                |this, _, cx| {
+                    this.lines = match this.lines {
+                        Lines::Booktabs => Lines::Grid,
+                        Lines::Grid => Lines::None,
+                        Lines::None => Lines::Booktabs,
+                    };
+                    this.refresh(cx);
+                },
+            ))
+            .child(
+                button(
+                    "long",
+                    tr!("Over several pages"),
+                    true,
+                    cx,
+                    |this, _, cx| {
+                        this.long = !this.long;
+                        this.refresh(cx);
+                    },
+                )
+                .selected(self.long),
+            );
+
+        let current = self.current_cell();
+        let has_cell = current.is_some();
+        let (can_merge_right, can_merge_down, is_merged) = match current {
+            Some((row, column)) => match layout[row][column] {
+                Place::Cell {
+                    rows: high,
+                    columns: wide,
+                } => {
+                    let header = self.header_rows.min(rows);
+                    let end = if row < header { header } else { rows };
+                    (column + wide < columns, row + high < end, high * wide > 1)
+                }
+                Place::Covered { .. } => (false, false, false),
+            },
+            None => (false, false, false),
+        };
+        let swatches = FILLS.iter().map(|&(name, color)| {
+            Button::new(("fill", color as usize))
+                .xsmall()
+                .outline()
+                .disabled(!has_cell)
+                .tooltip(ream_i18n::translation(name).unwrap_or(name))
+                .child(div().size(px(12.)).rounded_sm().bg(gpui_kit::rgb(color)))
+                .on_click(cx.listener(move |this, _, _, cx| this.colour(Some(color), cx)))
+        });
+        let swatches: Vec<_> = swatches.collect();
+        let cell_buttons = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_1()
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(muted)
+                    .child(tr!("Cell with the caret:")),
+            )
+            .child(button(
+                "merge-right",
+                tr!("Merge right"),
+                can_merge_right,
+                cx,
+                |this, _, cx| this.merge(0, 1, cx),
+            ))
+            .child(button(
+                "merge-down",
+                tr!("Merge down"),
+                can_merge_down,
+                cx,
+                |this, _, cx| this.merge(1, 0, cx),
+            ))
+            .child(button(
+                "split",
+                tr!("Split"),
+                is_merged,
+                cx,
+                |this, _, cx| this.split(cx),
+            ))
+            .children(swatches)
+            .child(button(
+                "no-fill",
+                tr!("No colour"),
+                has_cell,
+                cx,
+                |this, _, cx| this.colour(None, cx),
             ));
 
         let field = |name: &'static str, input: &Entity<InputState>| {
@@ -467,6 +755,7 @@ impl Render for TableCreator {
             .flex_col()
             .gap_2()
             .child(buttons)
+            .child(cell_buttons)
             .child(
                 div()
                     .id("table-grid")
@@ -477,6 +766,7 @@ impl Render for TableCreator {
                     .flex_col()
                     .gap_1()
                     .child(div().flex().gap_1().children(aligns))
+                    .child(div().flex().gap_1().children(widths))
                     .children(grid.collect::<Vec<_>>()),
             )
             .child(div().text_xs().text_color(muted).child(tr!(
@@ -484,6 +774,7 @@ impl Render for TableCreator {
             )))
             .child(field(tr!("Caption"), &self.caption))
             .child(field(tr!("Label"), &self.label))
+            .child(field(tr!("Notes"), &self.notes))
             .child(
                 div()
                     .id("table-preview")

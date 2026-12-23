@@ -2737,3 +2737,42 @@ fn a_created_table_is_included_with_its_packages(cx: &mut TestAppContext) {
             .contains("By hand")
     );
 }
+
+#[gpui_kit::test]
+fn the_table_creator_keeps_every_part_of_a_table(cx: &mut TestAppContext) {
+    use ream_creators::{
+        Language,
+        table::{Align, Fill, Lines, Span, Table},
+    };
+
+    let fixture = Fixture::new(&[("main.tex", "")], cx);
+    let mut table = Table::new(3, 3);
+    table.rows = vec![
+        vec!["Name".into(), "Scores".into(), String::new()],
+        vec!["A".into(), "1.5".into(), "2".into()],
+        vec![String::new(), "10.25".into(), "3".into()],
+    ];
+    table.align = vec![Align::Left, Align::Decimal, Align::Decimal];
+    table.widths = vec![Some(2.5)];
+    table.spans = vec![Span {
+        row: 0,
+        column: 1,
+        rows: 1,
+        columns: 2,
+    }];
+    table.fills = vec![Fill {
+        row: 1,
+        column: 0,
+        color: "#fff2b3".into(),
+    }];
+    table.lines = Lines::Grid;
+    table.notes = "Made up.".into();
+    table.long = true;
+    table.caption = "Scores".into();
+    let kept = fixture.update(cx, |_, window, cx| {
+        let creator = cx
+            .new(|cx| super::table_creator::TableCreator::new(&table, Language::Latex, window, cx));
+        creator.read(cx).table(cx)
+    });
+    assert_eq!(kept, table);
+}

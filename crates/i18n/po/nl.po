@@ -2956,6 +2956,26 @@ msgid "Introduction"
 msgstr "Inleiding"
 
 #: crates/app/src/workspace/table_creator.rs
+msgid "Yellow"
+msgstr "Geel"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Green"
+msgstr "Groen"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Blue"
+msgstr "Blauw"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Red"
+msgstr "Rood"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Grey"
+msgstr "Grijs"
+
+#: crates/app/src/workspace/table_creator.rs
 msgid "Someone changed the code of this table by hand. Save again to replace those changes."
 msgstr "Iemand heeft de code van deze tabel met de hand gewijzigd. Sla opnieuw op om die wijzigingen te vervangen."
 
@@ -2966,6 +2986,14 @@ msgstr "Zoals “Resultaten van de enquête”"
 #: crates/app/src/workspace/table_creator.rs
 msgid "Such as tab:results"
 msgstr "Zoals tab:resultaten"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Such as where the numbers come from"
+msgstr "Zoals waar de getallen vandaan komen"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Width, cm"
+msgstr "Breedte, cm"
 
 #: crates/app/src/workspace/table_creator.rs
 #, ream-format
@@ -2985,8 +3013,12 @@ msgid "Right"
 msgstr "Rechts"
 
 #: crates/app/src/workspace/table_creator.rs
-msgid "Alignment of this column. Click to change it."
-msgstr "Uitlijning van deze kolom. Klik om die te wijzigen."
+msgid "At the point"
+msgstr "Op de komma"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Alignment of this column. Click to change it. “At the point” lines numbers up at their decimal point."
+msgstr "Uitlijning van deze kolom. Klik om ze te wijzigen. “Op de komma” zet getallen onder elkaar op hun decimaalteken."
 
 #: crates/app/src/workspace/table_creator.rs
 msgid "Add row"
@@ -3017,6 +3049,42 @@ msgid "Import CSV…"
 msgstr "CSV importeren…"
 
 #: crates/app/src/workspace/table_creator.rs
+msgid "Lines above and below"
+msgstr "Lijnen boven en onder"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Lines around every cell"
+msgstr "Lijnen rond elke cel"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "No lines"
+msgstr "Geen lijnen"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Over several pages"
+msgstr "Over meerdere pagina's"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Cell with the caret:"
+msgstr "Cel met de cursor:"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Merge right"
+msgstr "Samenvoegen naar rechts"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Merge down"
+msgstr "Samenvoegen naar onder"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Split"
+msgstr "Splitsen"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "No colour"
+msgstr "Geen kleur"
+
+#: crates/app/src/workspace/table_creator.rs
 msgid "Paste cells from a spreadsheet into a cell to fill the table from there."
 msgstr "Plak cellen uit een rekenblad in een cel om de tabel vanaf daar te vullen."
 
@@ -3027,6 +3095,10 @@ msgstr "Bijschrift"
 #: crates/app/src/workspace/table_creator.rs
 msgid "Label"
 msgstr "Label"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Notes"
+msgstr "Toelichting"
 
 #: crates/app/src/workspace/table_creator.rs
 msgid "Tables can only go into LaTeX and Typst documents"
@@ -3472,6 +3544,10 @@ msgstr "{package} heeft de opties [{options}] nodig: voeg ze toe waar het gelade
 #: crates/creators/src/imports/typst.rs
 msgid "The packages of the files that Ream's creators make. Ream keeps this file up to date."
 msgstr "De pakketten van de bestanden die de makers van Ream maken. Ream houdt dit bestand bij."
+
+#: crates/creators/src/table.rs
+msgid "Typst cannot line numbers up at their decimal point, so they are on the right"
+msgstr "Typst kan getallen niet op hun decimaalteken uitlijnen, dus staan ze rechts"
 
 #: crates/creators/src/table.rs
 #, ream-format
