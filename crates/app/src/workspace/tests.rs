@@ -2679,6 +2679,42 @@ fn changes_go_straight_to_those_who_have_it_open(cx: &mut TestAppContext) {
         let name = it.unwrap().file_name().to_string_lossy().into_owned();
         name.starts_with(&format!("{:016x}", vault.writer()))
     }));
+
+    // Carets and remarks go the same way.
+    let talker = link.talker();
+    talker.caret("Bo".into(), Some(("main.typ".into(), 2, 5)));
+    talker.say("Bo".into(), "Hello there".into());
+    let (mut ours, mut theirs) = (None, None);
+    for _ in 0..1000 {
+        cx.executor().advance_clock(Duration::from_millis(300));
+        cx.run_until_parked();
+        theirs = fixture.update(cx, |this, _, cx| {
+            let talk = this.sealed.as_ref()?.talk.clone()?;
+            let talk = talk.read(cx);
+            let editor = this.active_document()?.read(cx).editor.clone();
+            let peers = editor
+                .read(cx)
+                .peers()
+                .iter()
+                .map(|it| (it.name.to_string(), it.anchor, it.head));
+            Some((peers.collect::<Vec<_>>(), talk.count))
+        });
+        while let Ok(event) = events.try_recv() {
+            if let NearbyEvent::Caret { place, .. } = event {
+                ours = place;
+            }
+        }
+        if ours.is_some()
+            && theirs
+                .as_ref()
+                .is_some_and(|it| it.1 == 1 && !it.0.is_empty())
+        {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(theirs, Some((vec![("Bo".to_string(), 2, 5)], 1)));
+    assert_eq!(ours.map(|it| it.0), Some("main.typ".to_string()));
     fixture.update(cx, |this, _, cx| this.set_nearby(false, cx));
 }
 

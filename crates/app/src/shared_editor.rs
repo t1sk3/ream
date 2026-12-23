@@ -543,6 +543,11 @@ impl SharedEditor {
         (anchor, head)
     }
 
+    #[cfg(test)]
+    pub fn peers(&self) -> &[PeerCaret] {
+        &self.peers
+    }
+
     pub fn set_peers(&mut self, peers: Vec<PeerCaret>, cx: &mut Context<Self>) {
         self.peers = peers;
         self.show_peer_selections(cx);

@@ -17,7 +17,10 @@ use gpui_kit::{
 };
 use ream_collab::{Friend, Person, Reach, Role, relay_address};
 
-use super::{Workspace, friends, server, session_chat::SessionChat};
+use super::{
+    Workspace, friends, server,
+    session_chat::{SessionChat, Talk},
+};
 use crate::{
     session::{Door, Session, SessionEvent, Stage, color_of, default_folder},
     settings::Settings,
@@ -113,7 +116,8 @@ impl Workspace {
             }),
             cx.subscribe_in(&session, window, Self::on_session_event),
         ];
-        let chat = cx.new(|cx| SessionChat::new(session.clone(), window, cx));
+        let talk = Talk::Session(session.clone());
+        let chat = cx.new(|cx| SessionChat::new(talk, window, cx));
         self.session = Some(OpenSession {
             session,
             chat,

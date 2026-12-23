@@ -3,6 +3,9 @@
 //! to each other instead of waiting for the sync program. The changes are the
 //! same sealed ones that go into the folder, so nothing arrives twice.
 //!
+//! Carets and what people write to each other go the same way, and nowhere
+//! else.
+//!
 //! The note holds the network address, sealed with the project's key. Only
 //! those with the key can read it, and a connection is only used once the
 //! other side has shown that it has the key too.
@@ -36,7 +39,7 @@ use crate::{
     wire::{self, MAX_MESSAGE},
 };
 
-const ALPN: &[u8] = b"ream/nearby/1";
+const ALPN: &[u8] = b"ream/nearby/2";
 const MAX_HELLO: usize = 4096;
 /// How often the note is written again, and the folder read.
 const REFRESH: Duration = Duration::from_secs(60);
@@ -62,10 +65,24 @@ struct Hello {
 }
 
 #[derive(Clone, Serialize, Deserialize)]
-struct Passed {
-    name: String,
-    sealed: Vec<u8>,
+enum Passed {
+    Change {
+        name: String,
+        sealed: Vec<u8>,
+    },
+    /// Where someone is: a file of the project and a selection in bytes.
+    Caret {
+        name: String,
+        place: Option<(String, usize, usize)>,
+    },
+    Remark {
+        name: String,
+        text: String,
+    },
 }
+
+/// Longer remarks are cut.
+const MAX_REMARK: usize = 4000;
 
 #[derive(Debug)]
 pub enum NearbyEvent {
@@ -76,6 +93,19 @@ pub enum NearbyEvent {
     },
     /// How many others have the project open and are connected.
     People(usize),
+    /// Where someone is now, with the name they go by.
+    Caret {
+        writer: u64,
+        name: String,
+        place: Option<(String, usize, usize)>,
+    },
+    Remark {
+        writer: u64,
+        name: String,
+        text: String,
+    },
+    /// Someone closed the project, or cannot be reached any more.
+    Left(u64),
     Ended(String),
 }
 
@@ -91,7 +121,27 @@ pub struct Nearby {
 impl Nearby {
     /// Passes one of our sealed changes to everyone connected.
     pub fn pass(&self, name: String, sealed: Vec<u8>) {
-        self.outbox.send(Passed { name, sealed }).ok();
+        self.outbox.send(Passed::Change { name, sealed }).ok();
+    }
+
+    /// For carets and remarks, which may come from elsewhere.
+    pub fn talker(&self) -> Talker {
+        Talker(self.outbox.clone())
+    }
+}
+
+/// Sends carets and remarks to those connected, as long as [`Nearby`] lives.
+#[derive(Clone)]
+pub struct Talker(mpsc::UnboundedSender<Passed>);
+
+impl Talker {
+    /// Tells everyone connected where we are: a file and a selection.
+    pub fn caret(&self, name: String, place: Option<(String, usize, usize)>) {
+        self.0.send(Passed::Caret { name, place }).ok();
+    }
+
+    pub fn say(&self, name: String, text: String) {
+        self.0.send(Passed::Remark { name, text }).ok();
     }
 }
 
@@ -203,7 +253,8 @@ impl Work {
                     let work = work.clone();
                     tasks.spawn(async move {
                         // Its end closes their channel, which the loop notices.
-                        work.talk(&connection, send, recv, to_send).await.ok();
+                        work.talk(writer, &connection, send, recv, to_send).await.ok();
+                        work.events.unbounded_send(NearbyEvent::Left(writer)).ok();
                     });
                 }
                 Some(passed) = inbox.recv() => {
@@ -332,6 +383,7 @@ impl Work {
 
     async fn talk(
         &self,
+        writer: u64,
         connection: &Connection,
         mut send: SendStream,
         mut recv: RecvStream,
@@ -346,12 +398,21 @@ impl Work {
         let receiving = async {
             loop {
                 let passed: Passed = wire::read(&mut recv, MAX_MESSAGE).await?;
-                if !is_plain(&passed.name) {
-                    continue;
-                }
-                let event = NearbyEvent::Arrived {
-                    name: passed.name,
-                    sealed: passed.sealed,
+                let event = match passed {
+                    Passed::Change { name, sealed } if is_plain(&name) => {
+                        NearbyEvent::Arrived { name, sealed }
+                    }
+                    Passed::Change { .. } => continue,
+                    Passed::Caret { name, place } => NearbyEvent::Caret {
+                        writer,
+                        name: name.chars().take(60).collect(),
+                        place,
+                    },
+                    Passed::Remark { name, text } => NearbyEvent::Remark {
+                        writer,
+                        name: name.chars().take(60).collect(),
+                        text: text.chars().take(MAX_REMARK).collect(),
+                    },
                 };
                 ensure!(self.events.unbounded_send(event).is_ok(), "nobody listens");
             }
