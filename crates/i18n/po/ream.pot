@@ -99,6 +99,11 @@ msgstr ""
 msgid "Edited {name}"
 msgstr ""
 
+#: crates/app/src/chat.rs
+#, ream-format
+msgid "Not undone: {error}"
+msgstr ""
+
 #: crates/app/src/chat.rs crates/app/src/tools.rs crates/app/src/workspace/table_creator.rs crates/app/src/workspace/unneeded.rs
 #, ream-format
 msgid "Not changed: {error}"
@@ -150,6 +155,18 @@ msgstr ""
 
 #: crates/app/src/chat.rs
 msgid "Try again"
+msgstr ""
+
+#: crates/app/src/chat.rs
+msgid "Undone"
+msgstr ""
+
+#: crates/app/src/chat.rs crates/app/src/menus.rs
+msgid "Undo"
+msgstr ""
+
+#: crates/app/src/chat.rs
+msgid "Take this change back, also if the file is not open"
 msgstr ""
 
 #: crates/app/src/chat.rs
@@ -464,10 +481,6 @@ msgstr ""
 
 #: crates/app/src/menus.rs
 msgid "Edit"
-msgstr ""
-
-#: crates/app/src/menus.rs
-msgid "Undo"
 msgstr ""
 
 #: crates/app/src/menus.rs

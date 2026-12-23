@@ -97,6 +97,11 @@ msgstr "Er ging iets mis: {error}"
 msgid "Edited {name}"
 msgstr "{name} bewerkt"
 
+#: crates/app/src/chat.rs
+#, ream-format
+msgid "Not undone: {error}"
+msgstr "Niet ongedaan gemaakt: {error}"
+
 #: crates/app/src/chat.rs crates/app/src/tools.rs crates/app/src/workspace/table_creator.rs crates/app/src/workspace/unneeded.rs
 #, ream-format
 msgid "Not changed: {error}"
@@ -149,6 +154,18 @@ msgstr "Naamloos"
 #: crates/app/src/chat.rs
 msgid "Try again"
 msgstr "Opnieuw proberen"
+
+#: crates/app/src/chat.rs
+msgid "Undone"
+msgstr "Ongedaan gemaakt"
+
+#: crates/app/src/chat.rs crates/app/src/menus.rs
+msgid "Undo"
+msgstr "Ongedaan maken"
+
+#: crates/app/src/chat.rs
+msgid "Take this change back, also if the file is not open"
+msgstr "Deze wijziging terugdraaien, ook als het bestand niet open is"
 
 #: crates/app/src/chat.rs
 #, ream-format
@@ -463,10 +480,6 @@ msgstr "Bestand"
 #: crates/app/src/menus.rs
 msgid "Edit"
 msgstr "Bewerken"
-
-#: crates/app/src/menus.rs
-msgid "Undo"
-msgstr "Ongedaan maken"
 
 #: crates/app/src/menus.rs
 msgid "Redo"

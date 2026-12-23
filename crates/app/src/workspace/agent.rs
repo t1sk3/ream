@@ -163,6 +163,39 @@ impl Workspace {
         Ok(())
     }
 
+    /// Takes back an edit that an agent made: the file had `before` and got
+    /// `made`. Also when the file is not open; a file that the agent made
+    /// goes to the trash. Refuses if the file changed since.
+    pub fn undo_agent_edit(
+        &mut self,
+        path: &Path,
+        before: Option<&str>,
+        made: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> io::Result<()> {
+        if let Some(before) = before {
+            return self.write_for_agent(path, Some(made), before, window, cx);
+        }
+        if self.is_viewer(cx) {
+            return Err(io::Error::other("you can only view this project"));
+        }
+        let now = match self.document_at(path, cx) {
+            Some(document) => document.read(cx).text(cx),
+            None => TextFile::open(path)?.1,
+        };
+        if now != made {
+            return Err(io::Error::other("the file has changed in the meantime"));
+        }
+        ream_project::manage::move_to_trash(path)?;
+        if let Some(open) = &self.session {
+            open.session.update(cx, |session, _| session.removed(path));
+        }
+        self.forget_deleted(path, window, cx);
+        self.agent_changed_files(window, cx);
+        Ok(())
+    }
+
     /// Answers an agent that wants to see a document.
     pub fn look_for_agent(
         &mut self,

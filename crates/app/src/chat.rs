@@ -18,7 +18,7 @@ use gpui_kit::{
     assets::IconName,
     base::input::{Escape, IndentInline, MoveDown, MoveUp},
     component::{
-        ActiveTheme as _, Icon, Selectable as _, Sizable as _,
+        ActiveTheme as _, Disableable as _, Icon, Selectable as _, Sizable as _,
         button::{Button, ButtonVariants as _},
         checkbox::Checkbox,
         input::{InputEvent, Textarea, TextareaState},
@@ -121,6 +121,16 @@ enum State {
 }
 
 /// Something the agent may only do if the user agrees.
+/// What an edit without asking changed in a file.
+#[derive(Clone)]
+struct MadeEdit {
+    path: PathBuf,
+    /// `None` if the agent made the file.
+    before: Option<String>,
+    made: String,
+    is_undone: bool,
+}
+
 enum Question {
     Permission {
         request: Box<RequestPermissionRequest>,
@@ -167,6 +177,9 @@ pub struct Chat {
     state: State,
     conversation: Conversation,
     questions: Vec<Question>,
+    /// Edits that were made without asking, by the note about them, so that
+    /// they can be taken back.
+    made: HashMap<usize, MadeEdit>,
     /// The agent works on an answer.
     working: bool,
     /// The user wants the agent to stop.
@@ -274,6 +287,7 @@ impl Chat {
             state: State::Choosing,
             conversation: Conversation::default(),
             questions: Vec::new(),
+            made: HashMap::new(),
             working: false,
             cancelling: false,
             problem: "".into(),
@@ -562,6 +576,7 @@ impl Chat {
 
     fn clear(&mut self, cx: &mut Context<Self>) {
         self.conversation = Conversation::default();
+        self.made.clear();
         self.earlier = None;
         self.listing = Task::ready(());
         self.questions.clear();
@@ -998,11 +1013,18 @@ impl Chat {
                 self.questions.push(question);
                 self.answer(index, once, cx);
             }
-            Question::Write { path, .. } => {
+            Question::Write { path, old, new, .. } => {
                 let name = path.strip_prefix(&self.root).unwrap_or(path);
                 let note = tr!("Edited {name}", name = name.display());
+                let made = MadeEdit {
+                    path: path.clone(),
+                    before: old.clone(),
+                    made: new.clone(),
+                    is_undone: false,
+                };
                 self.questions.push(question);
                 if self.decide(index, true, window, cx) {
+                    self.made.insert(self.conversation.entries.len(), made);
                     self.conversation.entries.push(Entry::Note(note));
                     self.entries_changed(cx);
                 }
@@ -1010,6 +1032,33 @@ impl Chat {
             Question::Read { .. } => return Some(question),
         }
         None
+    }
+
+    /// Takes back the edit that the note at `index` is about.
+    fn undo_edit(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(made) = self.made.get(&index).filter(|it| !it.is_undone).cloned() else {
+            return;
+        };
+        let result = self.workspace.update(cx, |workspace, cx| {
+            workspace.undo_agent_edit(&made.path, made.before.as_deref(), &made.made, window, cx)
+        });
+        match result {
+            Ok(Ok(())) => {
+                if let Some(it) = self.made.get_mut(&index) {
+                    it.is_undone = true;
+                }
+                self.problem = SharedString::default();
+            }
+            Ok(Err(error)) => {
+                self.problem = tr!(
+                    "Not undone: {error}",
+                    error = crate::problem::explain(&error)
+                )
+                .into();
+            }
+            Err(_) => {}
+        }
+        cx.notify();
     }
 
     fn ask(&mut self, question: Question, window: &mut Window, cx: &mut Context<Self>) {
@@ -1399,10 +1448,34 @@ impl Chat {
                 .text_color(theme.muted_foreground)
                 .child(markdown(("thought", index), text))
                 .into_any_element(),
-            Some(Entry::Note(text)) => div()
-                .text_color(theme.muted_foreground)
-                .child(text.clone())
-                .into_any_element(),
+            Some(Entry::Note(text)) => {
+                let note = div().text_color(theme.muted_foreground).child(text.clone());
+                match self.made.get(&index) {
+                    Some(made) => div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .child(note)
+                        .child(if made.is_undone {
+                            Button::new(("undone", index))
+                                .xsmall()
+                                .ghost()
+                                .label(tr!("Undone"))
+                                .disabled(true)
+                        } else {
+                            Button::new(("undo", index))
+                                .xsmall()
+                                .ghost()
+                                .label(tr!("Undo"))
+                                .tooltip(tr!("Take this change back, also if the file is not open"))
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.undo_edit(index, window, cx);
+                                }))
+                        })
+                        .into_any_element(),
+                    None => note.into_any_element(),
+                }
+            }
             Some(Entry::Tool(call)) => self.render_tool(index, call, cx),
             None => div().into_any_element(),
         }
