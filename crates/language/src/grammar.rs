@@ -1,4 +1,5 @@
-//! Checks the grammar of English documents, on this computer.
+//! Checks the grammar of English documents, on this computer, and makes
+//! sense of what a checker elsewhere finds in other languages.
 
 use std::{
     collections::BTreeMap,
@@ -115,14 +116,88 @@ impl Grammar {
                 }
             }
         }
-        // One remark about the same words is enough.
-        let mut end = 0;
-        let advice = found.into_values().filter(|it| {
-            let is_free = it.range.start >= end;
-            end = end.max(it.range.end);
-            is_free
-        });
-        advice.collect()
+        one_each(found)
+    }
+}
+
+/// One remark about the same words is enough.
+fn one_each(found: BTreeMap<(usize, usize), Advice>) -> Vec<Advice> {
+    let mut end = 0;
+    let advice = found.into_values().filter(|it| {
+        let is_free = it.range.start >= end;
+        end = end.max(it.range.end);
+        is_free
+    });
+    advice.collect()
+}
+
+/// A document's text as readers see it, for a checker elsewhere, such as
+/// LanguageTool.
+pub struct Prose(Plain);
+
+/// What such a checker found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Remark {
+    /// In UTF-16 units of [`Prose::text`], as Java counts.
+    pub offset: usize,
+    pub length: usize,
+    pub message: String,
+    pub better: Vec<String>,
+}
+
+impl Prose {
+    pub fn of(text: &str, language: &str) -> Self {
+        Self(Plain::of(text, language))
+    }
+
+    pub fn text(&self) -> String {
+        self.0.chars.iter().collect()
+    }
+
+    /// Where the remarks are in `text`, the code that this was made of.
+    pub fn advice(&self, text: &str, remarks: Vec<Remark>) -> Vec<Advice> {
+        let plain = &self.0;
+        // Where each character starts, in UTF-16 units.
+        let mut starts = Vec::with_capacity(plain.chars.len() + 1);
+        let mut at = 0;
+        for char in &plain.chars {
+            starts.push(at);
+            at += char.len_utf16();
+        }
+        starts.push(at);
+        let index = |unit: usize| starts.binary_search(&unit).ok();
+        let mut found = BTreeMap::new();
+        for remark in remarks {
+            let (Some(start), Some(end)) =
+                (index(remark.offset), index(remark.offset + remark.length))
+            else {
+                continue;
+            };
+            if start >= end {
+                continue;
+            }
+            let span = Span::new(start, end);
+            let Some((range, is_exact)) = plain.place(span, text) else {
+                continue;
+            };
+            let advice = found
+                .entry((range.start, range.end))
+                .or_insert_with(|| Advice {
+                    range,
+                    message: remark.message.replace('`', "\""),
+                    better: Vec::new(),
+                    context: plain.context(span),
+                });
+            // Other code in between would get lost.
+            let better = remark.better.into_iter().filter(|_| is_exact);
+            for better in better {
+                let is_new = !advice.better.iter().any(|it| it.trim() == better.trim());
+                if is_new && advice.better.len() < MAX_BETTER {
+                    advice.better.push(better);
+                }
+            }
+        }
+        one_each(found)
     }
 }
 
@@ -255,6 +330,47 @@ mod tests {
             ),
             "One\n\nSome good text X, with X in.\n\nA note.\n\nOn\n\nIt"
         );
+    }
+
+    #[test]
+    fn remarks_from_elsewhere_find_their_code() {
+        let text = "\\section{Één} Dit zijn een \\emph{fout} 😀 zin.";
+        let prose = Prose::of(text, "latex");
+        assert_eq!(prose.text(), "Één\n\nDit zijn een fout 😀 zin.");
+        // The emoji is two units in Java.
+        let unit = |part: &str| {
+            prose.text()[..prose.text().find(part).unwrap()]
+                .encode_utf16()
+                .count()
+        };
+        let remark = |part: &str, better: &[&str]| Remark {
+            offset: unit(part),
+            length: part.encode_utf16().count(),
+            message: "Look at `this`".into(),
+            better: better.iter().map(|it| it.to_string()).collect(),
+        };
+        let advice = prose.advice(
+            text,
+            vec![
+                remark("zijn", &["is"]),
+                remark("zin", &["zinnen"]),
+                remark("een fout", &["één fout"]),
+            ],
+        );
+        let found: Vec<_> = advice
+            .iter()
+            .map(|it| (&text[it.range.clone()], it.better.clone()))
+            .collect();
+        // Not the exact code, so no change that could lose \\emph.
+        assert_eq!(
+            found,
+            [
+                ("zijn", vec!["is".to_string()]),
+                ("een \\emph{fout", vec![]),
+                ("zin", vec!["zinnen".to_string()])
+            ]
+        );
+        assert_eq!(advice[0].message, "Look at \"this\"");
     }
 
     #[test]

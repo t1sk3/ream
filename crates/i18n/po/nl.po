@@ -961,6 +961,31 @@ msgstr "Houd ook {key} of Alt ingedrukt, of gebruik een functietoets."
 msgid "Spelling and grammar"
 msgstr "Spelling en grammatica"
 
+#: crates/app/src/spelling.rs
+msgid "LanguageTool checks the grammar in many more languages. Run it on this computer and Ream finds it, or give the address of a server that you trust: your text then goes there."
+msgstr "LanguageTool controleert de grammatica in veel meer talen. Draai het op deze computer en Ream vindt het, of geef het adres van een server die je vertrouwt: je tekst gaat dan daarheen."
+
+#: crates/app/src/spelling.rs
+msgid "Find it on this computer"
+msgstr "Zoeken op deze computer"
+
+#: crates/app/src/spelling.rs crates/app/src/workspace/library.rs crates/app/src/workspace/server.rs
+msgid "Use"
+msgstr "Gebruiken"
+
+#: crates/app/src/spelling.rs
+msgid "LanguageTool on this computer checks the grammar, in all languages."
+msgstr "LanguageTool op deze computer controleert de grammatica, in alle talen."
+
+#: crates/app/src/spelling.rs
+#, ream-format
+msgid "LanguageTool at {address} checks the grammar, in all languages. Your text goes there."
+msgstr "LanguageTool op {address} controleert de grammatica, in alle talen. Je tekst gaat daarheen."
+
+#: crates/app/src/spelling.rs
+msgid "Stop using it"
+msgstr "Niet meer gebruiken"
+
 #: crates/app/src/spelling.rs crates/app/src/workspace/fonts_offer.rs
 msgid "Downloading…"
 msgstr "Downloaden…"
@@ -1008,8 +1033,8 @@ msgid "Spelling is off"
 msgstr "Spelling staat uit"
 
 #: crates/app/src/spelling.rs
-msgid "For English. It works on this computer, without internet"
-msgstr "Voor Engels. Werkt op deze computer, zonder internet"
+msgid "For English, on this computer. Other languages need LanguageTool"
+msgstr "Voor Engels, op deze computer. Andere talen hebben LanguageTool nodig"
 
 #: crates/app/src/spelling.rs
 msgid "Grammar is on"
@@ -2328,10 +2353,6 @@ msgstr "Onderdeel van Typst, op elke computer hetzelfde"
 #: crates/app/src/workspace/library.rs
 msgid "Only on this computer, so others may see another font"
 msgstr "Alleen op deze computer, dus anderen zien misschien een ander lettertype"
-
-#: crates/app/src/workspace/library.rs crates/app/src/workspace/server.rs
-msgid "Use"
-msgstr "Gebruiken"
 
 #: crates/app/src/workspace/library.rs
 #, ream-format
@@ -4328,6 +4349,21 @@ msgstr "Anderen hebben iets gepusht dat hier nog niet is. Pull eerst"
 #: crates/toolchain/src/git.rs
 msgid "Git failed and did not say why"
 msgstr "Git is mislukt en zei niet waarom"
+
+#: crates/toolchain/src/languagetool.rs
+#, ream-format
+msgid "No LanguageTool answers at {address}"
+msgstr "Geen antwoord van LanguageTool op {address}"
+
+#: crates/toolchain/src/languagetool.rs
+#, ream-format
+msgid "{address} is not a LanguageTool server"
+msgstr "{address} is geen LanguageTool-server"
+
+#: crates/toolchain/src/languagetool.rs
+#, ream-format
+msgid "LanguageTool does not know the language {code}"
+msgstr "LanguageTool kent de taal {code} niet"
 
 #: crates/toolchain/src/lib.rs
 msgid "Part of Ream. A project can ask for another version"

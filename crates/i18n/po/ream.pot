@@ -963,6 +963,31 @@ msgstr ""
 msgid "Spelling and grammar"
 msgstr ""
 
+#: crates/app/src/spelling.rs
+msgid "LanguageTool checks the grammar in many more languages. Run it on this computer and Ream finds it, or give the address of a server that you trust: your text then goes there."
+msgstr ""
+
+#: crates/app/src/spelling.rs
+msgid "Find it on this computer"
+msgstr ""
+
+#: crates/app/src/spelling.rs crates/app/src/workspace/library.rs crates/app/src/workspace/server.rs
+msgid "Use"
+msgstr ""
+
+#: crates/app/src/spelling.rs
+msgid "LanguageTool on this computer checks the grammar, in all languages."
+msgstr ""
+
+#: crates/app/src/spelling.rs
+#, ream-format
+msgid "LanguageTool at {address} checks the grammar, in all languages. Your text goes there."
+msgstr ""
+
+#: crates/app/src/spelling.rs
+msgid "Stop using it"
+msgstr ""
+
 #: crates/app/src/spelling.rs crates/app/src/workspace/fonts_offer.rs
 msgid "Downloading…"
 msgstr ""
@@ -1010,7 +1035,7 @@ msgid "Spelling is off"
 msgstr ""
 
 #: crates/app/src/spelling.rs
-msgid "For English. It works on this computer, without internet"
+msgid "For English, on this computer. Other languages need LanguageTool"
 msgstr ""
 
 #: crates/app/src/spelling.rs
@@ -2329,10 +2354,6 @@ msgstr ""
 
 #: crates/app/src/workspace/library.rs
 msgid "Only on this computer, so others may see another font"
-msgstr ""
-
-#: crates/app/src/workspace/library.rs crates/app/src/workspace/server.rs
-msgid "Use"
 msgstr ""
 
 #: crates/app/src/workspace/library.rs
@@ -4329,6 +4350,21 @@ msgstr ""
 
 #: crates/toolchain/src/git.rs
 msgid "Git failed and did not say why"
+msgstr ""
+
+#: crates/toolchain/src/languagetool.rs
+#, ream-format
+msgid "No LanguageTool answers at {address}"
+msgstr ""
+
+#: crates/toolchain/src/languagetool.rs
+#, ream-format
+msgid "{address} is not a LanguageTool server"
+msgstr ""
+
+#: crates/toolchain/src/languagetool.rs
+#, ream-format
+msgid "LanguageTool does not know the language {code}"
 msgstr ""
 
 #: crates/toolchain/src/lib.rs

@@ -162,10 +162,14 @@ impl Workspace {
                 let checks = this.update(cx, |this, cx| {
                     this.show(report, cx);
                     let Some(language) = spelling::language_of(this.stated, cx) else {
-                        return (None, None);
+                        return (None, None, None);
                     };
                     let settings = cx.global::<Settings>();
                     let (spelling, grammar) = (!settings.no_spelling, !settings.no_grammar);
+                    // The user chose it, for all languages.
+                    let elsewhere = settings.languagetool.trim().to_string();
+                    let elsewhere =
+                        (grammar && !elsewhere.is_empty()).then_some((elsewhere, language.code));
                     Spelling::shared(cx).update(cx, |it, cx| {
                         let dictionary = spelling.then(|| it.dictionary(language, cx));
                         let checker = match dictionary {
@@ -173,10 +177,15 @@ impl Workspace {
                             // We come back once it is there.
                             _ => None,
                         };
-                        (checker, grammar.then(|| it.grammar(language)).flatten())
+                        let grammar = grammar && elsewhere.is_none();
+                        (
+                            checker,
+                            grammar.then(|| it.grammar(language)).flatten(),
+                            elsewhere,
+                        )
                     })
                 });
-                let Ok((checker, grammar)) = checks else {
+                let Ok((checker, grammar, elsewhere)) = checks else {
                     return;
                 };
                 let (own, accepted) = cx.update(|cx| {
@@ -188,6 +197,12 @@ impl Workspace {
                     let wrong = checker.as_ref();
                     let wrong = wrong.map(|it| it.mistakes(&checked, &words, &own));
                     let advice = grammar.map(|it| it.check(&checked, language));
+                    let advice = match elsewhere {
+                        Some((address, code)) => Some(spelling::check_elsewhere(
+                            &address, code, &checked, language,
+                        )),
+                        None => advice,
+                    };
                     let mut advice = advice.unwrap_or_default();
                     advice.retain(|it| !accepted.contains(&it.context));
                     Findings {

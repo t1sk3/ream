@@ -84,6 +84,9 @@ pub struct Settings {
     pub spelling: String,
     /// Words that the user knows to be right, in small letters.
     pub words: BTreeSet<String>,
+    /// A LanguageTool server that checks the grammar in all languages, such
+    /// as `http://localhost:8081`. Empty for none.
+    pub languagetool: String,
     /// Text without grammar mistakes, whatever we think.
     pub accepted: BTreeSet<String>,
     /// Do not offer language servers any more.

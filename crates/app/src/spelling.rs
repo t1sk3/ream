@@ -4,20 +4,22 @@ use std::{collections::HashMap, env, path::PathBuf, sync::Arc};
 
 use gpui_kit::{
     App, AppContext as _, Context, Entity, Global, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Subscription, Window,
+    ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Subscription, Task,
+    Window,
     component::{
         ActiveTheme as _, Disableable as _, Selectable as _, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
+        input::{Input, InputState},
     },
     div,
     prelude::FluentBuilder as _,
     px,
 };
 use ream_language::{
-    grammar::Grammar,
+    grammar::{Advice, Grammar, Prose, Remark},
     spelling::{Checker, LANGUAGES, Language, Stated, language_for},
 };
-use ream_toolchain::dictionaries;
+use ream_toolchain::{dictionaries, languagetool};
 
 use crate::settings::Settings;
 
@@ -179,6 +181,31 @@ impl Spelling {
     }
 }
 
+/// What the LaTeX or Typst code `text` has wrong, as far as the LanguageTool
+/// server at `address` thinks. Nothing if it cannot tell.
+pub fn check_elsewhere(address: &str, code: &str, text: &str, language: &str) -> Vec<Advice> {
+    let prose = Prose::of(text, language);
+    let plain = prose.text();
+    if plain.trim().is_empty() {
+        return Vec::new();
+    }
+    match languagetool::check(address, code, &plain) {
+        Ok(found) => {
+            let remarks = found.into_iter().map(|it| Remark {
+                offset: it.offset,
+                length: it.length,
+                message: it.message,
+                better: it.better,
+            });
+            prose.advice(text, remarks.collect())
+        }
+        Err(error) => {
+            eprintln!("ream: grammar: {error:#}");
+            Vec::new()
+        }
+    }
+}
+
 /// The language of a document, as it says itself or as the user chose.
 /// `None` if we know nothing about it.
 pub fn language_of(stated: Stated, cx: &App) -> Option<&'static Language> {
@@ -203,16 +230,25 @@ pub fn usual_language(cx: &App) -> Option<&'static Language> {
 struct SpellingDialog {
     spelling: Entity<Spelling>,
     stated: Stated,
+    /// For a LanguageTool server elsewhere.
+    address: Entity<InputState>,
+    /// What looking for LanguageTool found, while and after it looks.
+    looking: Option<Task<()>>,
+    problem: Option<String>,
     _subscription: Subscription,
 }
 
 /// `stated` is what the active document says.
 pub fn open_dialog(stated: Stated, window: &mut Window, cx: &mut App) {
     let spelling = Spelling::shared(cx);
+    let address = cx.new(|cx| InputState::new(window, cx).placeholder("https://…"));
     let view = cx.new(|cx| SpellingDialog {
         _subscription: cx.observe(&spelling, |_, _, cx| cx.notify()),
         spelling,
         stated,
+        address,
+        looking: None,
+        problem: None,
     });
     window.open_dialog(cx, move |dialog, _, _| {
         dialog
@@ -228,6 +264,117 @@ impl SpellingDialog {
         // Documents look again.
         self.spelling.update(cx, |_, cx| cx.notify());
         cx.notify();
+    }
+
+    /// Uses the first LanguageTool server of `addresses` that answers.
+    fn find_languagetool(&mut self, addresses: Vec<String>, cx: &mut Context<Self>) {
+        self.problem = None;
+        let work = cx.background_spawn(async move {
+            let mut problem = None;
+            for address in addresses {
+                match languagetool::languages(&address) {
+                    Ok(_) => return Ok(address),
+                    Err(error) => problem = Some(format!("{error:#}")),
+                }
+            }
+            Err(problem.unwrap_or_default())
+        });
+        self.looking = Some(cx.spawn(async move |this, cx| {
+            let found = work.await;
+            this.update(cx, |this, cx| {
+                this.looking = None;
+                match found {
+                    Ok(address) => this.change(|it| it.languagetool = address, cx),
+                    Err(problem) => this.problem = Some(problem),
+                }
+                cx.notify();
+            })
+            .ok();
+        }));
+        cx.notify();
+    }
+
+    fn render_languagetool(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let muted = cx.theme().muted_foreground;
+        let address = cx.global::<Settings>().languagetool.clone();
+        let is_looking = self.looking.is_some();
+        let row = div().flex().items_center().gap_2();
+        let content = if address.is_empty() {
+            div()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .child(div().text_sm().text_color(muted).child(tr!(
+                    "LanguageTool checks the grammar in many more languages. Run it on this \
+                     computer and Ream finds it, or give the address of a server that you trust: \
+                     your text then goes there."
+                )))
+                .child(
+                    row.child(
+                        Button::new("languagetool-here")
+                            .small()
+                            .label(tr!("Find it on this computer"))
+                            .loading(is_looking)
+                            .disabled(is_looking)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let here = languagetool::ON_THIS_COMPUTER.map(str::to_string);
+                                this.find_languagetool(here.to_vec(), cx);
+                            })),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(Input::new(&self.address).small()),
+                    )
+                    .child(
+                        Button::new("languagetool-use")
+                            .small()
+                            .label(tr!("Use"))
+                            .disabled(is_looking)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let address = this.address.read(cx).value().trim().to_string();
+                                if !address.is_empty() {
+                                    this.find_languagetool(vec![address], cx);
+                                }
+                            })),
+                    ),
+                )
+        } else {
+            let note = if languagetool::is_local(&address) {
+                tr!("LanguageTool on this computer checks the grammar, in all languages.")
+                    .to_string()
+            } else {
+                tr!(
+                    "LanguageTool at {address} checks the grammar, in all languages. Your text goes there.",
+                    address = address
+                )
+                .to_string()
+            };
+            div().child(
+                row.child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_sm()
+                        .text_color(muted)
+                        .child(note),
+                )
+                .child(
+                    Button::new("languagetool-stop")
+                        .small()
+                        .label(tr!("Stop using it"))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.change(|it| it.languagetool.clear(), cx);
+                        })),
+                ),
+            )
+        };
+        content.children(
+            self.problem
+                .clone()
+                .map(|it| div().text_xs().text_color(cx.theme().danger).child(it)),
+        )
     }
 
     fn render_language(
@@ -389,7 +536,7 @@ impl Render for SpellingDialog {
                             .small()
                             .selected(has_grammar)
                             .tooltip(tr!(
-                                "For English. It works on this computer, without internet"
+                                "For English, on this computer. Other languages need LanguageTool"
                             ))
                             .label(if has_grammar {
                                 tr!("Grammar is on")
@@ -401,10 +548,13 @@ impl Render for SpellingDialog {
                             })),
                     ),
             )
+            .when(has_grammar, |dialog| {
+                dialog.child(self.render_languagetool(cx))
+            })
             .child(
                 div()
                     .id("languages")
-                    .h(px(340.))
+                    .h(px(300.))
                     .overflow_y_scroll()
                     .flex()
                     .flex_col()
@@ -431,5 +581,27 @@ impl Render for SpellingDialog {
                             .children(words),
                     )
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::TcpListener;
+
+    use super::*;
+
+    #[test]
+    fn a_server_that_is_gone_finds_nothing() {
+        let free = TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap();
+        let address = format!("http://{free}");
+        assert_eq!(
+            check_elsewhere(&address, "nl", "Dit zijn een zin.", "typst"),
+            []
+        );
+        // Nothing to send.
+        assert_eq!(check_elsewhere(&address, "nl", "$x^2$", "typst"), []);
     }
 }
