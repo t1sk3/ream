@@ -3328,6 +3328,54 @@ msgstr "De server zegt: {reason}"
 msgid "The server gave no answer"
 msgstr "De server gaf geen antwoord"
 
+#: crates/creators/src/file.rs
+#, ream-format
+msgid "Made with Ream's {creator}, which opens it again from the next line."
+msgstr "Gemaakt met de {creator} van Ream, die het vanaf de volgende regel weer opent."
+
+#: crates/creators/src/file.rs
+msgid "This file was made by another creator"
+msgstr "Dit bestand is met een andere maker gemaakt"
+
+#: crates/creators/src/file.rs
+msgid "Ream cannot read what this file says about itself"
+msgstr "Ream kan niet lezen wat dit bestand over zichzelf zegt"
+
+#: crates/creators/src/file.rs
+msgid "A newer version of Ream made this file"
+msgstr "Een nieuwere versie van Ream heeft dit bestand gemaakt"
+
+#: crates/creators/src/file.rs
+msgid "This file was not made by a creator of Ream"
+msgstr "Dit bestand is niet met een maker van Ream gemaakt"
+
+#: crates/creators/src/imports/latex.rs
+#, ream-format
+msgid "{package} is loaded with [{theirs}], but a created file needs [{ours}]"
+msgstr "{package} wordt geladen met [{theirs}], maar een gemaakt bestand heeft [{ours}] nodig"
+
+#: crates/creators/src/imports/latex.rs
+msgid "the main file"
+msgstr "het hoofdbestand"
+
+#: crates/creators/src/imports/latex.rs
+#, ream-format
+msgid "{package} needs the options [{options}]: add them where it is loaded, in {file}"
+msgstr "{package} heeft de opties [{options}] nodig: voeg ze toe waar het geladen wordt, in {file}"
+
+#: crates/creators/src/imports/typst.rs
+msgid "The packages of the files that Ream's creators make. Ream keeps this file up to date."
+msgstr "De pakketten van de bestanden die de makers van Ream maken. Ream houdt dit bestand bij."
+
+#: crates/creators/src/table.rs
+#, ream-format
+msgid "Typst cannot use {label} as a label: only letters, digits and the signs - _ : . are allowed"
+msgstr "Typst kan {label} niet als label gebruiken: alleen letters, cijfers en de tekens - _ : . mogen"
+
+#: crates/creators/src/table.rs
+msgid "table creator"
+msgstr "tabelmaker"
+
 #: crates/language/src/names.rs
 msgid "Use only letters, digits and the signs - _ : . inside the name."
 msgstr "Gebruik in de naam alleen letters, cijfers en de tekens - _ : ."

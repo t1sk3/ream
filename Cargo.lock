@@ -10742,6 +10742,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "ream-creators"
+version = "1.0.0"
+dependencies = [
+ "anyhow",
+ "ream-i18n",
+ "ream-typeset",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+]
+
+[[package]]
 name = "ream-i18n"
 version = "1.0.0"
 dependencies = [

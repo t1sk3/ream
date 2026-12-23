@@ -48,7 +48,7 @@ jobs:
           echo "$changed"
           has() { echo "$changed" | grep -qE "$1" && echo true || echo false; }
           echo "packaging=$(has '(^|/)Cargo\.(toml|lock)$|^rust-toolchain\.toml$|^packaging/|^scripts/linux-build-tools\.sh$|^\.github/')" >> "$GITHUB_OUTPUT"
-          echo "latex=$(has '^crates/typeset/|^\.github/')" >> "$GITHUB_OUTPUT"
+          echo "latex=$(has '^crates/(typeset|creators)/|^\.github/')" >> "$GITHUB_OUTPUT"
 
   test:
     strategy:
@@ -96,7 +96,7 @@ jobs:
         run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
       - uses: r-lib/actions/setup-tinytex@v2
       - name: Install LaTeX packages
-        run: tlmgr install latexmk biblatex biber fontspec unicode-math mathspec luacode luamplib lualatex-math luatexbase
+        run: tlmgr install latexmk biblatex biber fontspec unicode-math mathspec luacode luamplib lualatex-math luatexbase booktabs
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
