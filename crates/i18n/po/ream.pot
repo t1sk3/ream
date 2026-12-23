@@ -99,7 +99,7 @@ msgstr ""
 msgid "Edited {name}"
 msgstr ""
 
-#: crates/app/src/chat.rs crates/app/src/tools.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/chat.rs crates/app/src/tools.rs crates/app/src/workspace/table_creator.rs crates/app/src/workspace/unneeded.rs
 #, ream-format
 msgid "Not changed: {error}"
 msgstr ""
@@ -3152,6 +3152,23 @@ msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
 msgid "Add them"
+msgstr ""
+
+#: crates/app/src/workspace/unneeded.rs
+msgid "Packages no longer needed"
+msgstr ""
+
+#: crates/app/src/workspace/unneeded.rs
+#, ream-format
+msgid "Ream added these lines to {file} for created files, and none of them needs them any more. Ream removes them so:"
+msgstr ""
+
+#: crates/app/src/workspace/unneeded.rs
+msgid "Keep them"
+msgstr ""
+
+#: crates/app/src/workspace/unneeded.rs
+msgid "Remove them"
 msgstr ""
 
 #: crates/app/src/workspace.rs crates/app/src/workspace/viewers.rs

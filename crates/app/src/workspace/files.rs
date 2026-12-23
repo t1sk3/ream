@@ -194,6 +194,7 @@ impl Workspace {
             ],
             cx,
         );
+        let had_created = !super::unneeded::created_files(&path).is_empty();
         cx.spawn_in(window, async move |this, cx| {
             if answer.await != Ok(0) {
                 return;
@@ -209,6 +210,9 @@ impl Workspace {
                             open.session.update(cx, |session, _| session.removed(&path));
                         }
                         this.forget_deleted(&path, window, cx);
+                        if had_created {
+                            this.offer_unneeded_anywhere(window, cx);
+                        }
                     }
                     Err(error) => {
                         this.status = tr!(
