@@ -333,6 +333,9 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          # All tags, to find the version before this one.
+          fetch-depth: 0
       - uses: actions/download-artifact@v7
         with:
           path: dist
@@ -344,4 +347,9 @@ jobs:
         run: |
           cd dist
           sha256sum * > SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" --draft --title "Ream ${GITHUB_REF_NAME#v}" --generate-notes ./*
+          # The notes list only what changed since the version right before
+          # this one, not since the last release that was published.
+          previous=$(git tag --list 'v*' --sort=v:refname | grep -x -B1 "$GITHUB_REF_NAME" | grep -vx "$GITHUB_REF_NAME" || true)
+          since=()
+          if [ -n "$previous" ]; then since=(--notes-start-tag "$previous"); fi
+          gh release create "$GITHUB_REF_NAME" --draft --title "Ream ${GITHUB_REF_NAME#v}" --generate-notes "${since[@]}" ./*
