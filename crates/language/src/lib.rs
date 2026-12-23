@@ -11,6 +11,7 @@ pub mod grammar;
 pub mod names;
 pub mod prose;
 mod snippet;
+pub mod source;
 pub mod spelling;
 pub mod structure;
 mod text;

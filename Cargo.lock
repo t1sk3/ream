@@ -10774,6 +10774,7 @@ dependencies = [
  "harper-core",
  "lsp-types",
  "ream-i18n",
+ "ream-typeset",
  "serde",
  "serde_json",
  "spellbook",

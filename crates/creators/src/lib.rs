@@ -9,6 +9,7 @@
 extern crate ream_i18n;
 
 pub mod diagram;
+pub mod figure;
 mod file;
 pub mod formula;
 pub mod imports;

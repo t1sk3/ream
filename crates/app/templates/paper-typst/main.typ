@@ -4,7 +4,7 @@
 #set document(title: title, author: author)
 // The language decides on hyphenation and words such as "Figure".
 #set text(lang: "@LANG@", region: "@REGION@", size: 11pt)
-#set page(paper: "a4", margin: 2.5cm, numbering: "1")
+#set page(paper: "a4", margin: 2cm, numbering: "1")
 #set par(justify: true)
 #set heading(numbering: "1.1")
 #set math.equation(numbering: "(1)")

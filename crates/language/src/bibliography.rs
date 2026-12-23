@@ -95,7 +95,7 @@ pub fn add(text: &str, abbreviations: &[(String, String)], entries: &[Entry]) ->
     added
 }
 
-fn is_same(one: &Source, other: &Source) -> bool {
+pub(crate) fn is_same(one: &Source, other: &Source) -> bool {
     let simple = |it: &str| -> String {
         let letters = it.chars().filter(|it| it.is_alphanumeric());
         letters.flat_map(char::to_lowercase).collect()
