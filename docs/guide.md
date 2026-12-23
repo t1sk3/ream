@@ -164,7 +164,7 @@ podman exec ream-node ream-node code
 
 ### Typst packages and fonts
 
-"Typst Packages…" in the Tools menu searches [Typst Universe](https://typst.app/universe) and imports a package into the open document. The list is kept for a day, and packages that were used once also work without the internet.
+"Typst Packages…" in the Tools menu searches [Typst Universe](https://typst.app/universe) and imports a package into the open document. The list is kept for a day, and packages that were used once also work without the internet. "On this computer" lists the packages that were downloaded, with the room each takes, and removes those you no longer need; Typst downloads one again when a document imports it.
 
 "Fonts…" lists the fonts that Typst documents can use. Font files in a folder named `fonts` in your project are used without installing them, also by the people you work with. This also works in LaTeX documents built with XeLaTeX or LuaLaTeX, where `\setmainfont{MyFont.otf}` works on every system. By their name, XeLaTeX finds them only on Linux.
 

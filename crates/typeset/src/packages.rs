@@ -4,7 +4,9 @@
 use std::{
     any::Any,
     collections::HashMap,
+    fs,
     io::{self, Read},
+    path::{Path, PathBuf},
     sync::{Mutex, MutexGuard, OnceLock, PoisonError},
     time::{Duration, Instant},
 };
@@ -68,6 +70,76 @@ impl Packages {
         };
         result
     }
+}
+
+/// A package that was downloaded, and can go again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Downloaded {
+    /// Such as `@preview/cetz:0.4.2`.
+    pub spec: String,
+    pub folder: PathBuf,
+    /// In bytes.
+    pub size: u64,
+}
+
+/// Those in the folder where Typst keeps downloaded packages, the largest
+/// first. Packages of the user's own, in Typst's data folder, are not among
+/// them.
+pub fn downloaded() -> Vec<Downloaded> {
+    let cache = Packages::shared().system.cache();
+    cache.map_or_else(Vec::new, |it| downloaded_in(it.path()))
+}
+
+/// Those in `root`, laid out as `namespace/name/version`.
+pub fn downloaded_in(root: &Path) -> Vec<Downloaded> {
+    let folders = |path: &Path| {
+        let entries = fs::read_dir(path).into_iter().flatten().flatten();
+        let entries = entries.filter(|it| it.file_type().is_ok_and(|it| it.is_dir()));
+        entries
+            .map(|it| (it.file_name().to_string_lossy().into_owned(), it.path()))
+            .collect::<Vec<_>>()
+    };
+    let mut found = Vec::new();
+    for (namespace, path) in folders(root) {
+        for (name, path) in folders(&path) {
+            for (version, folder) in folders(&path) {
+                found.push(Downloaded {
+                    spec: format!("@{namespace}/{name}:{version}"),
+                    size: size_of(&folder),
+                    folder,
+                });
+            }
+        }
+    }
+    found.sort_by(|a, b| b.size.cmp(&a.size).then_with(|| a.spec.cmp(&b.spec)));
+    found
+}
+
+fn size_of(folder: &Path) -> u64 {
+    let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+    entries
+        .map(|it| match it.file_type() {
+            Ok(kind) if kind.is_dir() => size_of(&it.path()),
+            Ok(kind) if kind.is_file() => it.metadata().map_or(0, |it| it.len()),
+            _ => 0,
+        })
+        .sum()
+}
+
+/// Deletes a downloaded package, and the folders that it leaves empty. Typst
+/// downloads it again when a document needs it.
+pub fn remove(package: &Downloaded) -> io::Result<()> {
+    fs::remove_dir_all(&package.folder)?;
+    let mut folder = package.folder.parent();
+    // Those of its name and its namespace.
+    for _ in 0..2 {
+        let Some(parent) = folder else { break };
+        if fs::remove_dir(parent).is_err() {
+            break;
+        }
+        folder = parent.parent();
+    }
+    Ok(())
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -138,6 +210,43 @@ mod tests {
             self.0.fetch_add(1, Ordering::Relaxed);
             Err(io::ErrorKind::HostUnreachable.into())
         }
+    }
+
+    #[test]
+    fn downloaded_packages_are_listed_and_removed() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        let write = |path: &str, size: usize| {
+            let path = root.join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, vec![b'x'; size]).unwrap();
+        };
+        write("preview/cetz/0.4.2/typst.toml", 10);
+        write("preview/cetz/0.4.2/src/lib.typ", 90);
+        write("preview/cetz/0.3.0/typst.toml", 5);
+        write("preview/tiny/1.0.0/typst.toml", 1);
+        let found = downloaded_in(root);
+        let found: Vec<_> = found.iter().map(|it| (it.spec.as_str(), it.size)).collect();
+        assert_eq!(
+            found,
+            [
+                ("@preview/cetz:0.4.2", 100),
+                ("@preview/cetz:0.3.0", 5),
+                ("@preview/tiny:1.0.0", 1)
+            ]
+        );
+        for package in downloaded_in(root)
+            .iter()
+            .filter(|it| it.spec.contains("cetz"))
+        {
+            remove(package).unwrap();
+        }
+        assert!(!root.join("preview/cetz").exists());
+        let tiny = downloaded_in(root);
+        assert_eq!(tiny.len(), 1);
+        remove(&tiny[0]).unwrap();
+        // The folder of the downloads stays.
+        assert!(!root.join("preview").exists() && root.exists());
     }
 
     #[test]

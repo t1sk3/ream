@@ -21,6 +21,6 @@ pub mod template;
 pub mod typst;
 pub mod typst_program;
 
-pub use packages::downloading;
+pub use packages::{Downloaded, downloaded, downloading, remove as remove_package};
 pub use problem::{Output, Place, Problem, Spot, Target, missing_font};
 pub use process::stop_all;

@@ -637,7 +637,7 @@ fn bounded(scale: f32, width: f32, height: f32) -> f32 {
     scale.min((MAX_PIXELS / (width * height).max(1.)).sqrt())
 }
 
-fn size_of(bytes: u64) -> String {
+pub(crate) fn size_of(bytes: u64) -> String {
     match bytes {
         0..1000 => trn!(bytes, "{n} byte", "{n} bytes"),
         1000..1_000_000 => tr!(

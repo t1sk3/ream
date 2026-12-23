@@ -72,7 +72,7 @@ msgstr ""
 msgid "Goes with the next message"
 msgstr ""
 
-#: crates/app/src/chat.rs crates/app/src/spelling.rs crates/app/src/tools.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/friends.rs crates/app/src/workspace/history.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/preferences.rs crates/app/src/workspace/sharing.rs
+#: crates/app/src/chat.rs crates/app/src/spelling.rs crates/app/src/tools.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/friends.rs crates/app/src/workspace/history.rs crates/app/src/workspace/library.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/preferences.rs crates/app/src/workspace/sharing.rs
 msgid "Remove"
 msgstr ""
 
@@ -2303,6 +2303,20 @@ msgstr ""
 
 #: crates/app/src/workspace/library.rs
 #, ream-format
+msgid "Removed {name}. Typst downloads it again if a document needs it."
+msgstr ""
+
+#: crates/app/src/workspace/library.rs
+msgid "No packages are downloaded."
+msgstr ""
+
+#: crates/app/src/workspace/library.rs
+#, ream-format
+msgid "{count} take {size} on this computer."
+msgstr ""
+
+#: crates/app/src/workspace/library.rs
+#, ream-format
 msgid "Your document uses {name} already"
 msgstr ""
 
@@ -2316,6 +2330,14 @@ msgstr ""
 
 #: crates/app/src/workspace/library.rs
 msgid "Import"
+msgstr ""
+
+#: crates/app/src/workspace/library.rs
+msgid "On this computer"
+msgstr ""
+
+#: crates/app/src/workspace/library.rs
+msgid "Downloaded packages, and the room they take"
 msgstr ""
 
 #: crates/app/src/workspace/library.rs crates/app/src/workspace/picker.rs
