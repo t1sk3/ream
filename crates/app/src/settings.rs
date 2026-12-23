@@ -245,6 +245,13 @@ struct UsualFont(SharedString);
 impl Global for UsualFont {}
 
 /// Before the first window.
+/// The components' own texts, such as "Search…", follow Ream's language
+/// where they have it, and are English otherwise.
+pub fn follow_language() {
+    let code = ream_i18n::language().unwrap_or("en").replace('_', "-");
+    gpui_kit::component::set_locale(&code);
+}
+
 /// The language that the texts are in, as the settings name it.
 struct ShownLanguage(String);
 
@@ -258,6 +265,7 @@ pub fn init(settings: Settings, cx: &mut App) {
         let wanted = cx.global::<Settings>().language.clone();
         if cx.global::<ShownLanguage>().0 != wanted {
             ream_i18n::set_language(Some(wanted.as_str()).filter(|it| !it.is_empty()));
+            follow_language();
             cx.set_global(ShownLanguage(wanted));
             cx.refresh_windows();
         }
