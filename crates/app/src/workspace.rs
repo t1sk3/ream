@@ -84,6 +84,8 @@ mod watch;
 pub use mailbox::SealedProject;
 mod created;
 mod diagram_creator;
+mod equation_creator;
+pub use equation_creator::{KEY_CONTEXT as EQUATION_CONTEXT, NextPlace};
 mod plot_creator;
 mod server;
 mod session_chat;
@@ -2872,7 +2874,7 @@ impl Render for Workspace {
                 this.ask_for_plot(window, cx);
             }))
             .on_action(after_menu(cx, |this, _: &InsertEquation, window, cx| {
-                this.insert_equation(window, cx);
+                this.ask_for_equation(window, cx);
             }))
             .on_action(after_menu(cx, |this, _: &InsertReference, window, cx| {
                 this.pick_label(window, cx);

@@ -246,7 +246,7 @@ msgstr ""
 msgid "OK"
 msgstr ""
 
-#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/files.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/printing.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/files.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/printing.rs crates/app/src/workspace/table_creator.rs
 msgid "Cancel"
 msgstr ""
 
@@ -542,7 +542,7 @@ msgstr ""
 msgid "Comment on Selection"
 msgstr ""
 
-#: crates/app/src/menus.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/menus.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Insert"
 msgstr ""
 
@@ -551,7 +551,7 @@ msgid "Symbol or Formula…"
 msgstr ""
 
 #: crates/app/src/menus.rs
-msgid "Equation"
+msgid "Equation…"
 msgstr ""
 
 #: crates/app/src/menus.rs
@@ -1750,6 +1750,62 @@ msgstr ""
 
 #: crates/app/src/workspace/diagram_creator.rs
 msgid "Diagram"
+msgstr ""
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Such as eq:energy"
+msgstr ""
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Templates"
+msgstr ""
+
+#: crates/app/src/workspace/equation_creator.rs crates/language/src/spelling.rs
+msgid "Greek"
+msgstr ""
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Relations"
+msgstr ""
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Arrows"
+msgstr ""
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Operators and more"
+msgstr ""
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Matrix"
+msgstr ""
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Put in"
+msgstr ""
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Steps lined up at ="
+msgstr ""
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "In the line"
+msgstr ""
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "On its own line"
+msgstr ""
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Numbered"
+msgstr ""
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Equations can only go into LaTeX and Typst documents"
+msgstr ""
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Equation"
 msgstr ""
 
 #: crates/app/src/workspace.rs crates/app/src/workspace/files.rs
@@ -4093,10 +4149,6 @@ msgstr ""
 
 #: crates/language/src/spelling.rs
 msgid "German (Swiss)"
-msgstr ""
-
-#: crates/language/src/spelling.rs
-msgid "Greek"
 msgstr ""
 
 #: crates/language/src/spelling.rs

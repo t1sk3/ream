@@ -1,7 +1,7 @@
 //! Puts symbols, tables and equations into the document.
 
 use gpui_kit::{Context, Window};
-use ream_language::formulas::{self, Symbol, symbols};
+use ream_language::formulas::{Symbol, symbols};
 
 use super::{
     Workspace,
@@ -43,12 +43,11 @@ impl Workspace {
         let code = symbol.insertion(&text, one.min(other), language);
         editor.update(cx, |it, cx| it.insert_form(&code, window, cx));
         if let Some(package) = symbol.package {
-            self.add_package(package, window, cx);
+            // Once the symbol is in the document, which takes a moment.
+            cx.defer_in(window, move |this, window, cx| {
+                this.add_package(package, window, cx)
+            });
         }
-    }
-
-    pub(super) fn insert_equation(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.insert_block(formulas::equation, window, cx);
     }
 
     /// Puts code on lines of its own.

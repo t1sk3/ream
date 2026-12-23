@@ -2654,6 +2654,31 @@ fn programs_are_allowed_by_the_settings_for_own_projects(cx: &mut TestAppContext
 }
 
 #[gpui_kit::test]
+fn equations_go_in_with_the_packages_they_need(cx: &mut TestAppContext) {
+    use super::equation_creator::Place;
+
+    let main = "\\documentclass{article}\n\\begin{document}\nText\n\\end{document}\n";
+    let fixture = Fixture::new(&[("main.tex", main)], cx);
+    fixture.open("main.tex", cx);
+    fixture.update(cx, |this, window, cx| {
+        this.insert_equation_code("\\mathbb{R}^n", Place::Numbered, "eq:space", window, cx)
+    });
+    cx.run_until_parked();
+    let text = fixture.workspace.read_with(cx, |this, cx| {
+        this.active_document().unwrap().read(cx).text(cx)
+    });
+    assert!(
+        text.contains("\\begin{equation}\n  \\mathbb{R}^n\n  \\label{eq:space}\n\\end{equation}"),
+        "{text}"
+    );
+    // And amssymb goes into the preamble.
+    let text = fixture.workspace.read_with(cx, |this, cx| {
+        this.active_document().unwrap().read(cx).text(cx)
+    });
+    assert!(text.contains("\\usepackage{amssymb}"), "{text}");
+}
+
+#[gpui_kit::test]
 fn a_created_plot_reads_its_data_from_where_it_is(cx: &mut TestAppContext) {
     use ream_creators::plot::{Data, Plot, Series};
 

@@ -232,6 +232,11 @@ fn init(settings: Settings, cx: &mut App) {
 
 fn usual_keys() -> Vec<KeyBinding> {
     vec![
+        KeyBinding::new(
+            "tab",
+            workspace::NextPlace,
+            Some(workspace::EQUATION_CONTEXT),
+        ),
         KeyBinding::new(key!("shift-p"), ShowCommands, None),
         KeyBinding::new(key!(","), ShowSettings, None),
         KeyBinding::new(key!("n"), NewDocument, None),

@@ -244,7 +244,7 @@ msgstr "Geen resultaten"
 msgid "OK"
 msgstr "OK"
 
-#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/files.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/printing.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/files.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/printing.rs crates/app/src/workspace/table_creator.rs
 msgid "Cancel"
 msgstr "Annuleren"
 
@@ -540,7 +540,7 @@ msgstr "Label of bron hernoemen…"
 msgid "Comment on Selection"
 msgstr "Opmerking bij selectie"
 
-#: crates/app/src/menus.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/menus.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Insert"
 msgstr "Invoegen"
 
@@ -549,8 +549,8 @@ msgid "Symbol or Formula…"
 msgstr "Symbool of formule…"
 
 #: crates/app/src/menus.rs
-msgid "Equation"
-msgstr "Vergelijking"
+msgid "Equation…"
+msgstr "Vergelijking…"
 
 #: crates/app/src/menus.rs
 msgid "Table…"
@@ -1749,6 +1749,62 @@ msgstr "Diagrammen kunnen alleen in LaTeX- en Typst-documenten"
 #: crates/app/src/workspace/diagram_creator.rs
 msgid "Diagram"
 msgstr "Diagram"
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Such as eq:energy"
+msgstr "Zoals vgl:energie"
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Templates"
+msgstr "Sjablonen"
+
+#: crates/app/src/workspace/equation_creator.rs crates/language/src/spelling.rs
+msgid "Greek"
+msgstr "Grieks"
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Relations"
+msgstr "Relaties"
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Arrows"
+msgstr "Pijlen"
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Operators and more"
+msgstr "Bewerkingen en meer"
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Matrix"
+msgstr "Matrix"
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Put in"
+msgstr "Invoegen"
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Steps lined up at ="
+msgstr "Stappen uitgelijnd op ="
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "In the line"
+msgstr "In de regel"
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "On its own line"
+msgstr "Op een eigen regel"
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Numbered"
+msgstr "Genummerd"
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Equations can only go into LaTeX and Typst documents"
+msgstr "Vergelijkingen kunnen alleen in LaTeX- en Typst-documenten"
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Equation"
+msgstr "Vergelijking"
 
 #: crates/app/src/workspace.rs crates/app/src/workspace/files.rs
 msgid "New file"
@@ -4092,10 +4148,6 @@ msgstr "Duits (Oostenrijks)"
 #: crates/language/src/spelling.rs
 msgid "German (Swiss)"
 msgstr "Duits (Zwitsers)"
-
-#: crates/language/src/spelling.rs
-msgid "Greek"
-msgstr "Grieks"
 
 #: crates/language/src/spelling.rs
 msgid "Hungarian"
