@@ -1,6 +1,5 @@
 use std::{
     collections::HashMap,
-    mem,
     path::{Path, PathBuf},
     rc::Rc,
     sync::Arc,
@@ -72,6 +71,7 @@ mod insert_code;
 mod insert_files;
 mod library;
 mod mailbox;
+mod main_files;
 mod new_project;
 mod outline;
 mod panes;
@@ -213,10 +213,8 @@ pub struct Workspace {
     versions: Versions,
     files: Entity<TreeState>,
     outline: Entity<Outline>,
-    /// Of LaTeX files that others include.
-    main_files: HashMap<PathBuf, PathBuf>,
-    /// Documents may have another preview since the last look.
-    main_files_changed: bool,
+    /// Of files that others include.
+    main_files: main_files::MainFiles,
     documents: Vec<OpenDocument>,
     active: usize,
     viewers: Viewers,
@@ -317,8 +315,7 @@ impl Workspace {
             versions: Versions::default(),
             files: cx.new(|cx| TreeState::new(cx)),
             outline: Outline::new(cx),
-            main_files: HashMap::new(),
-            main_files_changed: false,
+            main_files: main_files::MainFiles::default(),
             documents: Vec::new(),
             active: 0,
             viewers: Viewers::default(),
@@ -1038,9 +1035,7 @@ impl Workspace {
             let work = async move { (scan(&folder), structure::main_files(&folder)) };
             let (entries, main_files) = cx.background_spawn(work).await;
             this.update(cx, |this, cx| {
-                if this.main_files != main_files {
-                    this.main_files = main_files;
-                    this.main_files_changed = true;
+                if this.main_files.update(main_files) {
                     cx.notify();
                 }
                 this.files.update(cx, |files, cx| {
@@ -1100,7 +1095,7 @@ impl Workspace {
             "typst" => true,
             _ => false,
         };
-        if is_part && let Some(main) = self.main_files.get(path) {
+        if is_part && let Some(main) = self.main_files.of(path) {
             return Some(main.clone());
         }
         can_compile(path).then(|| path.to_path_buf())
@@ -2579,7 +2574,7 @@ impl Render for Workspace {
             self.title = title;
         }
         self.update_menus(window, cx);
-        if mem::take(&mut self.main_files_changed) && !self.documents.is_empty() {
+        if self.main_files.take_changed() && !self.documents.is_empty() {
             // Not while drawing.
             cx.defer_in(window, |this, window, cx| this.use_main_files(window, cx));
         }
