@@ -87,6 +87,7 @@ mod session_chat;
 mod sharing;
 mod start;
 mod table_creator;
+mod unneeded;
 mod viewers;
 
 use comments::ProjectComments;

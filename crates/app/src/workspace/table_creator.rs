@@ -586,35 +586,6 @@ fn follow_linked(file: &Path, changed: &[PathBuf]) -> Result<Followed> {
     Ok(Followed::Written)
 }
 
-/// The files in folders `created/tables` of the project, a few levels deep.
-fn created_tables(folder: &Path) -> Vec<PathBuf> {
-    fn visit(folder: &Path, depth: usize, found: &mut Vec<PathBuf>) {
-        let Ok(entries) = fs::read_dir(folder) else {
-            return;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if name.starts_with('.') || !path.is_dir() {
-                continue;
-            }
-            if path.ends_with(FOLDER) {
-                let files = fs::read_dir(&path).into_iter().flatten().flatten();
-                found.extend(
-                    files
-                        .map(|it| it.path())
-                        .filter(|it| ream_creators::Language::of(it).is_some()),
-                );
-            } else if depth > 0 {
-                visit(&path, depth - 1, found);
-            }
-        }
-    }
-    let mut found = Vec::new();
-    visit(folder, 4, &mut found);
-    found
-}
-
 /// The cells of a CSV or TSV file.
 fn read_cells(file: &Path) -> Result<Vec<Vec<String>>> {
     Ok(crate::table::Table::read(&fs::read(file)?)?.cells())
@@ -1177,7 +1148,7 @@ impl Workspace {
         let Some(folder) = self.folder.clone().filter(|_| !changed.is_empty()) else {
             return;
         };
-        for file in created_tables(&folder) {
+        for file in super::unneeded::created_files(&folder) {
             match follow_linked(&file, &changed) {
                 Ok(Followed::Written | Followed::NotLinked) => {}
                 Ok(Followed::ChangedByHand) => {
