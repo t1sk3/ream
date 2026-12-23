@@ -178,8 +178,9 @@ impl Diagram {
             let mut settings = vec![format!("({}, {})", number(node.x), number(node.y))];
             settings.push(format!("[{}]", typst_text(&node.text)));
             match node.shape {
-                Shape::Rectangle => {}
-                Shape::Rounded => settings.push("corner-radius: 4pt".into()),
+                // Else Fletcher makes short text round.
+                Shape::Rectangle => settings.push("shape: \"rect\"".into()),
+                Shape::Rounded => settings.push("shape: \"rect\", corner-radius: 4pt".into()),
                 Shape::Circle => settings.push("shape: \"circle\"".into()),
                 Shape::Ellipse => settings.push("shape: \"ellipse\"".into()),
                 Shape::Diamond => settings.push("shape: \"diamond\"".into()),
@@ -375,6 +376,115 @@ impl Diagram {
             text,
             needs,
             lost: Vec::new(),
+        }
+    }
+}
+
+/// Ready-made diagrams to start from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Start {
+    Flowchart,
+    Tree,
+    MindMap,
+    StateMachine,
+}
+
+impl Start {
+    pub const ALL: [Start; 4] = [
+        Start::Flowchart,
+        Start::Tree,
+        Start::MindMap,
+        Start::StateMachine,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Start::Flowchart => tr!("Flowchart"),
+            Start::Tree => tr!("Tree"),
+            Start::MindMap => tr!("Mind map"),
+            Start::StateMachine => tr!("State machine"),
+        }
+    }
+
+    pub fn diagram(self) -> Diagram {
+        let node = |id: u32, x: f32, y: f32, text: &str, shape: Shape| Node {
+            id,
+            x,
+            y,
+            text: text.to_owned(),
+            shape,
+            fill: None,
+        };
+        let edge = |from: u32, to: u32, text: &str, arrow: Arrow, bend: f32| Edge {
+            from,
+            to,
+            text: text.to_owned(),
+            arrow,
+            bend,
+            dash: Dash::Solid,
+        };
+        let (nodes, edges) = match self {
+            Start::Flowchart => (
+                vec![
+                    node(0, 0.0, 0.0, tr!("Start"), Shape::Rounded),
+                    node(1, 0.0, 1.0, tr!("Do something"), Shape::Rectangle),
+                    node(2, 0.0, 2.0, tr!("Done?"), Shape::Diamond),
+                    node(3, 0.0, 3.0, tr!("End"), Shape::Rounded),
+                ],
+                vec![
+                    edge(0, 1, "", Arrow::Forward, 0.0),
+                    edge(1, 2, "", Arrow::Forward, 0.0),
+                    edge(2, 3, tr!("yes"), Arrow::Forward, 0.0),
+                    edge(2, 1, tr!("no"), Arrow::Forward, 60.0),
+                ],
+            ),
+            Start::Tree => (
+                vec![
+                    node(0, 1.0, 0.0, tr!("Root"), Shape::Rectangle),
+                    node(1, 0.0, 1.0, "A", Shape::Rectangle),
+                    node(2, 2.0, 1.0, "B", Shape::Rectangle),
+                    node(3, 1.5, 2.0, "B1", Shape::Rectangle),
+                    node(4, 2.5, 2.0, "B2", Shape::Rectangle),
+                ],
+                vec![
+                    edge(0, 1, "", Arrow::None, 0.0),
+                    edge(0, 2, "", Arrow::None, 0.0),
+                    edge(2, 3, "", Arrow::None, 0.0),
+                    edge(2, 4, "", Arrow::None, 0.0),
+                ],
+            ),
+            Start::MindMap => {
+                let mut center = node(0, 1.0, 1.0, tr!("Topic"), Shape::Ellipse);
+                center.fill = Some("#d6e6ff".into());
+                let ideas = [(0.0, 0.0), (2.0, 0.0), (0.0, 2.0), (2.0, 2.0)];
+                let mut nodes = vec![center];
+                let mut edges = Vec::new();
+                for (index, (x, y)) in ideas.into_iter().enumerate() {
+                    let id = index as u32 + 1;
+                    let text = tr!("Idea {n}", n = id);
+                    nodes.push(node(id, x, y, &text, Shape::Rounded));
+                    edges.push(edge(0, id, "", Arrow::None, 0.0));
+                }
+                (nodes, edges)
+            }
+            Start::StateMachine => (
+                vec![
+                    node(0, 0.0, 0.0, "q0", Shape::Circle),
+                    node(1, 1.0, 0.0, "q1", Shape::Circle),
+                    node(2, 2.0, 0.0, "q2", Shape::Circle),
+                ],
+                vec![
+                    edge(0, 1, "a", Arrow::Forward, 0.0),
+                    edge(1, 1, "b", Arrow::Forward, 0.0),
+                    edge(1, 2, "a", Arrow::Forward, 30.0),
+                    edge(2, 0, "b", Arrow::Forward, 30.0),
+                ],
+            ),
+        };
+        Diagram {
+            nodes,
+            edges,
+            ..Diagram::default()
         }
     }
 }

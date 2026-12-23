@@ -82,6 +82,7 @@ mod recent;
 mod rename;
 mod watch;
 pub use mailbox::SealedProject;
+mod created;
 mod server;
 mod session_chat;
 mod sharing;

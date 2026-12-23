@@ -6,7 +6,7 @@ use std::{env, fs};
 
 use ream_creators::{
     Language,
-    diagram::{Arrow, Dash, Diagram, Edge, Node, Shape},
+    diagram::{Arrow, Dash, Diagram, Edge, Node, Shape, Start},
     imports,
     table::{Align, Fill, Lines, Span, Table},
     write,
@@ -265,7 +265,10 @@ fn diagram() -> Diagram {
 
 #[test]
 fn diagrams_compile_in_typst() {
-    for diagram in [diagram(), Diagram::default()] {
+    for diagram in [diagram(), Diagram::default()]
+        .into_iter()
+        .chain(Start::ALL.map(Start::diagram))
+    {
         let folder = tempfile::tempdir().unwrap();
         let root = folder.path().canonicalize().unwrap();
         fs::create_dir_all(root.join("created/diagrams")).unwrap();
@@ -294,7 +297,10 @@ fn diagrams_compile_in_latex() {
         biber: None,
     });
     for engine in [Engine::Latexmk(None)].into_iter().chain(tectonic) {
-        for diagram in [diagram(), Diagram::default()] {
+        for diagram in [diagram(), Diagram::default()]
+            .into_iter()
+            .chain(Start::ALL.map(Start::diagram))
+        {
             let folder = tempfile::tempdir().unwrap();
             fs::create_dir(folder.path().join("figures")).unwrap();
             let written = write(&diagram, Language::Latex, "").unwrap();

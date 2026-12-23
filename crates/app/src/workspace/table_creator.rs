@@ -11,7 +11,7 @@ use std::{
     time::Duration,
 };
 
-use anyhow::{Context as _, Result, bail};
+use anyhow::Result;
 use gpui_kit::{
     App, AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement,
     ParentElement as _, PathPromptOptions, Render, RenderImage, SharedString,
@@ -57,7 +57,7 @@ const FILLS: [(&str, u32); 5] = [
 
 /// Saving would replace changes made by hand to the code.
 #[derive(Debug)]
-struct ChangedByHand;
+pub(super) struct ChangedByHand;
 
 impl std::fmt::Display for ChangedByHand {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -1177,26 +1177,8 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<()> {
-        let language = creator_language(file).context("not a document")?;
-        let old = fs::read_to_string(file)?;
-        if !is_sure && ream_creators::open(&old).is_ok_and(|it| it.is_changed_by_hand) {
-            return Err(ChangedByHand.into());
-        }
-        let table = &linked_from(table, file);
-        let written = ream_creators::write(table, language, "../packages.typ")?;
-        fs::write(file, &written.text)?;
-        if language == Language::Latex
-            && let Some(main) = self.main_file_for(file, &old, cx)
-            && main.as_path() != file
-        {
-            let workspace = cx.entity();
-            window.defer(cx, move |window, cx| {
-                workspace.update(cx, |it, cx| {
-                    it.offer_packages(&main, &written.code.needs, window, cx)
-                });
-            });
-        }
-        Ok(())
+        let table = linked_from(table, file);
+        self.save_created_again(&table, file, is_sure, window, cx)
     }
 
     /// Writes the table to a file of its own, includes it where the caret
@@ -1207,57 +1189,14 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<()> {
-        let Some(document) = self.active_document() else {
-            bail!(tr!("Open a document first"));
-        };
-        let document = document.read(cx);
-        let Some(language) = creator_language(&document.place()) else {
-            bail!(tr!("Tables can only go into LaTeX and Typst documents"));
-        };
-        let Some(path) = document.path().map(Path::to_path_buf) else {
-            bail!(tr!(
-                "Save the document first, so that the table has a place"
-            ));
-        };
-        let here = path.parent().context("no folder")?.to_path_buf();
-        let main = self
-            .main_file_of(document, cx)
-            .unwrap_or_else(|| path.clone());
-        let main_folder = main.parent().map_or(here.clone(), Path::to_path_buf);
-        let folder = main_folder.join(FOLDER);
-        let file = free_name(&folder, &name_of(table), language.ending());
-
-        let table = &linked_from(table, &file);
-        let written = ream_creators::write(table, language, "../packages.typ")?;
-        fs::create_dir_all(&folder)?;
-        fs::write(&file, &written.text)?;
-
-        // LaTeX reads `\input` from the main file's folder, Typst from the file's own.
-        let line = match language {
-            Language::Latex => {
-                let relative = relative(&main_folder, &file.with_extension(""));
-                format!("\\input{{{relative}}}")
-            }
-            Language::Typst => format!("#include \"{}\"", relative(&here, &file)),
-        };
-        let workspace = cx.entity();
-        window.defer(cx, {
-            move |window, cx| {
-                workspace.update(cx, |it, cx| {
-                    it.insert_block(|_| line, window, cx);
-                    if language == Language::Latex {
-                        it.offer_packages(&main, &written.code.needs, window, cx);
-                    }
-                    it.scan_folder(cx);
-                })
-            }
-        });
-        Ok(())
+        let name = name_of(table);
+        self.save_created(FOLDER, &name, |file| linked_from(table, file), window, cx)
+            .map(|_| ())
     }
 
     /// Shows what the main file lacks of `needs` as a change to it, which is
     /// made once accepted.
-    fn offer_packages(
+    pub(super) fn offer_packages(
         &mut self,
         main: &Path,
         needs: &[ream_creators::Need],
@@ -1387,7 +1326,7 @@ impl Workspace {
     }
 }
 
-fn creator_language(path: &Path) -> Option<Language> {
+pub(super) fn creator_language(path: &Path) -> Option<Language> {
     match language_of(path) {
         "latex" => Some(Language::Latex),
         "typst" => Some(Language::Typst),
@@ -1397,12 +1336,13 @@ fn creator_language(path: &Path) -> Option<Language> {
 
 /// A file name from the label or the caption, such as `results`.
 fn name_of(table: &Table) -> String {
-    let label = table.label.rsplit(':').next().unwrap_or_default();
-    let source = if label.is_empty() {
-        table.caption.as_str()
-    } else {
-        label
-    };
+    name_from(&table.label, &table.caption, "table")
+}
+
+/// A file name from a label, else a caption, else `fallback`.
+pub(super) fn name_from(label: &str, caption: &str, fallback: &str) -> String {
+    let label = label.rsplit(':').next().unwrap_or_default();
+    let source = if label.is_empty() { caption } else { label };
     let mut name = String::new();
     for char in source.chars().flat_map(char::to_lowercase) {
         if char.is_ascii_alphanumeric() {
@@ -1416,14 +1356,14 @@ fn name_of(table: &Table) -> String {
     }
     let name = name.trim_end_matches('-');
     if name.is_empty() {
-        "table".to_owned()
+        fallback.to_owned()
     } else {
         name.to_owned()
     }
 }
 
 /// `folder/name.ending`, or with a number if that is taken.
-fn free_name(folder: &Path, name: &str, ending: &str) -> PathBuf {
+pub(super) fn free_name(folder: &Path, name: &str, ending: &str) -> PathBuf {
     let mut path = folder.join(format!("{name}.{ending}"));
     let mut number = 2;
     while path.exists() {
@@ -1434,7 +1374,7 @@ fn free_name(folder: &Path, name: &str, ending: &str) -> PathBuf {
 }
 
 /// `to` as seen from `from`, with forward slashes, as both languages want.
-fn relative(from: &Path, to: &Path) -> String {
+pub(super) fn relative(from: &Path, to: &Path) -> String {
     let from: Vec<_> = from.components().collect();
     let to: Vec<_> = to.components().collect();
     let common = from.iter().zip(&to).take_while(|(a, b)| a == b).count();
