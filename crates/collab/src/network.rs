@@ -639,7 +639,18 @@ pub(crate) async fn connect(
     protocol: &[u8],
     callee: Callee,
 ) -> Result<Connection> {
-    match timeout(Duration::from_secs(40), endpoint.connect(address, protocol)).await {
+    // Tries again until then: a server that just started, or a host that
+    // just came on the network, may not be found at once.
+    let attempts = async {
+        loop {
+            match endpoint.connect(address.clone(), protocol).await {
+                Ok(connection) => return Ok(connection),
+                Err(error) if is_other_version(&error) => return Err(error),
+                Err(_) => tokio::time::sleep(Duration::from_millis(500)).await,
+            }
+        }
+    };
+    match timeout(Duration::from_secs(40), attempts).await {
         Ok(Ok(connection)) => Ok(connection),
         Ok(Err(error)) if is_other_version(&error) => bail!(
             "{}",
