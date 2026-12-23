@@ -4,7 +4,7 @@
 //! if typed by hand.
 
 use std::{
-    env,
+    env, mem,
     rc::Rc,
     sync::{Arc, Mutex},
     time::Duration,
@@ -90,6 +90,8 @@ pub(super) struct EquationCreator {
     preview: Option<Arc<RenderImage>>,
     compiler: Arc<Mutex<Option<Compiler>>>,
     previewing: Option<Task<()>>,
+    /// The dialog takes the focus when it opens; this gives it to the formula.
+    wants_focus: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -134,6 +136,7 @@ impl EquationCreator {
             preview: None,
             compiler: Arc::default(),
             previewing: None,
+            wants_focus: true,
             _subscriptions: vec![subscription],
         };
         creator.refresh(cx);
@@ -406,7 +409,18 @@ fn preview_body(code: &str, language: &str) -> String {
 }
 
 impl Render for EquationCreator {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if mem::take(&mut self.wants_focus) {
+            // Ready to type, at the end of what is there.
+            let code = self.code.clone();
+            window.defer(cx, move |window, cx| {
+                code.update(cx, |it, cx| {
+                    let end = it.value().len();
+                    it.set_selected_range(end..end, cx);
+                    it.focus(window, cx);
+                });
+            });
+        }
         let muted = cx.theme().muted_foreground;
         let language = self.language;
         let groups = [
@@ -589,8 +603,17 @@ impl Workspace {
         let text = document.text(cx);
         let (one, other) = document.editor.read(cx).selection(cx);
         let selected = text[one.min(other)..one.max(other)].trim();
-        let selected = strip_delimiters(selected).to_owned();
-        let creator = cx.new(|cx| EquationCreator::new(&selected, language, window, cx));
+        let (selected, place, label) = read_equation(selected);
+        let creator = cx.new(|cx| {
+            let mut creator = EquationCreator::new(&selected, language, window, cx);
+            if let Some(place) = place {
+                creator.place = place;
+            }
+            creator
+                .label
+                .update(cx, |it, cx| it.set_value(label, window, cx));
+            creator
+        });
         let workspace = cx.entity();
         let insert = {
             let creator = creator.clone();
@@ -679,14 +702,49 @@ impl Workspace {
 }
 
 /// A selected formula without the signs around it.
-fn strip_delimiters(text: &str) -> &str {
-    let pairs = [("\\[", "\\]"), ("\\(", "\\)"), ("$$", "$$"), ("$", "$")];
-    for (start, end) in pairs {
+/// An equation as it is in the document: its code, where it is, if its
+/// delimiters say so, and its label. The other way round from `equation`.
+fn read_equation(text: &str) -> (String, Option<Place>, String) {
+    let text = text.trim();
+    let numbered = ["equation", "equation*"].iter().find_map(|name| {
+        let inner = text.strip_prefix(&format!("\\begin{{{name}}}"))?;
+        inner.strip_suffix(&format!("\\end{{{name}}}"))
+    });
+    if let Some(inner) = numbered {
+        // The label, wherever it is.
+        let mut label = String::new();
+        let mut code = inner.to_owned();
+        if let Some(at) = inner.find("\\label{")
+            && let Some(close) = inner[at..].find('}')
+        {
+            label = inner[at + "\\label{".len()..at + close].trim().to_owned();
+            code.replace_range(at..at + close + 1, "");
+        }
+        let code = code.lines().map(str::trim).filter(|it| !it.is_empty());
+        let code = code.collect::<Vec<_>>().join("\n");
+        return (code, Some(Place::Numbered), label);
+    }
+    let pairs = [
+        ("\\[", "\\]", Place::Display),
+        ("\\(", "\\)", Place::Inline),
+        ("$$", "$$", Place::Display),
+        ("$", "$", Place::Inline),
+    ];
+    for (start, end, place) in pairs {
         if let Some(inner) = text.strip_prefix(start).and_then(|it| it.strip_suffix(end)) {
-            return inner.trim();
+            // In Typst, spaces inside make it a formula on its own line.
+            let is_block =
+                start == "$" && inner.starts_with([' ', '\n']) && inner.ends_with([' ', '\n']);
+            let place = if is_block { Place::Display } else { place };
+            let code = inner.lines().map(str::trim).filter(|it| !it.is_empty());
+            return (
+                code.collect::<Vec<_>>().join("\n"),
+                Some(place),
+                String::new(),
+            );
         }
     }
-    text
+    (text.to_owned(), None, String::new())
 }
 
 #[cfg(test)]
@@ -765,9 +823,42 @@ mod tests {
 
     #[test]
     fn selected_formulas_lose_their_signs() {
-        assert_eq!(strip_delimiters("$x^2$"), "x^2");
-        assert_eq!(strip_delimiters("\\[ a \\]"), "a");
-        assert_eq!(strip_delimiters("x"), "x");
+        let read = |text: &str| read_equation(text);
+        assert_eq!(
+            read("$x^2$"),
+            ("x^2".into(), Some(Place::Inline), String::new())
+        );
+        assert_eq!(
+            read("\\[ a \\]"),
+            ("a".into(), Some(Place::Display), String::new())
+        );
+        assert_eq!(
+            read("$ a $"),
+            ("a".into(), Some(Place::Display), String::new())
+        );
+        assert_eq!(read("x"), ("x".into(), None, String::new()));
+        // What the editor writes comes back the same.
+        for (place, label) in [
+            (Place::Inline, ""),
+            (Place::Display, ""),
+            (Place::Numbered, "eq:e"),
+            (Place::Numbered, ""),
+        ] {
+            let written = equation("E = mc^2", place, label, "latex", false);
+            assert_eq!(
+                read(&written),
+                ("E = mc^2".into(), Some(place), label.into()),
+                "{written}"
+            );
+        }
+        let long = equation(
+            "a &= b \\\\\n  &= c",
+            Place::Numbered,
+            "eq:x",
+            "latex",
+            false,
+        );
+        assert_eq!(read(&long).0, "a &= b \\\\\n&= c");
     }
 
     #[test]

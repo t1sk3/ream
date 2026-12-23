@@ -10,8 +10,8 @@ use std::{
 
 use anyhow::{Context as _, Result, bail};
 use gpui_kit::{
-    AnyElement, App, Context, InteractiveElement as _, IntoElement, ParentElement as _, Window,
-    base::input::Enter, component::WindowExt as _, div,
+    AnyElement, App, Context, Div, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
+    Styled as _, Window, base::input::Enter, component::WindowExt as _, div,
 };
 use ream_creators::{Creator, Language, imports};
 
@@ -51,6 +51,24 @@ pub(super) fn finishing(
         })
         .child(content)
         .into_any_element()
+}
+
+/// Buttons that belong together, in a frame of their own.
+pub(super) fn group(border: Hsla) -> Div {
+    div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap_1()
+        .p_1()
+        .rounded_md()
+        .border_1()
+        .border_color(border)
+}
+
+/// A row of groups.
+pub(super) fn toolbar() -> Div {
+    div().flex().flex_wrap().items_center().gap_2()
 }
 
 impl Workspace {

@@ -31,7 +31,9 @@ impl Fixture {
         cx.update(|cx| crate::init(settings, cx));
         let folder = tempfile::tempdir().unwrap();
         for (name, text) in files {
-            fs::write(folder.path().join(name), text).unwrap();
+            let file = folder.path().join(name);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, text).unwrap();
         }
         let start = Start::Folder(folder.path().to_path_buf());
         let mut workspace = None;
@@ -2961,7 +2963,14 @@ fn a_created_plot_reads_its_data_from_where_it_is(cx: &mut TestAppContext) {
         this.active_document().unwrap().read(cx).text(cx)
     });
     let line = text.lines().next().unwrap();
-    assert_eq!(included_created(line), Some(CreatedKind::Plot), "{text}");
+    let here = fixture.workspace.read_with(cx, |this, cx| {
+        let document = this.active_document().unwrap().read(cx);
+        this.editable_at(document, &text, line.len() / 2, cx)
+    });
+    assert!(
+        matches!(here, Some(editable::Here::Created(CreatedKind::Plot, _))),
+        "{here:?} {text}"
+    );
     // pgfplots is offered for the preamble.
     fixture.press("enter", cx);
     let text = fixture.workspace.read_with(cx, |this, cx| {
@@ -3021,11 +3030,18 @@ fn a_created_diagram_goes_into_typst_and_opens_again(cx: &mut TestAppContext) {
         this.active_document().unwrap().read(cx).text(cx)
     });
     let line = text.lines().next().unwrap();
-    assert_eq!(included_created(line), Some(CreatedKind::Diagram), "{text}");
+    let here = fixture.workspace.read_with(cx, |this, cx| {
+        let document = this.active_document().unwrap().read(cx);
+        this.editable_at(document, &text, line.len() / 2, cx)
+    });
+    assert!(
+        matches!(here, Some(editable::Here::Created(CreatedKind::Diagram, _))),
+        "{here:?} {text}"
+    );
 
     // The include line opens it again, in the diagram creator.
     fixture.press("up", cx);
-    fixture.update(cx, |this, window, cx| this.edit_included(window, cx));
+    fixture.update(cx, |this, window, cx| this.edit_here(window, cx));
     let is_open = cx
         .update_window(fixture.window, |_, window, cx| window.has_active_dialog(cx))
         .unwrap();
@@ -3092,7 +3108,7 @@ fn a_created_table_is_included_with_its_packages(cx: &mut TestAppContext) {
     // The include line opens it again, and saving writes it back there.
     fixture.press("up", cx);
     fixture.press("up", cx);
-    fixture.update(cx, |this, window, cx| this.edit_included(window, cx));
+    fixture.update(cx, |this, window, cx| this.edit_here(window, cx));
     let is_open = cx
         .update_window(fixture.window, |_, window, cx| window.has_active_dialog(cx))
         .unwrap();
@@ -3402,4 +3418,77 @@ fn the_table_creator_goes_through_cells_like_a_spreadsheet(cx: &mut TestAppConte
         .unwrap()
         .count();
     assert_eq!(made, 1);
+}
+
+#[gpui_kit::test]
+fn what_a_creator_made_opens_again_wherever_it_is(cx: &mut TestAppContext) {
+    let table = ream_creators::table::Table::new(1, 1);
+    let made = ream_creators::write(&table, ream_creators::Language::Latex, "").unwrap();
+    let made = made.text.as_str();
+    let main = "\\documentclass{article}\n\\begin{document}\n\\input{tables/moved}\n\\input{plain}\nSee $a^2 + b$ here.\n\\end{document}\n";
+    let fixture = Fixture::new(
+        &[
+            ("main.tex", main),
+            ("tables/moved.tex", made),
+            ("plain.tex", "Just text.\n"),
+        ],
+        cx,
+    );
+    fixture.open("main.tex", cx);
+    let at = |needle: &str, cx: &mut TestAppContext| {
+        let offset = main.find(needle).unwrap() + 1;
+        fixture.workspace.read_with(cx, |this, cx| {
+            let document = this.active_document().unwrap().read(cx);
+            this.editable_at(document, main, offset, cx)
+        })
+    };
+    // Out of its folder, the file still says what made it.
+    let moved = at("\\input{tables", cx);
+    assert!(
+        matches!(&moved, Some(editable::Here::Created(CreatedKind::Table, file)) if file.ends_with("tables/moved.tex")),
+        "{moved:?}"
+    );
+    assert_eq!(at("\\input{plain", cx), None);
+    assert_eq!(at("See", cx), None);
+    let formula = main.find("$a").unwrap();
+    assert_eq!(
+        at("a^2", cx),
+        Some(editable::Here::Equation(
+            formula..formula + "$a^2 + b$".len()
+        ))
+    );
+
+    // The menu of the editor asks the workspace.
+    let label = fixture.workspace.read_with(cx, |this, cx| {
+        let editor = this.active_document().unwrap().read(cx).editor.clone();
+        let editable = editor.read(cx).editable.clone().unwrap();
+        editable(main, main.find("a^2").unwrap(), cx)
+    });
+    assert_eq!(label.as_deref(), Some("Edit equation…"));
+
+    // The equation opens with what it says, and inserting replaces it.
+    fixture.update(cx, |this, window, cx| {
+        let editor = this.active_document().unwrap().read(cx).editor.clone();
+        editor.update(cx, |it, cx| {
+            it.select_bytes(formula + 2..formula + 2, cx);
+        });
+        this.edit_here(window, cx);
+    });
+    let key = |keys: &str, cx: &mut TestAppContext| {
+        fixture.press(keys, cx);
+        cx.update_window(fixture.window, |_, window, cx| window.render_frame(cx))
+            .unwrap();
+    };
+    key("", cx);
+    let is_open = cx
+        .update_window(fixture.window, |_, window, cx| window.has_active_dialog(cx))
+        .unwrap();
+    assert!(is_open);
+    key("", cx);
+    fixture.type_text(" + c", cx);
+    key("secondary-enter", cx);
+    let text = fixture.workspace.read_with(cx, |this, cx| {
+        this.active_document().unwrap().read(cx).text(cx)
+    });
+    assert!(text.contains("See $a^2 + b + c$ here."), "{text}");
 }

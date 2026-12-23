@@ -1737,12 +1737,12 @@ msgid "Down"
 msgstr "Omlaag"
 
 #: crates/app/src/workspace/diagram_creator.rs
-msgid "Duplicate"
-msgstr "Dupliceren"
-
-#: crates/app/src/workspace/diagram_creator.rs
 msgid "Add shape"
 msgstr "Vorm toevoegen"
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Duplicate"
+msgstr "Dupliceren"
 
 #: crates/app/src/workspace/diagram_creator.rs
 msgid "Tidy up"
@@ -1755,10 +1755,6 @@ msgstr "Zet elke vorm onder de vormen die ernaartoe leiden"
 #: crates/app/src/workspace/diagram_creator.rs
 msgid "Show all"
 msgstr "Alles tonen"
-
-#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
-msgid "More options"
-msgstr "Meer opties"
 
 #: crates/app/src/workspace/diagram_creator.rs
 msgid "Start from:"
@@ -1793,6 +1789,10 @@ msgstr "cm opzij,"
 msgid "cm down"
 msgstr "cm omlaag"
 
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
+msgid "More options"
+msgstr "Meer opties"
+
 #: crates/app/src/workspace/diagram_creator.rs
 msgid "Diagrams can only go into LaTeX and Typst documents"
 msgstr "Diagrammen kunnen alleen in LaTeX- en Typst-documenten"
@@ -1800,6 +1800,14 @@ msgstr "Diagrammen kunnen alleen in LaTeX- en Typst-documenten"
 #: crates/app/src/workspace/diagram_creator.rs
 msgid "Diagram"
 msgstr "Diagram"
+
+#: crates/app/src/workspace/editable.rs
+msgid "Edit equation…"
+msgstr "Vergelijking bewerken…"
+
+#: crates/app/src/workspace/editable.rs
+msgid "Nothing here was made with one of Ream's creators"
+msgstr "Niets hier is gemaakt met een van de makers van Ream"
 
 #: crates/app/src/workspace/equation_creator.rs
 msgid "Such as eq:energy"

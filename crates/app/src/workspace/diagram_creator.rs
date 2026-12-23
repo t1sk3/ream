@@ -40,7 +40,7 @@ use ream_typeset::{pdf::render_pages, typst::Compiler};
 
 use super::{
     Workspace,
-    created::finishing,
+    created::{finishing, group, toolbar},
     table_creator::{ChangedByHand, creator_language, name_from},
 };
 use crate::preview::to_image;
@@ -1269,38 +1269,36 @@ impl Render for DiagramCreator {
                     }))
             })
             .collect();
-        let mut selection = div().flex().flex_wrap().items_center().gap_1();
+        let mut selection = toolbar();
         if has_node {
-            selection = selection
-                .children(swatches)
-                .child(icon_button(
-                    "no-fill",
-                    IconName::Eraser,
-                    tr!("No colour"),
+            let colours = group(border).children(swatches).child(icon_button(
+                "no-fill",
+                IconName::Eraser,
+                tr!("No colour"),
+                cx,
+                |this, _, cx| {
+                    if let Some(node) = this.selected_node() {
+                        node.fill = None;
+                    }
+                    this.refresh(cx);
+                },
+            ));
+            selection = selection.child(colours).child(
+                icon_button(
+                    "connect",
+                    IconName::MoveRight,
+                    tr!("Arrow to…"),
                     cx,
                     |this, _, cx| {
-                        if let Some(node) = this.selected_node() {
-                            node.fill = None;
+                        if let Some(Selected::Node(id)) = this.selected {
+                            this.connecting = Some(id);
                         }
-                        this.refresh(cx);
+                        cx.notify();
                     },
-                ))
-                .child(
-                    icon_button(
-                        "connect",
-                        IconName::MoveRight,
-                        tr!("Arrow to…"),
-                        cx,
-                        |this, _, cx| {
-                            if let Some(Selected::Node(id)) = this.selected {
-                                this.connecting = Some(id);
-                            }
-                            cx.notify();
-                        },
-                    )
-                    .selected(self.connecting.is_some())
-                    .tooltip(tr!("Then click the shape that the arrow goes to")),
-                );
+                )
+                .selected(self.connecting.is_some())
+                .tooltip(tr!("Then click the shape that the arrow goes to")),
+            );
         }
         if let Some(edge) = &edge {
             let arrow = match edge.arrow {
@@ -1309,7 +1307,7 @@ impl Render for DiagramCreator {
                 Arrow::Both => tr!("Arrows at both ends"),
                 Arrow::None => tr!("No arrowheads"),
             };
-            selection = selection.child(icon_button(
+            let mut heads = group(border).child(icon_button(
                 "arrow",
                 IconName::ArrowRight,
                 arrow,
@@ -1332,7 +1330,7 @@ impl Render for DiagramCreator {
                     Dash::Dashed => tr!("Dashed"),
                     Dash::Dotted => tr!("Dotted"),
                 };
-                selection = selection.child(icon_button(
+                heads = heads.child(icon_button(
                     "dash",
                     IconName::Ellipsis,
                     dash,
@@ -1349,7 +1347,7 @@ impl Render for DiagramCreator {
                     },
                 ));
             }
-            selection = selection
+            let bends = group(border)
                 .child(icon_button(
                     "bend-left",
                     IconName::Spline,
@@ -1373,22 +1371,23 @@ impl Render for DiagramCreator {
                         }
                         this.refresh(cx);
                     },
+                ))
+                .child(icon_button(
+                    "reverse",
+                    IconName::ArrowLeftRight,
+                    tr!("Turn around"),
+                    cx,
+                    |this, _, cx| {
+                        if let Some(edge) = this.selected_edge() {
+                            std::mem::swap(&mut edge.from, &mut edge.to);
+                        }
+                        this.refresh(cx);
+                    },
                 ));
-            selection = selection.child(icon_button(
-                "reverse",
-                IconName::ArrowLeftRight,
-                tr!("Turn around"),
-                cx,
-                |this, _, cx| {
-                    if let Some(edge) = this.selected_edge() {
-                        std::mem::swap(&mut edge.from, &mut edge.to);
-                    }
-                    this.refresh(cx);
-                },
-            ));
+            selection = selection.child(heads).child(bends);
         }
         // More of the selected shape or arrow.
-        let mut more = div().flex().flex_wrap().items_center().gap_1();
+        let mut more = toolbar();
         let is_thick = match self.selected {
             Some(Selected::Node(id)) => self.diagram.node(id).is_some_and(|it| it.thick),
             Some(Selected::Edge(index)) => self.diagram.edges.get(index).is_some_and(|it| it.thick),
@@ -1396,15 +1395,17 @@ impl Render for DiagramCreator {
         };
         if self.advanced && (has_node || has_edge) {
             more = more.child(
-                icon_button("thick", IconName::Bold, tr!("Thick"), cx, |this, _, cx| {
-                    if let Some(node) = this.selected_node() {
-                        node.thick = !node.thick;
-                    } else if let Some(edge) = this.selected_edge() {
-                        edge.thick = !edge.thick;
-                    }
-                    this.refresh(cx);
-                })
-                .selected(is_thick),
+                group(border).child(
+                    icon_button("thick", IconName::Bold, tr!("Thick"), cx, |this, _, cx| {
+                        if let Some(node) = this.selected_node() {
+                            node.thick = !node.thick;
+                        } else if let Some(edge) = this.selected_edge() {
+                            edge.thick = !edge.thick;
+                        }
+                        this.refresh(cx);
+                    })
+                    .selected(is_thick),
+                ),
             );
         }
         if self.advanced && has_node {
@@ -1417,45 +1418,29 @@ impl Render for DiagramCreator {
                     .child(div().w(px(64.)).child(Input::new(input).small()))
             };
             more = more
-                .child(icon_button(
-                    "front",
-                    IconName::BringToFront,
-                    tr!("To front"),
-                    cx,
-                    |this, _, cx| this.move_selected_to(true, cx),
-                ))
-                .child(icon_button(
-                    "back",
-                    IconName::SendToBack,
-                    tr!("To back"),
-                    cx,
-                    |this, _, cx| this.move_selected_to(false, cx),
-                ))
-                .child(place(tr!("Across"), &self.across))
-                .child(place(tr!("Down"), &self.down));
-        }
-        if has_node {
-            selection = selection.child(icon_button(
-                "duplicate",
-                IconName::Copy,
-                tr!("Duplicate"),
-                cx,
-                |this, window, cx| this.duplicate(window, cx),
-            ));
-        }
-        if has_node || has_edge {
-            selection = selection.child(
-                icon_button(
-                    "remove",
-                    IconName::Trash,
-                    tr!("Remove"),
-                    cx,
-                    |this, window, cx| this.remove_selected(window, cx),
+                .child(
+                    group(border)
+                        .child(icon_button(
+                            "front",
+                            IconName::BringToFront,
+                            tr!("To front"),
+                            cx,
+                            |this, _, cx| this.move_selected_to(true, cx),
+                        ))
+                        .child(icon_button(
+                            "back",
+                            IconName::SendToBack,
+                            tr!("To back"),
+                            cx,
+                            |this, _, cx| this.move_selected_to(false, cx),
+                        )),
                 )
-                .danger(),
-            );
+                .child(
+                    group(border)
+                        .child(place(tr!("Across"), &self.across))
+                        .child(place(tr!("Down"), &self.down)),
+                );
         }
-
         let field = |name: &'static str, input: &Entity<InputState>| {
             div()
                 .flex()
@@ -1469,53 +1454,58 @@ impl Render for DiagramCreator {
             .flex()
             .flex_col()
             .gap_2()
+            // The large buttons by themselves, the small ones in groups.
+            .child(div().flex().flex_wrap().gap_1().children(shape_buttons))
             .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap_1()
-                    .children(shape_buttons)
-                    .child(icon_button("add", IconName::SquarePlus, tr!("Add shape"), cx, |this, window, cx| {
-                        this.add_node(None, window, cx)
-                    }))
+                toolbar()
                     .child(
-                        icon_button("undo", IconName::Undo2, tr!("Undo"), cx, |this, window, cx| {
-                            this.undo(false, window, cx)
-                        })
-                        .disabled(self.past.is_empty()),
+                        group(border)
+                            .child(icon_button("add", IconName::SquarePlus, tr!("Add shape"), cx, |this, window, cx| {
+                                this.add_node(None, window, cx)
+                            }))
+                            .child(
+                                icon_button("duplicate", IconName::Copy, tr!("Duplicate"), cx, |this, window, cx| {
+                                    this.duplicate(window, cx)
+                                })
+                                .disabled(!has_node),
+                            )
+                            .child(
+                                icon_button("remove", IconName::Trash, tr!("Remove"), cx, |this, window, cx| {
+                                    this.remove_selected(window, cx)
+                                })
+                                .disabled(!has_node && !has_edge),
+                            ),
                     )
                     .child(
-                        icon_button("redo", IconName::Redo2, tr!("Redo"), cx, |this, window, cx| {
-                            this.undo(true, window, cx)
-                        })
-                        .disabled(self.future.is_empty()),
+                        group(border)
+                            .child(
+                                icon_button("undo", IconName::Undo2, tr!("Undo"), cx, |this, window, cx| {
+                                    this.undo(false, window, cx)
+                                })
+                                .disabled(self.past.is_empty()),
+                            )
+                            .child(
+                                icon_button("redo", IconName::Redo2, tr!("Redo"), cx, |this, window, cx| {
+                                    this.undo(true, window, cx)
+                                })
+                                .disabled(self.future.is_empty()),
+                            ),
                     )
                     .child(
-                        icon_button("arrange", IconName::WandSparkles, tr!("Tidy up"), cx, |this, window, cx| {
-                            this.diagram.arrange();
-                            this.wants_centering = true;
-                            this.show_place(window, cx);
-                            this.refresh(cx);
-                        })
-                        .tooltip(tr!("Puts each shape below the ones that lead to it")),
-                    )
-                    .child(icon_button(
-                        "show-all",
-                        IconName::Scan,
-                        tr!("Show all"),
-                        cx,
-                        |this, _, cx| {
-                            this.wants_centering = true;
-                            cx.notify();
-                        },
-                    ))
-                    .child(
-                        icon_button("advanced", IconName::SlidersHorizontal, tr!("More options"), cx, |this, _, cx| {
-                            this.advanced = !this.advanced;
-                            cx.notify();
-                        })
-                        .selected(self.advanced),
+                        group(border)
+                            .child(
+                                icon_button("arrange", IconName::WandSparkles, tr!("Tidy up"), cx, |this, window, cx| {
+                                    this.diagram.arrange();
+                                    this.wants_centering = true;
+                                    this.show_place(window, cx);
+                                    this.refresh(cx);
+                                })
+                                .tooltip(tr!("Puts each shape below the ones that lead to it")),
+                            )
+                            .child(icon_button("show-all", IconName::Scan, tr!("Show all"), cx, |this, _, cx| {
+                                this.wants_centering = true;
+                                cx.notify();
+                            })),
                     ),
             )
             .child(
@@ -1559,9 +1549,9 @@ impl Render for DiagramCreator {
                                 window.focus(&this.focus, cx);
                             }))
                             .child(Input::new(&self.text).small().disabled(!has_node && !has_edge)),
-                    )
-                    .child(selection),
+                    ),
             )
+            .child(selection)
             .when(self.advanced && (has_node || has_edge), |it| it.child(more))
             .child(field(tr!("Caption"), &self.caption))
             .child(field(tr!("Label"), &self.label))
@@ -1616,6 +1606,15 @@ impl Render for DiagramCreator {
                                 ),
                         )
                     }),
+            )
+            .child(
+                div().child(
+                    icon_button("advanced", IconName::SlidersHorizontal, tr!("More options"), cx, |this, _, cx| {
+                        this.advanced = !this.advanced;
+                        cx.notify();
+                    })
+                    .selected(self.advanced),
+                ),
             )
             .children(self.lost.iter().map(|it| div().text_sm().text_color(warning).child(it.clone())))
             .children(self.problem.clone().map(|it| div().text_sm().text_color(danger).child(it)))

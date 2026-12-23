@@ -37,7 +37,7 @@ use ream_typeset::{pdf::render_pages, typst::Compiler};
 
 use super::{
     Workspace,
-    created::finishing,
+    created::{finishing, group},
     table_creator::{ChangedByHand, creator_language, name_from, relative},
 };
 use crate::preview::to_image;
@@ -724,11 +724,7 @@ impl Render for PlotCreator {
             .flex_col()
             .gap_2()
             .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap_1()
+                group(border)
                     .child(
                         small("add-formula", tr!("Add formula"))
                             .icon(IconName::SquareFunction).on_click(
@@ -739,15 +735,6 @@ impl Render for PlotCreator {
                         small("add-file", tr!("Add data from a file…"))
                             .icon(IconName::FileSpreadsheet)
                             .on_click(cx.listener(|this, _, window, cx| this.add_file(window, cx))),
-                    )
-                    .child(
-                        small("advanced", tr!("More options"))
-                            .icon(IconName::SlidersHorizontal)
-                            .selected(self.advanced)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.advanced = !this.advanced;
-                                this.refresh(cx);
-                            })),
                     ),
             )
             .child(
@@ -869,6 +856,17 @@ impl Render for PlotCreator {
                 "Enter in a formula goes to the next one, or adds one after the last. {insert} inserts.",
                 insert = super::diagram_creator::shortcut("enter")
             )))
+            .child(
+                div().child(
+                    small("advanced", tr!("More options"))
+                        .icon(IconName::SlidersHorizontal)
+                        .selected(self.advanced)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.advanced = !this.advanced;
+                            this.refresh(cx);
+                        })),
+                ),
+            )
             .children(
                 self.lost
                     .iter()

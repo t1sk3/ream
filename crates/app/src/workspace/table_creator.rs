@@ -37,7 +37,11 @@ use ream_creators::{
 };
 use ream_typeset::{pdf::render_pages, typst::Compiler};
 
-use super::{Workspace, rename::ProjectText};
+use super::{
+    Workspace,
+    created::{group, toolbar},
+    rename::ProjectText,
+};
 use crate::{
     chat::changes::{compare, render_changes},
     languages::language_of,
@@ -883,11 +887,10 @@ impl Render for TableCreator {
                 .children(cells.collect::<Vec<_>>())
         });
 
-        let buttons = div()
-            .flex()
-            .flex_wrap()
-            .gap_1()
+        let buttons = toolbar()
             .child(
+                group(border)
+                    .child(
                 icon_button(
                     "add-row",
                     IconName::BetweenHorizontalStart,
@@ -902,13 +905,16 @@ impl Render for TableCreator {
                 )
                 .tooltip(tr!("Below the cell with the caret")),
             )
-            .child(
+                    .child(
                 icon_button("remove-row", IconName::Minus, tr!("Remove row"), rows > 1, cx, |this, _, cx| {
                     this.remove_row(this.caret().0, cx)
                 })
                 .tooltip(tr!("The row with the caret")),
+            ),
             )
             .child(
+                group(border)
+                    .child(
                 icon_button(
                     "add-column",
                     IconName::BetweenVerticalStart,
@@ -923,13 +929,14 @@ impl Render for TableCreator {
                 )
                 .tooltip(tr!("Right of the cell with the caret")),
             )
-            .child(
+                    .child(
                 icon_button("remove-column", IconName::Minus, tr!("Remove column"), columns > 1, cx, |this, _, cx| {
                     this.remove_column(this.caret().1, cx)
                 })
                 .tooltip(tr!("The column with the caret")),
+            ),
             )
-            .child(icon_button(
+            .child(group(border).child(icon_button(
                 "header",
                 IconName::Heading,
                 trn!(self.header_rows, "{n} header row", "{n} header rows"),
@@ -939,8 +946,10 @@ impl Render for TableCreator {
                     let next = (this.header_rows + 1) % 3;
                     this.set_header_rows(next, cx)
                 },
-            ))
-            .child(icon_button(
+            )))
+            .child(
+                group(border)
+                    .child(icon_button(
                 "import",
                 IconName::FileUp,
                 tr!("Import CSV…"),
@@ -948,7 +957,7 @@ impl Render for TableCreator {
                 cx,
                 |this, window, cx| this.import(window, cx),
             ))
-            .when_some(self.linked.as_ref(), |it, linked| {
+                    .when_some(self.linked.as_ref(), |it, linked| {
                 let name = linked
                     .file_name()
                     .map_or(String::new(), |it| it.to_string_lossy().into_owned());
@@ -962,16 +971,9 @@ impl Render for TableCreator {
                         "The cells come from this file and follow it when it changes. Click to type them here instead."
                     )),
                 )
-            })
-            .child(
-                icon_button("advanced", IconName::SlidersHorizontal, tr!("More options"), true, cx, |this, _, cx| {
-                    this.advanced = !this.advanced;
-                    cx.notify();
-                })
-                .selected(self.advanced),
+            }),
             )
-            .when(self.advanced, |it| {
-                it.child(icon_button(
+            .when(self.advanced, |it| it.child(group(border).child(icon_button(
                     "lines",
                     IconName::Grid3x3,
                     match self.lines {
@@ -1003,8 +1005,7 @@ impl Render for TableCreator {
                         },
                     )
                     .selected(self.long),
-                )
-            });
+                )));
 
         let current = self.current_cell();
         let has_cell = current.is_some();
@@ -1032,50 +1033,48 @@ impl Render for TableCreator {
                 .on_click(cx.listener(move |this, _, _, cx| this.colour(Some(color), cx)))
         });
         let swatches: Vec<_> = swatches.collect();
-        let cell_buttons = div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap_1()
+        let cell_buttons = toolbar()
             .child(
                 div()
                     .text_xs()
                     .text_color(muted)
                     .child(tr!("Cell with the caret:")),
             )
-            .child(icon_button(
-                "merge-right",
-                IconName::TableCellsMerge,
-                tr!("Merge right"),
-                can_merge_right,
-                cx,
-                |this, _, cx| this.merge(0, 1, cx),
-            ))
-            .child(icon_button(
-                "merge-down",
-                IconName::TableCellsMerge,
-                tr!("Merge down"),
-                can_merge_down,
-                cx,
-                |this, _, cx| this.merge(1, 0, cx),
-            ))
-            .child(icon_button(
-                "split",
-                IconName::TableCellsSplit,
-                tr!("Split"),
-                is_merged,
-                cx,
-                |this, _, cx| this.split(cx),
-            ))
-            .children(swatches)
-            .child(icon_button(
+            .child(
+                group(border)
+                    .child(icon_button(
+                        "merge-right",
+                        IconName::TableCellsMerge,
+                        tr!("Merge right"),
+                        can_merge_right,
+                        cx,
+                        |this, _, cx| this.merge(0, 1, cx),
+                    ))
+                    .child(icon_button(
+                        "merge-down",
+                        IconName::TableCellsMerge,
+                        tr!("Merge down"),
+                        can_merge_down,
+                        cx,
+                        |this, _, cx| this.merge(1, 0, cx),
+                    ))
+                    .child(icon_button(
+                        "split",
+                        IconName::TableCellsSplit,
+                        tr!("Split"),
+                        is_merged,
+                        cx,
+                        |this, _, cx| this.split(cx),
+                    )),
+            )
+            .child(group(border).children(swatches).child(icon_button(
                 "no-fill",
                 IconName::Eraser,
                 tr!("No colour"),
                 has_cell,
                 cx,
                 |this, _, cx| this.colour(None, cx),
-            ));
+            )));
 
         let field = |name: &'static str, input: &Entity<InputState>| {
             div()
@@ -1205,6 +1204,11 @@ impl Render for TableCreator {
                     .iter()
                     .map(|it| div().text_sm().text_color(warning).child(it.clone())),
             )
+            .child(div().child(icon_button("advanced", IconName::SlidersHorizontal, tr!("More options"), true, cx, |this, _, cx| {
+                    this.advanced = !this.advanced;
+                    cx.notify();
+                })
+                .selected(self.advanced)))
             .children(
                 self.problem
                     .clone()
@@ -1311,41 +1315,6 @@ impl Workspace {
     }
 
     /// Opens what the line at the caret includes in its creator.
-    pub(super) fn edit_included(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(document) = self.active_document() else {
-            return;
-        };
-        let document = document.read(cx);
-        let Some(path) = document.path().map(Path::to_path_buf) else {
-            return;
-        };
-        let text = document.text(cx);
-        let (one, _) = document.editor.read(cx).selection(cx);
-        let start = text[..one].rfind('\n').map_or(0, |it| it + 1);
-        let end = text[one..].find('\n').map_or(text.len(), |it| one + it);
-        let Some(included) = ream_creators::included(&text[start..end]) else {
-            return;
-        };
-        let file = match creator_language(&path) {
-            Some(Language::Latex) => {
-                let main = self
-                    .main_file_of(document, cx)
-                    .unwrap_or_else(|| path.clone());
-                let file = main.parent().unwrap_or(&main).join(included);
-                if file.extension().is_some() {
-                    file
-                } else {
-                    file.with_extension("tex")
-                }
-            }
-            _ => match included.strip_prefix('/') {
-                Some(inside) => self.folder.clone().unwrap_or_default().join(inside),
-                None => path.parent().unwrap_or(&path).join(included),
-            },
-        };
-        self.edit_created(file, window, cx);
-    }
-
     /// Opens a created file again in its creator.
     pub(super) fn edit_created(
         &mut self,

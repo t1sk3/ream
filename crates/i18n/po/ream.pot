@@ -1739,11 +1739,11 @@ msgid "Down"
 msgstr ""
 
 #: crates/app/src/workspace/diagram_creator.rs
-msgid "Duplicate"
+msgid "Add shape"
 msgstr ""
 
 #: crates/app/src/workspace/diagram_creator.rs
-msgid "Add shape"
+msgid "Duplicate"
 msgstr ""
 
 #: crates/app/src/workspace/diagram_creator.rs
@@ -1756,10 +1756,6 @@ msgstr ""
 
 #: crates/app/src/workspace/diagram_creator.rs
 msgid "Show all"
-msgstr ""
-
-#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
-msgid "More options"
 msgstr ""
 
 #: crates/app/src/workspace/diagram_creator.rs
@@ -1795,12 +1791,24 @@ msgstr ""
 msgid "cm down"
 msgstr ""
 
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
+msgid "More options"
+msgstr ""
+
 #: crates/app/src/workspace/diagram_creator.rs
 msgid "Diagrams can only go into LaTeX and Typst documents"
 msgstr ""
 
 #: crates/app/src/workspace/diagram_creator.rs
 msgid "Diagram"
+msgstr ""
+
+#: crates/app/src/workspace/editable.rs
+msgid "Edit equation…"
+msgstr ""
+
+#: crates/app/src/workspace/editable.rs
+msgid "Nothing here was made with one of Ream's creators"
 msgstr ""
 
 #: crates/app/src/workspace/equation_creator.rs
