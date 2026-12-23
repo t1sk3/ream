@@ -3,6 +3,7 @@
 use std::{
     collections::HashMap,
     fs,
+    ops::Range,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -16,7 +17,7 @@ use gpui_kit::{
 };
 use ream_language::{
     prose::{Count, Word, words},
-    spelling::{Stated, stated},
+    spelling::{Stated, other_languages, stated},
     structure::{Heading, outline},
 };
 use ream_typeset::Place;
@@ -159,24 +160,43 @@ impl Workspace {
                 let work = async move { read(main, &file, language, &open) };
                 let report = cx.background_spawn(work).await;
                 let words = report.words.clone();
+                let others = other_languages(&text, language);
                 let checks = this.update(cx, |this, cx| {
                     this.show(report, cx);
                     let Some(language) = spelling::language_of(this.stated, cx) else {
-                        return (None, None);
+                        return (None, None, None, Vec::new());
                     };
                     let settings = cx.global::<Settings>();
                     let (spelling, grammar) = (!settings.no_spelling, !settings.no_grammar);
+                    // The user chose it, for all languages.
+                    let elsewhere = settings.languagetool.trim().to_string();
+                    let elsewhere =
+                        (grammar && !elsewhere.is_empty()).then_some((elsewhere, language.code));
                     Spelling::shared(cx).update(cx, |it, cx| {
-                        let dictionary = spelling.then(|| it.dictionary(language, cx));
-                        let checker = match dictionary {
-                            Some(Dictionary::Ready(checker)) => Some(checker),
-                            // We come back once it is there.
-                            _ => None,
-                        };
-                        (checker, grammar.then(|| it.grammar(language)).flatten())
+                        let mut ready =
+                            |language| match spelling.then(|| it.dictionary(language, cx)) {
+                                Some(Dictionary::Ready(checker)) => Some(checker),
+                                // We come back once it is there.
+                                _ => None,
+                            };
+                        let checker = ready(language);
+                        // Words in parts in another language go to its
+                        // dictionary, or are left alone without one.
+                        let others: Vec<_> = others
+                            .into_iter()
+                            .filter(|it| it.language != Some(language))
+                            .map(|it| (it.range, it.language.and_then(&mut ready)))
+                            .collect();
+                        let grammar = grammar && elsewhere.is_none();
+                        (
+                            checker,
+                            grammar.then(|| it.grammar(language)).flatten(),
+                            elsewhere,
+                            others,
+                        )
                     })
                 });
-                let Ok((checker, grammar)) = checks else {
+                let Ok((checker, grammar, elsewhere, others)) = checks else {
                     return;
                 };
                 let (own, accepted) = cx.update(|cx| {
@@ -185,11 +205,43 @@ impl Workspace {
                 });
                 let checked = text.clone();
                 let findings = cx.background_spawn(async move {
+                    let part_of = |range: &Range<usize>| {
+                        others
+                            .iter()
+                            .position(|(it, _)| it.start <= range.start && range.end <= it.end)
+                    };
+                    let (main_words, other_words): (Vec<_>, Vec<_>) = words
+                        .into_iter()
+                        .partition(|it| part_of(&it.range).is_none());
                     let wrong = checker.as_ref();
-                    let wrong = wrong.map(|it| it.mistakes(&checked, &words, &own));
+                    let mut wrong = wrong.map(|it| it.mistakes(&checked, &main_words, &own));
+                    for (index, (_, checker)) in others.iter().enumerate() {
+                        let Some(checker) = checker else { continue };
+                        let here = other_words
+                            .iter()
+                            .filter(|it| part_of(&it.range) == Some(index));
+                        let here: Vec<_> = here.cloned().collect();
+                        let found = checker.mistakes(&checked, &here, &own);
+                        wrong.get_or_insert_default().extend(found);
+                    }
+                    if let Some(wrong) = &mut wrong {
+                        wrong.sort_by_key(|it| it.start);
+                    }
                     let advice = grammar.map(|it| it.check(&checked, language));
+                    let advice = match elsewhere {
+                        Some((address, code)) => Some(spelling::check_elsewhere(
+                            &address, code, &checked, language,
+                        )),
+                        None => advice,
+                    };
                     let mut advice = advice.unwrap_or_default();
-                    advice.retain(|it| !accepted.contains(&it.context));
+                    // It knows only the language of the document.
+                    let is_other = |range: &Range<usize>| {
+                        others
+                            .iter()
+                            .any(|(it, _)| it.start < range.end && range.start < it.end)
+                    };
+                    advice.retain(|it| !accepted.contains(&it.context) && !is_other(&it.range));
                     Findings {
                         words: wrong.unwrap_or_default(),
                         advice,

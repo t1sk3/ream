@@ -46,6 +46,11 @@ pub struct LanguageFeatures {
 pub struct Offered(Rc<RefCell<Vec<Snippet>>>);
 
 impl Offered {
+    #[cfg(test)]
+    pub fn offer(&self, snippet: Snippet) {
+        self.0.borrow_mut().push(snippet);
+    }
+
     pub fn take(&self, text: &str) -> Option<Snippet> {
         let mut offered = self.0.borrow_mut();
         let index = offered.iter().position(|it| it.text == text)?;

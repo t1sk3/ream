@@ -330,3 +330,27 @@ fn vim_keys_edit_the_text(cx: &mut TestAppContext) {
     cx.simulate_input(session.window.into(), "x");
     assert_eq!(state(cx).0, "xone new \nnew ");
 }
+
+#[gpui_kit::test]
+fn chosen_suggestions_bring_their_other_changes(cx: &mut TestAppContext) {
+    let mut session = Session::start("x\n\nend", cx);
+    let offered = session
+        .editor
+        .read_with(cx, |editor, _| editor.offered.clone());
+    offered.offer(ream_language::Snippet {
+        text: "\\alpha".into(),
+        stops: Vec::new(),
+        // One before the suggestion and one after, in the text as it was.
+        edits: vec![(0..0, "P\n".into()), (3..3, "E".into())],
+    });
+    session.caret(2, cx);
+    // As a chosen suggestion goes in: at once.
+    session.with_window(cx, |editor, window, cx| {
+        let state = editor.read(cx).state.clone();
+        state.update(cx, |state, cx| {
+            state.replace_text_in_range(None, "\\alpha", window, cx);
+        });
+    });
+    session.expect("P\nx\n\\alpha\nEend", cx);
+    assert_eq!(session.selection(cx), 10..10);
+}

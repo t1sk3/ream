@@ -674,7 +674,7 @@ impl SharedEditor {
                 after.slice(edit.start_byte..edit.new_end_byte).to_string(),
             );
             let snippet = self.offered.take(&edit.new_text);
-            taken = snippet.map(|it| (edit.range.start, it));
+            taken = snippet.map(|it| (edit.range.clone(), it));
             if let Err(error) = self.record(edit) {
                 // Only possible if the editor and the document disagree.
                 eprintln!("ream: lost an edit: {error:#}");
@@ -688,8 +688,8 @@ impl SharedEditor {
         self.color_bibliography(cx);
         cx.emit(Changed);
         cx.notify();
-        if let Some((start, snippet)) = taken {
-            self.fill_in(start, &snippet, window, cx);
+        if let Some((range, snippet)) = taken {
+            self.fill_in(range, &snippet, window, cx);
         }
     }
 
@@ -742,18 +742,49 @@ impl SharedEditor {
         self.state.update(cx, |state, cx| state.focus(window, cx));
         cx.defer_in(window, move |this, window, cx| {
             // Once the editor has reported the new text.
-            this.fill_in(range.start, &snippet, window, cx);
+            this.fill_in(range, &snippet, window, cx);
         });
     }
 
-    /// Goes to the first place of a suggestion that was just taken.
+    /// Goes to the first place of a suggestion that just replaced `range`,
+    /// and makes the changes that come with it.
     fn fill_in(
         &mut self,
-        start: usize,
+        range: Range<usize>,
         snippet: &Snippet,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let mut start = range.start;
+        if !snippet.edits.is_empty() && !self.read_only {
+            let mut edits = snippet.edits.clone();
+            edits.sort_by_key(|(it, _)| std::cmp::Reverse(it.start));
+            let grown = snippet.text.len() as isize - range.len() as isize;
+            let text = self.doc.text();
+            self.state.update(cx, |state, cx| {
+                // From the back, so that the places of the others stay right.
+                for (place, new_text) in edits {
+                    let place = if place.start >= range.end {
+                        place.start.saturating_add_signed(grown)
+                            ..place.end.saturating_add_signed(grown)
+                    } else {
+                        place
+                    };
+                    if place.end > text.len()
+                        || !text.is_char_boundary(place.start)
+                        || !text.is_char_boundary(place.end)
+                    {
+                        continue;
+                    }
+                    if place.end <= start {
+                        start = start - place.len() + new_text.len();
+                    }
+                    apply_edit(state, &TextEdit::new(place, new_text), window, cx);
+                }
+                let caret = start + snippet.text.len();
+                state.set_selected_range(caret..caret, cx);
+            });
+        }
         let is_block = snippet.text.contains('\n');
         if let Some(places) = self.stops.start(start, &snippet.stops, is_block) {
             self.go_to_places(places, window, cx);

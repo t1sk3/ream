@@ -1003,6 +1003,11 @@ impl Workspace {
         self.reload_viewers(cx);
         self.refresh_outline(cx);
         self.refresh_git(cx);
+        self.scan_tree(cx);
+    }
+
+    /// Lists the files again, and finds the main files.
+    fn scan_tree(&mut self, cx: &mut Context<Self>) {
         let Some(folder) = self.folder.clone() else {
             return;
         };
@@ -1880,17 +1885,40 @@ impl Workspace {
                         .when(is_main, |row| row.child(Icon::new(IconName::Star).xsmall())),
                 );
             let this = this.clone();
+            // Files and folders go elsewhere in the tree by dragging them.
+            let item = item.on_drag(DraggedFile(path.clone()), |file, _, _, cx| {
+                cx.new(|_| file.clone())
+            });
             if entry.is_folder() {
+                let (moving, target) = (this.clone(), path.clone());
                 return item
                     .drag_over::<ExternalPaths>(|style, _, _, cx| style.bg(cx.theme().accent))
+                    .drag_over::<DraggedFile>(|style, _, _, cx| style.bg(cx.theme().accent))
                     .on_drop(move |files: &ExternalPaths, _, cx| {
                         cx.stop_propagation();
                         this.update(cx, |this, cx| this.copy_files(files, path.clone(), cx))
                             .ok();
+                    })
+                    .on_drop(move |file: &DraggedFile, window, cx| {
+                        cx.stop_propagation();
+                        moving
+                            .update(cx, |this, cx| {
+                                this.move_into_folder(&file.0, &target, window, cx)
+                            })
+                            .ok();
                     });
             }
-            let item = item.on_drag(DraggedFile(path.clone()), |file, _, _, cx| {
-                cx.new(|_| file.clone())
+            // Next to this file.
+            let (moving, target) = (this.clone(), path.parent().map(Path::to_path_buf));
+            let item = item.on_drop(move |file: &DraggedFile, window, cx| {
+                cx.stop_propagation();
+                if let Some(target) = &target {
+                    moving
+                        .update(cx, |this, cx| {
+                            this.move_into_folder(&file.0, target, window, cx)
+                        })
+                        .ok();
+                }
             });
             item.on_click(move |_, window, cx| {
                 this.update(cx, |this, cx| {
@@ -2569,6 +2597,14 @@ impl Render for Workspace {
                 .on_drop(cx.listener(move |this, files: &ExternalPaths, _, cx| {
                     cx.stop_propagation();
                     this.copy_files(files, target.clone(), cx);
+                }))
+                // To the top of the project.
+                .drag_over::<DraggedFile>(|style, _, _, cx| style.bg(cx.theme().muted))
+                .on_drop(cx.listener(move |this, file: &DraggedFile, window, cx| {
+                    cx.stop_propagation();
+                    if let Some(folder) = this.folder.clone() {
+                        this.move_into_folder(&file.0, &folder, window, cx);
+                    }
                 }))
                 .size_full()
                 .flex()

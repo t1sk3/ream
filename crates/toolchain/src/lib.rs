@@ -8,6 +8,7 @@ pub mod dictionaries;
 mod downloads;
 pub mod fonts;
 pub mod git;
+pub mod languagetool;
 mod texlive;
 pub mod updates;
 mod versions;

@@ -437,18 +437,34 @@ fn prepare(items: Vec<CompletionItem>, text: &str, offset: usize) -> Vec<Complet
             let typed = text.get(range.start..offset)?;
             let name = item.filter_text.as_deref().unwrap_or(&item.label);
             let rank = text::rank(typed, name)?;
-            let new_text = if item.insert_text_format == Some(InsertTextFormat::SNIPPET) {
+            // The editor would drop them; they come along with the snippet.
+            let edits: Vec<_> = item
+                .additional_text_edits
+                .take()
+                .unwrap_or_default()
+                .into_iter()
+                .map(|edit| {
+                    let start = text::from_server(text, edit.range.start);
+                    let end = text::from_server(text, edit.range.end);
+                    (start..end.max(start), edit.new_text)
+                })
+                .filter(|(it, _)| it.end <= range.start || it.start >= range.end)
+                .collect();
+            let mut snippet = if item.insert_text_format == Some(InsertTextFormat::SNIPPET) {
                 item.insert_text_format = Some(InsertTextFormat::PLAIN_TEXT);
                 let line =
                     &text[text[..range.start].rfind('\n').map_or(0, |it| it + 1)..range.start];
                 let indent = &line[..line.len() - line.trim_start().len()];
-                let snippet = Snippet::parse_indented(&new_text, indent);
-                snippet.attach(&mut item);
-                snippet.text
+                Snippet::parse_indented(&new_text, indent)
             } else {
-                item.data = None;
-                new_text
+                Snippet {
+                    text: new_text,
+                    ..Snippet::default()
+                }
             };
+            snippet.edits = edits;
+            snippet.attach(&mut item);
+            let new_text = snippet.text;
             item.text_edit = Some(CompletionTextEdit::Edit(TextEdit {
                 range: Range::new(
                     text::to_editor(text, range.start),
@@ -554,6 +570,29 @@ mod tests {
             edits,
             [("section{}".into(), start), ("subsection".into(), start)]
         );
+    }
+
+    #[test]
+    fn other_changes_of_a_suggestion_come_along() {
+        let text = "#import \"a\"\nfo";
+        let edit = |line, from, to, new: &str| {
+            json!({ "range": { "start": { "line": line, "character": from },
+                "end": { "line": line, "character": to } }, "newText": new })
+        };
+        let item = json!({ "label": "foo", "additionalTextEdits": [
+            edit(0, 0, 0, "#import \"foo\"\n"),
+            // Overlaps the suggestion itself, so it cannot be right.
+            edit(1, 1, 2, "x"),
+        ] });
+        let items = prepare(
+            vec![serde_json::from_value(item).unwrap()],
+            text,
+            text.len(),
+        );
+        let snippet = Snippet::of(&items[0]).unwrap();
+        assert_eq!(snippet.text, "foo");
+        assert_eq!(snippet.edits, [(0..0, "#import \"foo\"\n".to_string())]);
+        assert!(items[0].additional_text_edits.is_none());
     }
 
     #[test]

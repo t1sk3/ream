@@ -91,9 +91,9 @@ Settings are under *File → Settings…*, or Ctrl+, (*Ream → Settings…* on 
 
 "New from Template…" in the File menu starts a paper, thesis, presentation or letter in LaTeX or Typst, or any template from Typst Universe, in a folder of its own.
 
-"Versions with Git" in the View menu shows what changed since the last commit, and commits, pushes and pulls. It uses the Git that is installed, with your keys and settings. The File menu also exports the pages as PNG or SVG, and prints the document: choose the printer, the number of copies, which pages and whether to use both sides of the paper. On Linux and macOS this goes through CUPS, which both have; printers are set up in the settings of the system. On Windows, the document goes to the program that prints PDF files there, or opens in your PDF reader to print it from there.
+"Versions with Git" in the View menu shows what changed since the last commit, also in documents that are not saved yet, and commits, pushes and pulls. It uses the Git that is installed, with your keys and settings. "History" lists the latest commits: "Uncommit" takes away the newest one while it is not pushed, and keeps its changes in the files; "Revert" makes a new commit that takes an older or pushed one back. The branch button lists the branches, switches to one, and starts a new one from where you are. The File menu also exports the pages as PNG or SVG, and prints the document: choose the printer, the number of copies, which pages and whether to use both sides of the paper. On Linux and macOS this goes through CUPS, which both have; printers are set up in the settings of the system. On Windows, the document goes to the program that prints PDF files there, or opens in your PDF reader to print it from there.
 
-The menu bar holds all commands. Settings are in its View and File menus, such as following the system theme and saving automatically. Spelling is checked in the language that the document states, with `#set text(lang: "nl")` in Typst or babel and polyglossia in LaTeX. Ream offers to download the dictionary; "Spelling and Grammar…" in the Tools menu has all languages and sets the one for documents that state none. Right-click a marked word for suggestions. In English, the grammar is checked too, on your own computer; point at a green line to read what may be wrong. The status bar counts the words, without formulas, code and comments.
+The menu bar holds all commands. Settings are in its View and File menus, such as following the system theme and saving automatically. Spelling is checked in the language that the document states, with `#set text(lang: "nl")` in Typst or babel and polyglossia in LaTeX. Ream offers to download the dictionary; "Spelling and Grammar…" in the Tools menu has all languages and sets the one for documents that state none. Parts in another language are checked in that one, if its dictionary is there: `\foreignlanguage{german}{…}`, `\begin{otherlanguage}{german}`, `\selectlanguage` and polyglossia's `\textgerman{…}` in LaTeX, and `#text(lang: "de")[…]` or a later `#set text(lang: "de")` in Typst. Right-click a marked word for suggestions. In English, the grammar is checked too, on your own computer; point at a green line to read what may be wrong. For other languages, Ream can use [LanguageTool](https://languagetool.org/dev): start its server on your computer, or its Docker image, and choose "Find it on this computer" in "Spelling and Grammar…". You can also give the address of another LanguageTool server; your text then goes there, so choose only one you trust. Ream never sends your text anywhere without that. The status bar counts the words, without formulas, code and comments.
 
 "Vim keys" in the settings, under Writing, edits the text as in Vim. Normal mode takes Ctrl+D, U, F, B and R for itself; in insert mode all shortcuts work as usual. `"+y` and `"+p` use the clipboard. Macros, marks and block selection are missing.
 
@@ -101,11 +101,11 @@ Everything works without a mouse: F6 goes around the parts of the window, Tab to
 
 "Citation from Zotero…" in the Insert menu needs a running Zotero with "Allow other applications on this computer to communicate with Zotero" turned on, in its settings under Advanced. The source is copied into the project's bibliography, so others do not need Zotero.
 
-The outline below the files shows the headings of the whole document.
+The outline below the files shows the headings of the whole document. In LaTeX, commands that the document defines itself count too: after `\newcommand{\mysection}[1]{\section{#1}\label{sec:#1}}`, `\mysection{Results}` is a heading with the label `sec:Results`, and after `\newcommand{\secref}[1]{Section~\ref{sec:#1}}`, `\secref{` suggests the labels that start with `sec:`. Renaming such a label (F2) changes these places as well.
 
 Parts of a document, such as chapters, show the preview of the main file that includes them, with `\include` or `\input` in LaTeX and `#include` in Typst. If Ream picks the wrong one, right-click the main file in the file tree and choose "Main file"; `% !TEX root = ../thesis.tex` at the top of a LaTeX part works too.
 
-The buttons above the file tree create files and folders; right-click an entry to rename it or move it to the trash.
+The buttons above the file tree create files and folders; right-click an entry to rename it or move it to the trash. Drag a file or folder onto another folder, or onto a file in it, to move it there; onto the empty space below the list, it moves to the top of the project. Open documents go along. The tree follows what other programs do in the folder as it happens, such as the PDF that a build makes, and the Git panel follows commits and branches made in a terminal.
 
 Settings are in `ream/settings.json` in your configuration folder (`~/.config` on Linux).
 
@@ -164,7 +164,7 @@ podman exec ream-node ream-node code
 
 ### Typst packages and fonts
 
-"Typst Packages…" in the Tools menu searches [Typst Universe](https://typst.app/universe) and imports a package into the open document. The list is kept for a day, and packages that were used once also work without the internet.
+"Typst Packages…" in the Tools menu searches [Typst Universe](https://typst.app/universe) and imports a package into the open document. The list is kept for a day, and packages that were used once also work without the internet. "On this computer" lists the packages that were downloaded, with the room each takes, and removes those you no longer need; Typst downloads one again when a document imports it.
 
 "Fonts…" lists the fonts that Typst documents can use. Font files in a folder named `fonts` in your project are used without installing them, also by the people you work with. This also works in LaTeX documents built with XeLaTeX or LuaLaTeX, where `\setmainfont{MyFont.otf}` works on every system. By their name, XeLaTeX finds them only on Linux.
 
@@ -182,7 +182,7 @@ An agent is a program that runs with your rights. Changes it makes through Ream 
 
 Above the input, a chip names the file you have open and the line of the caret, or the lines you selected. Each message tells the agent about it, with the selected text, so "explain this" or "fix this paragraph" needs no file name. The × on the chip leaves the file out until you open another one. Drag files onto the chat, from the file list or from outside Ream, to send them along with the next message too. Or type `@` and a few letters of a file name in the input: choose a project file from the list with the arrow keys and Enter, or click it, and it goes along the same way. Escape closes the list and keeps the `@` as you typed it. Pictures (PNG, JPEG, GIF, WebP, up to 5 MB) are shown to agents that can look at them; other agents get the file to read.
 
-Tick "Accept edits" below the input to let agents change ordinary project files without asking. Ream remembers this per project. Commands, hidden files such as those in `.git`, and files outside of the project still ask.
+Tick "Accept edits" below the input to let agents change ordinary project files without asking. Ream remembers this per project. Commands, hidden files such as those in `.git`, and files outside of the project still ask. Each such edit gets a note in the chat with "Undo", which takes it back also when the file is not open, unless the file changed since.
 
 The plus button above the chat starts another conversation beside the current one, and the robot button one with a different agent. They can work at the same time. The clock button lists earlier conversations about the project, if the agent keeps them.
 

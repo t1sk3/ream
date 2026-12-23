@@ -134,6 +134,49 @@ impl Workspace {
         Ok(())
     }
 
+    /// Moves a file or folder that was dragged in the tree into `folder`.
+    pub(super) fn move_into_folder(
+        &mut self,
+        path: &Path,
+        folder: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if path.parent() == Some(folder) || path == folder {
+            return;
+        }
+        let result = if self.is_viewer(cx) {
+            Err(io::Error::other(tr!("you can only view this project")))
+        } else {
+            manage::move_into(folder, path)
+        };
+        match result {
+            Ok(new) => {
+                if let Some(open) = &self.session {
+                    open.session
+                        .update(cx, |session, _| session.moved(path, &new));
+                }
+                self.follow_rename(path, &new, window, cx);
+                self.status = tr!(
+                    "Moved {name} to {folder}",
+                    name = name_of(path),
+                    folder = name_of(folder)
+                )
+                .into();
+            }
+            Err(error) => {
+                self.status = tr!(
+                    "Cannot move {name} there: {error}",
+                    name = name_of(path),
+                    error = crate::problem::explain(&error)
+                )
+                .into();
+            }
+        }
+        self.scan_folder(cx);
+        cx.notify();
+    }
+
     /// Open documents and the chosen main file keep working after a rename of
     /// themselves or of a folder above them.
     pub(super) fn follow_rename(

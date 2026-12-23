@@ -12,6 +12,10 @@ pub struct Snippet {
     /// The places to visit, in order and in bytes of the text. One that is
     /// written several times has several ranges, to be filled in together.
     pub stops: Vec<Vec<Range<usize>>>,
+    /// Changes elsewhere that come along, such as an import at the top: in
+    /// bytes of the text before the suggestion went in.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub edits: Vec<(Range<usize>, String)>,
 }
 
 impl Snippet {
@@ -87,7 +91,11 @@ impl Snippet {
             // The caret goes there anyway.
             stops.clear();
         }
-        Self { text, stops }
+        Self {
+            text,
+            stops,
+            edits: Vec::new(),
+        }
     }
 
     /// For code that starts in a line which is indented like this.
@@ -98,8 +106,8 @@ impl Snippet {
 
     /// Hides the places in a suggestion, which itself only has the text.
     pub(crate) fn attach(&self, item: &mut CompletionItem) {
-        item.data = match self.stops[..] {
-            [] => None,
+        item.data = match (&self.stops[..], &self.edits[..]) {
+            ([], []) => None,
             _ => serde_json::to_value(self).ok(),
         };
     }

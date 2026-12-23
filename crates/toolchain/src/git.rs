@@ -48,6 +48,17 @@ pub struct Status {
     pub changes: Vec<Change>,
 }
 
+/// A version that was committed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Commit {
+    pub id: String,
+    /// The first line of its message.
+    pub summary: String,
+    pub author: String,
+    /// In seconds since 1970.
+    pub time: i64,
+}
+
 /// The versions of the folder of a project.
 #[derive(Debug, Clone)]
 pub struct Git {
@@ -272,6 +283,100 @@ impl Git {
         self.run(&arguments, b"").map(|_| ())
     }
 
+    /// The newest commits of the branch in use, the newest first.
+    pub fn history(&self, limit: usize) -> Result<Vec<Commit>> {
+        let count = format!("--max-count={limit}");
+        let format = "--format=%H%x1f%s%x1f%an%x1f%at%x1e";
+        let output = self.try_run(&["log", &count, format, "--no-color"], b"")?;
+        if !output.status.success() {
+            // Before the first commit.
+            return Ok(Vec::new());
+        }
+        let text = String::from_utf8_lossy(&output.stdout);
+        let commits = text.split('\x1e').filter_map(|it| {
+            let mut parts = it.trim_start_matches(['\n', '\r']).split('\x1f');
+            let (id, summary, author, time) =
+                (parts.next()?, parts.next()?, parts.next()?, parts.next()?);
+            (!id.is_empty()).then(|| Commit {
+                id: id.to_string(),
+                summary: summary.to_string(),
+                author: author.to_string(),
+                time: time.trim().parse().unwrap_or_default(),
+            })
+        });
+        Ok(commits.collect())
+    }
+
+    /// The branches here, by name.
+    pub fn branches(&self) -> Result<Vec<String>> {
+        let branches = self.run(
+            &["for-each-ref", "--format=%(refname:short)", "refs/heads"],
+            b"",
+        )?;
+        Ok(branches.lines().map(str::to_string).collect())
+    }
+
+    fn check_branch(&self, name: &str) -> Result<()> {
+        let name = name.trim();
+        ensure!(!name.is_empty(), tr!("Give the branch a name"));
+        let fits = self.try_run(&["check-ref-format", "--branch", name], b"")?;
+        ensure!(
+            fits.status.success() && !name.starts_with('-'),
+            tr!("{name} cannot be the name of a branch", name = name)
+        );
+        Ok(())
+    }
+
+    /// Goes to another branch. Changes that are not committed come along,
+    /// unless they clash with that branch: then Git refuses.
+    pub fn switch(&self, branch: &str) -> Result<()> {
+        self.check_branch(branch)?;
+        self.run(&["switch", "--no-guess", branch.trim()], b"")
+            .map(|_| ())
+    }
+
+    /// Starts a branch here and goes to it.
+    pub fn new_branch(&self, name: &str) -> Result<()> {
+        self.check_branch(name)?;
+        self.run(&["switch", "--create", name.trim()], b"")
+            .map(|_| ())
+    }
+
+    /// Whether the newest commit is only here, so that it can still go.
+    pub fn can_uncommit(status: &Status) -> bool {
+        status.has_commits && (status.upstream.is_none() || status.ahead > 0)
+    }
+
+    /// Takes a commit back. The newest one, if it was not pushed, simply
+    /// goes, and its changes stay in the files, to be committed again.
+    /// Otherwise a new commit undoes what it did, as others may have it.
+    pub fn undo(&self, commit: &Commit, status: &Status) -> Result<()> {
+        let head = self.run(&["rev-parse", "HEAD"], b"")?;
+        if head.trim() == commit.id && Self::can_uncommit(status) {
+            let has_parent = self.try_run(&["rev-parse", "--verify", "--quiet", "HEAD~1"], b"")?;
+            return if has_parent.status.success() {
+                self.run(&["reset", "--soft", "--quiet", "HEAD~1"], b"")
+                    .map(|_| ())
+            } else {
+                // The first commit: the branch starts again.
+                self.run(&["update-ref", "-d", "HEAD"], b"").map(|_| ())
+            };
+        }
+        let output = self.try_run(&["revert", "--no-edit", &commit.id], b"")?;
+        if !output.status.success() {
+            // Never leave the files half way.
+            self.try_run(&["revert", "--abort"], b"").ok();
+            bail!(
+                "{}",
+                tr!(
+                    "Later changes build on this commit, so it cannot be undone by itself: {problem}",
+                    problem = problem(&output)
+                )
+            );
+        }
+        Ok(())
+    }
+
     /// Gets what others pushed and puts it together with what is here.
     pub fn pull(&self) -> Result<()> {
         let arguments = ["pull", "--quiet", "--no-rebase", "--no-edit"];
@@ -457,6 +562,64 @@ mod tests {
         );
         commit_all(&git, "Change").unwrap();
         assert!(kinds(&git).is_empty());
+    }
+
+    #[test]
+    fn undoes_commits_and_switches_branches() {
+        let folder = tempfile::tempdir().unwrap();
+        let git = project(folder.path(), "a");
+        let write = |text: &str| fs::write(git.folder.join("a.tex"), text).unwrap();
+        let read = || fs::read_to_string(git.folder.join("a.tex")).unwrap();
+        let status = || git.status().unwrap().unwrap();
+        git.init().unwrap();
+        git.set_user("Ada", "ada@example.com").unwrap();
+        assert_eq!(git.history(10).unwrap(), []);
+        write("one\n");
+        commit_all(&git, "One").unwrap();
+        write("two\n");
+        commit_all(&git, "Two: with a line\n\nand more").unwrap();
+        let history = git.history(10).unwrap();
+        let summaries: Vec<_> = history.iter().map(|it| it.summary.as_str()).collect();
+        assert_eq!(summaries, ["Two: with a line", "One"]);
+        assert_eq!(history[0].author, "Ada");
+        assert!(history[0].time > 1_700_000_000);
+
+        // Not pushed: it goes, and the change stays.
+        git.undo(&history[0], &status()).unwrap();
+        assert_eq!(read(), "two\n");
+        assert_eq!(kinds(&git), [("a.tex".to_string(), Kind::Changed)]);
+        commit_all(&git, "Two").unwrap();
+        // An older one is taken back by a new commit.
+        write("three\n");
+        commit_all(&git, "Three").unwrap();
+        let history = git.history(10).unwrap();
+        assert!(
+            git.undo(&history[1], &status()).is_err(),
+            "three builds on two"
+        );
+        assert_eq!(read(), "three\n");
+        assert!(kinds(&git).is_empty());
+
+        git.new_branch("idea").unwrap();
+        assert!(git.new_branch("no good").is_err());
+        assert!(git.switch("-f").is_err());
+        assert_eq!(status().branch.as_deref(), Some("idea"));
+        write("idea\n");
+        commit_all(&git, "Idea").unwrap();
+        git.switch("main").unwrap();
+        assert_eq!(read(), "three\n");
+        assert_eq!(git.branches().unwrap(), ["idea", "main"]);
+        // The very first commit can go too.
+        let fresh = project(folder.path(), "b");
+        fresh.init().unwrap();
+        fs::write(fresh.folder.join("x.tex"), "x\n").unwrap();
+        commit_all(&fresh, "First").unwrap();
+        let first = fresh.history(1).unwrap();
+        fresh
+            .undo(&first[0], &fresh.status().unwrap().unwrap())
+            .unwrap();
+        assert_eq!(fresh.history(1).unwrap(), []);
+        assert_eq!(kinds(&fresh), [("x.tex".to_string(), Kind::New)]);
     }
 
     #[test]

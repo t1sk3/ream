@@ -51,6 +51,17 @@ pub(super) struct Changes {
     pub paths: Vec<PathBuf>,
     /// Files came or went, so the files list changes.
     pub came_or_went: bool,
+    /// Only files that are no sources came or went, such as what a build
+    /// makes: the list changes, and nothing else.
+    pub others_came_or_went: bool,
+    /// Commits or branches changed, perhaps in a terminal.
+    pub versions: bool,
+}
+
+impl Changes {
+    pub(super) fn is_empty(&self) -> bool {
+        self.paths.is_empty() && !self.others_came_or_went && !self.versions
+    }
 }
 
 impl Workspace {
@@ -88,7 +99,7 @@ impl Workspace {
                 while let Ok(event) = receiver.try_recv() {
                     changes.add(&event, &watched);
                 }
-                if changes.paths.is_empty() {
+                if changes.is_empty() {
                     continue;
                 }
                 let done = this.update_in(cx, |this, window, cx| {
@@ -133,8 +144,16 @@ impl Workspace {
         if changes.came_or_went {
             self.scan_folder(cx);
         } else {
-            // Others get it at once, not when Ream comes to the front.
-            self.compare_session_with_disk(cx);
+            if !changes.paths.is_empty() {
+                // Others get it at once, not when Ream comes to the front.
+                self.compare_session_with_disk(cx);
+            }
+            if changes.others_came_or_went {
+                self.scan_tree(cx);
+            }
+            if changes.versions {
+                self.refresh_git(cx);
+            }
         }
         if outside {
             self.use_versions(cx);
@@ -153,14 +172,41 @@ impl Changes {
             EventKind::Access(_) | EventKind::Other => return,
         };
         for path in &event.paths {
-            if is_source(path, folder) {
-                self.came_or_went |= came_or_went;
-                if !self.paths.contains(path) {
-                    self.paths.push(path.clone());
-                }
+            let Ok(inside) = path.strip_prefix(folder) else {
+                continue;
+            };
+            if is_versions(inside) {
+                self.versions = true;
+                continue;
+            }
+            if !is_source(path, folder) {
+                self.others_came_or_went |= came_or_went && !is_hidden(inside);
+                continue;
+            }
+            self.came_or_went |= came_or_went;
+            if !self.paths.contains(path) {
+                self.paths.push(path.clone());
             }
         }
     }
+}
+
+fn is_hidden(inside: &Path) -> bool {
+    inside.components().any(|it| {
+        let name = it.as_os_str().to_string_lossy();
+        // Also Emacs's #main.tex# and other editors' files.
+        name.starts_with('.') || name.starts_with('#') || name.ends_with('~')
+    })
+}
+
+/// Whether Git keeps what changed there about commits and branches. Its
+/// other files change while it works, and say nothing new.
+fn is_versions(inside: &Path) -> bool {
+    let Ok(git) = inside.strip_prefix(".git") else {
+        return false;
+    };
+    let name = git.to_string_lossy();
+    name == "HEAD" || name == "index" || name == "MERGE_HEAD" || git.starts_with("refs")
 }
 
 /// Whether a change of `path` can change what the project looks like.
@@ -168,11 +214,7 @@ fn is_source(path: &Path, folder: &Path) -> bool {
     let Ok(inside) = path.strip_prefix(folder) else {
         return false;
     };
-    let hidden = inside.components().any(|it| {
-        let name = it.as_os_str().to_string_lossy();
-        // Also Emacs's #main.tex# and other editors' files.
-        name.starts_with('.') || name.starts_with('#') || name.ends_with('~')
-    });
+    let hidden = is_hidden(inside);
     let name = inside.file_name().map(|it| it.to_string_lossy());
     // Vim tries whether it may write with a file named 4913.
     let probe = name
@@ -235,7 +277,7 @@ mod tests {
             changes,
             Changes {
                 paths: vec![folder.join("a.tex")],
-                came_or_went: false
+                ..Changes::default()
             }
         );
         changes.add(
@@ -243,7 +285,38 @@ mod tests {
             folder,
         );
         assert!(!changes.came_or_went);
+        assert!(!changes.versions && !changes.others_came_or_went);
         changes.add(&event(EventKind::Create(CreateKind::File), "b.tex"), folder);
         assert!(changes.came_or_went);
+        // A commit in a terminal.
+        changes.add(
+            &event(EventKind::Modify(ModifyKind::Any), ".git/refs/heads/main"),
+            folder,
+        );
+        assert!(changes.versions);
+
+        let mut built = Changes::default();
+        built.add(
+            &event(EventKind::Create(CreateKind::File), "main.pdf"),
+            folder,
+        );
+        built.add(
+            &event(EventKind::Create(CreateKind::File), ".hidden.pdf"),
+            folder,
+        );
+        assert!(built.paths.is_empty() && built.others_came_or_went && !built.is_empty());
+        let mut written = Changes::default();
+        written.add(
+            &event(
+                EventKind::Modify(ModifyKind::Data(DataChange::Content)),
+                "main.pdf",
+            ),
+            folder,
+        );
+        written.add(
+            &event(EventKind::Create(CreateKind::File), ".git/index.lock"),
+            folder,
+        );
+        assert!(written.is_empty(), "{written:?}");
     }
 }

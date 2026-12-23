@@ -259,6 +259,44 @@ fn accepted_edits_do_not_ask(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn edits_without_asking_can_be_undone_in_closed_files(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(cx);
+    fs::write(fixture.folder.join("c.txt"), "old").unwrap();
+    fs::write(fixture.folder.join("d.txt"), "old").unwrap();
+    fixture.update(cx, |chat, window, cx| chat.accept_edits(true, window, cx));
+    for name in ["c.txt", "d.txt"] {
+        fixture.send(
+            json!({ "id": 7, "method": "fs/write_text_file",
+                "params": { "sessionId": "s", "path": fixture.folder.join(name), "content": "new" } }),
+            cx,
+        );
+        let answer = fixture.receive();
+        assert!(answer["error"].is_null(), "{answer}");
+    }
+    let notes = fixture.chat.read_with(cx, |chat, _| {
+        let mut notes: Vec<_> = chat.made.keys().copied().collect();
+        notes.sort();
+        notes
+    });
+    assert_eq!(notes.len(), 2);
+    fixture.update(cx, |chat, window, cx| chat.undo_edit(notes[0], window, cx));
+    assert_eq!(fixture.disk("c.txt"), "old");
+    // Changed since: left alone.
+    fs::write(fixture.folder.join("d.txt"), "mine").unwrap();
+    fixture.update(cx, |chat, window, cx| chat.undo_edit(notes[1], window, cx));
+    assert_eq!(fixture.disk("d.txt"), "mine");
+    let undone = fixture.chat.read_with(cx, |chat, _| {
+        (
+            chat.made[&notes[0]].is_undone,
+            chat.made[&notes[1]].is_undone,
+            chat.problem.to_string(),
+        )
+    });
+    assert!(undone.0 && !undone.1, "{undone:?}");
+    assert!(!undone.2.is_empty());
+}
+
+#[gpui_kit::test]
 fn stopping_answers_open_questions(cx: &mut TestAppContext) {
     let fixture = Fixture::new(cx);
     let request = json!({ "id": 1, "method": "session/request_permission", "params": {

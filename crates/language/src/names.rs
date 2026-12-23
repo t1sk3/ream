@@ -7,7 +7,7 @@ use std::{
 
 use crate::{
     builtin::Builtin,
-    structure::{group, only_code},
+    structure::{OwnCommands, Pattern, group, only_code},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -23,6 +23,8 @@ struct Use {
     /// `None` in Typst, where both look the same.
     kind: Option<NameKind>,
     is_definition: bool,
+    /// What a command of the document's own adds around the name.
+    around: Option<Pattern>,
 }
 
 /// The languages whose files may use the names, with their endings.
@@ -40,11 +42,15 @@ pub struct Name {
 
 /// The name at `offset`.
 pub fn name_at(builtin: &Builtin, text: &str, offset: usize) -> Option<Name> {
-    let uses = uses(text, builtin.language);
+    let own = match builtin.language {
+        "latex" => builtin.own_commands(text, &builtin.texts(&["tex", "ltx"])),
+        _ => OwnCommands::default(),
+    };
+    let uses = uses(text, builtin.language, &own);
     let found = uses
         .into_iter()
         .find(|it| it.range.start <= offset && offset <= it.range.end)?;
-    let name = text[found.range].to_string();
+    let name = found.name(text);
     let kind = found.kind.unwrap_or_else(|| {
         let is_source = builtin.sources(text).iter().any(|it| it.key == name);
         if is_source {
@@ -59,9 +65,10 @@ pub fn name_at(builtin: &Builtin, text: &str, offset: usize) -> Option<Name> {
 /// Why `new` cannot be a name, if so. `texts` are all those of the project with
 /// their languages.
 pub fn problem_with(name: &Name, new: &str, texts: &[(&str, &str)]) -> Option<String> {
-    let in_typst = texts
-        .iter()
-        .any(|(language, text)| *language == "typst" && !places(name, text, language).is_empty());
+    let own = own_commands(texts);
+    let in_typst = texts.iter().any(|(language, text)| {
+        *language == "typst" && !places(name, new, text, language, &own).is_empty()
+    });
     let fits = if in_typst {
         new.chars().all(is_typst_name) && !new.ends_with(['.', ':'])
     } else {
@@ -78,11 +85,33 @@ pub fn problem_with(name: &Name, new: &str, texts: &[(&str, &str)]) -> Option<St
         ..name.clone()
     };
     let is_taken = texts.iter().any(|(language, text)| {
-        let uses = uses(text, language).into_iter();
+        let uses = uses(text, language, &own).into_iter();
         let mut found = uses.filter(|it| it.is_definition && it.fits(&wanted, text));
         found.next().is_some()
     });
-    is_taken.then(|| format!("{new} is used already."))
+    if is_taken {
+        return Some(format!("{new} is used already."));
+    }
+    // A command of the document's own writes only a part of the name.
+    let unfit = texts.iter().find_map(|(language, text)| {
+        let uses = uses(text, language, &own).into_iter();
+        let mut found = uses.filter(|it| it.fits(name, text));
+        found.find_map(|it| it.around.filter(|around| around.strip(new).is_none()))
+    });
+    unfit.map(|around| {
+        let pattern = format!("{}…{}", around.before, around.after);
+        tr!(
+            "A command writes this name as {pattern}, so the new name has to fit that.",
+            pattern = pattern
+        )
+        .to_string()
+    })
+}
+
+/// The commands that the LaTeX texts among `texts` define themselves.
+pub fn own_commands(texts: &[(&str, &str)]) -> OwnCommands {
+    let latex = texts.iter().filter(|it| it.0 == "latex").map(|it| it.1);
+    OwnCommands::of(latex)
 }
 
 /// Files that may use names, with their languages.
@@ -100,22 +129,43 @@ pub fn files(project: &Path) -> Vec<(PathBuf, &'static str)> {
     files
 }
 
-/// Where a text has the name, from start to end.
-pub fn places(name: &Name, text: &str, language: &str) -> Vec<Range<usize>> {
-    let uses = uses(text, language).into_iter();
-    let places = uses.filter(|it| it.fits(name, text)).map(|it| it.range);
+/// Where a text has the name, from start to end, with what to write there
+/// for `new`. `own` are the commands that the project defines itself.
+pub fn places(
+    name: &Name,
+    new: &str,
+    text: &str,
+    language: &str,
+    own: &OwnCommands,
+) -> Vec<(Range<usize>, String)> {
+    let uses = uses(text, language, own).into_iter();
+    let places = uses.filter(|it| it.fits(name, text)).map(|it| {
+        let new = match &it.around {
+            Some(around) => around.strip(new).unwrap_or(new),
+            None => new,
+        };
+        (it.range, new.to_string())
+    });
     places.collect()
 }
 
 impl Use {
     fn fits(&self, name: &Name, text: &str) -> bool {
-        self.kind.is_none_or(|it| it == name.kind) && text[self.range.clone()] == name.name
+        self.kind.is_none_or(|it| it == name.kind) && self.name(text) == name.name
+    }
+
+    fn name(&self, text: &str) -> String {
+        let inside = &text[self.range.clone()];
+        match &self.around {
+            Some(around) => around.fill(inside),
+            None => inside.to_string(),
+        }
     }
 }
 
-fn uses(text: &str, language: &str) -> Vec<Use> {
+fn uses(text: &str, language: &str, own: &OwnCommands) -> Vec<Use> {
     match language {
-        "latex" => in_latex(&only_code(text, language)),
+        "latex" => in_latex(&only_code(text, language), own),
         "typst" => in_typst(&only_code(text, language)),
         "bibtex" => in_bibtex(text),
         _ => Vec::new(),
@@ -139,11 +189,12 @@ fn names(
             range,
             kind: Some(kind),
             is_definition,
+            around: None,
         })
     })
 }
 
-fn in_latex(text: &str) -> Vec<Use> {
+fn in_latex(text: &str, own: &OwnCommands) -> Vec<Use> {
     let mut uses = Vec::new();
     for (at, _) in text.match_indices('\\') {
         let rest = &text[at + 1..];
@@ -151,6 +202,25 @@ fn in_latex(text: &str) -> Vec<Use> {
         let command = &rest[..length.unwrap_or(rest.len())];
         let mut at = at + 1 + command.len();
         let lower = command.to_lowercase();
+        let made = [(&own.labels, true), (&own.references, false)];
+        if let Some((pattern, is_definition)) = made
+            .iter()
+            .find_map(|(it, is_definition)| Some((it.get(command)?, *is_definition)))
+        {
+            if let Some((start, inside)) = OwnCommands::argument_of(text, at, pattern)
+                && !inside.trim().is_empty()
+                && !inside.contains(['#', '\\', '\n', ','])
+            {
+                let start = start + inside.len() - inside.trim_start().len();
+                uses.push(Use {
+                    range: start..start + inside.trim().len(),
+                    kind: Some(NameKind::Label),
+                    is_definition,
+                    around: Some(pattern.clone()),
+                });
+            }
+            continue;
+        }
         let kind = match lower.as_str() {
             "label" => NameKind::Label,
             "bibitem" => NameKind::Source,
@@ -212,6 +282,7 @@ fn in_typst(text: &str) -> Vec<Use> {
             range,
             kind: None,
             is_definition,
+            around: None,
         });
     };
     for (at, sign) in text.char_indices().filter(|it| "<@".contains(it.1)) {
@@ -292,10 +363,37 @@ mod tests {
             kind,
         };
         let mut new = text.to_string();
-        for place in places(&name, text, language).into_iter().rev() {
-            new.replace_range(place, "NEW");
+        let own = own_commands(&[(language, text)]);
+        for (place, write) in places(&name, "NEW", text, language, &own).into_iter().rev() {
+            new.replace_range(place, &write);
         }
         new
+    }
+
+    #[test]
+    fn commands_of_the_document_name_labels_too() {
+        let text = "\\newcommand{\\fig}[2]{\\includegraphics{#2}\\label{fig:#1}}\n\
+            \\newcommand\\figref[1]{Figure~\\ref{fig:#1}}\n\
+            \\fig{a}{a.png} \\figref{a} \\ref{fig:a} \\figref{b}";
+        let name = Name {
+            name: "fig:a".into(),
+            kind: NameKind::Label,
+        };
+        let own = own_commands(&[("latex", text)]);
+        let mut new = text.to_string();
+        for (place, write) in places(&name, "fig:c", text, "latex", &own)
+            .into_iter()
+            .rev()
+        {
+            new.replace_range(place, &write);
+        }
+        assert!(
+            new.ends_with("\\fig{c}{a.png} \\figref{c} \\ref{fig:c} \\figref{b}"),
+            "{new}"
+        );
+        // The command adds `fig:`, so a new name needs it.
+        assert!(problem_with(&name, "c", &[("latex", text)]).is_some());
+        assert!(problem_with(&name, "fig:c", &[("latex", text)]).is_none());
     }
 
     #[test]

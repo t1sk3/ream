@@ -72,7 +72,7 @@ msgstr ""
 msgid "Goes with the next message"
 msgstr ""
 
-#: crates/app/src/chat.rs crates/app/src/spelling.rs crates/app/src/tools.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/friends.rs crates/app/src/workspace/history.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/preferences.rs crates/app/src/workspace/sharing.rs
+#: crates/app/src/chat.rs crates/app/src/spelling.rs crates/app/src/tools.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/friends.rs crates/app/src/workspace/history.rs crates/app/src/workspace/library.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/preferences.rs crates/app/src/workspace/sharing.rs
 msgid "Remove"
 msgstr ""
 
@@ -97,6 +97,11 @@ msgstr ""
 #: crates/app/src/chat.rs
 #, ream-format
 msgid "Edited {name}"
+msgstr ""
+
+#: crates/app/src/chat.rs
+#, ream-format
+msgid "Not undone: {error}"
 msgstr ""
 
 #: crates/app/src/chat.rs crates/app/src/tools.rs crates/app/src/workspace/table_creator.rs crates/app/src/workspace/unneeded.rs
@@ -150,6 +155,18 @@ msgstr ""
 
 #: crates/app/src/chat.rs
 msgid "Try again"
+msgstr ""
+
+#: crates/app/src/chat.rs crates/app/src/workspace/git_panel.rs
+msgid "Undone"
+msgstr ""
+
+#: crates/app/src/chat.rs crates/app/src/menus.rs
+msgid "Undo"
+msgstr ""
+
+#: crates/app/src/chat.rs
+msgid "Take this change back, also if the file is not open"
 msgstr ""
 
 #: crates/app/src/chat.rs
@@ -464,10 +481,6 @@ msgstr ""
 
 #: crates/app/src/menus.rs
 msgid "Edit"
-msgstr ""
-
-#: crates/app/src/menus.rs
-msgid "Undo"
 msgstr ""
 
 #: crates/app/src/menus.rs
@@ -963,6 +976,31 @@ msgstr ""
 msgid "Spelling and grammar"
 msgstr ""
 
+#: crates/app/src/spelling.rs
+msgid "LanguageTool checks the grammar in many more languages. Run it on this computer and Ream finds it, or give the address of a server that you trust: your text then goes there."
+msgstr ""
+
+#: crates/app/src/spelling.rs
+msgid "Find it on this computer"
+msgstr ""
+
+#: crates/app/src/spelling.rs crates/app/src/workspace/library.rs crates/app/src/workspace/server.rs
+msgid "Use"
+msgstr ""
+
+#: crates/app/src/spelling.rs
+msgid "LanguageTool on this computer checks the grammar, in all languages."
+msgstr ""
+
+#: crates/app/src/spelling.rs
+#, ream-format
+msgid "LanguageTool at {address} checks the grammar, in all languages. Your text goes there."
+msgstr ""
+
+#: crates/app/src/spelling.rs
+msgid "Stop using it"
+msgstr ""
+
 #: crates/app/src/spelling.rs crates/app/src/workspace/fonts_offer.rs
 msgid "Downloading…"
 msgstr ""
@@ -1010,7 +1048,7 @@ msgid "Spelling is off"
 msgstr ""
 
 #: crates/app/src/spelling.rs
-msgid "For English. It works on this computer, without internet"
+msgid "For English, on this computer. Other languages need LanguageTool"
 msgstr ""
 
 #: crates/app/src/spelling.rs
@@ -1509,7 +1547,7 @@ msgstr ""
 msgid "Someone"
 msgstr ""
 
-#: crates/app/src/workspace/comments.rs
+#: crates/app/src/workspace/comments.rs crates/app/src/workspace/git_panel.rs
 msgid "just now"
 msgstr ""
 
@@ -1829,6 +1867,16 @@ msgstr ""
 msgid "you can only view this project"
 msgstr ""
 
+#: crates/app/src/workspace/files.rs
+#, ream-format
+msgid "Moved {name} to {folder}"
+msgstr ""
+
+#: crates/app/src/workspace/files.rs
+#, ream-format
+msgid "Cannot move {name} there: {error}"
+msgstr ""
+
 #: crates/app/src/workspace/files.rs crates/app/src/workspace/insert_files.rs crates/app/src/workspace/rename.rs
 msgid "You can only view this project"
 msgstr ""
@@ -1907,7 +1955,23 @@ msgid "Your email address"
 msgstr ""
 
 #: crates/app/src/workspace/git_panel.rs
+msgid "Name of a new branch"
+msgstr ""
+
+#: crates/app/src/workspace/git_panel.rs
 msgid "What did you change?"
+msgstr ""
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Undoing…"
+msgstr ""
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Switching…"
+msgstr ""
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Switched"
 msgstr ""
 
 #: crates/app/src/workspace/git_panel.rs
@@ -1940,6 +2004,10 @@ msgstr ""
 
 #: crates/app/src/workspace/git_panel.rs
 msgid "Open"
+msgstr ""
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "not saved"
 msgstr ""
 
 #: crates/app/src/workspace/git_panel.rs
@@ -1977,7 +2045,7 @@ msgid "Changes from elsewhere are being put together with yours. Look through th
 msgstr ""
 
 #: crates/app/src/workspace/git_panel.rs
-msgid "Some documents are not saved. Save them to see their changes here."
+msgid "Committing saves the documents that are not saved yet."
 msgstr ""
 
 #: crates/app/src/workspace/git_panel.rs
@@ -2008,9 +2076,82 @@ msgstr ""
 msgid "Pull"
 msgstr ""
 
+#: crates/app/src/workspace/git_panel.rs crates/app/src/workspace/history.rs
+msgid "History"
+msgstr ""
+
+#: crates/app/src/workspace/git_panel.rs
+#, ream-format
+msgid "Branch: {name}"
+msgstr ""
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Branches"
+msgstr ""
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Uncommit"
+msgstr ""
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Revert"
+msgstr ""
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Take this commit away. Its changes stay in the files"
+msgstr ""
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Make a new commit that takes this one back"
+msgstr ""
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Looking…"
+msgstr ""
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "in use"
+msgstr ""
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Switch"
+msgstr ""
+
+#: crates/app/src/workspace/git_panel.rs crates/creators/src/diagram.rs
+msgid "Start"
+msgstr ""
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Start a branch from here, and switch to it"
+msgstr ""
+
 #: crates/app/src/workspace/git_panel.rs
 msgid "Committing…"
 msgstr ""
+
+#. {n} is the number.
+#: crates/app/src/workspace/git_panel.rs
+#, ream-format
+msgid "{n} minute ago"
+msgid_plural "{n} minutes ago"
+msgstr[0] ""
+msgstr[1] ""
+
+#. {n} is the number.
+#: crates/app/src/workspace/git_panel.rs
+#, ream-format
+msgid "{n} hour ago"
+msgid_plural "{n} hours ago"
+msgstr[0] ""
+msgstr[1] ""
+
+#. {n} is the number.
+#: crates/app/src/workspace/git_panel.rs
+#, ream-format
+msgid "{n} day ago"
+msgid_plural "{n} days ago"
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/app/src/workspace/git_panel.rs
 #, ream-format
@@ -2055,10 +2196,6 @@ msgstr ""
 
 #: crates/app/src/workspace/history.rs
 msgid "Open a folder to keep versions of it"
-msgstr ""
-
-#: crates/app/src/workspace/history.rs
-msgid "History"
 msgstr ""
 
 #: crates/app/src/workspace/history.rs
@@ -2278,6 +2415,20 @@ msgstr ""
 
 #: crates/app/src/workspace/library.rs
 #, ream-format
+msgid "Removed {name}. Typst downloads it again if a document needs it."
+msgstr ""
+
+#: crates/app/src/workspace/library.rs
+msgid "No packages are downloaded."
+msgstr ""
+
+#: crates/app/src/workspace/library.rs
+#, ream-format
+msgid "{count} take {size} on this computer."
+msgstr ""
+
+#: crates/app/src/workspace/library.rs
+#, ream-format
 msgid "Your document uses {name} already"
 msgstr ""
 
@@ -2291,6 +2442,14 @@ msgstr ""
 
 #: crates/app/src/workspace/library.rs
 msgid "Import"
+msgstr ""
+
+#: crates/app/src/workspace/library.rs
+msgid "On this computer"
+msgstr ""
+
+#: crates/app/src/workspace/library.rs
+msgid "Downloaded packages, and the room they take"
 msgstr ""
 
 #: crates/app/src/workspace/library.rs crates/app/src/workspace/picker.rs
@@ -2329,10 +2488,6 @@ msgstr ""
 
 #: crates/app/src/workspace/library.rs
 msgid "Only on this computer, so others may see another font"
-msgstr ""
-
-#: crates/app/src/workspace/library.rs crates/app/src/workspace/server.rs
-msgid "Use"
 msgstr ""
 
 #: crates/app/src/workspace/library.rs
@@ -3951,10 +4106,6 @@ msgid "State machine"
 msgstr ""
 
 #: crates/creators/src/diagram.rs
-msgid "Start"
-msgstr ""
-
-#: crates/creators/src/diagram.rs
 msgid "Do something"
 msgstr ""
 
@@ -4094,6 +4245,11 @@ msgstr ""
 
 #: crates/language/src/names.rs
 msgid "Use only letters, digits and the signs - _ : . inside the name."
+msgstr ""
+
+#: crates/language/src/names.rs
+#, ream-format
+msgid "A command writes this name as {pattern}, so the new name has to fit that."
 msgstr ""
 
 #: crates/language/src/spelling.rs
@@ -4311,6 +4467,20 @@ msgid "There is no address to push to"
 msgstr ""
 
 #: crates/toolchain/src/git.rs
+msgid "Give the branch a name"
+msgstr ""
+
+#: crates/toolchain/src/git.rs
+#, ream-format
+msgid "{name} cannot be the name of a branch"
+msgstr ""
+
+#: crates/toolchain/src/git.rs
+#, ream-format
+msgid "Later changes build on this commit, so it cannot be undone by itself: {problem}"
+msgstr ""
+
+#: crates/toolchain/src/git.rs
 msgid "Some files changed here and elsewhere. Choose between <<<<<<< and >>>>>>> in them, and then commit"
 msgstr ""
 
@@ -4324,6 +4494,21 @@ msgstr ""
 
 #: crates/toolchain/src/git.rs
 msgid "Git failed and did not say why"
+msgstr ""
+
+#: crates/toolchain/src/languagetool.rs
+#, ream-format
+msgid "No LanguageTool answers at {address}"
+msgstr ""
+
+#: crates/toolchain/src/languagetool.rs
+#, ream-format
+msgid "{address} is not a LanguageTool server"
+msgstr ""
+
+#: crates/toolchain/src/languagetool.rs
+#, ream-format
+msgid "LanguageTool does not know the language {code}"
 msgstr ""
 
 #: crates/toolchain/src/lib.rs

@@ -42,6 +42,261 @@ pub struct Source {
     pub year: String,
 }
 
+/// Commands that a LaTeX document defines itself, such as
+/// `\newcommand{\figref}[1]{Figure~\ref{fig:#1}}`, by what they stand for.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OwnCommands {
+    /// Those that make a heading, with its level.
+    pub headings: HashMap<String, (u8, Pattern)>,
+    pub labels: HashMap<String, Pattern>,
+    /// Those that refer to a label.
+    pub references: HashMap<String, Pattern>,
+}
+
+/// Which argument of an own command goes where, and what comes around it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pattern {
+    /// From 0.
+    pub argument: usize,
+    pub before: String,
+    pub after: String,
+}
+
+/// Commands with these names stand for references.
+pub(crate) const REFERENCES: [&str; 8] = [
+    "ref", "eqref", "pageref", "autoref", "cref", "Cref", "nameref", "vref",
+];
+
+const HEADINGS: [(&str, u8); 6] = [
+    ("part", 0),
+    ("chapter", 1),
+    ("section", 2),
+    ("subsection", 3),
+    ("subsubsection", 4),
+    ("paragraph", 6),
+];
+
+impl OwnCommands {
+    /// Those defined in any of `texts`, which are LaTeX.
+    pub fn of<'a>(texts: impl IntoIterator<Item = &'a str>) -> Self {
+        let mut own = Self::default();
+        for text in texts {
+            own.add(&only_code(text, "latex"));
+        }
+        own
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.headings.is_empty() && self.labels.is_empty() && self.references.is_empty()
+    }
+
+    /// Those defined in `code`, without comments.
+    pub(crate) fn add(&mut self, code: &str) {
+        for (at, _) in code.match_indices('\\') {
+            let rest = &code[at + 1..];
+            let length = rest.find(|it: char| !it.is_ascii_alphabetic());
+            let command = &rest[..length.unwrap_or(rest.len())];
+            let after = at + 1 + command.len();
+            let found = match command {
+                "newcommand"
+                | "renewcommand"
+                | "providecommand"
+                | "NewDocumentCommand"
+                | "RenewDocumentCommand"
+                | "DeclareDocumentCommand"
+                | "ProvideDocumentCommand" => defined(code, after, !command.ends_with("command")),
+                "def" | "gdef" | "edef" | "xdef" => defined_by_def(code, after),
+                _ => None,
+            };
+            if let Some((name, body, optional)) = found
+                && !name.is_empty()
+            {
+                self.learn(name, body, &optional);
+            }
+        }
+    }
+
+    /// `optional` says which of its arguments are, from the first.
+    fn learn(&mut self, name: &str, body: &str, optional: &[bool]) {
+        let name = name.to_string();
+        for (call, argument) in calls(body) {
+            let Some(mut pattern) = Pattern::in_argument(argument) else {
+                continue;
+            };
+            // Only those in braces are found again.
+            if optional.get(pattern.argument).is_some_and(|it| *it) {
+                continue;
+            }
+            pattern.argument -= optional[..pattern.argument.min(optional.len())]
+                .iter()
+                .filter(|it| **it)
+                .count();
+            let heading = HEADINGS.iter().find(|it| it.0 == call);
+            if let Some((_, level)) = heading {
+                self.headings
+                    .entry(name.clone())
+                    .or_insert((*level, pattern));
+            } else if call == "label" {
+                self.labels.entry(name.clone()).or_insert(pattern);
+            } else if REFERENCES.contains(&call) {
+                self.references.entry(name.clone()).or_insert(pattern);
+            }
+        }
+    }
+
+    /// The command's argument at `after`, which is behind its name.
+    pub(crate) fn argument_of<'a>(
+        code: &'a str,
+        after: usize,
+        pattern: &Pattern,
+    ) -> Option<(usize, &'a str)> {
+        let mut at = after;
+        for index in 0..=pattern.argument {
+            at += code[at..].len() - code[at..].trim_start_matches([' ', '*']).len();
+            while code[at..].starts_with('[') {
+                at += code[at..].find(']')? + 1;
+                at += code[at..].len() - code[at..].trim_start().len();
+            }
+            let inside = group(code, at)?;
+            if index == pattern.argument {
+                return Some((at + 1, inside));
+            }
+            at += inside.len() + 2;
+        }
+        None
+    }
+}
+
+impl Pattern {
+    /// Where an argument `#1` to `#9` stands alone in `text`, with text
+    /// around it.
+    fn in_argument(text: &str) -> Option<Self> {
+        let at = text.find('#')?;
+        let digit = text[at + 1..].chars().next()?.to_digit(10)?;
+        let (before, after) = (&text[..at], &text[at + 2..]);
+        if digit == 0 || before.contains(['#', '\\', '{']) || after.contains(['#', '\\', '{']) {
+            return None;
+        }
+        Some(Self {
+            argument: digit as usize - 1,
+            before: before.to_string(),
+            after: after.to_string(),
+        })
+    }
+
+    /// What to write as the argument for `name`, if it fits.
+    pub fn strip<'a>(&self, name: &'a str) -> Option<&'a str> {
+        let inside = name.strip_prefix(&self.before)?.strip_suffix(&self.after)?;
+        (!inside.is_empty()).then_some(inside)
+    }
+
+    /// The name or title that `argument` stands for.
+    pub fn fill(&self, argument: &str) -> String {
+        format!("{}{}{}", self.before, argument.trim(), self.after)
+    }
+}
+
+/// Which of the arguments are optional, from the first, if Ream knows all.
+type Optional = Vec<bool>;
+
+/// The name and body of a command defined at `at`, behind
+/// `\newcommand` and the like. `with_spec` for `\NewDocumentCommand`.
+fn defined(code: &str, mut at: usize, with_spec: bool) -> Option<(&str, &str, Optional)> {
+    let skip =
+        |at: usize| at + code[at..].len() - code[at..].trim_start_matches([' ', '*', '\n']).len();
+    at = skip(at);
+    let name = if let Some(inside) = group(code, at) {
+        at += inside.len() + 2;
+        inside.trim()
+    } else {
+        let rest = code[at..].strip_prefix('\\')?;
+        let length = rest
+            .find(|it: char| !it.is_ascii_alphabetic())
+            .unwrap_or(rest.len());
+        let name = &code[at..at + 1 + length];
+        at += 1 + length;
+        name
+    };
+    let name = name.strip_prefix('\\')?;
+    if !name.chars().all(|it| it.is_ascii_alphabetic()) {
+        return None;
+    }
+    at = skip(at);
+    let mut optional = Vec::new();
+    if with_spec {
+        let spec = group(code, at)?;
+        at += spec.len() + 2;
+        let mut chars = spec.chars();
+        while let Some(char) = chars.next() {
+            match char {
+                'm' => optional.push(false),
+                'o' | 's' => optional.push(true),
+                'O' => {
+                    optional.push(true);
+                    // Its default, in braces.
+                    let mut depth = 0;
+                    for char in chars.by_ref() {
+                        match char {
+                            '{' => depth += 1,
+                            '}' if depth == 1 => break,
+                            '}' => depth -= 1,
+                            _ => {}
+                        }
+                    }
+                }
+                '+' | '!' | ' ' | '\n' => {}
+                _ => return None,
+            }
+        }
+    } else {
+        // How many arguments, and the default of the first.
+        let mut options = 0;
+        while code[at..].starts_with('[') {
+            at += code[at..].find(']')? + 1;
+            at = skip(at);
+            options += 1;
+        }
+        if options == 2 {
+            optional.push(true);
+        }
+    }
+    at = skip(at);
+    Some((name, group(code, at)?, optional))
+}
+
+/// `\def\name#1{body}`.
+fn defined_by_def(code: &str, at: usize) -> Option<(&str, &str, Optional)> {
+    let rest = code[at..].strip_prefix('\\')?;
+    let length = rest
+        .find(|it: char| !it.is_ascii_alphabetic())
+        .unwrap_or(rest.len());
+    let name = &rest[..length];
+    let start = at + 1 + length;
+    let open = start + code[start..].find('{')?;
+    let between = &code[start..open];
+    between
+        .chars()
+        .all(|it| it == '#' || it.is_ascii_digit())
+        .then_some(())?;
+    Some((name, group(code, open)?, Vec::new()))
+}
+
+/// The commands in a body with their first argument.
+fn calls(body: &str) -> Vec<(&str, &str)> {
+    let mut found = Vec::new();
+    for (at, _) in body.match_indices('\\') {
+        let rest = &body[at + 1..];
+        let length = rest.find(|it: char| !it.is_ascii_alphabetic());
+        let command = &rest[..length.unwrap_or(rest.len())];
+        if let Some(start) = argument(body, at + 1 + command.len())
+            && let Some(inside) = group(body, start)
+        {
+            found.push((command, inside));
+        }
+    }
+    found
+}
+
 /// A part of the file itself or another file in its place.
 enum Part {
     Heading(u8, String),
@@ -111,8 +366,35 @@ pub fn outline(
     let mut headings = Vec::new();
     let mut seen = HashSet::from([main.to_path_buf()]);
     let folder = main.parent().unwrap_or(main);
-    add(main, folder, language, read, &mut headings, &mut seen);
+    let mut own = OwnCommands::default();
+    let mut found = Found {
+        headings: &mut headings,
+        seen: &mut seen,
+        own: &mut own,
+    };
+    add(main, folder, language, read, &mut found);
+    if language == "latex" && !own.is_empty() {
+        // Again, now that the commands of all files are known: they may be
+        // used before the file that defines them is included.
+        headings.clear();
+        seen.clear();
+        seen.insert(main.to_path_buf());
+        let mut found = Found {
+            headings: &mut headings,
+            seen: &mut seen,
+            own: &mut own,
+        };
+        add(main, folder, language, read, &mut found);
+    }
     (headings, seen)
+}
+
+/// What [`outline`] has found so far.
+struct Found<'a> {
+    headings: &'a mut Vec<Heading>,
+    seen: &'a mut HashSet<PathBuf>,
+    /// Defined in the files before, which come first in the document.
+    own: &'a mut OwnCommands,
 }
 
 fn add(
@@ -120,13 +402,15 @@ fn add(
     folder: &Path,
     language: &str,
     read: &dyn Fn(&Path) -> Option<String>,
-    headings: &mut Vec<Heading>,
-    seen: &mut HashSet<PathBuf>,
+    found: &mut Found,
 ) {
     let Some(text) = read(file) else { return };
-    for (offset, part) in parts(&text, language) {
+    if language == "latex" {
+        found.own.add(&only_code(&text, language));
+    }
+    for (offset, part) in parts(&text, language, found.own) {
         match part {
-            Part::Heading(level, title) => headings.push(Heading {
+            Part::Heading(level, title) => found.headings.push(Heading {
                 level,
                 title,
                 file: file.to_path_buf(),
@@ -142,8 +426,8 @@ fn add(
                 if language == "latex" && path.extension().is_none_or(|it| it != "tex") {
                     path.as_mut_os_string().push(".tex");
                 }
-                if seen.len() < MAX_FILES && seen.insert(path.clone()) {
-                    add(&path, folder, language, read, headings, seen);
+                if found.seen.len() < MAX_FILES && found.seen.insert(path.clone()) {
+                    add(&path, folder, language, read, found);
                 }
             }
         }
@@ -165,10 +449,10 @@ fn tidy(path: &Path) -> PathBuf {
     tidy
 }
 
-fn parts(text: &str, language: &str) -> Vec<(usize, Part)> {
+fn parts(text: &str, language: &str, own: &OwnCommands) -> Vec<(usize, Part)> {
     let code = only_code(text, language);
     match language {
-        "latex" => latex_parts(&code),
+        "latex" => latex_parts(&code, own),
         "typst" => typst_parts(&code),
         _ => Vec::new(),
     }
@@ -260,7 +544,7 @@ fn argument(text: &str, mut at: usize) -> Option<usize> {
     text[at..].starts_with('{').then_some(at)
 }
 
-fn latex_parts(text: &str) -> Vec<(usize, Part)> {
+fn latex_parts(text: &str, own: &OwnCommands) -> Vec<(usize, Part)> {
     let mut parts = Vec::new();
     for (at, _) in text.match_indices('\\') {
         let rest = &text[at + 1..];
@@ -292,9 +576,19 @@ fn latex_parts(text: &str) -> Vec<(usize, Part)> {
                 }
                 continue;
             }
-            _ => continue,
+            _ => {
+                if let Some((level, pattern)) = own.headings.get(name)
+                    && let Some((_, title)) = OwnCommands::argument_of(text, after, pattern)
+                {
+                    parts.push((at, Part::Heading(*level, plain(&pattern.fill(title)))));
+                }
+                continue;
+            }
         };
-        if let Some(title) = argument(text, after).and_then(|it| group(text, it)) {
+        // Not those in the definitions of commands.
+        if let Some(title) = argument(text, after).and_then(|it| group(text, it))
+            && !title.contains('#')
+        {
             parts.push((at, Part::Heading(level, plain(title))));
         }
     }
@@ -355,8 +649,17 @@ fn plain(code: &str) -> String {
 }
 
 pub fn labels(text: &str, language: &str) -> Vec<Label> {
+    let own = match language {
+        "latex" => OwnCommands::of([text]),
+        _ => OwnCommands::default(),
+    };
+    labels_with(text, language, &own)
+}
+
+/// With commands defined elsewhere too.
+pub fn labels_with(text: &str, language: &str, own: &OwnCommands) -> Vec<Label> {
     let code = only_code(text, language);
-    let headings = parts(text, language).into_iter();
+    let headings = parts(text, language, own).into_iter();
     let headings: Vec<_> = headings
         .filter_map(|(at, part)| match part {
             Part::Heading(_, title) => Some((at, title)),
@@ -364,7 +667,8 @@ pub fn labels(text: &str, language: &str) -> Vec<Label> {
         })
         .collect();
     let heading_at = |at: usize| {
-        let before = headings.iter().rev().find(|it| it.0 < at);
+        // Also one that the same command makes.
+        let before = headings.iter().rev().find(|it| it.0 <= at);
         before.map_or(String::new(), |it| it.1.clone())
     };
     let is_label = |char: char| char.is_alphanumeric() || "_-:.".contains(char);
@@ -376,7 +680,7 @@ pub fn labels(text: &str, language: &str) -> Vec<Label> {
         let (name, _) = code[at + open.len()..].split_once(close)?;
         let fits = match language {
             "typst" => name.chars().all(is_label),
-            _ => !name.contains('\n'),
+            _ => !name.contains(['\n', '#']),
         };
         if name.is_empty() || name.len() > 200 || !fits {
             return None;
@@ -387,7 +691,30 @@ pub fn labels(text: &str, language: &str) -> Vec<Label> {
             context,
         })
     });
-    found.collect()
+    let mut labels: Vec<_> = found.collect();
+    if language == "latex" && !own.labels.is_empty() {
+        for (at, _) in code.match_indices('\\') {
+            let rest = &code[at + 1..];
+            let length = rest.find(|it: char| !it.is_ascii_alphabetic());
+            let command = &rest[..length.unwrap_or(rest.len())];
+            let Some(pattern) = own.labels.get(command) else {
+                continue;
+            };
+            let after = at + 1 + command.len();
+            let Some((_, name)) = OwnCommands::argument_of(&code, after, pattern) else {
+                continue;
+            };
+            if name.trim().is_empty() || name.len() > 200 || name.contains(['\n', '#', '\\']) {
+                continue;
+            }
+            let context = caption_near(&code, at, language).unwrap_or_else(|| heading_at(at));
+            labels.push(Label {
+                name: pattern.fill(name),
+                context,
+            });
+        }
+    }
+    labels
 }
 
 /// The caption in the same figure or table.
@@ -559,6 +886,30 @@ mod tests {
             titles(&[("main.typ", main), ("x/y.typ", part)], "typst"),
             ["1 One", "1 Part", "2 Two https://a.b"]
         );
+    }
+
+    #[test]
+    fn commands_of_the_document_make_headings_and_labels() {
+        let macros = "\\newcommand{\\mysection}[1]{\\section{#1}\\label{sec:#1}}\n\
+            \\def\\topic#1{\\subsection*{Topic: #1}}\n\
+            \\NewDocumentCommand{\\fig}{O{} m}{\\begin{figure}\\caption{#2}\\label{fig:#2}\\end{figure}}";
+        let main = "\\input{macros}\n\\mysection{Intro}\n\\topic{Cats}\n\\fig[w]{dog}";
+        assert_eq!(
+            titles(&[("main.tex", main), ("macros.tex", macros)], "latex"),
+            ["2 Intro", "3 Topic: Cats"]
+        );
+        let own = OwnCommands::of([macros]);
+        let labels: Vec<_> = labels_with(main, "latex", &own)
+            .into_iter()
+            .map(|it| (it.name, it.context))
+            .collect();
+        let pair = |name: &str, context: &str| (name.to_string(), context.to_string());
+        assert_eq!(
+            labels,
+            [pair("sec:Intro", "Intro"), pair("fig:dog", "Topic: Cats")]
+        );
+        // The definitions themselves are none.
+        assert!(labels_with(macros, "latex", &own).is_empty());
     }
 
     #[test]

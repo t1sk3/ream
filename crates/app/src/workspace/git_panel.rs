@@ -9,7 +9,7 @@ use gpui_kit::{
     ParentElement as _, Render, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
     Subscription, Task, WeakEntity, Window,
     component::{
-        ActiveTheme as _, Disableable as _, Sizable as _, WindowExt as _,
+        ActiveTheme as _, Disableable as _, Selectable as _, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
         checkbox::Checkbox,
         input::{Input, InputState, Textarea, TextareaState},
@@ -18,7 +18,7 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     px,
 };
-use ream_toolchain::git::{Change, Git, Kind, Status};
+use ream_toolchain::git::{Change, Commit, Git, Kind, Status};
 
 use super::Workspace;
 use crate::{
@@ -43,6 +43,11 @@ pub(super) struct GitPanel {
     busy: Option<&'static str>,
     /// How that ended, and whether it failed.
     result: Option<(SharedString, bool)>,
+    /// The newest commits, while they are shown.
+    history: Option<Vec<Commit>>,
+    /// The branches, while they are shown.
+    branches: Option<Vec<String>>,
+    branch_name: Entity<InputState>,
     looking: Task<()>,
     _subscriptions: [Subscription; 2],
 }
@@ -121,6 +126,7 @@ impl GitPanel {
             |hint: &'static str| cx.new(|cx| InputState::new(window, cx).placeholder(hint));
         let address = input("git@github.com:you/thesis.git");
         let (name, email) = (input(tr!("Your name")), input(tr!("Your email address")));
+        let branch_name = input(tr!("Name of a new branch"));
         let message = cx.new(|cx| {
             let state = TextareaState::new(window, cx).auto_grow(2, 8);
             state.placeholder(tr!("What did you change?"))
@@ -141,8 +147,127 @@ impl GitPanel {
             left_out: BTreeSet::new(),
             busy: None,
             result: None,
+            history: None,
+            branches: None,
+            branch_name,
             looking: Task::ready(()),
         }
+    }
+
+    /// The newest commits and the branches, for those that are shown.
+    fn look_further(&mut self, cx: &mut Context<Self>) {
+        let (wants_history, wants_branches) = (self.history.is_some(), self.branches.is_some());
+        if !wants_history && !wants_branches {
+            return;
+        }
+        let folder = self.folder.clone();
+        let work = cx.background_spawn(async move {
+            let git = Git::new(&folder)?;
+            let history = if wants_history {
+                Some(git.history(MAX_HISTORY)?)
+            } else {
+                None
+            };
+            let branches = if wants_branches {
+                Some(git.branches()?)
+            } else {
+                None
+            };
+            anyhow::Ok((history, branches))
+        });
+        cx.spawn(async move |this, cx| {
+            let found = work.await;
+            this.update(cx, |this, cx| {
+                match found {
+                    Ok((history, branches)) => {
+                        if this.history.is_some() {
+                            this.history = history;
+                        }
+                        if this.branches.is_some() {
+                            this.branches = branches;
+                        }
+                    }
+                    Err(error) => this.result = Some((format!("{error:#}").into(), true)),
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn toggle_history(&mut self, cx: &mut Context<Self>) {
+        self.history = match self.history.take() {
+            Some(_) => None,
+            None => Some(Vec::new()),
+        };
+        self.look_further(cx);
+        cx.notify();
+    }
+
+    fn toggle_branches(&mut self, cx: &mut Context<Self>) {
+        self.branches = match self.branches.take() {
+            Some(_) => None,
+            None => Some(Vec::new()),
+        };
+        self.look_further(cx);
+        cx.notify();
+    }
+
+    fn undo(&mut self, commit: Commit, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(status) = self.status().cloned() else {
+            return;
+        };
+        let work = move |git: &Git| git.undo(&commit, &status);
+        self.act(tr!("Undoing…"), tr!("Undone"), work, window, cx);
+    }
+
+    fn switch(&mut self, branch: String, window: &mut Window, cx: &mut Context<Self>) {
+        let work = move |git: &Git| git.switch(&branch);
+        self.act(tr!("Switching…"), tr!("Switched"), work, window, cx);
+    }
+
+    fn new_branch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let name = self.branch_name.read(cx).value().to_string();
+        let work = move |git: &Git| git.new_branch(&name);
+        self.act(tr!("Switching…"), tr!("Switched"), work, window, cx);
+        self.branch_name
+            .update(cx, |it, cx| it.set_value("", window, cx));
+    }
+
+    /// The changes to commit: those that Git sees, and those of documents
+    /// that are not saved yet, which committing saves first. Also says which
+    /// are not saved.
+    fn changes(&self, status: &Status, cx: &App) -> (Vec<Change>, BTreeSet<String>) {
+        let mut changes = status.changes.clone();
+        let workspace = self.workspace.upgrade();
+        let unsaved = workspace
+            .map(|it| it.read(cx).unsaved_in_project(cx))
+            .unwrap_or_default();
+        let unsaved = unsaved.iter().filter_map(|it| {
+            let path = it
+                .read(cx)
+                .path()?
+                .strip_prefix(&self.folder)
+                .ok()?
+                .to_path_buf();
+            let parts: Option<Vec<_>> = path
+                .components()
+                .map(|it| it.as_os_str().to_str())
+                .collect();
+            Some(parts?.join("/"))
+        });
+        let unsaved: BTreeSet<String> = unsaved.collect();
+        for path in &unsaved {
+            if !changes.iter().any(|it| it.path == *path) {
+                changes.push(Change {
+                    path: path.clone(),
+                    from: None,
+                    kind: Kind::Changed,
+                });
+            }
+        }
+        (changes, unsaved)
     }
 
     fn look(&mut self, cx: &mut Context<Self>) {
@@ -210,6 +335,7 @@ impl GitPanel {
                         .update(cx, |it, cx| it.set_value("", window, cx));
                 }
                 this.asks_for_user &= !is_done;
+                this.look_further(cx);
                 cx.notify();
             })
             .ok();
@@ -224,7 +350,8 @@ impl GitPanel {
     fn commit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(status) = self.status() else { return };
         let is_merging = status.is_merging;
-        let chosen = status.changes.iter();
+        let (changes, _) = self.changes(status, cx);
+        let chosen = changes.iter();
         // Both sides belong together.
         let chosen = chosen.filter(|it| is_merging || !self.left_out.contains(&it.path));
         let chosen: Vec<_> = chosen.cloned().collect();
@@ -344,6 +471,7 @@ impl GitPanel {
         index: usize,
         change: &Change,
         is_merging: bool,
+        is_unsaved: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let theme = cx.theme();
@@ -353,6 +481,11 @@ impl GitPanel {
             Kind::Deleted => ("deleted", theme.danger),
             Kind::Renamed => ("renamed", theme.info),
             Kind::Conflict => ("conflict", theme.warning),
+        };
+        let label = if is_unsaved {
+            format!("{label} · {}", tr!("not saved"))
+        } else {
+            label.to_string()
         };
         let path = change.path.clone();
         let is_chosen = is_merging || !self.left_out.contains(&path);
@@ -412,21 +545,31 @@ impl GitPanel {
 
     fn render_ready(&self, status: &Status, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let is_busy = self.busy.is_some();
-        let workspace = self.workspace.upgrade();
-        let has_unsaved =
-            workspace.is_some_and(|it| !it.read(cx).unsaved_in_project(cx).is_empty());
+        let (all_changes, unsaved) = self.changes(status, cx);
+        let has_unsaved = !unsaved.is_empty();
         let muted = cx.theme().muted_foreground;
         let note = |text: String| div().text_sm().text_color(muted).child(text);
         let is_merging = status.is_merging;
-        let chosen = status.changes.iter();
+        let chosen = all_changes.iter();
         let chosen = chosen.filter(|it| is_merging || !self.left_out.contains(&it.path));
         let chosen = chosen.count();
         let has_message = !self.message.read(cx).value().trim().is_empty();
-        let changes = status.changes.iter().take(MAX_SHOWN).enumerate();
+        let changes = all_changes.iter().take(MAX_SHOWN).enumerate();
         let changes: Vec<_> = changes
-            .map(|(index, it)| self.render_change(index, it, is_merging, cx))
+            .map(|(index, it)| {
+                let is_unsaved = unsaved.contains(&it.path);
+                self.render_change(index, it, is_merging, is_unsaved, cx)
+            })
             .collect();
-        let hidden = status.changes.len().saturating_sub(MAX_SHOWN);
+        let hidden = all_changes.len().saturating_sub(MAX_SHOWN);
+        let history = self
+            .history
+            .as_ref()
+            .map(|it| self.render_history(it, status, cx));
+        let branches = self
+            .branches
+            .as_ref()
+            .map(|it| self.render_branches(it, status, cx));
         let commit = trn!(chosen, "Commit {n} file", "Commit {n} files");
         let commits = |count: usize| trn!(count, "{n} commit", "{n} commits");
         let place = match (&status.upstream, status.ahead, status.behind) {
@@ -454,17 +597,17 @@ impl GitPanel {
             })
             .when(has_unsaved, |panel| {
                 panel.child(note(
-                    tr!("Some documents are not saved. Save them to see their changes here.").into(),
+                    tr!("Committing saves the documents that are not saved yet.").into(),
                 ))
             })
-            .when(status.changes.is_empty() && !has_unsaved, |panel| {
+            .when(all_changes.is_empty(), |panel| {
                 panel.child(note(tr!("Nothing changed since the last commit.").into()))
             })
             .child(div().flex().flex_col().gap_1().children(changes))
             .when(hidden > 0, |panel| {
                 panel.child(note(trn!(hidden, "And {n} more file.", "And {n} more files.")))
             })
-            .when(!status.changes.is_empty() || is_merging, |panel| {
+            .when(!all_changes.is_empty() || is_merging, |panel| {
                 panel
                     .child(Textarea::new(&self.message))
                     .when(self.asks_for_user, |panel| {
@@ -522,6 +665,153 @@ impl GitPanel {
                         }),
                 )
             })
+            .when(status.has_commits, |panel| {
+                panel.child(
+                    div()
+                        .flex()
+                        .gap_2()
+                        .child(
+                            Button::new("history")
+                                .small()
+                                .ghost()
+                                .selected(self.history.is_some())
+                                .label(tr!("History"))
+                                .on_click(cx.listener(|this, _, _, cx| this.toggle_history(cx))),
+                        )
+                        .child(
+                            Button::new("branches")
+                                .small()
+                                .ghost()
+                                .selected(self.branches.is_some())
+                                .label(match &status.branch {
+                                    Some(branch) => tr!("Branch: {name}", name = branch),
+                                    None => tr!("Branches").to_string(),
+                                })
+                                .on_click(cx.listener(|this, _, _, cx| this.toggle_branches(cx))),
+                        ),
+                )
+            })
+            .children(branches)
+            .children(history)
+    }
+
+    fn render_history(
+        &self,
+        history: &[Commit],
+        status: &Status,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let theme = cx.theme();
+        let is_busy = self.busy.is_some();
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |it| it.as_secs() as i64);
+        let rows = history.iter().enumerate().map(|(index, commit)| {
+            // Only the newest one can go without a trace, if it was not pushed.
+            let goes = index == 0 && Git::can_uncommit(status);
+            let chosen = commit.clone();
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .text_sm()
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(div().truncate().child(commit.summary.clone()))
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(theme.muted_foreground)
+                                .truncate()
+                                .child(format!("{} · {}", commit.author, ago(now, commit.time))),
+                        ),
+                )
+                .child(
+                    Button::new(("undo-commit", index))
+                        .xsmall()
+                        .ghost()
+                        .label(if goes { tr!("Uncommit") } else { tr!("Revert") })
+                        .tooltip(if goes {
+                            tr!("Take this commit away. Its changes stay in the files")
+                        } else {
+                            tr!("Make a new commit that takes this one back")
+                        })
+                        .disabled(is_busy || status.is_merging)
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.undo(chosen.clone(), window, cx);
+                        })),
+                )
+        });
+        div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .when(history.is_empty(), |list| {
+                list.child(
+                    div()
+                        .text_sm()
+                        .text_color(theme.muted_foreground)
+                        .child(tr!("Looking…")),
+                )
+            })
+            .children(rows)
+    }
+
+    fn render_branches(
+        &self,
+        branches: &[String],
+        status: &Status,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let is_busy = self.busy.is_some();
+        let muted = cx.theme().muted_foreground;
+        let rows = branches.iter().enumerate().map(|(index, branch)| {
+            let is_here = status.branch.as_ref() == Some(branch);
+            let chosen = branch.clone();
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .text_sm()
+                .child(div().flex_1().min_w_0().truncate().child(branch.clone()))
+                .child(if is_here {
+                    div()
+                        .text_xs()
+                        .text_color(muted)
+                        .child(tr!("in use"))
+                        .into_any_element()
+                } else {
+                    Button::new(("switch", index))
+                        .xsmall()
+                        .label(tr!("Switch"))
+                        .disabled(is_busy || status.is_merging)
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.switch(chosen.clone(), window, cx);
+                        }))
+                        .into_any_element()
+                })
+        });
+        div().flex().flex_col().gap_2().children(rows).child(
+            div()
+                .flex()
+                .gap_2()
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(Input::new(&self.branch_name).small()),
+                )
+                .child(
+                    Button::new("new-branch")
+                        .small()
+                        .label(tr!("Start"))
+                        .tooltip(tr!("Start a branch from here, and switch to it"))
+                        .disabled(is_busy || status.is_merging)
+                        .on_click(cx.listener(|this, _, window, cx| this.new_branch(window, cx))),
+                ),
+        )
     }
 }
 
@@ -531,6 +821,38 @@ fn committing() -> &'static str {
 
 /// More would be slow to draw.
 const MAX_SHOWN: usize = 300;
+const MAX_HISTORY: usize = 100;
+
+/// How long ago `time` was, both in seconds since 1970.
+fn ago(now: i64, time: i64) -> String {
+    let seconds = (now - time).max(0) as u64;
+    match seconds {
+        0..60 => tr!("just now").to_string(),
+        60..3600 => trn!(seconds / 60, "{n} minute ago", "{n} minutes ago"),
+        3600..86_400 => trn!(seconds / 3600, "{n} hour ago", "{n} hours ago"),
+        86_400..2_592_000 => trn!(seconds / 86_400, "{n} day ago", "{n} days ago"),
+        _ => {
+            // The date, from days since 1970.
+            let days = time.div_euclid(86_400);
+            let (year, month, day) = civil(days);
+            format!("{year}-{month:02}-{day:02}")
+        }
+    }
+}
+
+/// Year, month and day of a number of days since 1970-01-01.
+fn civil(days: i64) -> (i64, u32, u32) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    (year, month, day)
+}
 
 /// Reads a patch.
 fn lines(patch: &str) -> Vec<Line> {
@@ -631,14 +953,19 @@ impl Render for GitPanel {
 #[cfg(test)]
 impl GitPanel {
     /// What the panel says, for tests.
-    pub(super) fn describe(&self) -> String {
+    /// The changes, with a star for those that are not saved.
+    pub(super) fn describe(&self, cx: &App) -> String {
         match &self.state {
             None => "looking".into(),
             Some(State::Broken(problem)) => problem.to_string(),
             Some(State::Nothing) => "nothing".into(),
             Some(State::Ready(status)) => {
-                let names: Vec<_> = status.changes.iter().map(|it| it.path.as_str()).collect();
-                names.join(" ")
+                let (changes, unsaved) = self.changes(status, cx);
+                let names = changes.iter().map(|it| {
+                    let star = if unsaved.contains(&it.path) { "*" } else { "" };
+                    format!("{}{star}", it.path)
+                });
+                names.collect::<Vec<_>>().join(" ")
             }
         }
     }
@@ -651,6 +978,18 @@ impl GitPanel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn says_when() {
+        let now = 1_798_000_000;
+        assert_eq!(ago(now, now - 5), "just now");
+        assert_eq!(ago(now, now - 120), "2 minutes ago");
+        assert_eq!(ago(now, now - 3 * 3600), "3 hours ago");
+        assert_eq!(ago(now, now - 86_400), "1 day ago");
+        assert_eq!(ago(now, 0), "1970-01-01");
+        assert_eq!(ago(now, 951_782_400), "2000-02-29");
+        assert_eq!(ago(now, 1_798_000_000 - 40 * 86_400), "2026-11-13");
+    }
 
     #[test]
     fn reads_patches() {

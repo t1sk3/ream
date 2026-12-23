@@ -70,7 +70,7 @@ msgstr "Niet bij dit bericht"
 msgid "Goes with the next message"
 msgstr "Gaat mee met het volgende bericht"
 
-#: crates/app/src/chat.rs crates/app/src/spelling.rs crates/app/src/tools.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/friends.rs crates/app/src/workspace/history.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/preferences.rs crates/app/src/workspace/sharing.rs
+#: crates/app/src/chat.rs crates/app/src/spelling.rs crates/app/src/tools.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/friends.rs crates/app/src/workspace/history.rs crates/app/src/workspace/library.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/preferences.rs crates/app/src/workspace/sharing.rs
 msgid "Remove"
 msgstr "Verwijderen"
 
@@ -96,6 +96,11 @@ msgstr "Er ging iets mis: {error}"
 #, ream-format
 msgid "Edited {name}"
 msgstr "{name} bewerkt"
+
+#: crates/app/src/chat.rs
+#, ream-format
+msgid "Not undone: {error}"
+msgstr "Niet ongedaan gemaakt: {error}"
 
 #: crates/app/src/chat.rs crates/app/src/tools.rs crates/app/src/workspace/table_creator.rs crates/app/src/workspace/unneeded.rs
 #, ream-format
@@ -149,6 +154,18 @@ msgstr "Naamloos"
 #: crates/app/src/chat.rs
 msgid "Try again"
 msgstr "Opnieuw proberen"
+
+#: crates/app/src/chat.rs crates/app/src/workspace/git_panel.rs
+msgid "Undone"
+msgstr "Ongedaan gemaakt"
+
+#: crates/app/src/chat.rs crates/app/src/menus.rs
+msgid "Undo"
+msgstr "Ongedaan maken"
+
+#: crates/app/src/chat.rs
+msgid "Take this change back, also if the file is not open"
+msgstr "Deze wijziging terugdraaien, ook als het bestand niet open is"
 
 #: crates/app/src/chat.rs
 #, ream-format
@@ -463,10 +480,6 @@ msgstr "Bestand"
 #: crates/app/src/menus.rs
 msgid "Edit"
 msgstr "Bewerken"
-
-#: crates/app/src/menus.rs
-msgid "Undo"
-msgstr "Ongedaan maken"
 
 #: crates/app/src/menus.rs
 msgid "Redo"
@@ -961,6 +974,31 @@ msgstr "Houd ook {key} of Alt ingedrukt, of gebruik een functietoets."
 msgid "Spelling and grammar"
 msgstr "Spelling en grammatica"
 
+#: crates/app/src/spelling.rs
+msgid "LanguageTool checks the grammar in many more languages. Run it on this computer and Ream finds it, or give the address of a server that you trust: your text then goes there."
+msgstr "LanguageTool controleert de grammatica in veel meer talen. Draai het op deze computer en Ream vindt het, of geef het adres van een server die je vertrouwt: je tekst gaat dan daarheen."
+
+#: crates/app/src/spelling.rs
+msgid "Find it on this computer"
+msgstr "Zoeken op deze computer"
+
+#: crates/app/src/spelling.rs crates/app/src/workspace/library.rs crates/app/src/workspace/server.rs
+msgid "Use"
+msgstr "Gebruiken"
+
+#: crates/app/src/spelling.rs
+msgid "LanguageTool on this computer checks the grammar, in all languages."
+msgstr "LanguageTool op deze computer controleert de grammatica, in alle talen."
+
+#: crates/app/src/spelling.rs
+#, ream-format
+msgid "LanguageTool at {address} checks the grammar, in all languages. Your text goes there."
+msgstr "LanguageTool op {address} controleert de grammatica, in alle talen. Je tekst gaat daarheen."
+
+#: crates/app/src/spelling.rs
+msgid "Stop using it"
+msgstr "Niet meer gebruiken"
+
 #: crates/app/src/spelling.rs crates/app/src/workspace/fonts_offer.rs
 msgid "Downloading…"
 msgstr "Downloaden…"
@@ -1008,8 +1046,8 @@ msgid "Spelling is off"
 msgstr "Spelling staat uit"
 
 #: crates/app/src/spelling.rs
-msgid "For English. It works on this computer, without internet"
-msgstr "Voor Engels. Werkt op deze computer, zonder internet"
+msgid "For English, on this computer. Other languages need LanguageTool"
+msgstr "Voor Engels, op deze computer. Andere talen hebben LanguageTool nodig"
 
 #: crates/app/src/spelling.rs
 msgid "Grammar is on"
@@ -1507,7 +1545,7 @@ msgstr "De opmerking is verwijderd"
 msgid "Someone"
 msgstr "Iemand"
 
-#: crates/app/src/workspace/comments.rs
+#: crates/app/src/workspace/comments.rs crates/app/src/workspace/git_panel.rs
 msgid "just now"
 msgstr "zojuist"
 
@@ -1827,6 +1865,16 @@ msgstr "Niet mogelijk: {error}"
 msgid "you can only view this project"
 msgstr "je kunt dit project alleen bekijken"
 
+#: crates/app/src/workspace/files.rs
+#, ream-format
+msgid "Moved {name} to {folder}"
+msgstr "{name} verplaatst naar {folder}"
+
+#: crates/app/src/workspace/files.rs
+#, ream-format
+msgid "Cannot move {name} there: {error}"
+msgstr "Kan {name} niet daarheen verplaatsen: {error}"
+
 #: crates/app/src/workspace/files.rs crates/app/src/workspace/insert_files.rs crates/app/src/workspace/rename.rs
 msgid "You can only view this project"
 msgstr "Je kunt dit project alleen bekijken"
@@ -1905,8 +1953,24 @@ msgid "Your email address"
 msgstr "Je e-mailadres"
 
 #: crates/app/src/workspace/git_panel.rs
+msgid "Name of a new branch"
+msgstr "Naam van een nieuwe branch"
+
+#: crates/app/src/workspace/git_panel.rs
 msgid "What did you change?"
 msgstr "Wat heb je gewijzigd?"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Undoing…"
+msgstr "Ongedaan maken…"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Switching…"
+msgstr "Overstappen…"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Switched"
+msgstr "Overgestapt"
 
 #: crates/app/src/workspace/git_panel.rs
 msgid "Not all documents could be saved"
@@ -1939,6 +2003,10 @@ msgstr "Er is geen tekst om te vergelijken in dit bestand."
 #: crates/app/src/workspace/git_panel.rs
 msgid "Open"
 msgstr "Openen"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "not saved"
+msgstr "niet bewaard"
 
 #: crates/app/src/workspace/git_panel.rs
 #, ream-format
@@ -1975,8 +2043,8 @@ msgid "Changes from elsewhere are being put together with yours. Look through th
 msgstr "Wijzigingen van elders worden samengevoegd met de jouwe. Kijk de bestanden met een conflict na, en commit als ze goed zijn."
 
 #: crates/app/src/workspace/git_panel.rs
-msgid "Some documents are not saved. Save them to see their changes here."
-msgstr "Sommige documenten zijn niet opgeslagen. Sla ze op om hun wijzigingen hier te zien."
+msgid "Committing saves the documents that are not saved yet."
+msgstr "Committen bewaart eerst de documenten die nog niet bewaard zijn."
 
 #: crates/app/src/workspace/git_panel.rs
 msgid "Nothing changed since the last commit."
@@ -2006,9 +2074,82 @@ msgstr "Pushen"
 msgid "Pull"
 msgstr "Pullen"
 
+#: crates/app/src/workspace/git_panel.rs crates/app/src/workspace/history.rs
+msgid "History"
+msgstr "Geschiedenis"
+
+#: crates/app/src/workspace/git_panel.rs
+#, ream-format
+msgid "Branch: {name}"
+msgstr "Branch: {name}"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Branches"
+msgstr "Branches"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Uncommit"
+msgstr "Commit weghalen"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Revert"
+msgstr "Terugdraaien"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Take this commit away. Its changes stay in the files"
+msgstr "Deze commit weghalen. De wijzigingen blijven in de bestanden"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Make a new commit that takes this one back"
+msgstr "Een nieuwe commit maken die deze terugdraait"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Looking…"
+msgstr "Zoeken…"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "in use"
+msgstr "in gebruik"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Switch"
+msgstr "Overstappen"
+
+#: crates/app/src/workspace/git_panel.rs crates/creators/src/diagram.rs
+msgid "Start"
+msgstr "Begin"
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Start a branch from here, and switch to it"
+msgstr "Hier een branch beginnen, en ernaar overstappen"
+
 #: crates/app/src/workspace/git_panel.rs
 msgid "Committing…"
 msgstr "Committen…"
+
+#. {n} is the number.
+#: crates/app/src/workspace/git_panel.rs
+#, ream-format
+msgid "{n} minute ago"
+msgid_plural "{n} minutes ago"
+msgstr[0] "{n} minuut geleden"
+msgstr[1] "{n} minuten geleden"
+
+#. {n} is the number.
+#: crates/app/src/workspace/git_panel.rs
+#, ream-format
+msgid "{n} hour ago"
+msgid_plural "{n} hours ago"
+msgstr[0] "{n} uur geleden"
+msgstr[1] "{n} uur geleden"
+
+#. {n} is the number.
+#: crates/app/src/workspace/git_panel.rs
+#, ream-format
+msgid "{n} day ago"
+msgid_plural "{n} days ago"
+msgstr[0] "{n} dag geleden"
+msgstr[1] "{n} dagen geleden"
 
 #: crates/app/src/workspace/git_panel.rs
 #, ream-format
@@ -2054,10 +2195,6 @@ msgstr "Geen problemen"
 #: crates/app/src/workspace/history.rs
 msgid "Open a folder to keep versions of it"
 msgstr "Open een map om er versies van te bewaren"
-
-#: crates/app/src/workspace/history.rs
-msgid "History"
-msgstr "Geschiedenis"
 
 #: crates/app/src/workspace/history.rs
 msgid "Automatic"
@@ -2276,6 +2413,20 @@ msgstr "Typst Universe raadplegen…"
 
 #: crates/app/src/workspace/library.rs
 #, ream-format
+msgid "Removed {name}. Typst downloads it again if a document needs it."
+msgstr ""
+
+#: crates/app/src/workspace/library.rs
+msgid "No packages are downloaded."
+msgstr ""
+
+#: crates/app/src/workspace/library.rs
+#, ream-format
+msgid "{count} take {size} on this computer."
+msgstr ""
+
+#: crates/app/src/workspace/library.rs
+#, ream-format
 msgid "Your document uses {name} already"
 msgstr "Je document gebruikt {name} al"
 
@@ -2290,6 +2441,14 @@ msgstr "Meer lezen"
 #: crates/app/src/workspace/library.rs
 msgid "Import"
 msgstr "Importeren"
+
+#: crates/app/src/workspace/library.rs
+msgid "On this computer"
+msgstr ""
+
+#: crates/app/src/workspace/library.rs
+msgid "Downloaded packages, and the room they take"
+msgstr ""
 
 #: crates/app/src/workspace/library.rs crates/app/src/workspace/picker.rs
 msgid "Search"
@@ -2328,10 +2487,6 @@ msgstr "Onderdeel van Typst, op elke computer hetzelfde"
 #: crates/app/src/workspace/library.rs
 msgid "Only on this computer, so others may see another font"
 msgstr "Alleen op deze computer, dus anderen zien misschien een ander lettertype"
-
-#: crates/app/src/workspace/library.rs crates/app/src/workspace/server.rs
-msgid "Use"
-msgstr "Gebruiken"
 
 #: crates/app/src/workspace/library.rs
 #, ream-format
@@ -3949,10 +4104,6 @@ msgid "State machine"
 msgstr "Toestandsdiagram"
 
 #: crates/creators/src/diagram.rs
-msgid "Start"
-msgstr "Begin"
-
-#: crates/creators/src/diagram.rs
 msgid "Do something"
 msgstr "Iets doen"
 
@@ -4093,6 +4244,11 @@ msgstr "tabelmaker"
 #: crates/language/src/names.rs
 msgid "Use only letters, digits and the signs - _ : . inside the name."
 msgstr "Gebruik in de naam alleen letters, cijfers en de tekens - _ : ."
+
+#: crates/language/src/names.rs
+#, ream-format
+msgid "A command writes this name as {pattern}, so the new name has to fit that."
+msgstr "Een commando schrijft deze naam als {pattern}, dus de nieuwe naam moet daarin passen."
 
 #: crates/language/src/spelling.rs
 msgid "Basque"
@@ -4309,6 +4465,20 @@ msgid "There is no address to push to"
 msgstr "Er is geen adres om naartoe te pushen"
 
 #: crates/toolchain/src/git.rs
+msgid "Give the branch a name"
+msgstr "Geef de branch een naam"
+
+#: crates/toolchain/src/git.rs
+#, ream-format
+msgid "{name} cannot be the name of a branch"
+msgstr "{name} kan niet de naam van een branch zijn"
+
+#: crates/toolchain/src/git.rs
+#, ream-format
+msgid "Later changes build on this commit, so it cannot be undone by itself: {problem}"
+msgstr "Latere wijzigingen bouwen op deze commit voort, dus die kan niet los ongedaan worden gemaakt: {problem}"
+
+#: crates/toolchain/src/git.rs
 msgid "Some files changed here and elsewhere. Choose between <<<<<<< and >>>>>>> in them, and then commit"
 msgstr "Sommige bestanden zijn hier en elders gewijzigd. Kies daarin tussen <<<<<<< en >>>>>>>, en commit daarna"
 
@@ -4323,6 +4493,21 @@ msgstr "Anderen hebben iets gepusht dat hier nog niet is. Pull eerst"
 #: crates/toolchain/src/git.rs
 msgid "Git failed and did not say why"
 msgstr "Git is mislukt en zei niet waarom"
+
+#: crates/toolchain/src/languagetool.rs
+#, ream-format
+msgid "No LanguageTool answers at {address}"
+msgstr "Geen antwoord van LanguageTool op {address}"
+
+#: crates/toolchain/src/languagetool.rs
+#, ream-format
+msgid "{address} is not a LanguageTool server"
+msgstr "{address} is geen LanguageTool-server"
+
+#: crates/toolchain/src/languagetool.rs
+#, ream-format
+msgid "LanguageTool does not know the language {code}"
+msgstr "LanguageTool kent de taal {code} niet"
 
 #: crates/toolchain/src/lib.rs
 msgid "Part of Ream. A project can ask for another version"

@@ -8,7 +8,7 @@ use gpui_kit::{
     PathPromptOptions, Render, SharedString, StatefulInteractiveElement as _, Styled as _,
     Subscription, Window,
     component::{
-        ActiveTheme as _, Disableable as _, Sizable as _, WindowExt as _,
+        ActiveTheme as _, Disableable as _, Selectable as _, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
         input::{Input, InputEvent, InputState},
     },
@@ -18,6 +18,7 @@ use gpui_kit::{
 };
 use ream_toolchain::{Tool, Version};
 use ream_typeset::{
+    Downloaded,
     catalog::{Catalog, Package, with_import},
     fonts::{self, Origin, families, is_font},
 };
@@ -136,6 +137,8 @@ struct PackageList {
     found: Vec<(Package, bool)>,
     count: usize,
     state: SharedString,
+    /// Those on this computer, while they are shown instead.
+    downloaded: Option<Vec<Downloaded>>,
     _subscription: Subscription,
 }
 
@@ -185,8 +188,89 @@ impl PackageList {
             found: Vec::new(),
             count: 0,
             state: tr!("Asking Typst Universe…").into(),
+            downloaded: None,
             _subscription: subscription,
         }
+    }
+
+    fn toggle_downloaded(&mut self, cx: &mut Context<Self>) {
+        if self.downloaded.take().is_none() {
+            let work = cx.background_spawn(async { ream_typeset::downloaded() });
+            cx.spawn(async move |this, cx| {
+                let found = work.await;
+                this.update(cx, |this, cx| {
+                    this.downloaded = Some(found);
+                    cx.notify();
+                })
+                .ok();
+            })
+            .detach();
+        }
+        cx.notify();
+    }
+
+    fn remove(&mut self, package: &Downloaded, cx: &mut Context<Self>) {
+        self.state = match ream_typeset::remove_package(package) {
+            Ok(()) => tr!(
+                "Removed {name}. Typst downloads it again if a document needs it.",
+                name = package.spec
+            ),
+            Err(error) => tr!("Not possible: {error}", error = error.to_string()),
+        }
+        .into();
+        if let Some(downloaded) = &mut self.downloaded {
+            downloaded.retain(|it| it.folder.exists());
+        }
+        self.search(cx);
+    }
+
+    fn render_downloaded(
+        &self,
+        downloaded: &[Downloaded],
+        cx: &mut Context<Self>,
+    ) -> Vec<gpui_kit::AnyElement> {
+        let muted = cx.theme().muted_foreground;
+        let total: u64 = downloaded.iter().map(|it| it.size).sum();
+        let mut rows = vec![
+            div()
+                .text_sm()
+                .text_color(muted)
+                .child(if downloaded.is_empty() {
+                    tr!("No packages are downloaded.").to_string()
+                } else {
+                    tr!(
+                        "{count} take {size} on this computer.",
+                        count = trn!(downloaded.len(), "{n} package", "{n} packages"),
+                        size = crate::viewer::size_of(total)
+                    )
+                    .to_string()
+                })
+                .into_any_element(),
+        ];
+        for (index, package) in downloaded.iter().enumerate() {
+            let chosen = package.clone();
+            rows.push(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .child(div().flex_1().min_w_0().child(package.spec.clone()))
+                    .child(
+                        div()
+                            .text_sm()
+                            .text_color(muted)
+                            .child(crate::viewer::size_of(package.size)),
+                    )
+                    .child(
+                        Button::new(("remove", index))
+                            .small()
+                            .label(tr!("Remove"))
+                            .on_click(cx.listener(move |this, _, _, cx| this.remove(&chosen, cx))),
+                    )
+                    .into_any_element(),
+            );
+        }
+        rows
     }
 
     fn search(&mut self, cx: &mut Context<Self>) {
@@ -222,6 +306,11 @@ impl PackageList {
 impl Render for PackageList {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let muted = cx.theme().muted_foreground;
+        let is_downloaded = self.downloaded.is_some();
+        let downloaded = self
+            .downloaded
+            .clone()
+            .map(|it| self.render_downloaded(&it, cx));
         let rows: Vec<_> = self
             .found
             .iter()
@@ -266,14 +355,31 @@ impl Render for PackageList {
                                 this.choose(&chosen, window, cx);
                             })),
                     )
+                    .into_any_element()
             })
             .collect();
         let more = self.count.saturating_sub(self.found.len());
+        let more = more * usize::from(!is_downloaded);
+        let rows = downloaded.unwrap_or(rows);
         div()
             .flex()
             .flex_col()
             .gap_3()
-            .child(Input::new(&self.input))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(div().flex_1().min_w_0().child(Input::new(&self.input)))
+                    .child(
+                        Button::new("downloaded")
+                            .small()
+                            .selected(is_downloaded)
+                            .label(tr!("On this computer"))
+                            .tooltip(tr!("Downloaded packages, and the room they take"))
+                            .on_click(cx.listener(|this, _, _, cx| this.toggle_downloaded(cx))),
+                    ),
+            )
             .when(!self.state.is_empty(), |list| {
                 list.child(div().text_sm().text_color(muted).child(self.state.clone()))
             })

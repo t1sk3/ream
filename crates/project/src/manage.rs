@@ -36,6 +36,22 @@ pub fn rename(path: &Path, name: &str) -> io::Result<PathBuf> {
     Ok(target)
 }
 
+/// Moves a file or folder into another folder, under the same name.
+pub fn move_into(folder: &Path, path: &Path) -> io::Result<PathBuf> {
+    let name = path
+        .file_name()
+        .ok_or_else(|| io::Error::other("it has no name"))?;
+    let target = folder.join(name);
+    if folder.canonicalize()?.starts_with(path.canonicalize()?) {
+        return Err(io::Error::other("a folder cannot go into itself"));
+    }
+    if fs::symlink_metadata(&target).is_ok() {
+        return Err(describe(io::ErrorKind::AlreadyExists.into()));
+    }
+    fs::rename(path, &target)?;
+    Ok(target)
+}
+
 /// Copies a file or folder into a folder, under a free name. An equal file that
 /// is there already is used instead.
 pub fn copy_into(folder: &Path, source: &Path) -> io::Result<PathBuf> {
@@ -144,6 +160,29 @@ fn describe(error: io::Error) -> io::Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn moves_into_folders() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        fs::create_dir_all(root.join("a/b")).unwrap();
+        fs::write(root.join("x.tex"), "x").unwrap();
+        let moved = move_into(&root.join("a"), &root.join("x.tex")).unwrap();
+        assert_eq!(moved, root.join("a/x.tex"));
+        assert_eq!(fs::read_to_string(&moved).unwrap(), "x");
+        fs::write(root.join("x.tex"), "other").unwrap();
+        assert!(
+            move_into(&root.join("a"), &root.join("x.tex")).is_err(),
+            "taken"
+        );
+        assert!(
+            move_into(&root.join("a/b"), &root.join("a")).is_err(),
+            "into itself"
+        );
+        assert!(move_into(&root.join("a"), &root.join("a")).is_err());
+        move_into(root, &root.join("a/b")).unwrap();
+        assert!(root.join("b").is_dir());
+    }
 
     #[test]
     fn never_overwrites() {
