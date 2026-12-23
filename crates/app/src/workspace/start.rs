@@ -90,11 +90,20 @@ pub(super) fn is_full_ream(before: Option<usize>, pages: usize) -> bool {
     pages == 500 && before != Some(500)
 }
 
+/// The page margin of new documents, the same in both languages: narrower
+/// than either default, for more room to write.
+pub const MARGIN: &str = "2cm";
+
+/// The start of a new Typst document: A4, as in LaTeX, and the same margin.
+pub fn typst_document() -> String {
+    format!("#set page(paper: \"a4\", margin: {MARGIN})\n\n")
+}
+
 /// A LaTeX document to start from, and where the caret goes in it: below the
 /// first heading.
 pub fn latex_document(author: &str) -> (String, usize) {
     let before = format!(
-        "\\documentclass{{article}}\n\\usepackage{{amsmath}}\n\\usepackage{{graphicx}}\n\\usepackage{{hyperref}}\n\n\\title{{{title}}}\n\\author{{{author}}}\n\\date{{\\today}}\n\n\\begin{{document}}\n\\maketitle\n\n\\section{{{introduction}}}\n",
+        "\\documentclass[a4paper]{{article}}\n\\usepackage[margin={MARGIN}]{{geometry}}\n\\usepackage{{amsmath}}\n\\usepackage{{graphicx}}\n\\usepackage{{hyperref}}\n\n\\title{{{title}}}\n\\author{{{author}}}\n\\date{{\\today}}\n\n\\begin{{document}}\n\\maketitle\n\n\\section{{{introduction}}}\n",
         title = tr!("Untitled"),
         introduction = tr!("Introduction"),
         author = escape_latex(author),
@@ -128,7 +137,9 @@ mod tests {
     #[test]
     fn latex_documents_start_below_the_heading() {
         let (text, caret) = latex_document("Ada & 50% of #1_{x}");
-        assert!(text.starts_with("\\documentclass{article}\n"));
+        assert!(text.starts_with(
+            "\\documentclass[a4paper]{article}\n\\usepackage[margin=2cm]{geometry}\n"
+        ));
         assert!(text.contains("\\author{Ada \\& 50\\% of \\#1\\_\\{x\\}}"));
         assert!(text[..caret].ends_with("\\section{Introduction}\n"));
         assert!(text[caret..].starts_with("\n\n\\end{document}"));

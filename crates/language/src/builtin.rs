@@ -327,6 +327,10 @@ impl Builtin {
         for bibliography in self.texts(&["bib"]) {
             sources.extend(structure::sources(&bibliography));
         }
+        // Typst also reads Hayagriva's YAML.
+        for bibliography in self.texts(&["yml", "yaml"]) {
+            sources.extend(crate::source::yaml_sources(&bibliography));
+        }
         sources
     }
 

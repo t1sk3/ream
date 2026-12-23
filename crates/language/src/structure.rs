@@ -823,7 +823,7 @@ fn fields_of(mut text: &str) -> Vec<(String, &str)> {
     fields
 }
 
-fn authors(value: &str) -> String {
+pub(crate) fn authors(value: &str) -> String {
     let value = value.split_whitespace().collect::<Vec<_>>().join(" ");
     let names: Vec<_> = value
         .split(" and ")
