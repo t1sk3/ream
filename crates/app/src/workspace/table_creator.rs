@@ -30,6 +30,7 @@ use ream_creators::{
     Creator as _, Language,
     diagram::Diagram,
     imports,
+    plot::Plot,
     table::{Align, Fill, Lines, Place, Span, Table},
 };
 use ream_typeset::{pdf::render_pages, typst::Compiler};
@@ -1044,6 +1045,11 @@ impl Workspace {
             .and_then(|text| ream_creators::open(&text));
         let opened = opened.and_then(|opened| {
             let language = opened.language;
+            if opened.kind == <Plot as ream_creators::Creator>::KIND {
+                let plot = super::plot_creator::with_full_paths(opened.model::<Plot>()?, &file);
+                self.open_plot_creator(&plot, language, Some(file.clone()), window, cx);
+                return Ok(());
+            }
             if opened.kind == <Diagram as ream_creators::Creator>::KIND {
                 let diagram = opened.model::<Diagram>()?;
                 self.open_diagram_creator(&diagram, language, Some(file.clone()), window, cx);

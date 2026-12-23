@@ -84,6 +84,7 @@ mod watch;
 pub use mailbox::SealedProject;
 mod created;
 mod diagram_creator;
+mod plot_creator;
 mod server;
 mod session_chat;
 mod sharing;
@@ -158,6 +159,7 @@ gpui_kit::actions!(
         InsertSymbol,
         InsertTable,
         InsertDiagram,
+        InsertPlot,
         InsertEquation,
         Rename,
         NextMistake,
@@ -2407,15 +2409,17 @@ fn render_biber_offer(cx: &App) -> Option<impl IntoElement + use<>> {
 pub enum CreatedKind {
     Table,
     Diagram,
+    Plot,
 }
 
 impl CreatedKind {
-    const ALL: [Self; 2] = [Self::Table, Self::Diagram];
+    const ALL: [Self; 3] = [Self::Table, Self::Diagram, Self::Plot];
 
     fn folder(self) -> &'static str {
         match self {
             Self::Table => "tables",
             Self::Diagram => "diagrams",
+            Self::Plot => "plots",
         }
     }
 
@@ -2423,6 +2427,7 @@ impl CreatedKind {
         match self {
             Self::Table => tr!("Edit table…"),
             Self::Diagram => tr!("Edit diagram…"),
+            Self::Plot => tr!("Edit plot…"),
         }
     }
 }
@@ -2862,6 +2867,9 @@ impl Render for Workspace {
             }))
             .on_action(after_menu(cx, |this, _: &InsertDiagram, window, cx| {
                 this.ask_for_diagram(window, cx);
+            }))
+            .on_action(after_menu(cx, |this, _: &InsertPlot, window, cx| {
+                this.ask_for_plot(window, cx);
             }))
             .on_action(after_menu(cx, |this, _: &InsertEquation, window, cx| {
                 this.insert_equation(window, cx);

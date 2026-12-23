@@ -2654,6 +2654,79 @@ fn programs_are_allowed_by_the_settings_for_own_projects(cx: &mut TestAppContext
 }
 
 #[gpui_kit::test]
+fn a_created_plot_reads_its_data_from_where_it_is(cx: &mut TestAppContext) {
+    use ream_creators::plot::{Data, Plot, Series};
+
+    let main = "\\documentclass{article}\n\\begin{document}\n\\end{document}\n";
+    let fixture = Fixture::new(&[("main.tex", main), ("speed.csv", "t,v\n0,1\n1,3\n")], cx);
+    fixture.open("main.tex", cx);
+    let data = fixture.folder.path().join("speed.csv");
+    let mut plot = Plot {
+        series: vec![Series {
+            data: Data::File {
+                path: data.to_string_lossy().into_owned(),
+                x: 0,
+                y: 1,
+                error: None,
+                header: true,
+                delimiter: ',',
+            },
+            ..Series::formula("x", 0.0, 1.0)
+        }],
+        label: "fig:speed".into(),
+        ..Plot::default()
+    };
+    fixture
+        .update(cx, |this, window, cx| this.save_plot(&plot, window, cx))
+        .unwrap();
+    let created = fixture.disk("created/plots/speed.tex");
+    // LaTeX reads from the main file's folder, the model from its own.
+    assert!(created.contains("{speed.csv}"), "{created}");
+    let opened = ream_creators::open(&created).unwrap();
+    let Data::File { path, .. } = &opened.model::<Plot>().unwrap().series[0].data else {
+        panic!("no file");
+    };
+    assert_eq!(path, "../../speed.csv");
+    let text = fixture.workspace.read_with(cx, |this, cx| {
+        this.active_document().unwrap().read(cx).text(cx)
+    });
+    let line = text.lines().next().unwrap();
+    assert_eq!(included_created(line), Some(CreatedKind::Plot), "{text}");
+    // pgfplots is offered for the preamble.
+    fixture.press("enter", cx);
+    let text = fixture.workspace.read_with(cx, |this, cx| {
+        this.active_document().unwrap().read(cx).text(cx)
+    });
+    assert!(
+        text.contains("\\usepackage{pgfplots} % added by Ream"),
+        "{text}"
+    );
+    assert!(
+        text.contains("\\pgfplotsset{compat=1.16} % added by Ream"),
+        "{text}"
+    );
+
+    // It opens again in the plot creator, and is saved back.
+    let file = fixture.folder.path().join("created/plots/speed.tex");
+    fixture.update(cx, |this, window, cx| {
+        this.edit_created(file.clone(), window, cx)
+    });
+    let is_open = cx
+        .update_window(fixture.window, |_, window, cx| window.has_active_dialog(cx))
+        .unwrap();
+    assert!(is_open);
+    plot.title = "Again".into();
+    let plot = super::plot_creator::with_paths_from(&plot, &file);
+    fixture
+        .update(cx, |this, window, cx| {
+            this.save_created_again(&plot, &file, false, window, cx)
+        })
+        .unwrap();
+    let opened = ream_creators::open(&fixture.disk("created/plots/speed.tex")).unwrap();
+    assert_eq!(opened.model::<Plot>().unwrap().title, "Again");
+}
+
+#[gpui_kit::test]
 fn a_created_diagram_goes_into_typst_and_opens_again(cx: &mut TestAppContext) {
     use ream_creators::diagram::{Diagram, Start};
 

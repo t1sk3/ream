@@ -75,6 +75,11 @@ impl Table {
         })
     }
 
+    /// What separates the columns.
+    pub fn delimiter(&self) -> char {
+        char::from(self.delimiter)
+    }
+
     /// The cells as text, for the table creator.
     pub fn cells(&self) -> Vec<Vec<String>> {
         let rows = self

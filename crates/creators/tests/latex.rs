@@ -470,3 +470,51 @@ fn plots_compile_in_latex() {
         }
     }
 }
+
+/// 1.5 asks that a plot of 10,000 rows stays quick to edit. Changed, it
+/// compiles again in tens of milliseconds; the bound leaves room for slow
+/// machines.
+#[test]
+fn a_plot_of_ten_thousand_rows_stays_quick() {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path().canonicalize().unwrap();
+    fs::create_dir_all(root.join("created/plots")).unwrap();
+    let mut csv = String::from("x,y\n");
+    for at in 0..10_000 {
+        let x = f64::from(at) * 0.01;
+        csv += &format!("{x},{}\n", x.sin());
+    }
+    fs::write(root.join("data.csv"), csv).unwrap();
+    let mut plot = Plot {
+        series: vec![Series {
+            data: Data::File {
+                path: "../../data.csv".into(),
+                x: 0,
+                y: 1,
+                error: None,
+                header: true,
+                delimiter: ',',
+            },
+            ..Series::formula("x", 0.0, 1.0)
+        }],
+        ..Plot::default()
+    };
+    let main = root.join("main.typ");
+    fs::write(&main, "#include \"created/plots/p.typ\"\n").unwrap();
+    let plot_file = root.join("created/plots/p.typ");
+    let mut compiler = None;
+    for title in ["First", "Second"] {
+        plot.title = title.into();
+        let written = write(&plot, Language::Typst, "../packages.typ").unwrap();
+        let packages = imports::typst::update(None, &written.code.needs, &[]);
+        fs::write(root.join("created/packages.typ"), packages).unwrap();
+        let compiler = compiler.get_or_insert_with(|| Compiler::new(&root, &main).unwrap());
+        let start = std::time::Instant::now();
+        let output = compiler.compile(&[(plot_file.clone(), written.text)]);
+        assert!(output.pdf.is_some(), "{:?}", output.problems);
+        if title == "Second" {
+            let took = start.elapsed();
+            assert!(took.as_secs_f64() < 3.0, "{took:?}");
+        }
+    }
+}

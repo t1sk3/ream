@@ -206,6 +206,12 @@ A formula goes between dollar signs, such as `$x^2$`, written as in the document
 
 "More options" adds thick lines, dashed and dotted arrows, the exact place of a shape in steps of the grid, and the distances between those steps, with the code beside the preview. "To front" and "To back" choose which of two shapes that overlap is drawn on top. In LaTeX the diagram is drawn with TikZ, in Typst with the package Fletcher. "Insert" writes it to a file of its own, such as `created/diagrams/how-it-goes.tex`, and includes it at the caret, as for tables. To change it later, right-click the line that includes it, or its file, and choose "Edit diagram…".
 
+### Plots
+
+*Insert → Plot…* starts with the formula `x^2`. Type another, such as `2x^2 + sin(x)`, and the range of x it is drawn over. Formulas know x, pi, e, the signs + - * / ^ and brackets, and the functions sin, cos, tan, asin, acos, atan, exp, ln, log (base 10), sqrt and abs; angles are in radians. "Add data from a file…" plots the first two columns of a CSV file, or counts the values of its only column; the buttons below choose other columns. If the first row names the columns, they name the axes. Each series is drawn as a line, points, both, bars, or a histogram, and gets a name in the legend if you give it one. The title and the names of the axes take formulas between dollar signs.
+
+"More options" adds logarithmic axes, the range of each axis, the size of the plot, a colour per series, error bars from a column, and the code beside the preview. LaTeX draws the plot with pgfplots, Typst with the package Lilaq. Data files are read when the document compiles, so the plot follows when they change, also without Ream. "Insert" writes the plot to `created/plots`, as for tables, and "Edit plot…" opens it again.
+
 ### Images and other files
 
 The start page lists the folders that you had open before.
