@@ -84,7 +84,14 @@ mod watch;
 pub use mailbox::SealedProject;
 mod created;
 mod diagram_creator;
+mod editable;
 mod equation_creator;
+pub use created::{InsertCreated, KEY_CONTEXT as CREATOR_CONTEXT};
+pub use diagram_creator::{
+    Deselect, Duplicate, EditText, KEY_CONTEXT as DIAGRAM_CONTEXT, NextShape, NudgeDown, NudgeLeft,
+    NudgeRight, NudgeUp, PreviousShape, RedoChange, RemoveSelected, UndoChange,
+};
+pub use editable::Editable;
 pub use equation_creator::{KEY_CONTEXT as EQUATION_CONTEXT, NextPlace};
 mod plot_creator;
 mod server;
@@ -215,6 +222,8 @@ pub struct Workspace {
     previews: HashMap<PathBuf, OpenPreview>,
     /// Of a document that is not open here, for an agent.
     agent_preview: Option<Entity<Preview>>,
+    /// Where agents get copies of the PDF, until Ream closes.
+    agent_files: Option<tempfile::TempDir>,
     /// By language and the folder they look after. `None` if not available.
     servers: HashMap<(&'static str, PathBuf), Option<Arc<Server>>>,
     /// Kept while hidden, so that an agent can go on working.
@@ -231,6 +240,8 @@ pub struct Workspace {
     returning: Option<server::Return>,
     title: SharedString,
     status: SharedString,
+    /// What the caret is on that a creator can edit again.
+    here: editable::HereCache,
     show_log: bool,
     menu_bar: Entity<AppMenuBar>,
     /// What the menus show.
@@ -310,6 +321,7 @@ impl Workspace {
             fonts: FontDownloads::default(),
             previews: HashMap::new(),
             agent_preview: None,
+            agent_files: None,
             servers: HashMap::new(),
             chats: None,
             chat_is_shown: false,
@@ -321,6 +333,7 @@ impl Workspace {
             sealed: None,
             title: "".into(),
             status: "".into(),
+            here: None,
             show_log: false,
             menu_bar: AppMenuBar::new(cx),
             menu_state: None,
@@ -405,6 +418,7 @@ impl Workspace {
         }
         self.attach_language_server(&document, cx);
         self.mark_comments(&document, cx);
+        editable::attach(&cx.entity(), &document, cx);
         self.documents.push(OpenDocument {
             document,
             autosave: Task::ready(()),
@@ -1374,6 +1388,11 @@ impl Workspace {
                 if is_open.unwrap_or(true) {
                     return false;
                 }
+                // What the creators put into it moves to files of its own.
+                this.update_in(cx, |this, window, cx| {
+                    this.move_out_created(&document, &path, window, cx)
+                })
+                .ok();
                 match TextFile::create(&path) {
                     Ok(file) => document.update(cx, |document, cx| document.set_file(file, cx)),
                     Err(error) => {
@@ -1408,7 +1427,17 @@ impl Workspace {
                 let saved = result.is_ok();
                 this.report_save(result, cx);
                 if saved {
-                    if needs_place {
+                    let folder = document.read(cx).path().and_then(Path::parent);
+                    let folder = folder.map(Path::to_path_buf);
+                    if let Some(folder) = folder.filter(|_| needs_place && this.folder.is_none()) {
+                        // A first file, saved with no folder open: its folder
+                        // becomes the project, with this file in front.
+                        this.open_folder(folder, window, cx);
+                        let index = this.documents.iter().position(|it| it.document == document);
+                        if let Some(index) = index {
+                            this.activate(index, window, cx);
+                        }
+                    } else if needs_place {
                         this.attach_language_server(&document, cx);
                     }
                     this.ensure_preview_of(&document, window, cx);
@@ -1946,7 +1975,7 @@ impl Workspace {
                     this.ask_for_name(Naming::NewFolder(path), window, cx);
                 }))
                 .separator()
-            } else if let Some(kind) = created_kind(&path) {
+            } else if let Some(kind) = editable::kind_of_created(&path) {
                 menu.item(item(kind.edit_label(), |this, path, window, cx| {
                     this.edit_created(path, window, cx);
                 }))
@@ -2432,9 +2461,7 @@ fn render_biber_offer(cx: &App) -> Option<impl IntoElement + use<>> {
     Some(row.child(button).children(problem))
 }
 
-/// Handles a command that moves the focus. A menu gives the focus back to where
-/// it was right after the command, so this waits for that.
-/// What a creator made, by the folder that its files go into.
+/// What a creator made, as its file says.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum CreatedKind {
     Table,
@@ -2443,16 +2470,6 @@ pub enum CreatedKind {
 }
 
 impl CreatedKind {
-    const ALL: [Self; 3] = [Self::Table, Self::Diagram, Self::Plot];
-
-    fn folder(self) -> &'static str {
-        match self {
-            Self::Table => "tables",
-            Self::Diagram => "diagrams",
-            Self::Plot => "plots",
-        }
-    }
-
     pub fn edit_label(self) -> &'static str {
         match self {
             Self::Table => tr!("Edit table…"),
@@ -2462,23 +2479,8 @@ impl CreatedKind {
     }
 }
 
-/// A file of a creator, by where it is.
-fn created_kind(path: &Path) -> Option<CreatedKind> {
-    ream_creators::Language::of(path)?;
-    let parent = path.parent()?;
-    CreatedKind::ALL
-        .into_iter()
-        .find(|kind| parent.ends_with(Path::new(ream_creators::FOLDER).join(kind.folder())))
-}
-
-/// What the line includes that a creator made, so that it can be edited.
-pub fn included_created(line: &str) -> Option<CreatedKind> {
-    let it = ream_creators::included(line)?.replace('\\', "/");
-    CreatedKind::ALL
-        .into_iter()
-        .find(|kind| it.contains(&format!("{}/{}/", ream_creators::FOLDER, kind.folder())))
-}
-
+/// Handles a command that moves the focus. A menu gives the focus back to where
+/// it was right after the command, so this waits for that.
 fn after_menu<A: Clone + 'static>(
     cx: &Context<Workspace>,
     act: fn(&mut Workspace, &A, &mut Window, &mut Context<Workspace>),
@@ -2523,6 +2525,7 @@ fn tree_items(entries: Vec<Entry>, expanded: &[SharedString]) -> Vec<TreeItem> {
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.look_here(cx);
         let title = self.title(cx);
         if title != self.title {
             window.set_window_title(&title);
@@ -2879,7 +2882,7 @@ impl Render for Workspace {
                 this.start_comment(window, cx);
             }))
             .on_action(after_menu(cx, |this, _: &EditIncluded, window, cx| {
-                this.edit_included(window, cx);
+                this.edit_here(window, cx);
             }))
             .on_action(after_menu(cx, |this, _: &GoToLine, window, cx| {
                 this.ask_for_line(window, cx);
@@ -3038,6 +3041,7 @@ impl Render for Workspace {
                             .min_w_0()
                             .truncate(),
                     )
+                    .children(self.render_edit_here(cx))
                     .children(self.render_crash_offer(cx))
                     .children(self.render_update_offer(cx))
                     .children(self.render_vim(cx))

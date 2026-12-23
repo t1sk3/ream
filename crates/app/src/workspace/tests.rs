@@ -31,7 +31,9 @@ impl Fixture {
         cx.update(|cx| crate::init(settings, cx));
         let folder = tempfile::tempdir().unwrap();
         for (name, text) in files {
-            fs::write(folder.path().join(name), text).unwrap();
+            let file = folder.path().join(name);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, text).unwrap();
         }
         let start = Start::Folder(folder.path().to_path_buf());
         let mut workspace = None;
@@ -2961,9 +2963,15 @@ fn a_created_plot_reads_its_data_from_where_it_is(cx: &mut TestAppContext) {
         this.active_document().unwrap().read(cx).text(cx)
     });
     let line = text.lines().next().unwrap();
-    assert_eq!(included_created(line), Some(CreatedKind::Plot), "{text}");
-    // pgfplots is offered for the preamble.
-    fixture.press("enter", cx);
+    let here = fixture.workspace.read_with(cx, |this, cx| {
+        let document = this.active_document().unwrap().read(cx);
+        this.editable_at(document, &text, line.len() / 2, cx)
+    });
+    assert!(
+        matches!(here, Some(editable::Here::Created(CreatedKind::Plot, _))),
+        "{here:?} {text}"
+    );
+    // pgfplots goes into the preamble by itself.
     let text = fixture.workspace.read_with(cx, |this, cx| {
         this.active_document().unwrap().read(cx).text(cx)
     });
@@ -3021,11 +3029,18 @@ fn a_created_diagram_goes_into_typst_and_opens_again(cx: &mut TestAppContext) {
         this.active_document().unwrap().read(cx).text(cx)
     });
     let line = text.lines().next().unwrap();
-    assert_eq!(included_created(line), Some(CreatedKind::Diagram), "{text}");
+    let here = fixture.workspace.read_with(cx, |this, cx| {
+        let document = this.active_document().unwrap().read(cx);
+        this.editable_at(document, &text, line.len() / 2, cx)
+    });
+    assert!(
+        matches!(here, Some(editable::Here::Created(CreatedKind::Diagram, _))),
+        "{here:?} {text}"
+    );
 
     // The include line opens it again, in the diagram creator.
     fixture.press("up", cx);
-    fixture.update(cx, |this, window, cx| this.edit_included(window, cx));
+    fixture.update(cx, |this, window, cx| this.edit_here(window, cx));
     let is_open = cx
         .update_window(fixture.window, |_, window, cx| window.has_active_dialog(cx))
         .unwrap();
@@ -3068,8 +3083,7 @@ fn a_created_table_is_included_with_its_packages(cx: &mut TestAppContext) {
     };
     assert!(text(cx).starts_with("\\input{created/tables/results}\n\\documentclass"));
 
-    // The packages are offered as a change, which Enter accepts.
-    fixture.press("enter", cx);
+    // The packages go into the preamble by themselves.
     let after = text(cx);
     assert!(
         after.contains("\\usepackage{booktabs} % added by Ream\n"),
@@ -3092,7 +3106,7 @@ fn a_created_table_is_included_with_its_packages(cx: &mut TestAppContext) {
     // The include line opens it again, and saving writes it back there.
     fixture.press("up", cx);
     fixture.press("up", cx);
-    fixture.update(cx, |this, window, cx| this.edit_included(window, cx));
+    fixture.update(cx, |this, window, cx| this.edit_here(window, cx));
     let is_open = cx
         .update_window(fixture.window, |_, window, cx| window.has_active_dialog(cx))
         .unwrap();
@@ -3250,4 +3264,405 @@ fn packages_go_with_the_last_created_file_that_needs_them(cx: &mut TestAppContex
         !new.contains("booktabs") && new.contains("amsmath"),
         "{new}"
     );
+}
+
+#[gpui_kit::test]
+fn the_diagram_creator_works_with_keys(cx: &mut TestAppContext) {
+    use gpui_kit::component::WindowExt as _;
+    use ream_creators::{Language, diagram::Start};
+
+    let fixture = Fixture::new(&[("main.typ", "= Notes\n")], cx);
+    fixture.open("main.typ", cx);
+    let creator = fixture.update(cx, |this, window, cx| {
+        this.open_diagram_creator(
+            &Start::Flowchart.diagram(),
+            Language::Typst,
+            None,
+            window,
+            cx,
+        )
+    });
+    let key = |keys: &str, cx: &mut TestAppContext| {
+        fixture.press(keys, cx);
+        cx.update_window(fixture.window, |_, window, cx| window.render_frame(cx))
+            .unwrap();
+    };
+    key("", cx);
+    fixture.update(cx, |_, window, cx| {
+        let focus = creator.read(cx).canvas_focus();
+        window.focus(&focus, cx);
+    });
+    let diagram = |cx: &mut TestAppContext| creator.read_with(cx, |it, cx| it.diagram(cx));
+    let selected = |cx: &mut TestAppContext| creator.read_with(cx, |it, _| it.selected_name());
+    let first = diagram(cx);
+    let shapes = first.nodes.len();
+
+    key("tab", cx);
+    let id = first.nodes[0].id;
+    assert_eq!(selected(cx), format!("node {id}"));
+    key("right", cx);
+    key("down", cx);
+    let moved = diagram(cx).node(id).cloned().unwrap();
+    assert_eq!(
+        (moved.x, moved.y),
+        (first.nodes[0].x + 0.5, first.nodes[0].y + 0.5)
+    );
+    key("secondary-d", cx);
+    assert_eq!(diagram(cx).nodes.len(), shapes + 1);
+    key("delete", cx);
+    assert_eq!(diagram(cx).nodes.len(), shapes);
+    assert_eq!(selected(cx), "nothing");
+
+    // Each step comes back, and goes again.
+    key("secondary-z", cx);
+    assert_eq!(diagram(cx).nodes.len(), shapes + 1);
+    key("secondary-z", cx);
+    key("secondary-z", cx);
+    key("secondary-z", cx);
+    assert_eq!(diagram(cx), first);
+    key("secondary-shift-z", cx);
+    assert_eq!(diagram(cx).node(id).unwrap().x, first.nodes[0].x + 0.5);
+
+    // Enter edits the text, which is undone at once, and Escape comes back.
+    key("tab", cx);
+    key("enter", cx);
+    fixture.type_text("A", cx);
+    fixture.type_text("B", cx);
+    let text = diagram(cx).nodes[0].text.clone();
+    assert!(text.ends_with("AB"), "{text}");
+    key("escape", cx);
+    let is_open = |cx: &mut TestAppContext| {
+        cx.update_window(fixture.window, |_, window, cx| window.has_active_dialog(cx))
+            .unwrap()
+    };
+    assert!(is_open(cx), "Escape in the text goes back to the canvas");
+    key("secondary-z", cx);
+    assert_eq!(diagram(cx).nodes[0].text, first.nodes[0].text);
+
+    // The plane is endless: a shape goes further left than any, and the
+    // others keep their places beside it.
+    let before = diagram(cx);
+    let lowest = before
+        .nodes
+        .iter()
+        .map(|it| it.x)
+        .fold(f32::INFINITY, f32::min);
+    let steps = ((before.nodes[0].x - lowest) / 0.5) as usize + 2;
+    for _ in 0..steps {
+        key("left", cx);
+    }
+    let after = diagram(cx);
+    assert_eq!(after.nodes[0].x, 0.0);
+    for (old, new) in before.nodes.iter().zip(&after.nodes).skip(1) {
+        assert_eq!(new.x - old.x, 1.0, "the others move by the same");
+    }
+    key("secondary-z", cx);
+
+    // Escape lets go first, and then closes as usual.
+    key("escape", cx);
+    assert_eq!(selected(cx), "nothing");
+    assert!(is_open(cx));
+    key("escape", cx);
+    assert!(!is_open(cx));
+}
+
+#[gpui_kit::test]
+fn the_table_creator_goes_through_cells_like_a_spreadsheet(cx: &mut TestAppContext) {
+    use gpui_kit::component::WindowExt as _;
+    use ream_creators::{Language, table::Table};
+
+    let fixture = Fixture::new(&[("main.typ", "= Notes\n")], cx);
+    fixture.open("main.typ", cx);
+    let creator = fixture.update(cx, |this, window, cx| {
+        this.open_table_creator(&Table::new(2, 2), Language::Typst, None, window, cx)
+    });
+    let key = |keys: &str, cx: &mut TestAppContext| {
+        fixture.press(keys, cx);
+        cx.update_window(fixture.window, |_, window, cx| window.render_frame(cx))
+            .unwrap();
+    };
+    key("", cx);
+    fixture.update(cx, |_, window, cx| {
+        creator.update(cx, |it, cx| it.put_caret(0, 0, window, cx))
+    });
+    key("", cx);
+    let state = |cx: &mut TestAppContext| creator.read_with(cx, |it, _| it.caret_and_size());
+
+    key("enter", cx);
+    assert_eq!(state(cx), (Some((1, 0)), (2, 2)));
+    // Below the last row, a new one comes, and Enter does not insert.
+    key("enter", cx);
+    assert_eq!(state(cx), (Some((2, 0)), (3, 2)));
+    key("tab", cx);
+    assert_eq!(state(cx), (Some((2, 1)), (3, 2)));
+    key("tab", cx);
+    assert_eq!(state(cx), (Some((3, 0)), (4, 2)));
+    key("up", cx);
+    key("shift-tab", cx);
+    assert_eq!(state(cx), (Some((1, 1)), (4, 2)));
+    key("shift-enter", cx);
+    assert_eq!(state(cx), (Some((0, 1)), (4, 2)));
+    let is_open = |cx: &mut TestAppContext| {
+        cx.update_window(fixture.window, |_, window, cx| window.has_active_dialog(cx))
+            .unwrap()
+    };
+    assert!(is_open(cx));
+    fixture.type_text("Name", cx);
+
+    // Ctrl+Enter, from inside a cell, inserts.
+    key("secondary-enter", cx);
+    assert!(!is_open(cx));
+    let made = fs::read_dir(fixture.folder.path().join("created/tables"))
+        .unwrap()
+        .count();
+    assert_eq!(made, 1);
+}
+
+#[gpui_kit::test]
+fn what_a_creator_made_opens_again_wherever_it_is(cx: &mut TestAppContext) {
+    let table = ream_creators::table::Table::new(1, 1);
+    let made = ream_creators::write(&table, ream_creators::Language::Latex, "").unwrap();
+    let made = made.text.as_str();
+    let main = "\\documentclass{article}\n\\begin{document}\n\\input{tables/moved}\n\\input{plain}\nSee $a^2 + b$ here.\n\\end{document}\n";
+    let fixture = Fixture::new(
+        &[
+            ("main.tex", main),
+            ("tables/moved.tex", made),
+            ("plain.tex", "Just text.\n"),
+        ],
+        cx,
+    );
+    fixture.open("main.tex", cx);
+    let at = |needle: &str, cx: &mut TestAppContext| {
+        let offset = main.find(needle).unwrap() + 1;
+        fixture.workspace.read_with(cx, |this, cx| {
+            let document = this.active_document().unwrap().read(cx);
+            this.editable_at(document, main, offset, cx)
+        })
+    };
+    // Out of its folder, the file still says what made it.
+    let moved = at("\\input{tables", cx);
+    assert!(
+        matches!(&moved, Some(editable::Here::Created(CreatedKind::Table, file)) if file.ends_with("tables/moved.tex")),
+        "{moved:?}"
+    );
+    assert_eq!(at("\\input{plain", cx), None);
+    assert_eq!(at("See", cx), None);
+    let formula = main.find("$a").unwrap();
+    assert_eq!(
+        at("a^2", cx),
+        Some(editable::Here::Equation(
+            formula..formula + "$a^2 + b$".len()
+        ))
+    );
+
+    // The menu of the editor asks the workspace.
+    let label = fixture.workspace.read_with(cx, |this, cx| {
+        let editor = this.active_document().unwrap().read(cx).editor.clone();
+        let editable = editor.read(cx).editable.clone().unwrap();
+        editable(main, main.find("a^2").unwrap(), cx)
+    });
+    assert_eq!(label.as_deref(), Some("Edit equation…"));
+
+    // The equation opens with what it says, and inserting replaces it.
+    fixture.update(cx, |this, window, cx| {
+        let editor = this.active_document().unwrap().read(cx).editor.clone();
+        editor.update(cx, |it, cx| {
+            it.select_bytes(formula + 2..formula + 2, cx);
+        });
+        this.edit_here(window, cx);
+    });
+    let key = |keys: &str, cx: &mut TestAppContext| {
+        fixture.press(keys, cx);
+        cx.update_window(fixture.window, |_, window, cx| window.render_frame(cx))
+            .unwrap();
+    };
+    key("", cx);
+    let is_open = cx
+        .update_window(fixture.window, |_, window, cx| window.has_active_dialog(cx))
+        .unwrap();
+    assert!(is_open);
+    key("", cx);
+    fixture.type_text(" + c", cx);
+    key("secondary-enter", cx);
+    let text = fixture.workspace.read_with(cx, |this, cx| {
+        this.active_document().unwrap().read(cx).text(cx)
+    });
+    assert!(text.contains("See $a^2 + b + c$ here."), "{text}");
+}
+
+#[gpui_kit::test]
+fn a_new_document_takes_a_table_before_it_is_saved(cx: &mut TestAppContext) {
+    use ream_creators::table::Table;
+
+    let fixture = Fixture::new(&[], cx);
+    fixture.update(cx, |this, window, cx| {
+        this.new_document_in(NewDocuments::Latex, window, cx)
+    });
+    fixture.type_text("\\documentclass{article}\n\\begin{document}\n", cx);
+    let mut table = Table::new(2, 2);
+    table.rows = vec![vec!["A".into(), "B".into()], vec!["1".into(), "2".into()]];
+    table.label = "tab:first".into();
+    fixture
+        .update(cx, |this, window, cx| this.save_table(&table, window, cx))
+        .unwrap();
+    cx.run_until_parked();
+    let text = |cx: &mut TestAppContext| {
+        fixture.workspace.read_with(cx, |this, cx| {
+            this.active_document().unwrap().read(cx).text(cx)
+        })
+    };
+    // The code itself, to show at once, with its packages.
+    let inline = text(cx);
+    assert!(inline.contains("\\toprule"), "{inline}");
+    assert!(
+        inline.contains("\\usepackage{booktabs} % added by Ream"),
+        "{inline}"
+    );
+    assert_eq!(ream_creators::inline_blocks(&inline).len(), 1);
+    assert!(!fixture.folder.path().join("created").exists());
+
+    // It opens again from there.
+    let caret = inline.find("\\toprule").unwrap();
+    let here = fixture.workspace.read_with(cx, |this, cx| {
+        let document = this.active_document().unwrap().read(cx);
+        this.editable_at(document, &inline, caret, cx)
+    });
+    assert!(
+        matches!(here, Some(editable::Here::Inline(CreatedKind::Table, _))),
+        "{here:?}"
+    );
+
+    // Saving moves it to a file of its own.
+    let target = fixture
+        .folder
+        .path()
+        .canonicalize()
+        .unwrap()
+        .join("paper.tex");
+    fixture.update(cx, |this, window, cx| {
+        let document = this.active_document().unwrap().clone();
+        this.save(document, window, cx).detach();
+    });
+    cx.simulate_new_path_selection(|_| Some(target));
+    cx.run_until_parked();
+    let saved = fixture.disk("paper.tex");
+    assert!(saved.contains("\\input{created/tables/first}\n"), "{saved}");
+    assert!(!saved.contains("\\toprule"), "{saved}");
+    assert!(saved.contains("\\usepackage{booktabs}"), "{saved}");
+    let created = fixture.disk("created/tables/first.tex");
+    assert_eq!(
+        ream_creators::open(&created)
+            .unwrap()
+            .model::<Table>()
+            .unwrap(),
+        table
+    );
+}
+
+#[gpui_kit::test]
+fn a_new_typst_document_takes_a_diagram_with_its_import(cx: &mut TestAppContext) {
+    use ream_creators::diagram::Start;
+
+    let fixture = Fixture::new(&[], cx);
+    fixture.update(cx, |this, window, cx| {
+        this.new_document_in(NewDocuments::Typst, window, cx)
+    });
+    fixture.type_text("= Notes\n", cx);
+    let diagram = Start::Flowchart.diagram();
+    fixture
+        .update(cx, |this, window, cx| {
+            this.save_diagram(&diagram, window, cx)
+        })
+        .unwrap();
+    cx.run_until_parked();
+    let inline = fixture.workspace.read_with(cx, |this, cx| {
+        this.active_document().unwrap().read(cx).text(cx)
+    });
+    assert!(inline.contains("#import \"@preview/fletcher:"), "{inline}");
+    assert!(inline.contains("fletcher.diagram("), "{inline}");
+
+    let target = fixture
+        .folder
+        .path()
+        .canonicalize()
+        .unwrap()
+        .join("notes.typ");
+    fixture.update(cx, |this, window, cx| {
+        let document = this.active_document().unwrap().clone();
+        this.save(document, window, cx).detach();
+    });
+    cx.simulate_new_path_selection(|_| Some(target));
+    cx.run_until_parked();
+    let saved = fixture.disk("notes.typ");
+    assert!(
+        saved.starts_with("= Notes\n#include \"created/diagrams/"),
+        "{saved}"
+    );
+    assert!(!saved.contains("fletcher"), "{saved}");
+    let packages = fixture.disk("created/packages.typ");
+    assert!(packages.contains("@preview/fletcher:"), "{packages}");
+}
+
+#[gpui_kit::test]
+fn a_new_document_without_a_folder_saves_its_diagram_beside_it(cx: &mut TestAppContext) {
+    use ream_creators::diagram::Start;
+
+    let fixture = Fixture::new(&[], cx);
+    fixture.update(cx, |this, _, _| this.folder = None);
+    fixture.update(cx, |this, window, cx| this.new_document(window, cx));
+    let diagram = Start::Flowchart.diagram();
+    fixture
+        .update(cx, |this, window, cx| {
+            this.save_diagram(&diagram, window, cx)
+        })
+        .unwrap();
+    cx.run_until_parked();
+    let folder = fixture.folder.path().canonicalize().unwrap().join("sub");
+    fs::create_dir_all(&folder).unwrap();
+    let target = folder.join("notes.typ");
+    cx.simulate_keystrokes(fixture.window, "secondary-s");
+    cx.simulate_new_path_selection(|_| Some(target.clone()));
+    cx.run_until_parked();
+    fixture.update(cx, |this, _, cx| {
+        let document = this.active_document().unwrap().read(cx);
+        assert_eq!(document.path(), Some(target.as_path()));
+        assert!(!document.is_dirty());
+        assert_eq!(this.status.as_ref(), "Saved");
+        // Its folder opens as the project.
+        assert_eq!(this.folder.as_deref(), Some(folder.as_path()));
+    });
+    let saved = fs::read_to_string(&target).unwrap();
+    assert!(saved.contains("#include \"created/diagrams/"), "{saved}");
+    assert!(!saved.contains("ream:"), "{saved}");
+    assert!(folder.join("created/packages.typ").exists());
+}
+
+#[gpui_kit::test]
+fn a_plot_keeps_the_look_of_its_series(cx: &mut TestAppContext) {
+    use ream_creators::plot::{Kind, LineStyle, Look, Mark, Plot, Series};
+
+    let fixture = Fixture::new(&[], cx);
+    let look = Look {
+        mark: Some(Mark::Triangle),
+        mark_size: Some(7.5),
+        line_width: Some(2.0),
+        line_style: LineStyle::Dotted,
+        smooth: true,
+    };
+    let plot = Plot {
+        series: vec![Series {
+            kind: Kind::Both,
+            look: look.clone(),
+            ..Series::formula("x^2", 0.0, 1.0)
+        }],
+        ..Plot::default()
+    };
+    let again = fixture.update(cx, |_, window, cx| {
+        let creator = cx.new(|cx| {
+            super::plot_creator::PlotCreator::new(&plot, ream_creators::Language::Typst, window, cx)
+        });
+        creator.read(cx).plot(cx)
+    });
+    assert_eq!(again.series[0].look, look);
 }

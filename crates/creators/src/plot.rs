@@ -42,6 +42,169 @@ impl Kind {
     ];
 }
 
+/// What marks each point of a line or of points.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Mark {
+    Circle,
+    Square,
+    Triangle,
+    Diamond,
+    Cross,
+    Plus,
+    Star,
+}
+
+impl Mark {
+    pub const ALL: [Self; 7] = [
+        Self::Circle,
+        Self::Square,
+        Self::Triangle,
+        Self::Diamond,
+        Self::Cross,
+        Self::Plus,
+        Self::Star,
+    ];
+
+    fn typst(self) -> &'static str {
+        match self {
+            Self::Circle => "o",
+            Self::Square => "s",
+            Self::Triangle => "^",
+            Self::Diamond => "d",
+            Self::Cross => "x",
+            Self::Plus => "+",
+            Self::Star => "star",
+        }
+    }
+
+    fn latex(self) -> &'static str {
+        match self {
+            Self::Circle => "*",
+            Self::Square => "square*",
+            Self::Triangle => "triangle*",
+            Self::Diamond => "diamond*",
+            Self::Cross => "x",
+            Self::Plus => "+",
+            Self::Star => "star",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LineStyle {
+    #[default]
+    Solid,
+    Dashed,
+    Dotted,
+    DashDotted,
+}
+
+impl LineStyle {
+    pub const ALL: [Self; 4] = [Self::Solid, Self::Dashed, Self::Dotted, Self::DashDotted];
+}
+
+/// How a line or points look, past their colour. What is not set is as the
+/// package draws it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Look {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mark: Option<Mark>,
+    /// Of the marks, in points.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mark_size: Option<f32>,
+    /// Of the line, in points.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_width: Option<f32>,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub line_style: LineStyle,
+    /// A smooth curve through the points, rather than straight pieces.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub smooth: bool,
+}
+
+impl Look {
+    /// Lilaq's settings for it, for a series of `kind`.
+    fn typst(&self, kind: Kind) -> Vec<String> {
+        let mut style = Vec::new();
+        let has_marks = matches!(kind, Kind::Points | Kind::Both);
+        let has_line = matches!(kind, Kind::Line | Kind::Both);
+        if has_marks {
+            if let Some(mark) = self.mark {
+                style.push(format!("mark: \"{}\"", mark.typst()));
+            }
+            if let Some(size) = positive(self.mark_size) {
+                style.push(format!("mark-size: {}pt", number(size)));
+            }
+        }
+        if has_line {
+            let mut stroke = Vec::new();
+            if let Some(width) = positive(self.line_width) {
+                stroke.push(format!("thickness: {}pt", number(width)));
+            }
+            let dash = match self.line_style {
+                LineStyle::Solid => None,
+                LineStyle::Dashed => Some("dashed"),
+                LineStyle::Dotted => Some("dotted"),
+                LineStyle::DashDotted => Some("dash-dotted"),
+            };
+            if let Some(dash) = dash {
+                stroke.push(format!("dash: \"{dash}\""));
+            }
+            if !stroke.is_empty() {
+                style.push(format!("stroke: ({})", stroke.join(", ")));
+            }
+            if self.smooth {
+                style.push("smooth: true".into());
+            }
+        }
+        style
+    }
+
+    /// The pgfplots options for it, for a series of `kind`.
+    fn latex(&self, kind: Kind) -> Vec<String> {
+        let mut style = Vec::new();
+        let has_marks = matches!(kind, Kind::Points | Kind::Both);
+        let has_line = matches!(kind, Kind::Line | Kind::Both);
+        if has_marks {
+            if let Some(mark) = self.mark {
+                style.push(format!("mark={}", mark.latex()));
+            }
+            // pgfplots measures from the middle, Lilaq across.
+            if let Some(size) = positive(self.mark_size) {
+                style.push(format!("mark size={}pt", number(size / 2.0)));
+            }
+        }
+        if has_line {
+            if let Some(width) = positive(self.line_width) {
+                style.push(format!("line width={}pt", number(width)));
+            }
+            match self.line_style {
+                LineStyle::Solid => {}
+                LineStyle::Dashed => style.push("dashed".into()),
+                LineStyle::Dotted => style.push("dotted".into()),
+                LineStyle::DashDotted => style.push("dashdotted".into()),
+            }
+            if self.smooth {
+                style.push("smooth".into());
+            }
+        }
+        // Marks keep their own outline, not the dashes of the line.
+        if has_marks && self.line_style != LineStyle::Solid {
+            style.push("mark options={solid}".into());
+        }
+        style
+    }
+}
+
+/// A size that can be drawn: above nothing, and not absurd.
+fn positive(value: Option<f32>) -> Option<f64> {
+    value
+        .filter(|it| it.is_finite() && *it > 0.0)
+        .map(|it| f64::from(it.min(100.0)))
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase", tag = "type")]
 pub enum Data {
@@ -99,6 +262,8 @@ pub struct Series {
     pub color: Option<String>,
     #[serde(default = "ten")]
     pub bins: u32,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub look: Look,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -182,6 +347,7 @@ impl Series {
             label: String::new(),
             color: None,
             bins: ten(),
+            look: Look::default(),
         }
     }
 }
@@ -343,6 +509,7 @@ impl Plot {
                     }
                 },
             };
+            style.extend(series.look.typst(series.kind));
             let line = match series.kind {
                 Kind::Line => {
                     style.push("mark: none".into());
@@ -504,6 +671,7 @@ impl Plot {
                     style.push(format!("hist={{{}}}, mark=none", hist.join(", ")));
                 }
             }
+            style.extend(series.look.latex(series.kind));
             if let Some(hex) = color(&series.color) {
                 let channel = |at: usize| u8::from_str_radix(&hex[at..at + 2], 16).unwrap_or(0);
                 style.push(format!(
@@ -673,6 +841,7 @@ mod tests {
             label: String::new(),
             color: None,
             bins: 10,
+            look: Look::default(),
         }
     }
 
@@ -735,6 +904,76 @@ mod tests {
                 1
             );
         }
+    }
+
+    #[test]
+    fn marks_and_lines_look_as_chosen() {
+        let look = Look {
+            mark: Some(Mark::Diamond),
+            mark_size: Some(6.0),
+            line_width: Some(1.5),
+            line_style: LineStyle::Dashed,
+            smooth: true,
+        };
+        let mut both = Series::formula("x", 0.0, 1.0);
+        both.kind = Kind::Both;
+        both.look = look.clone();
+        let plot = Plot {
+            series: vec![both.clone()],
+            ..Plot::default()
+        };
+        let typst = plot.write(Language::Typst).text;
+        for part in [
+            "mark: \"d\"",
+            "mark-size: 6pt",
+            "stroke: (thickness: 1.5pt, dash: \"dashed\")",
+            "smooth: true",
+        ] {
+            assert!(typst.contains(part), "{part} in {typst}");
+        }
+        let latex = plot.write(Language::Latex).text;
+        for part in [
+            "mark=diamond*",
+            "mark size=3pt",
+            "line width=1.5pt",
+            "dashed",
+            "smooth",
+            "mark options={solid}",
+        ] {
+            assert!(latex.contains(part), "{part} in {latex}");
+        }
+
+        // Points have no line, a line no marks.
+        let mut points = both.clone();
+        points.kind = Kind::Points;
+        let plot = Plot {
+            series: vec![points],
+            ..Plot::default()
+        };
+        let typst = plot.write(Language::Typst).text;
+        assert!(
+            typst.contains("mark: \"d\"") && !typst.contains("thickness"),
+            "{typst}"
+        );
+        let mut line = both;
+        line.kind = Kind::Line;
+        let plot = Plot {
+            series: vec![line],
+            ..Plot::default()
+        };
+        let latex = plot.write(Language::Latex).text;
+        assert!(
+            latex.contains("line width") && !latex.contains("diamond"),
+            "{latex}"
+        );
+
+        // Nothing chosen writes nothing new, and old files read the same.
+        let plain = Plot {
+            series: vec![Series::formula("x", 0.0, 1.0)],
+            ..Plot::default()
+        };
+        assert!(!serde_json::to_string(&plain).unwrap().contains("look"));
+        assert!(!plain.write(Language::Typst).text.contains("stroke:"));
     }
 
     #[test]

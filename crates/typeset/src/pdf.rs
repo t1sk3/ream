@@ -3,7 +3,14 @@ use std::sync::Arc;
 use anyhow::{Result, anyhow};
 use hayro::{
     PixmapSettings, RenderCache, RenderSettings,
-    hayro_interpret::InterpreterSettings,
+    hayro_interpret::{
+        BlendMode, ClipPath, Context, Device, DrawMode, DrawProps, Image, ImageDrawProps,
+        InterpreterCache, InterpreterSettings, SoftMask, TransformExt as _,
+        font::{Glyph, GlyphRun},
+        hayro_cmap::BfString,
+        interpret_page,
+        kurbo::{Affine, BezPath, Point, Rect, Shape as _},
+    },
     hayro_syntax::{Pdf, PdfData, page::Page},
     render,
     vello_cpu::color::palette::css::WHITE,
@@ -37,6 +44,24 @@ impl Document {
     pub fn render(&self, page: usize, scale: f32) -> Option<PageImage> {
         let page = self.0.pages().get(page)?;
         Some(render_one(page, &RenderCache::new(), scale))
+    }
+
+    /// The text of a page, line by line, as far as its fonts tell what their
+    /// glyphs are. `page` counts from 0. `None` if it does not exist.
+    pub fn text(&self, page: usize) -> Option<String> {
+        let page = self.0.pages().get(page)?;
+        let (width, height) = page.render_dimensions();
+        let cache = InterpreterCache::new();
+        let mut context = Context::new(
+            page.initial_transform(true).to_kurbo(),
+            Rect::new(0.0, 0.0, f64::from(width), f64::from(height)),
+            &cache,
+            page.xref(),
+            InterpreterSettings::default(),
+        );
+        let mut reader = TextReader::default();
+        interpret_page(page, &mut context, &mut reader);
+        Some(reader.lines())
     }
 
     /// A page as an SVG file. `page` counts from 0.
@@ -84,4 +109,106 @@ fn render_one<'a>(page: &'a Page<'a>, cache: &RenderCache<'a>, scale: f32) -> Pa
         height: pixmap.height().into(),
         rgba: pixmap.data_as_u8_slice().to_vec(),
     }
+}
+
+/// A glyph with its text, where it is on the page: from the left of its ink
+/// to the right, on a line at `y`, which grows downwards.
+struct Piece {
+    left: f64,
+    right: f64,
+    y: f64,
+    size: f64,
+    text: String,
+}
+
+/// Collects the glyphs of a page and nothing else.
+#[derive(Default)]
+struct TextReader {
+    pieces: Vec<Piece>,
+}
+
+/// Words are further apart than the letters in them, in parts of the size.
+const SPACE: f64 = 0.2;
+
+impl TextReader {
+    /// The glyphs in the order the page draws them, which is the order of
+    /// reading in what Typst and LaTeX write, as lines of words.
+    fn lines(&self) -> String {
+        let mut text = String::new();
+        let mut before: Option<&Piece> = None;
+        for piece in &self.pieces {
+            if let Some(last) = before {
+                let size = last.size.max(piece.size);
+                let down = piece.y - last.y;
+                if down.abs() > size * 0.5 || piece.right < last.left {
+                    // A gap of more than a line is a new paragraph.
+                    text.push_str(if down > size * 2.0 { "\n\n" } else { "\n" });
+                } else if piece.left - last.right > size * SPACE {
+                    text.push(' ');
+                }
+            }
+            text.push_str(&piece.text);
+            before = Some(piece);
+        }
+        text.trim().to_owned()
+    }
+}
+
+impl<'a> Device<'a> for TextReader {
+    fn draw_path(&mut self, _: &BezPath, _: DrawProps<'a>, _: &DrawMode) {}
+    fn push_clip_path(&mut self, _: &ClipPath) {}
+    fn push_transparency_group(
+        &mut self,
+        _: f32,
+        _: Option<SoftMask<'a>>,
+        _: BlendMode,
+        _: bool,
+        _: bool,
+    ) {
+    }
+    fn draw_glyph_run(&mut self, run: &GlyphRun<'_, 'a>, props: DrawProps<'a>, _: &DrawMode) {
+        for glyph in run.glyphs() {
+            let Some(text) = glyph.as_unicode() else {
+                continue;
+            };
+            let text = match text {
+                BfString::Char(it) => it.to_string(),
+                BfString::String(it) => it,
+            };
+            // Glyphs are drawn at a size of 1000 units.
+            let place: Affine = props.transform * glyph.transform();
+            let origin = place * Point::ORIGIN;
+            let size = (place * Point::new(0.0, 1000.0)).distance(origin);
+            let (left, right) = match &**glyph {
+                Glyph::Outline(outline) => {
+                    let ink = outline.outline().bounding_box();
+                    let left = (place * Point::new(ink.x0, 0.0)).x;
+                    let right = (place * Point::new(ink.x1, 0.0)).x;
+                    // A glyph without ink, such as a space, takes no room.
+                    if ink.width() > 0.0 {
+                        (left, right)
+                    } else {
+                        (origin.x, origin.x)
+                    }
+                }
+                Glyph::Type3(glyph) => {
+                    let advance = f64::from(glyph.advance_width().unwrap_or(500.0));
+                    (origin.x, (place * Point::new(advance, 0.0)).x)
+                }
+            };
+            if text.trim().is_empty() {
+                continue;
+            }
+            self.pieces.push(Piece {
+                left,
+                right,
+                y: origin.y,
+                size,
+                text,
+            });
+        }
+    }
+    fn draw_image(&mut self, _: Image<'a, '_>, _: ImageDrawProps<'a>) {}
+    fn pop_clip(&mut self) {}
+    fn pop_transparency_group(&mut self) {}
 }

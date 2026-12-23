@@ -31,7 +31,7 @@ use crate::{
     language_server::{LanguageFeatures, Offered},
     languages::bibtex,
     text_commands::{self, Change, Selection},
-    workspace::{AddComment, EditIncluded, comment_color, included_created},
+    workspace::{AddComment, EditIncluded, Editable, comment_color},
 };
 
 pub use mistakes::Findings;
@@ -121,6 +121,8 @@ pub struct SharedEditor {
     doc: SharedText,
     /// What screen readers call it.
     pub name: SharedString,
+    /// What a creator of Ream can edit again at an offset, for the menu.
+    pub editable: Option<Editable>,
     /// Replayed edits whose editor events have not come back yet. The editor
     /// sends one event for each.
     replayed: usize,
@@ -198,6 +200,7 @@ impl SharedEditor {
             state,
             doc,
             name: tr!("Text").into(),
+            editable: None,
             replayed: 0,
             waiting: Vec::new(),
             peers: Vec::new(),
@@ -525,7 +528,6 @@ impl SharedEditor {
         &self.doc
     }
 
-    #[cfg(test)]
     pub fn select_bytes(&mut self, range: Range<usize>, cx: &mut Context<Self>) {
         self.state
             .update(cx, |state, cx| state.set_selected_range(range, cx));
@@ -1234,15 +1236,14 @@ impl Render for SharedEditor {
                         let state = menu_state.read(cx);
                         // As they are after the click that opened the menu.
                         let this = this.upgrade();
+                        let editable = this.as_ref().and_then(|it| it.read(cx).editable.clone());
                         let found = this.and_then(|it| it.read(cx).mistakes.suggestions.clone());
                         let menu = add_suggestions(menu, found);
                         let menu = menu.menu(tr!("Comment…"), Box::new(AddComment)).separator();
                         let (text, caret) = (state.value(), state.cursor());
-                        let start = text[..caret].rfind('\n').map_or(0, |it| it + 1);
-                        let end = text[caret..].find('\n').map_or(text.len(), |it| caret + it);
-                        let menu = if let Some(kind) = included_created(&text[start..end]) {
-                            menu.menu(kind.edit_label(), Box::new(EditIncluded))
-                                .separator()
+                        let label = editable.and_then(|it| it(text.as_ref(), caret, cx));
+                        let menu = if let Some(label) = label {
+                            menu.menu(label, Box::new(EditIncluded)).separator()
                         } else {
                             menu
                         };

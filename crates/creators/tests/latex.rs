@@ -8,7 +8,7 @@ use ream_creators::{
     Language,
     diagram::{Arrow, Dash, Diagram, Edge, Node, Shape, Start},
     imports,
-    plot::{Data, Kind, Plot, Range, Series},
+    plot::{Data, Kind, LineStyle, Look, Mark, Plot, Range, Series},
     table::{Align, Fill, Lines, Span, Table},
     write,
 };
@@ -349,6 +349,7 @@ fn plots() -> Vec<Plot> {
         label: format!("{kind:?} with {SIGNS}"),
         color: (kind == Kind::Bars).then(|| "#d62728".to_owned()),
         bins: 4,
+        look: Default::default(),
     };
     let mut full = Plot {
         series: Kind::ALL.iter().map(|it| file(*it, None)).collect(),
@@ -367,6 +368,17 @@ fn plots() -> Vec<Plot> {
             Series {
                 kind: Kind::Histogram,
                 ..Series::formula("exp(-x^2)", -2.0, 2.0)
+            },
+            Series {
+                kind: Kind::Both,
+                look: Look {
+                    mark: Some(Mark::Star),
+                    mark_size: Some(6.0),
+                    line_width: Some(1.5),
+                    line_style: LineStyle::DashDotted,
+                    smooth: true,
+                },
+                ..Series::formula("x / 2", -1.0, 3.0)
             },
         ],
         y_log: false,

@@ -16,6 +16,8 @@ use gpui_kit::{
     App, AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement,
     ParentElement as _, PathPromptOptions, Render, RenderImage, SharedString,
     StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
+    assets::IconName,
+    base::input::{Enter, IndentInline, MoveDown, MoveUp, OutdentInline},
     component::{
         ActiveTheme as _, Disableable as _, Selectable as _, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
@@ -35,12 +37,17 @@ use ream_creators::{
 };
 use ream_typeset::{pdf::render_pages, typst::Compiler};
 
-use super::{Workspace, rename::ProjectText};
-use crate::{
-    chat::changes::{compare, render_changes},
-    languages::language_of,
-    preview::to_image,
+use super::{
+    Workspace,
+    created::{bottom, group, toolbar},
+    rename::ProjectText,
 };
+use crate::{languages::language_of, preview::to_image};
+
+/// The width of a cell in the grid.
+const CELL: f32 = 140.0;
+/// Of the numbers before the rows.
+const GUTTER: f32 = 44.0;
 
 /// Larger tables are better kept in a data file.
 const MAX_ROWS: usize = 100;
@@ -48,7 +55,7 @@ const MAX_COLUMNS: usize = 20;
 /// Typing pauses this long before the preview follows.
 const PREVIEW_DELAY: Duration = Duration::from_millis(250);
 /// The folder for created tables, in the folder of the main file.
-const FOLDER: &str = "created/tables";
+pub(super) const FOLDER: &str = "created/tables";
 /// The colours that cells can have, light enough for black text.
 const FILLS: [(&str, u32); 5] = [
     (tr_mark!("Yellow"), 0xfff2b3),
@@ -235,6 +242,23 @@ impl TableCreator {
     }
 
     /// Where merged cells are, as the table will have them.
+    /// The cell with the caret and the size, for tests.
+    #[cfg(test)]
+    pub(super) fn caret_and_size(&self) -> (Option<(usize, usize)>, (usize, usize)) {
+        (self.current, (self.cells.len(), self.columns()))
+    }
+
+    #[cfg(test)]
+    pub(super) fn put_caret(
+        &mut self,
+        row: usize,
+        column: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.go_to(row, column, window, cx);
+    }
+
     fn layout(&self) -> Vec<Vec<Place>> {
         let mut table = Table::new(self.cells.len(), self.columns());
         table.header_rows = self.header_rows;
@@ -440,6 +464,137 @@ impl TableCreator {
         self.refresh(cx);
     }
 
+    /// The row and column of the caret, or else the last ones.
+    fn caret(&self) -> (usize, usize) {
+        let last = (
+            self.cells.len().saturating_sub(1),
+            self.columns().saturating_sub(1),
+        );
+        self.current.unwrap_or(last)
+    }
+
+    /// Puts the caret into a cell.
+    fn go_to(&mut self, row: usize, column: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(input) = self.cells.get(row).and_then(|it| it.get(column)) {
+            input.update(cx, |it, cx| it.focus(window, cx));
+            self.current = Some((row, column));
+            cx.notify();
+        }
+    }
+
+    /// Enter goes down, or up with Shift, as in a spreadsheet. Below the
+    /// last row, a new one comes.
+    fn go_down(&mut self, rows: isize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((row, column)) = self.current else {
+            return;
+        };
+        let Some(next) = row.checked_add_signed(rows) else {
+            return;
+        };
+        if next == self.cells.len() && next < MAX_ROWS && self.linked.is_none() {
+            self.insert_row(next, window, cx);
+        }
+        self.go_to(next, column, window, cx);
+    }
+
+    /// Tab goes right, then on to the next row; Shift+Tab goes back.
+    fn go_across(&mut self, is_back: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((row, column)) = self.current else {
+            return;
+        };
+        let columns = self.columns();
+        let (row, column) = match (is_back, column) {
+            (true, 0) if row == 0 => return,
+            (true, 0) => (row - 1, columns - 1),
+            (true, _) => (row, column - 1),
+            (false, _) if column + 1 < columns => (row, column + 1),
+            (false, _) => {
+                if row + 1 == self.cells.len() {
+                    if row + 1 >= MAX_ROWS || self.linked.is_some() {
+                        return;
+                    }
+                    self.insert_row(row + 1, window, cx);
+                }
+                (row + 1, 0)
+            }
+        };
+        self.go_to(row, column, window, cx);
+    }
+
+    /// A new, empty row at `at`.
+    fn insert_row(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if self.cells.len() >= MAX_ROWS {
+            return;
+        }
+        let at = at.min(self.cells.len());
+        let row: Vec<_> = (0..self.columns())
+            .map(|_| self.cell("", window, cx))
+            .collect();
+        self.cells.insert(at, row);
+        shift_spans(&mut self.spans, at, true, true);
+        shift_fills(&mut self.fills, at, true, true);
+        if at < self.header_rows {
+            self.header_rows += 1;
+        }
+        self.refresh(cx);
+    }
+
+    fn remove_row(&mut self, at: usize, cx: &mut Context<Self>) {
+        if self.cells.len() <= 1 || at >= self.cells.len() {
+            return;
+        }
+        self.cells.remove(at);
+        shift_spans(&mut self.spans, at, true, false);
+        shift_fills(&mut self.fills, at, true, false);
+        if at < self.header_rows {
+            self.header_rows -= 1;
+        }
+        self.current = self
+            .current
+            .map(|(row, column)| (row.min(self.cells.len() - 1), column));
+        self.refresh(cx);
+    }
+
+    fn insert_column(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if self.columns() >= MAX_COLUMNS {
+            return;
+        }
+        let at = at.min(self.columns());
+        for index in 0..self.cells.len() {
+            let cell = self.cell("", window, cx);
+            self.cells[index].insert(at, cell);
+        }
+        let width = self.width_input("", window, cx);
+        self.widths.insert(at.min(self.widths.len()), width);
+        self.align.resize(self.columns() - 1, Align::Left);
+        self.align.insert(at, Align::Left);
+        shift_spans(&mut self.spans, at, false, true);
+        shift_fills(&mut self.fills, at, false, true);
+        self.refresh(cx);
+    }
+
+    fn remove_column(&mut self, at: usize, cx: &mut Context<Self>) {
+        let columns = self.columns();
+        if columns <= 1 || at >= columns {
+            return;
+        }
+        for row in &mut self.cells {
+            row.remove(at);
+        }
+        if at < self.widths.len() {
+            self.widths.remove(at);
+        }
+        if at < self.align.len() {
+            self.align.remove(at);
+        }
+        shift_spans(&mut self.spans, at, false, false);
+        shift_fills(&mut self.fills, at, false, false);
+        self.current = self
+            .current
+            .map(|(row, column)| (row, column.min(columns - 2)));
+        self.refresh(cx);
+    }
+
     fn cycle_align(&mut self, column: usize, cx: &mut Context<Self>) {
         self.align
             .resize(self.columns().max(column + 1), Align::Left);
@@ -596,7 +751,7 @@ fn read_cells(file: &Path) -> Result<Vec<Vec<String>>> {
 
 /// The table with its source relative to the folder of `file`, where it
 /// is written.
-fn linked_from(table: &Table, file: &Path) -> Table {
+pub(super) fn linked_from(table: &Table, file: &Path) -> Table {
     let mut table = table.clone();
     if !table.source.is_empty() {
         let source = PathBuf::from(&table.source);
@@ -647,16 +802,17 @@ impl Render for TableCreator {
         let (rows, columns) = (self.cells.len(), self.columns());
 
         let aligns = (0..columns).map(|column| {
-            let label = match self.align.get(column).copied().unwrap_or_default() {
-                Align::Left => tr!("Left"),
-                Align::Center => tr!("Centred"),
-                Align::Right => tr!("Right"),
-                Align::Decimal => tr!("At the point"),
+            let (icon, label) = match self.align.get(column).copied().unwrap_or_default() {
+                Align::Left => (IconName::TextAlignStart, tr!("Left")),
+                Align::Center => (IconName::TextAlignCenter, tr!("Centred")),
+                Align::Right => (IconName::TextAlignEnd, tr!("Right")),
+                Align::Decimal => (IconName::DecimalsArrowRight, tr!("At the point")),
             };
             Button::new(("align", column))
-                .w(px(110.))
-                .xsmall()
+                .w(px(CELL))
+                .small()
                 .ghost()
+                .icon(icon)
                 .label(label)
                 .tooltip(tr!(
                     "Alignment of this column. Click to change it. “At the point” lines numbers up at their decimal point."
@@ -665,10 +821,12 @@ impl Render for TableCreator {
         });
         let aligns: Vec<_> = aligns.collect();
         let widths: Vec<_> = (self.widths.iter())
-            .map(|input| div().w(px(110.)).child(Input::new(input).xsmall()))
+            .map(|input| div().w(px(CELL)).child(Input::new(input).small()))
             .collect();
         let layout = self.layout();
         let accent = theme.primary;
+        let (field, field_border) = (theme.background, theme.input);
+        let caret = self.current;
         let is_linked = self.linked.is_some();
         let fill_of = |row: usize, column: usize| {
             let fill = self
@@ -687,58 +845,96 @@ impl Render for TableCreator {
                 let is_merged =
                     matches!(place, Place::Cell { rows, columns } if rows * columns > 1);
                 div()
-                    .w(px(110.))
-                    .rounded_sm()
+                    .w(px(CELL))
+                    .rounded_md()
+                    // A field to type in, also on a dark theme.
+                    .bg(field)
+                    .border_1()
+                    .border_color(field_border)
+                    .hover(|it| it.border_color(accent))
+                    .when(caret == Some((index, column)), |it| it.border_color(accent))
                     .when_some(fill_of(index, column), |it, color| {
                         it.bg(gpui_kit::rgb(color)).text_color(gpui_kit::black())
                     })
-                    .when(is_merged, |it| it.border_1().border_color(accent))
+                    .when(is_merged, |it| it.border_2().border_color(accent))
                     .when(is_covered, |it| it.opacity(0.4))
-                    .child(Input::new(input).small().disabled(is_covered || is_linked))
+                    .child(
+                        Input::new(input)
+                            .appearance(false)
+                            .disabled(is_covered || is_linked),
+                    )
             });
             div()
                 .flex()
+                .items_center()
                 .gap_1()
                 .when(is_header, |it| {
                     it.bg(header_background).font_weight(FontWeight::SEMIBOLD)
                 })
+                .child(
+                    div()
+                        .w(px(GUTTER))
+                        .text_xs()
+                        .text_color(muted)
+                        .text_right()
+                        .pr_1()
+                        .child((index + 1).to_string()),
+                )
                 .children(cells.collect::<Vec<_>>())
         });
 
-        let buttons = div()
-            .flex()
-            .flex_wrap()
-            .gap_1()
-            .child(button(
-                "add-row",
-                tr!("Add row"),
-                rows < MAX_ROWS,
-                cx,
-                move |this, window, cx| this.resize(rows + 1, columns, window, cx),
-            ))
-            .child(button(
-                "remove-row",
-                tr!("Remove row"),
-                rows > 1,
-                cx,
-                move |this, window, cx| this.resize(rows - 1, columns, window, cx),
-            ))
-            .child(button(
-                "add-column",
-                tr!("Add column"),
-                columns < MAX_COLUMNS,
-                cx,
-                move |this, window, cx| this.resize(rows, columns + 1, window, cx),
-            ))
-            .child(button(
-                "remove-column",
-                tr!("Remove column"),
-                columns > 1,
-                cx,
-                move |this, window, cx| this.resize(rows, columns - 1, window, cx),
-            ))
-            .child(button(
+        let buttons = toolbar()
+            .child(
+                group(border)
+                    .child(
+                icon_button(
+                    "add-row",
+                    IconName::BetweenHorizontalStart,
+                    tr!("Add row"),
+                    rows < MAX_ROWS,
+                    cx,
+                    |this, window, cx| {
+                        let (row, column) = this.caret();
+                        this.insert_row(row + 1, window, cx);
+                        this.go_to(row + 1, column, window, cx);
+                    },
+                )
+                .tooltip(tr!("Below the cell with the caret")),
+            )
+                    .child(
+                icon_button("remove-row", IconName::Minus, tr!("Remove row"), rows > 1, cx, |this, _, cx| {
+                    this.remove_row(this.caret().0, cx)
+                })
+                .tooltip(tr!("The row with the caret")),
+            ),
+            )
+            .child(
+                group(border)
+                    .child(
+                icon_button(
+                    "add-column",
+                    IconName::BetweenVerticalStart,
+                    tr!("Add column"),
+                    columns < MAX_COLUMNS,
+                    cx,
+                    |this, window, cx| {
+                        let (row, column) = this.caret();
+                        this.insert_column(column + 1, window, cx);
+                        this.go_to(row, column + 1, window, cx);
+                    },
+                )
+                .tooltip(tr!("Right of the cell with the caret")),
+            )
+                    .child(
+                icon_button("remove-column", IconName::Minus, tr!("Remove column"), columns > 1, cx, |this, _, cx| {
+                    this.remove_column(this.caret().1, cx)
+                })
+                .tooltip(tr!("The column with the caret")),
+            ),
+            )
+            .child(group(border).child(icon_button(
                 "header",
+                IconName::Heading,
                 trn!(self.header_rows, "{n} header row", "{n} header rows"),
                 true,
                 cx,
@@ -746,20 +942,23 @@ impl Render for TableCreator {
                     let next = (this.header_rows + 1) % 3;
                     this.set_header_rows(next, cx)
                 },
-            ))
-            .child(button(
+            )))
+            .child(
+                group(border)
+                    .child(icon_button(
                 "import",
+                IconName::FileUp,
                 tr!("Import CSV…"),
                 true,
                 cx,
                 |this, window, cx| this.import(window, cx),
             ))
-            .when_some(self.linked.as_ref(), |it, linked| {
+                    .when_some(self.linked.as_ref(), |it, linked| {
                 let name = linked
                     .file_name()
                     .map_or(String::new(), |it| it.to_string_lossy().into_owned());
                 it.child(
-                    button("unlink", tr!("Linked to {file}", file = name), true, cx, |this, _, cx| {
+                    icon_button("unlink", IconName::Unlink, tr!("Linked to {file}", file = name), true, cx, |this, _, cx| {
                         this.linked = None;
                         this.refresh(cx);
                     })
@@ -768,17 +967,11 @@ impl Render for TableCreator {
                         "The cells come from this file and follow it when it changes. Click to type them here instead."
                     )),
                 )
-            })
-            .child(
-                button("advanced", tr!("More options"), true, cx, |this, _, cx| {
-                    this.advanced = !this.advanced;
-                    cx.notify();
-                })
-                .selected(self.advanced),
+            }),
             )
-            .when(self.advanced, |it| {
-                it.child(button(
+            .when(self.advanced, |it| it.child(group(border).child(icon_button(
                     "lines",
+                    IconName::Grid3x3,
                     match self.lines {
                         Lines::Booktabs => tr!("Lines above and below"),
                         Lines::Grid => tr!("Lines around every cell"),
@@ -796,8 +989,9 @@ impl Render for TableCreator {
                     },
                 ))
                 .child(
-                    button(
+                    icon_button(
                         "long",
+                        IconName::Rows3,
                         tr!("Over several pages"),
                         true,
                         cx,
@@ -807,8 +1001,7 @@ impl Render for TableCreator {
                         },
                     )
                     .selected(self.long),
-                )
-            });
+                )));
 
         let current = self.current_cell();
         let has_cell = current.is_some();
@@ -828,7 +1021,7 @@ impl Render for TableCreator {
         };
         let swatches = FILLS.iter().map(|&(name, color)| {
             Button::new(("fill", color as usize))
-                .xsmall()
+                .small()
                 .outline()
                 .disabled(!has_cell)
                 .tooltip(ream_i18n::translation(name).unwrap_or(name))
@@ -836,46 +1029,48 @@ impl Render for TableCreator {
                 .on_click(cx.listener(move |this, _, _, cx| this.colour(Some(color), cx)))
         });
         let swatches: Vec<_> = swatches.collect();
-        let cell_buttons = div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap_1()
+        let cell_buttons = toolbar()
             .child(
                 div()
                     .text_xs()
                     .text_color(muted)
                     .child(tr!("Cell with the caret:")),
             )
-            .child(button(
-                "merge-right",
-                tr!("Merge right"),
-                can_merge_right,
-                cx,
-                |this, _, cx| this.merge(0, 1, cx),
-            ))
-            .child(button(
-                "merge-down",
-                tr!("Merge down"),
-                can_merge_down,
-                cx,
-                |this, _, cx| this.merge(1, 0, cx),
-            ))
-            .child(button(
-                "split",
-                tr!("Split"),
-                is_merged,
-                cx,
-                |this, _, cx| this.split(cx),
-            ))
-            .children(swatches)
-            .child(button(
+            .child(
+                group(border)
+                    .child(icon_button(
+                        "merge-right",
+                        IconName::TableCellsMerge,
+                        tr!("Merge right"),
+                        can_merge_right,
+                        cx,
+                        |this, _, cx| this.merge(0, 1, cx),
+                    ))
+                    .child(icon_button(
+                        "merge-down",
+                        IconName::TableCellsMerge,
+                        tr!("Merge down"),
+                        can_merge_down,
+                        cx,
+                        |this, _, cx| this.merge(1, 0, cx),
+                    ))
+                    .child(icon_button(
+                        "split",
+                        IconName::TableCellsSplit,
+                        tr!("Split"),
+                        is_merged,
+                        cx,
+                        |this, _, cx| this.split(cx),
+                    )),
+            )
+            .child(group(border).children(swatches).child(icon_button(
                 "no-fill",
+                IconName::Eraser,
                 tr!("No colour"),
                 has_cell,
                 cx,
                 |this, _, cx| this.colour(None, cx),
-            ));
+            )));
 
         let field = |name: &'static str, input: &Entity<InputState>| {
             div()
@@ -895,21 +1090,60 @@ impl Render for TableCreator {
             .child(
                 div()
                     .id("table-grid")
-                    .items_start()
-                    .max_h(px(320.))
+                    // The keys of a spreadsheet, before the fields take them.
+                    .capture_action(cx.listener(|this, action: &Enter, window, cx| {
+                        if !action.secondary {
+                            cx.stop_propagation();
+                            this.go_down(if action.shift { -1 } else { 1 }, window, cx);
+                        }
+                    }))
+                    .capture_action(cx.listener(|this, _: &MoveDown, window, cx| {
+                        cx.stop_propagation();
+                        this.go_down(1, window, cx);
+                    }))
+                    .capture_action(cx.listener(|this, _: &MoveUp, window, cx| {
+                        cx.stop_propagation();
+                        this.go_down(-1, window, cx);
+                    }))
+                    .capture_action(cx.listener(|this, _: &IndentInline, window, cx| {
+                        cx.stop_propagation();
+                        this.go_across(false, window, cx);
+                    }))
+                    .capture_action(cx.listener(|this, _: &OutdentInline, window, cx| {
+                        cx.stop_propagation();
+                        this.go_across(true, window, cx);
+                    }))
+                    .max_h(px(360.))
                     .overflow_scroll()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(div().flex().gap_1().children(aligns))
-                    .when(self.advanced, |it| {
-                        it.child(div().flex().gap_1().children(widths))
-                    })
-                    .children(grid.collect::<Vec<_>>()),
+                    .child(
+                        div()
+                            // In the middle, and from the left when wider.
+                            .mx_auto()
+                            .w(px(GUTTER + (CELL + 4.0) * columns as f32))
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_1()
+                                    .child(gutter(tr!("Align"), muted))
+                                    .children(aligns),
+                            )
+                            .when(self.advanced, |it| {
+                                it.child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap_1()
+                                        .child(gutter(tr!("Width"), muted))
+                                        .children(widths),
+                                )
+                            })
+                            .children(grid.collect::<Vec<_>>()),
+                    ),
             )
-            .child(div().text_xs().text_color(muted).child(tr!(
-                "Paste cells from a spreadsheet into a cell to fill the table from there."
-            )))
             .child(field(tr!("Caption"), &self.caption))
             .child(field(tr!("Label"), &self.label))
             .when(self.advanced, |it| {
@@ -959,12 +1193,97 @@ impl Render for TableCreator {
                     .iter()
                     .map(|it| div().text_sm().text_color(warning).child(it.clone())),
             )
+            .child(
+                bottom(
+                    "table-help",
+                    vec![
+                        tr!("Paste cells from a spreadsheet into a cell to fill the table from there.").into(),
+                        tr!(
+                            "Enter and the arrow keys go down and up, Tab goes right; past the last row, a new one comes. {insert} inserts.",
+                            insert = super::diagram_creator::shortcut("enter")
+                        )
+                        .into(),
+                    ],
+                )
+                .child(icon_button("advanced", IconName::SlidersHorizontal, tr!("More options"), true, cx, |this, _, cx| {
+                    this.advanced = !this.advanced;
+                    cx.notify();
+                })
+                .selected(self.advanced)),
+            )
             .children(
                 self.problem
                     .clone()
                     .map(|it| div().text_sm().text_color(danger).child(it)),
             )
     }
+}
+
+/// Merged cells follow when a row or column comes in at `at`, or goes
+/// from there: across rows if `is_row`, otherwise across columns.
+fn shift_spans(spans: &mut Vec<Span>, at: usize, is_row: bool, grows: bool) {
+    spans.retain_mut(|span| {
+        let (start, length) = if is_row {
+            (&mut span.row, &mut span.rows)
+        } else {
+            (&mut span.column, &mut span.columns)
+        };
+        if grows {
+            if *start >= at {
+                *start += 1;
+            } else if *start + *length > at {
+                *length += 1;
+            }
+        } else if *start > at {
+            *start -= 1;
+        } else if *start + *length > at {
+            *length -= 1;
+        }
+        span.rows * span.columns > 1
+    });
+}
+
+fn shift_fills(fills: &mut Vec<Fill>, at: usize, is_row: bool, grows: bool) {
+    fills.retain_mut(|fill| {
+        let place = if is_row {
+            &mut fill.row
+        } else {
+            &mut fill.column
+        };
+        if *place > at || (grows && *place == at) {
+            if grows {
+                *place += 1;
+            } else {
+                *place -= 1;
+            }
+        } else if *place == at {
+            return false;
+        }
+        true
+    });
+}
+
+/// What a row of the grid is, before it.
+fn gutter(text: &'static str, color: gpui_kit::Hsla) -> impl IntoElement {
+    div()
+        .w(px(GUTTER))
+        .flex_none()
+        .text_xs()
+        .text_color(color)
+        .text_right()
+        .pr_1()
+        .child(text)
+}
+
+fn icon_button(
+    id: &'static str,
+    icon: IconName,
+    label: impl Into<SharedString>,
+    is_enabled: bool,
+    cx: &mut Context<TableCreator>,
+    action: impl Fn(&mut TableCreator, &mut Window, &mut Context<TableCreator>) + 'static,
+) -> Button {
+    button(id, label, is_enabled, cx, action).icon(icon)
 }
 
 fn button(
@@ -998,41 +1317,6 @@ impl Workspace {
     }
 
     /// Opens what the line at the caret includes in its creator.
-    pub(super) fn edit_included(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(document) = self.active_document() else {
-            return;
-        };
-        let document = document.read(cx);
-        let Some(path) = document.path().map(Path::to_path_buf) else {
-            return;
-        };
-        let text = document.text(cx);
-        let (one, _) = document.editor.read(cx).selection(cx);
-        let start = text[..one].rfind('\n').map_or(0, |it| it + 1);
-        let end = text[one..].find('\n').map_or(text.len(), |it| one + it);
-        let Some(included) = ream_creators::included(&text[start..end]) else {
-            return;
-        };
-        let file = match creator_language(&path) {
-            Some(Language::Latex) => {
-                let main = self
-                    .main_file_of(document, cx)
-                    .unwrap_or_else(|| path.clone());
-                let file = main.parent().unwrap_or(&main).join(included);
-                if file.extension().is_some() {
-                    file
-                } else {
-                    file.with_extension("tex")
-                }
-            }
-            _ => match included.strip_prefix('/') {
-                Some(inside) => self.folder.clone().unwrap_or_default().join(inside),
-                None => path.parent().unwrap_or(&path).join(included),
-            },
-        };
-        self.edit_created(file, window, cx);
-    }
-
     /// Opens a created file again in its creator.
     pub(super) fn edit_created(
         &mut self,
@@ -1043,26 +1327,8 @@ impl Workspace {
         let opened = fs::read_to_string(&file)
             .map_err(anyhow::Error::from)
             .and_then(|text| ream_creators::open(&text));
-        let opened = opened.and_then(|opened| {
-            let language = opened.language;
-            if opened.kind == <Plot as ream_creators::Creator>::KIND {
-                let plot = super::plot_creator::with_full_paths(opened.model::<Plot>()?, &file);
-                self.open_plot_creator(&plot, language, Some(file.clone()), window, cx);
-                return Ok(());
-            }
-            if opened.kind == <Diagram as ream_creators::Creator>::KIND {
-                let diagram = opened.model::<Diagram>()?;
-                self.open_diagram_creator(&diagram, language, Some(file.clone()), window, cx);
-                return Ok(());
-            }
-            let mut table = opened.model::<Table>()?;
-            if !table.source.is_empty() {
-                let folder = file.parent().unwrap_or(Path::new(""));
-                table.source = folder.join(&table.source).to_string_lossy().into_owned();
-            }
-            self.open_table_creator(&table, language, Some(file.clone()), window, cx);
-            Ok(())
-        });
+        let opened =
+            opened.and_then(|opened| self.open_in_creator(&opened, Some(file.clone()), window, cx));
         match opened {
             Ok(()) => {}
             Err(error) => {
@@ -1079,16 +1345,50 @@ impl Workspace {
         }
     }
 
+    /// Opens what a creator made in that creator. With a `file` it is saved
+    /// back there; without, it goes where the selection is, as a new one.
+    pub(super) fn open_in_creator(
+        &mut self,
+        opened: &ream_creators::Opened,
+        file: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> anyhow::Result<()> {
+        let language = opened.language;
+        if opened.kind == <Plot as ream_creators::Creator>::KIND {
+            let mut plot = opened.model::<Plot>()?;
+            if let Some(file) = &file {
+                plot = super::plot_creator::with_full_paths(plot, file);
+            }
+            self.open_plot_creator(&plot, language, file, window, cx);
+            return Ok(());
+        }
+        if opened.kind == <Diagram as ream_creators::Creator>::KIND {
+            let diagram = opened.model::<Diagram>()?;
+            self.open_diagram_creator(&diagram, language, file, window, cx);
+            return Ok(());
+        }
+        let mut table = opened.model::<Table>()?;
+        if let Some(file) = &file
+            && !table.source.is_empty()
+        {
+            let folder = file.parent().unwrap_or(Path::new(""));
+            table.source = folder.join(&table.source).to_string_lossy().into_owned();
+        }
+        self.open_table_creator(&table, language, file, window, cx);
+        Ok(())
+    }
+
     /// The window of the table creator. A table from `file` is saved back
     /// there; a new one goes to a file of its own, included at the caret.
-    fn open_table_creator(
+    pub(super) fn open_table_creator(
         &mut self,
         table: &Table,
         language: Language,
         file: Option<PathBuf>,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> Entity<TableCreator> {
         let creator = cx.new(|cx| TableCreator::new(table, language, window, cx));
         let workspace = cx.entity();
         let is_new = file.is_none();
@@ -1118,13 +1418,18 @@ impl Workspace {
                 }
             })
         };
+        let opened = creator.clone();
         window.open_dialog(cx, move |dialog, _, _| {
             let (save, on_enter) = (save.clone(), save.clone());
             let label = if is_new { tr!("Insert") } else { tr!("Save") };
+            let finish = save.clone();
             dialog
                 .title(tr!("Table"))
                 .w(px(760.))
-                .child(creator.clone())
+                .child(super::created::finishing(
+                    creator.clone(),
+                    move |window, cx| finish(window, cx),
+                ))
                 .footer(
                     DialogFooter::new()
                         .child(DialogClose::new().trigger(|button| button.label(tr!("Cancel"))))
@@ -1142,6 +1447,7 @@ impl Workspace {
                 )
                 .on_ok(move |_, window, cx| on_enter(window, cx))
         });
+        opened
     }
 
     /// Writes the created tables that are linked to one of the `changed`
@@ -1206,12 +1512,12 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Result<()> {
         let name = name_of(table);
-        self.save_created(FOLDER, &name, |file| linked_from(table, file), window, cx)
+        self.save_created(FOLDER, &name, table, linked_from, window, cx)
             .map(|_| ())
     }
 
-    /// Shows what the main file lacks of `needs` as a change to it, which is
-    /// made once accepted.
+    /// Adds what the main file lacks of `needs` to its preamble, and says so.
+    /// Undo takes it back, as any other change.
     pub(super) fn offer_packages(
         &mut self,
         main: &Path,
@@ -1219,7 +1525,22 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some((main_text, plan)) = self.packages_plan(main, needs, cx) else {
+        // Once the document has the include line, which takes a moment.
+        let (main, needs) = (main.to_path_buf(), needs.to_vec());
+        let workspace = cx.entity();
+        window.defer(cx, move |window, cx| {
+            workspace.update(cx, |it, cx| it.add_packages(&main, &needs, window, cx));
+        });
+    }
+
+    fn add_packages(
+        &mut self,
+        main: &Path,
+        needs: &[ream_creators::Need],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((file, plan)) = self.packages_plan(main, needs, cx) else {
             return;
         };
         if !plan.clashes.is_empty() {
@@ -1229,70 +1550,27 @@ impl Workspace {
         if plan.is_empty() {
             return;
         }
-        let new = imports::latex::apply(&main_text.text, &plan);
-        let lines = compare(&main_text.text, &new);
-        let (main, needs) = (main.to_path_buf(), needs.to_vec());
-        let name = main
-            .file_name()
-            .map_or(String::new(), |it| it.to_string_lossy().into_owned());
+        let new = imports::latex::apply(&file.text, &plan);
+        if let Err(error) = self.change_text(&file, &new, window, cx) {
+            self.status = tr!(
+                "Not changed: {error}",
+                error = crate::problem::explain(&error)
+            )
+            .into();
+            return cx.notify();
+        }
+        if plan.clashes.is_empty() {
+            let name = main
+                .file_name()
+                .map_or(String::new(), |it| it.to_string_lossy().into_owned());
+            self.status = tr!("Added the packages it needs to {file}", file = name).into();
+        }
+        // LaTeX builds again with the packages, once the document has them.
         let workspace = cx.entity();
-        let add = Rc::new(move |window: &mut Window, cx: &mut App| {
-            workspace.update(cx, |it, cx| {
-                // The text may have changed since, by the include line at least.
-                let Some((file, plan)) = it.packages_plan(&main, &needs, cx) else {
-                    return;
-                };
-                let new = imports::latex::apply(&file.text, &plan);
-                if let Err(error) = it.change_text(&file, &new, window, cx) {
-                    it.status = tr!(
-                        "Not changed: {error}",
-                        error = crate::problem::explain(&error)
-                    )
-                    .into();
-                }
-                // As when the table came, LaTeX builds again with the packages,
-                // once the document has the change.
-                let workspace = cx.entity();
-                window.defer(cx, move |_, cx| {
-                    workspace.update(cx, |it, cx| it.refresh_previews(true, |_| true, cx));
-                });
-                cx.notify();
-            });
+        window.defer(cx, move |_, cx| {
+            workspace.update(cx, |it, cx| it.refresh_previews(true, |_| true, cx));
         });
-        window.open_dialog(cx, move |dialog, _, cx| {
-            let (add, on_enter) = (add.clone(), add.clone());
-            dialog
-                .title(tr!("Packages for the table"))
-                .w(px(560.))
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap_2()
-                        .child(div().text_sm().child(tr!(
-                            "The table needs packages that {file} does not load yet. Ream adds them so:",
-                            file = name.clone()
-                        )))
-                        .child(render_changes(("packages", 0), &lines, px(240.), cx)),
-                )
-                .footer(
-                    DialogFooter::new()
-                        .child(DialogClose::new().trigger(|button| button.label(tr!("Not now"))))
-                        .child(
-                            Button::new("add-packages")
-                                .primary()
-                                .label(tr!("Add them"))
-                                .on_click(move |_, window, cx| {
-                                    add(window, cx);
-                                    window.close_dialog(cx);
-                                }),
-                        ),
-                )
-                .on_ok(move |_, window, cx| {
-                    on_enter(window, cx);
-                    true
-                })
-        });
+        cx.notify();
     }
 }
 
@@ -1351,7 +1629,7 @@ pub(super) fn creator_language(path: &Path) -> Option<Language> {
 }
 
 /// A file name from the label or the caption, such as `results`.
-fn name_of(table: &Table) -> String {
+pub(super) fn name_of(table: &Table) -> String {
     name_from(&table.label, &table.caption, "table")
 }
 
@@ -1408,6 +1686,42 @@ pub(super) fn relative(from: &Path, to: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn merged_and_coloured_cells_follow_new_and_removed_rows() {
+        let span = |row, column, rows, columns| Span {
+            row,
+            column,
+            rows,
+            columns,
+        };
+        let fill = |row, column| Fill {
+            row,
+            column,
+            color: "#fff".into(),
+        };
+        // Rows 1 and 2 merged, and one below them.
+        let mut spans = vec![span(1, 0, 2, 1), span(4, 0, 1, 2)];
+        shift_spans(&mut spans, 2, true, true);
+        assert_eq!(spans, [span(1, 0, 3, 1), span(5, 0, 1, 2)]);
+        shift_spans(&mut spans, 0, true, true);
+        assert_eq!(spans, [span(2, 0, 3, 1), span(6, 0, 1, 2)]);
+        shift_spans(&mut spans, 2, true, false);
+        assert_eq!(spans, [span(2, 0, 2, 1), span(5, 0, 1, 2)]);
+        shift_spans(&mut spans, 2, true, false);
+        // One row is no merge any more.
+        assert_eq!(spans, [span(4, 0, 1, 2)]);
+        shift_spans(&mut spans, 1, false, false);
+        assert_eq!(spans, []);
+
+        let mut fills = vec![fill(0, 0), fill(1, 2), fill(3, 1)];
+        shift_fills(&mut fills, 1, true, true);
+        assert_eq!(fills, [fill(0, 0), fill(2, 2), fill(4, 1)]);
+        shift_fills(&mut fills, 2, true, false);
+        assert_eq!(fills, [fill(0, 0), fill(3, 1)]);
+        shift_fills(&mut fills, 0, false, false);
+        assert_eq!(fills, [fill(3, 0)]);
+    }
 
     #[test]
     fn tables_with_more_open_with_more_options() {

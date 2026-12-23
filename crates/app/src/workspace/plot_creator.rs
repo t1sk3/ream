@@ -18,6 +18,7 @@ use gpui_kit::{
     App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, ObjectFit,
     ParentElement as _, PathPromptOptions, Render, RenderImage, SharedString,
     StatefulInteractiveElement as _, Styled as _, StyledImage as _, Subscription, Task, Window,
+    assets::IconName,
     component::{
         ActiveTheme as _, Selectable as _, Sizable as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
@@ -30,12 +31,13 @@ use gpui_kit::{
 };
 use ream_creators::{
     Creator as _, Language,
-    plot::{Data, Kind, LILAQ, Plot, Range, Series},
+    plot::{Data, Kind, LILAQ, LineStyle, Look, Mark, Plot, Range, Series},
 };
 use ream_typeset::{pdf::render_pages, typst::Compiler};
 
 use super::{
     Workspace,
+    created::{bottom, finishing, group, toolbar},
     table_creator::{ChangedByHand, creator_language, name_from, relative},
 };
 use crate::preview::to_image;
@@ -63,6 +65,8 @@ struct Row {
     to: Entity<InputState>,
     label: Entity<InputState>,
     bins: Entity<InputState>,
+    mark_size: Entity<InputState>,
+    line_width: Entity<InputState>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -217,10 +221,26 @@ impl PlotCreator {
         let to = input(&to, "10", window, cx);
         let label = input(&series.label, tr!("Name in the legend"), window, cx);
         let bins = input(&series.bins.to_string(), "10", window, cx);
-        let subscriptions = [&formula, &from, &to, &label, &bins]
+        let size = |it: Option<f32>| it.map_or(String::new(), |it| it.to_string());
+        let mark_size = input(&size(series.look.mark_size), tr!("as usual"), window, cx);
+        let line_width = input(&size(series.look.line_width), tr!("as usual"), window, cx);
+        let fields = [&formula, &from, &to, &label, &bins, &mark_size, &line_width];
+        let mut subscriptions: Vec<_> = fields
             .into_iter()
             .map(|it| Self::follow(it, window, cx))
             .collect();
+        subscriptions.push(cx.subscribe_in(
+            &formula,
+            window,
+            |this, input, event: &InputEvent, window, cx| {
+                if let InputEvent::PressEnter {
+                    secondary: false, ..
+                } = event
+                {
+                    this.next_formula(input, window, cx);
+                }
+            },
+        ));
         self.rows.push(Row {
             series,
             columns,
@@ -229,10 +249,37 @@ impl PlotCreator {
             to,
             label,
             bins,
+            mark_size,
+            line_width,
             _subscriptions: subscriptions,
         });
         self.ids.push(self.next_id);
         self.next_id += 1;
+    }
+
+    /// Enter in a formula goes to the next one, and after the last one
+    /// adds another.
+    fn next_formula(
+        &mut self,
+        input: &Entity<InputState>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(at) = self.rows.iter().position(|it| it.formula == *input) else {
+            return;
+        };
+        let is_formula = |row: &Row| matches!(row.series.data, Data::Formula { .. });
+        let next = self.rows.iter().skip(at + 1).position(is_formula);
+        let next = match next {
+            Some(offset) => at + 1 + offset,
+            None => {
+                self.add_formula(window, cx);
+                self.rows.len() - 1
+            }
+        };
+        self.rows[next]
+            .formula
+            .update(cx, |it, cx| it.focus(window, cx));
     }
 
     fn add_formula(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -279,6 +326,7 @@ impl PlotCreator {
                     label: String::new(),
                     color: None,
                     bins: 10,
+                    look: Default::default(),
                 };
                 if header && !single {
                     // Its columns name the axes, unless they have names.
@@ -320,6 +368,9 @@ impl PlotCreator {
                 if let Some(bins) = number(&row.bins) {
                     series.bins = (bins as u32).clamp(1, 500);
                 }
+                let size = |input| number(input).filter(|it| *it > 0.0).map(|it| it as f32);
+                series.look.mark_size = size(&row.mark_size);
+                series.look.line_width = size(&row.line_width);
                 if let Data::Formula {
                     formula, from, to, ..
                 } = &mut series.data
@@ -451,10 +502,11 @@ fn is_advanced(plot: &Plot) -> bool {
         || plot.x_range != Range::default()
         || plot.y_range != Range::default()
         || plot.size() != default.size()
-        || plot
-            .series
-            .iter()
-            .any(|it| it.color.is_some() || matches!(it.data, Data::File { error: Some(_), .. }))
+        || plot.series.iter().any(|it| {
+            it.color.is_some()
+                || it.look != Look::default()
+                || matches!(it.data, Data::File { error: Some(_), .. })
+        })
 }
 
 fn kind_name(kind: Kind) -> &'static str {
@@ -464,6 +516,39 @@ fn kind_name(kind: Kind) -> &'static str {
         Kind::Both => tr!("Line and points"),
         Kind::Bars => tr!("Bars"),
         Kind::Histogram => tr!("Histogram"),
+    }
+}
+
+fn mark_name(mark: Mark) -> &'static str {
+    match mark {
+        Mark::Circle => tr!("Circle"),
+        Mark::Square => tr!("Square"),
+        Mark::Triangle => tr!("Triangle"),
+        Mark::Diamond => tr!("Diamond"),
+        Mark::Cross => tr!("Cross"),
+        Mark::Plus => tr!("Plus"),
+        Mark::Star => tr!("Star"),
+    }
+}
+
+fn mark_icon(mark: Mark) -> IconName {
+    match mark {
+        Mark::Circle => IconName::Circle,
+        Mark::Square => IconName::Square,
+        Mark::Triangle => IconName::Triangle,
+        Mark::Diamond => IconName::Diamond,
+        Mark::Cross => IconName::X,
+        Mark::Plus => IconName::Plus,
+        Mark::Star => IconName::Star,
+    }
+}
+
+fn line_style_name(style: LineStyle) -> &'static str {
+    match style {
+        LineStyle::Solid => tr!("Solid"),
+        LineStyle::Dashed => tr!("Dashed"),
+        LineStyle::Dotted => tr!("Dotted"),
+        LineStyle::DashDotted => tr!("Dash-dot"),
     }
 }
 
@@ -483,7 +568,7 @@ impl PlotCreator {
                     SharedString::from(format!("kind-{id}-{kind:?}")),
                     kind_name(kind),
                 )
-                .xsmall()
+                .small()
                 .selected(row.series.kind == kind)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.rows[index].series.kind = kind;
@@ -515,7 +600,7 @@ impl PlotCreator {
                     if none {
                         buttons.push(
                             small(SharedString::from(format!("{axis}-{id}-none")), tr!("none"))
-                                .xsmall()
+                                .small()
                                 .selected(chosen.is_none()),
                         );
                     }
@@ -525,7 +610,7 @@ impl PlotCreator {
                                 SharedString::from(format!("{axis}-{id}-{at}")),
                                 column.clone(),
                             )
-                            .xsmall()
+                            .small()
                             .selected(chosen == Some(at)),
                         );
                     }
@@ -590,7 +675,7 @@ impl PlotCreator {
                 let chosen = row.series.color.as_deref() == Some(hex.as_str());
                 more = more.child(
                     Button::new(SharedString::from(format!("color-{id}-{color}")))
-                        .xsmall()
+                        .small()
                         .outline()
                         .selected(chosen)
                         .tooltip(ream_i18n::translation(name).unwrap_or(name))
@@ -606,13 +691,74 @@ impl PlotCreator {
                     SharedString::from(format!("color-{id}-auto")),
                     tr!("Any colour"),
                 )
-                .xsmall()
+                .small()
                 .selected(row.series.color.is_none())
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.rows[index].series.color = None;
                     this.refresh(cx);
                 })),
             );
+        }
+        let has_marks = matches!(row.series.kind, Kind::Points | Kind::Both);
+        let has_line = matches!(row.series.kind, Kind::Line | Kind::Both);
+        let border = cx.theme().border;
+        let mut look = toolbar();
+        if self.advanced && has_marks {
+            let chosen = row.series.look.mark;
+            let marks = group(border)
+                .child(div().text_xs().text_color(muted).child(tr!("Marks")))
+                .children(Mark::ALL.into_iter().map(|mark| {
+                    Button::new(SharedString::from(format!("mark-{id}-{mark:?}")))
+                        .small()
+                        .ghost()
+                        .icon(mark_icon(mark))
+                        .tooltip(mark_name(mark))
+                        .selected(chosen == Some(mark))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let look = &mut this.rows[index].series.look;
+                            look.mark = (look.mark != Some(mark)).then_some(mark);
+                            this.refresh(cx);
+                        }))
+                }))
+                .child(div().text_xs().text_color(muted).child(tr!("size")))
+                .child(div().w(px(64.)).child(Input::new(&row.mark_size).small()))
+                .child(div().text_xs().text_color(muted).child("pt"));
+            look = look.child(marks);
+        }
+        if self.advanced && has_line {
+            let chosen = row.series.look.line_style;
+            let line = group(border)
+                .child(div().text_xs().text_color(muted).child(tr!("Line")))
+                .children(LineStyle::ALL.into_iter().map(|style| {
+                    small(
+                        SharedString::from(format!("line-{id}-{style:?}")),
+                        line_style_name(style),
+                    )
+                    .ghost()
+                    .selected(chosen == style)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.rows[index].series.look.line_style = style;
+                        this.refresh(cx);
+                    }))
+                }))
+                .child(div().text_xs().text_color(muted).child(tr!("thickness")))
+                .child(div().w(px(64.)).child(Input::new(&row.line_width).small()))
+                .child(div().text_xs().text_color(muted).child("pt"))
+                .child(
+                    small(SharedString::from(format!("smooth-{id}")), tr!("Smooth"))
+                        .icon(IconName::Spline)
+                        .ghost()
+                        .tooltip(tr!(
+                            "A curve through the points, rather than straight pieces"
+                        ))
+                        .selected(row.series.look.smooth)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let look = &mut this.rows[index].series.look;
+                            look.smooth = !look.smooth;
+                            this.refresh(cx);
+                        })),
+                );
+            look = look.child(line);
         }
         div()
             .flex()
@@ -633,7 +779,8 @@ impl PlotCreator {
                     .child(div().w(px(180.)).child(Input::new(&row.label).small()))
                     .child(
                         small(SharedString::from(format!("remove-{id}")), tr!("Remove"))
-                            .xsmall()
+                            .icon(IconName::Trash)
+                            .small()
                             .danger()
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.rows.remove(index);
@@ -644,6 +791,7 @@ impl PlotCreator {
             )
             .child(data)
             .child(more)
+            .child(look)
     }
 }
 
@@ -684,27 +832,17 @@ impl Render for PlotCreator {
             .flex_col()
             .gap_2()
             .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap_1()
+                group(border)
                     .child(
-                        small("add-formula", tr!("Add formula")).on_click(
+                        small("add-formula", tr!("Add formula"))
+                            .icon(IconName::SquareFunction).on_click(
                             cx.listener(|this, _, window, cx| this.add_formula(window, cx)),
                         ),
                     )
                     .child(
                         small("add-file", tr!("Add data from a file…"))
+                            .icon(IconName::FileSpreadsheet)
                             .on_click(cx.listener(|this, _, window, cx| this.add_file(window, cx))),
-                    )
-                    .child(
-                        small("advanced", tr!("More options"))
-                            .selected(self.advanced)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.advanced = !this.advanced;
-                                this.refresh(cx);
-                            })),
                     ),
             )
             .child(
@@ -822,6 +960,27 @@ impl Render for PlotCreator {
                         )
                     }),
             )
+            .child(
+                bottom(
+                    "plot-help",
+                    vec![
+                        tr!(
+                            "Enter in a formula goes to the next one, or adds one after the last. {insert} inserts.",
+                            insert = super::diagram_creator::shortcut("enter")
+                        )
+                        .into(),
+                    ],
+                )
+                .child(
+                    small("advanced", tr!("More options"))
+                        .icon(IconName::SlidersHorizontal)
+                        .selected(self.advanced)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.advanced = !this.advanced;
+                            this.refresh(cx);
+                        })),
+                ),
+            )
             .children(
                 self.lost
                     .iter()
@@ -897,10 +1056,13 @@ impl Workspace {
         window.open_dialog(cx, move |dialog, _, _| {
             let save = save.clone();
             let label = if is_new { tr!("Insert") } else { tr!("Save") };
+            let finish = save.clone();
             dialog
                 .title(tr!("Plot"))
                 .w(px(860.))
-                .child(creator.clone())
+                .child(finishing(creator.clone(), move |window, cx| {
+                    finish(window, cx)
+                }))
                 .footer(
                     DialogFooter::new()
                         .child(DialogClose::new().trigger(|button| button.label(tr!("Cancel"))))
@@ -927,14 +1089,8 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Result<()> {
         let name = name_from(&plot.label, &plot.caption, "plot");
-        self.save_created(
-            FOLDER,
-            &name,
-            |file| with_paths_from(plot, file),
-            window,
-            cx,
-        )
-        .map(|_| ())
+        self.save_created(FOLDER, &name, plot, with_paths_from, window, cx)
+            .map(|_| ())
     }
 }
 

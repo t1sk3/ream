@@ -1,5 +1,7 @@
 //! Symbols and parts of formulas to choose from.
 
+use std::ops::Range;
+
 use typst_syntax::{LinkedNode, Side, SyntaxKind};
 
 use crate::{Snippet, builtin::open_environments, structure::only_code};
@@ -118,6 +120,85 @@ pub fn is_in_formula(text: &str, offset: usize, language: &str) -> bool {
     is_open
 }
 
+/// The whole formula around `offset`, with its delimiters, to edit it
+/// again: `$…$`, `$$…$$`, `\\(…\\)`, `\\[…\\]` and the `equation`
+/// environment in LaTeX, an equation in Typst. Environments that line up
+/// several formulas, such as `align`, are left to the text.
+pub fn formula_at(text: &str, offset: usize, language: &str) -> Option<Range<usize>> {
+    if language == "typst" {
+        let root = typst_syntax::parse(text);
+        let leaf = LinkedNode::new(&root).leaf_at(offset, Side::After)?;
+        let mut node = Some(leaf);
+        while let Some(here) = node {
+            let range = here.range();
+            if here.kind() == SyntaxKind::Equation && range.start < offset && offset < range.end {
+                return Some(range);
+            }
+            node = here.parent().cloned();
+        }
+        return None;
+    }
+    let code = only_code(text, language);
+    for name in ["equation", "equation*"] {
+        let (begin, end) = (format!("\\begin{{{name}}}"), format!("\\end{{{name}}}"));
+        if let Some(start) = code[..offset].rfind(&begin) {
+            let after = code[start..].find(&end).map(|it| start + it + end.len());
+            if let Some(after) = after.filter(|it| *it > offset) {
+                return Some(start..after);
+            }
+        }
+    }
+    // A formula does not go on in the next paragraph.
+    let start = code[..offset].rfind("\n\n").map_or(0, |it| it + 2);
+    let end = code[offset..]
+        .find("\n\n")
+        .map_or(code.len(), |it| offset + it);
+    let bytes = code.as_bytes();
+    let mut open: Option<(usize, &str)> = None;
+    let mut at = start;
+    while at < end {
+        let rest = &code[at..end];
+        let sign = if rest.starts_with("$$") {
+            "$$"
+        } else if rest.starts_with('$') {
+            "$"
+        } else if ["\\[", "\\(", "\\]", "\\)"]
+            .iter()
+            .any(|it| rest.starts_with(it))
+        {
+            &rest[..2]
+        } else if bytes[at] == b'\\' {
+            // Such as \$, which is no delimiter.
+            at += 2;
+            continue;
+        } else {
+            at += 1;
+            continue;
+        };
+        let closes = matches!(
+            (open, sign),
+            (Some((_, "$")), "$")
+                | (Some((_, "$$")), "$$")
+                | (Some((_, "\\[")), "\\]")
+                | (Some((_, "\\(")), "\\)")
+        );
+        let after = at + sign.len();
+        if closes {
+            let (from, _) = open.take()?;
+            if from < offset && offset < after {
+                return Some(from..after);
+            }
+        } else if open.is_none() && sign != "\\]" && sign != "\\)" {
+            if at >= offset {
+                return None;
+            }
+            open = Some((at, sign));
+        }
+        at = after;
+    }
+    None
+}
+
 /// A table to fill in, with a caption and a label.
 pub fn table(rows: usize, columns: usize, language: &str) -> String {
     let mut number = 2;
@@ -164,6 +245,34 @@ pub fn equation(language: &str) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_the_formula_around_the_caret() {
+        let found = |text: &str, language| {
+            let at = text.find('|').unwrap();
+            let text = text.replace('|', "");
+            formula_at(&text, at, language).map(|it| text[it].to_string())
+        };
+        let latex = |text: &str| found(text, "latex");
+        assert_eq!(latex("A $a^|2$ and $b$.").as_deref(), Some("$a^2$"));
+        assert_eq!(latex("A $a$ and $|b$.").as_deref(), Some("$b$"));
+        assert_eq!(latex("A $a$ |and $b$."), None);
+        assert_eq!(latex("Costs \\$5, $x|$").as_deref(), Some("$x$"));
+        assert_eq!(latex("\\[ x |= 1 \\]").as_deref(), Some("\\[ x = 1 \\]"));
+        assert_eq!(latex("$$ x |$$").as_deref(), Some("$$ x $$"));
+        assert_eq!(latex("\\(a|\\)").as_deref(), Some("\\(a\\)"));
+        let numbered = "\\begin{equation}\n  E = m|c^2\n  \\label{eq:e}\n\\end{equation}";
+        assert_eq!(
+            latex(numbered).as_deref(),
+            Some(numbered.replace('|', "").as_str())
+        );
+        assert_eq!(latex("% $a|$\ntext"), None, "a comment");
+        assert_eq!(latex("$a\n\nb|$"), None, "another paragraph");
+        let typst = |text: &str| found(text, "typst");
+        assert_eq!(typst("A $a^|2$ b.").as_deref(), Some("$a^2$"));
+        assert_eq!(typst("$ x |= 1 $ <eq:x>").as_deref(), Some("$ x = 1 $"));
+        assert_eq!(typst("No |formula."), None);
+    }
 
     #[test]
     fn every_symbol_is_complete() {

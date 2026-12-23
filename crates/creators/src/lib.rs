@@ -19,7 +19,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
-pub use file::{Opened, Written, open, write};
+pub use file::{Opened, Written, inline_blocks, open, open_inline, write, write_inline};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
