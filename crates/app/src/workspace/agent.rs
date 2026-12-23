@@ -284,12 +284,9 @@ impl Workspace {
                 let name = preview.read(cx).main().with_extension("pdf");
                 let name = name.file_name().map(|it| it.to_os_string());
                 let name = name.unwrap_or_else(|| "document.pdf".into());
-                let folder = match &self.agent_files {
-                    Some(folder) => folder.path().to_path_buf(),
-                    None => match ream_typeset::scratch::new_folder("agent-") {
-                        Ok(folder) => self.agent_files.insert(folder).path().to_path_buf(),
-                        Err(error) => return Task::ready(Err(error.to_string())),
-                    },
+                let folder = match self.previews.agent_folder() {
+                    Ok(folder) => folder,
+                    Err(error) => return Task::ready(Err(error.to_string())),
                 };
                 let outdated = preview.read(cx).problems.iter().any(|it| it.is_error);
                 cx.background_spawn(async move {
@@ -333,19 +330,13 @@ impl Workspace {
         let main = self.main_file_for(&path, &text, cx).ok_or(
             "This file cannot be built on its own. Name the Typst or LaTeX file that uses it.",
         )?;
-        if let Some(open) = self.previews.get(&main) {
-            return Ok(open.preview.clone());
-        }
-        if let Some(preview) = &self.agent_preview
-            && preview.read(cx).main() == main
-        {
-            return Ok(preview.clone());
+        if let Some(preview) = self.previews.for_agent(&main, cx) {
+            return Ok(preview);
         }
         let preview = Preview::new(Some(&folder), &main, &self.versions);
         let preview = preview.map_err(|error| format!("{error:#}"))?;
         let preview = cx.new(|_| preview);
-        // One is enough: an agent looks at what it works on.
-        self.agent_preview = Some(preview.clone());
+        self.previews.set_for_agent(preview.clone());
         Ok(preview)
     }
 

@@ -77,6 +77,7 @@ mod outline;
 mod panes;
 mod picker;
 mod preferences;
+mod previews;
 mod printing;
 mod recent;
 mod rename;
@@ -196,11 +197,6 @@ struct OpenDocument {
     _subscriptions: [Subscription; 5],
 }
 
-struct OpenPreview {
-    preview: Entity<Preview>,
-    _subscriptions: [Subscription; 2],
-}
-
 /// The window: a project folder, open documents and the preview.
 pub struct Workspace {
     folder: Option<PathBuf>,
@@ -220,12 +216,7 @@ pub struct Workspace {
     viewers: Viewers,
     /// Downloads of fonts by name, and why they failed.
     fonts: FontDownloads,
-    /// By main file. Several documents may share one.
-    previews: HashMap<PathBuf, OpenPreview>,
-    /// Of a document that is not open here, for an agent.
-    agent_preview: Option<Entity<Preview>>,
-    /// Where agents get copies of the PDF, until Ream closes.
-    agent_files: Option<tempfile::TempDir>,
+    previews: previews::Previews,
     /// By language and the folder they look after. `None` if not available.
     servers: HashMap<(&'static str, PathBuf), Option<Arc<Server>>>,
     /// Kept while hidden, so that an agent can go on working.
@@ -320,9 +311,7 @@ impl Workspace {
             active: 0,
             viewers: Viewers::default(),
             fonts: FontDownloads::default(),
-            previews: HashMap::new(),
-            agent_preview: None,
-            agent_files: None,
+            previews: previews::Previews::default(),
             servers: HashMap::new(),
             chats: None,
             chat_is_shown: false,
@@ -479,8 +468,7 @@ impl Workspace {
         if !self.read_versions() {
             return;
         }
-        let previews = self.previews.values().map(|it| &it.preview);
-        for preview in previews.chain(&self.agent_preview) {
+        for preview in self.previews.all() {
             let versions = &self.versions;
             preview.update(cx, |it, _| it.use_versions(versions));
         }
@@ -1003,7 +991,6 @@ impl Workspace {
         self.load_comments(cx);
         // Typst files may now refer to the whole folder.
         self.previews.clear();
-        self.agent_preview = None;
         // Language servers look after one folder each.
         self.servers.clear();
         // So do agents.
@@ -1146,7 +1133,7 @@ impl Workspace {
         let Some(main) = self.main_file_of(document.read(cx), cx) else {
             return;
         };
-        if self.previews.contains_key(&main) {
+        if self.previews.get(&main).is_some() {
             return;
         }
         let preview = match Preview::new(self.folder.as_deref(), &main, &self.versions) {
@@ -1179,13 +1166,7 @@ impl Workspace {
                 },
             ),
         ];
-        self.previews.insert(
-            main,
-            OpenPreview {
-                preview,
-                _subscriptions: subscriptions,
-            },
-        );
+        self.previews.insert(main, preview, subscriptions);
         self.refresh_preview_of(document, true, cx);
     }
 
@@ -1298,7 +1279,7 @@ impl Workspace {
 
     fn preview_of(&self, document: &Entity<Document>, cx: &App) -> Option<Entity<Preview>> {
         let main = self.main_file_of(document.read(cx), cx)?;
-        Some(self.previews.get(&main)?.preview.clone())
+        self.previews.get(&main).cloned()
     }
 
     fn active_preview(&self, cx: &App) -> Option<Entity<Preview>> {
@@ -1319,7 +1300,7 @@ impl Workspace {
             .iter()
             .filter_map(|it| self.main_file_of(it.document.read(cx), cx))
             .collect();
-        self.previews.retain(|main, _| used.contains(main));
+        self.previews.keep_only(&used);
     }
 
     fn mark_problems(&self, preview: &Entity<Preview>, cx: &mut Context<Self>) {

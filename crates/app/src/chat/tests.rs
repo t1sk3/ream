@@ -417,6 +417,13 @@ async fn agent_sees_the_document(cx: &mut TestAppContext) {
         !folder.path().join("main.pdf").exists(),
         "not in the project"
     );
+    let Ok(Sight::Text(again)) = ask(None, Look::PdfFile).await else {
+        panic!("no file");
+    };
+    assert!(
+        again.starts_with(&format!("The PDF is at {path}.pdf.")),
+        "{again}"
+    );
 
     fs::write(&main, "Fine\n#missing").unwrap();
     let Ok(Sight::Text(report)) = ask(None, Look::Check).await else {
