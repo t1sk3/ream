@@ -2654,6 +2654,54 @@ fn programs_are_allowed_by_the_settings_for_own_projects(cx: &mut TestAppContext
 }
 
 #[gpui_kit::test]
+fn a_created_diagram_goes_into_typst_and_opens_again(cx: &mut TestAppContext) {
+    use ream_creators::diagram::{Diagram, Start};
+
+    let fixture = Fixture::new(&[("main.typ", "= Title\n")], cx);
+    fixture.open("main.typ", cx);
+    let mut diagram = Start::Flowchart.diagram();
+    diagram.caption = "How it goes".into();
+    fixture
+        .update(cx, |this, window, cx| {
+            this.save_diagram(&diagram, window, cx)
+        })
+        .unwrap();
+
+    let created = fixture.disk("created/diagrams/how-it-goes.typ");
+    let opened = ream_creators::open(&created).unwrap();
+    assert_eq!(opened.model::<Diagram>().unwrap(), diagram);
+    assert!(created.contains("fletcher.diagram("), "{created}");
+    // Fletcher comes in through the file that every created one imports.
+    let packages = fixture.disk("created/packages.typ");
+    assert!(packages.contains("@preview/fletcher:"), "{packages}");
+    let text = fixture.workspace.read_with(cx, |this, cx| {
+        this.active_document().unwrap().read(cx).text(cx)
+    });
+    let line = text.lines().next().unwrap();
+    assert_eq!(included_created(line), Some(CreatedKind::Diagram), "{text}");
+
+    // The include line opens it again, in the diagram creator.
+    fixture.press("up", cx);
+    fixture.update(cx, |this, window, cx| this.edit_included(window, cx));
+    let is_open = cx
+        .update_window(fixture.window, |_, window, cx| window.has_active_dialog(cx))
+        .unwrap();
+    assert!(is_open);
+    let file = fixture
+        .folder
+        .path()
+        .join("created/diagrams/how-it-goes.typ");
+    diagram.nodes[0].text = "Begin".into();
+    fixture
+        .update(cx, |this, window, cx| {
+            this.save_created_again(&diagram, &file, false, window, cx)
+        })
+        .unwrap();
+    let opened = ream_creators::open(&fixture.disk("created/diagrams/how-it-goes.typ")).unwrap();
+    assert_eq!(opened.model::<Diagram>().unwrap().nodes[0].text, "Begin");
+}
+
+#[gpui_kit::test]
 fn a_created_table_is_included_with_its_packages(cx: &mut TestAppContext) {
     use ream_creators::table::Table;
 

@@ -5,7 +5,9 @@
 use std::{env, fs};
 
 use ream_creators::{
-    Language, imports,
+    Language,
+    diagram::{Arrow, Dash, Diagram, Edge, Node, Shape, Start},
+    imports,
     table::{Align, Fill, Lines, Span, Table},
     write,
 };
@@ -182,6 +184,132 @@ fn tables_compile_in_latex() {
             fs::write(folder.path().join("tables/table.tex"), &written.text).unwrap();
             let main = "\\documentclass{article}\n\\begin{document}\nSee \\ref{tab:results}.\n\
                         \\input{tables/table}\n\\end{document}\n";
+            let plan = imports::latex::plan(main, &written.code.needs, &|_| None);
+            let main_text = imports::latex::apply(main, &plan);
+            let main = folder.path().join("main.tex");
+            fs::write(&main, &main_text).unwrap();
+            let output = Builder::new(folder.path(), &main)
+                .unwrap()
+                .build(&engine, &Cancel::default())
+                .unwrap()
+                .unwrap();
+            let errors: Vec<_> = output.problems.iter().filter(|it| it.is_error).collect();
+            assert!(
+                output.pdf.is_some() && errors.is_empty(),
+                "{errors:?}\n{main_text}\n{}",
+                written.text
+            );
+        }
+    }
+}
+
+/// Every shape, arrow and line, with colour, thickness, bends, a loop, a
+/// formula, two lines of text and signs.
+fn diagram() -> Diagram {
+    let shapes = [
+        Shape::Rectangle,
+        Shape::Rounded,
+        Shape::Circle,
+        Shape::Ellipse,
+        Shape::Diamond,
+        Shape::Text,
+    ];
+    let nodes = shapes
+        .iter()
+        .enumerate()
+        .map(|(index, shape)| Node {
+            id: index as u32 * 10,
+            x: (index % 3) as f32,
+            y: (index / 3) as f32 * 1.5,
+            text: if index == 0 {
+                format!("Start\n{SIGNS}")
+            } else {
+                format!("Step {index}")
+            },
+            shape: *shape,
+            fill: (index == 1).then(|| "#d6e6ff".to_owned()),
+            thick: index == 2,
+        })
+        .collect();
+    let arrows = [Arrow::Forward, Arrow::Back, Arrow::Both, Arrow::None];
+    let dashes = [Dash::Solid, Dash::Dashed, Dash::Dotted];
+    let mut edges: Vec<_> = (0..5)
+        .map(|index| Edge {
+            from: index * 10,
+            to: (index + 1) * 10,
+            text: if index == 2 {
+                // A formula that reads the same in both languages.
+                "yes, $x^2$".into()
+            } else {
+                String::new()
+            },
+            arrow: arrows[index as usize % 4],
+            bend: if index == 3 { 30.0 } else { 0.0 },
+            dash: dashes[index as usize % 3],
+            thick: index == 1,
+        })
+        .collect();
+    edges.push(Edge {
+        from: 40,
+        to: 40,
+        text: "again".into(),
+        arrow: Arrow::Forward,
+        bend: 0.0,
+        dash: Dash::Solid,
+        thick: false,
+    });
+    Diagram {
+        nodes,
+        edges,
+        caption: format!("A flow with {SIGNS}"),
+        label: "fig:flow".into(),
+        ..Diagram::default()
+    }
+}
+
+#[test]
+fn diagrams_compile_in_typst() {
+    for diagram in [diagram(), Diagram::default()]
+        .into_iter()
+        .chain(Start::ALL.map(Start::diagram))
+    {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path().canonicalize().unwrap();
+        fs::create_dir_all(root.join("created/diagrams")).unwrap();
+        let written = write(&diagram, Language::Typst, "../packages.typ").unwrap();
+        assert!(written.code.lost.is_empty(), "{:?}", written.code.lost);
+        let packages = imports::typst::update(None, &written.code.needs, &[]);
+        fs::write(root.join("created/packages.typ"), packages).unwrap();
+        fs::write(root.join("created/diagrams/flow.typ"), &written.text).unwrap();
+        let main = root.join("main.typ");
+        fs::write(&main, "#include \"created/diagrams/flow.typ\"\n").unwrap();
+        let output = Compiler::new(&root, &main).unwrap().compile(&[]);
+        assert!(
+            output.pdf.is_some(),
+            "{:?}\n{}",
+            output.problems,
+            written.text
+        );
+    }
+}
+
+#[test]
+#[ignore = "needs LaTeX"]
+fn diagrams_compile_in_latex() {
+    let tectonic = env::var_os("REAM_TECTONIC").map(|path| Engine::Tectonic {
+        program: path.into(),
+        biber: None,
+    });
+    for engine in [Engine::Latexmk(None)].into_iter().chain(tectonic) {
+        for diagram in [diagram(), Diagram::default()]
+            .into_iter()
+            .chain(Start::ALL.map(Start::diagram))
+        {
+            let folder = tempfile::tempdir().unwrap();
+            fs::create_dir(folder.path().join("figures")).unwrap();
+            let written = write(&diagram, Language::Latex, "").unwrap();
+            fs::write(folder.path().join("figures/flow.tex"), &written.text).unwrap();
+            let main = "\\documentclass{article}\n\\begin{document}\nSee \\ref{fig:flow}.\n\\input{figures/flow}\n\\end{document}\n";
             let plan = imports::latex::plan(main, &written.code.needs, &|_| None);
             let main_text = imports::latex::apply(main, &plan);
             let main = folder.path().join("main.tex");

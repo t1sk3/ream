@@ -612,7 +612,7 @@ impl Table {
     }
 }
 
-fn add(needs: &mut Vec<Need>, need: Need) {
+pub(crate) fn add(needs: &mut Vec<Need>, need: Need) {
     if !needs.contains(&need) {
         needs.push(need);
     }
@@ -623,9 +623,11 @@ fn indent_by(text: &str, by: &str) -> String {
 }
 
 /// A length as both languages write it: `2.5`, not `2.50`.
-fn number(value: f32) -> String {
+pub(crate) fn number(value: f32) -> String {
     let text = format!("{:.2}", value);
-    text.trim_end_matches('0').trim_end_matches('.').to_owned()
+    let text = text.trim_end_matches('0').trim_end_matches('.');
+    // Also for what rounds to nothing below zero.
+    if text == "-0" { "0" } else { text }.to_owned()
 }
 
 /// Whether siunitx reads it as a number.
@@ -653,11 +655,11 @@ impl Creator for Table {
     }
 }
 
-fn indent(text: &str) -> String {
+pub(crate) fn indent(text: &str) -> String {
     text.replace('\n', "\n  ")
 }
 
-fn is_typst_label(label: &str) -> bool {
+pub(crate) fn is_typst_label(label: &str) -> bool {
     label
         .chars()
         .all(|it| it.is_alphanumeric() || "-_:.".contains(it))

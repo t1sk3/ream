@@ -8,6 +8,7 @@
 #[macro_use]
 extern crate ream_i18n;
 
+pub mod diagram;
 mod file;
 pub mod imports;
 pub mod table;

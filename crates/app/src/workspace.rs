@@ -82,6 +82,8 @@ mod recent;
 mod rename;
 mod watch;
 pub use mailbox::SealedProject;
+mod created;
+mod diagram_creator;
 mod server;
 mod session_chat;
 mod sharing;
@@ -155,6 +157,7 @@ gpui_kit::actions!(
         ToggleOutline,
         InsertSymbol,
         InsertTable,
+        InsertDiagram,
         InsertEquation,
         Rename,
         NextMistake,
@@ -1911,8 +1914,8 @@ impl Workspace {
                     this.ask_for_name(Naming::NewFolder(path), window, cx);
                 }))
                 .separator()
-            } else if is_created_table(&path) {
-                menu.item(item(tr!("Edit table…"), |this, path, window, cx| {
+            } else if let Some(kind) = created_kind(&path) {
+                menu.item(item(kind.edit_label(), |this, path, window, cx| {
                     this.edit_created(path, window, cx);
                 }))
                 .separator()
@@ -2399,19 +2402,46 @@ fn render_biber_offer(cx: &App) -> Option<impl IntoElement + use<>> {
 
 /// Handles a command that moves the focus. A menu gives the focus back to where
 /// it was right after the command, so this waits for that.
-/// A file of the table creator, by where it is.
-fn is_created_table(path: &Path) -> bool {
-    path.parent()
-        .is_some_and(|it| it.ends_with(Path::new(ream_creators::FOLDER).join("tables")))
-        && ream_creators::Language::of(path).is_some()
+/// What a creator made, by the folder that its files go into.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum CreatedKind {
+    Table,
+    Diagram,
 }
 
-/// Whether the line includes a created table, so that it can be edited.
-pub fn includes_created_table(line: &str) -> bool {
-    ream_creators::included(line).is_some_and(|it| {
-        let it = it.replace('\\', "/");
-        it.contains(&format!("{}/tables/", ream_creators::FOLDER))
-    })
+impl CreatedKind {
+    const ALL: [Self; 2] = [Self::Table, Self::Diagram];
+
+    fn folder(self) -> &'static str {
+        match self {
+            Self::Table => "tables",
+            Self::Diagram => "diagrams",
+        }
+    }
+
+    pub fn edit_label(self) -> &'static str {
+        match self {
+            Self::Table => tr!("Edit table…"),
+            Self::Diagram => tr!("Edit diagram…"),
+        }
+    }
+}
+
+/// A file of a creator, by where it is.
+fn created_kind(path: &Path) -> Option<CreatedKind> {
+    ream_creators::Language::of(path)?;
+    let parent = path.parent()?;
+    CreatedKind::ALL
+        .into_iter()
+        .find(|kind| parent.ends_with(Path::new(ream_creators::FOLDER).join(kind.folder())))
+}
+
+/// What the line includes that a creator made, so that it can be edited.
+pub fn included_created(line: &str) -> Option<CreatedKind> {
+    let it = ream_creators::included(line)?.replace('\\', "/");
+    CreatedKind::ALL
+        .into_iter()
+        .find(|kind| it.contains(&format!("{}/{}/", ream_creators::FOLDER, kind.folder())))
 }
 
 fn after_menu<A: Clone + 'static>(
@@ -2829,6 +2859,9 @@ impl Render for Workspace {
             }))
             .on_action(after_menu(cx, |this, _: &InsertTable, window, cx| {
                 this.ask_for_table(window, cx);
+            }))
+            .on_action(after_menu(cx, |this, _: &InsertDiagram, window, cx| {
+                this.ask_for_diagram(window, cx);
             }))
             .on_action(after_menu(cx, |this, _: &InsertEquation, window, cx| {
                 this.insert_equation(window, cx);

@@ -198,6 +198,14 @@ An imported CSV file stays linked: the cells come from it, and the table follows
 
 To change a table later, right-click the line that includes it, or its file in the file list, and choose "Edit table…". If someone changed the table's code by hand since, Ream says so and replaces those changes only if you save again.
 
+### Diagrams
+
+*Insert → Diagram…* opens a canvas with a flowchart to start from. "Start from" offers others: a tree, a mind map and a state machine. Double-click an empty spot to add a shape, and type its text in the field below the canvas. Shapes snap to a grid when you drag them. A new shape added while another is selected gets an arrow from it, so a flowchart grows by adding one step after another. To draw an arrow yourself, select a shape, click "Arrow to…", and then the shape it goes to. Click an arrow to give it a text, arrowheads at either end, a bend, or the other direction. The buttons at the top choose the shape: a box, a rounded box, a circle, an ellipse, a diamond, or text without a border. The colours colour the selected shape. Below, the diagram is shown as the compiler draws it.
+
+A formula goes between dollar signs, such as `$x^2$`, written as in the document's language. "Tidy up" puts each shape below the ones that lead to it, and next to the shapes it is joined to; arrows that lead back, as in the loop of a flowchart, are left out of that.
+
+"More options" adds thick lines, dashed and dotted arrows, the exact place of a shape in steps of the grid, and the distances between those steps, with the code beside the preview. "To front" and "To back" choose which of two shapes that overlap is drawn on top. In LaTeX the diagram is drawn with TikZ, in Typst with the package Fletcher. "Insert" writes it to a file of its own, such as `created/diagrams/how-it-goes.tex`, and includes it at the caret, as for tables. To change it later, right-click the line that includes it, or its file, and choose "Edit diagram…".
+
 ### Images and other files
 
 The start page lists the folders that you had open before.

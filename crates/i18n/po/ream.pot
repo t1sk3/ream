@@ -72,7 +72,7 @@ msgstr ""
 msgid "Goes with the next message"
 msgstr ""
 
-#: crates/app/src/chat.rs crates/app/src/spelling.rs crates/app/src/tools.rs crates/app/src/workspace/friends.rs crates/app/src/workspace/history.rs crates/app/src/workspace/preferences.rs crates/app/src/workspace/sharing.rs
+#: crates/app/src/chat.rs crates/app/src/spelling.rs crates/app/src/tools.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/friends.rs crates/app/src/workspace/history.rs crates/app/src/workspace/preferences.rs crates/app/src/workspace/sharing.rs
 msgid "Remove"
 msgstr ""
 
@@ -246,7 +246,7 @@ msgstr ""
 msgid "OK"
 msgstr ""
 
-#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/files.rs crates/app/src/workspace/printing.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/files.rs crates/app/src/workspace/printing.rs crates/app/src/workspace/table_creator.rs
 msgid "Cancel"
 msgstr ""
 
@@ -414,7 +414,7 @@ msgstr ""
 msgid "Open Folder…"
 msgstr ""
 
-#: crates/app/src/menus.rs crates/app/src/workspace.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/menus.rs crates/app/src/workspace.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Save"
 msgstr ""
 
@@ -542,7 +542,7 @@ msgstr ""
 msgid "Comment on Selection"
 msgstr ""
 
-#: crates/app/src/menus.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/menus.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Insert"
 msgstr ""
 
@@ -556,6 +556,10 @@ msgstr ""
 
 #: crates/app/src/menus.rs
 msgid "Table…"
+msgstr ""
+
+#: crates/app/src/menus.rs
+msgid "Diagram…"
 msgstr ""
 
 #: crates/app/src/menus.rs
@@ -938,10 +942,6 @@ msgstr ""
 msgid "Comment…"
 msgstr ""
 
-#: crates/app/src/shared_editor.rs crates/app/src/workspace.rs
-msgid "Edit table…"
-msgstr ""
-
 #: crates/app/src/shortcuts.rs
 msgid "Command"
 msgstr ""
@@ -1038,7 +1038,7 @@ msgstr ""
 msgid "It is too long for a LaTeX table"
 msgstr ""
 
-#: crates/app/src/table.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/table.rs crates/app/src/workspace/created.rs
 msgid "Open a document first"
 msgstr ""
 
@@ -1558,6 +1558,194 @@ msgstr ""
 
 #: crates/app/src/workspace/comments.rs
 msgid "In other files"
+msgstr ""
+
+#: crates/app/src/workspace/created.rs
+msgid "This can only go into LaTeX and Typst documents"
+msgstr ""
+
+#: crates/app/src/workspace/created.rs
+msgid "Save the document first, so that what you made has a place"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/table_creator.rs
+msgid "Yellow"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/table_creator.rs
+msgid "Green"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/table_creator.rs
+msgid "Blue"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/table_creator.rs
+msgid "Red"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/table_creator.rs
+msgid "Grey"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Text of the shape or arrow; formulas go between $ signs"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Such as “How a request is handled”"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Such as fig:flow"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Box"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Rounded"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Circle"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Ellipse"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Diamond"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Text only"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/table_creator.rs
+msgid "No colour"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Arrow to…"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Then click the shape that the arrow goes to"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Arrow at the end"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Arrow at the start"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Arrows at both ends"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "No arrowheads"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Solid"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Dashed"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Dotted"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Bend left"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Bend right"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Turn around"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Thick"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "To front"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "To back"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Across"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Down"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Add shape"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Tidy up"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Puts each shape below the ones that lead to it"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/table_creator.rs
+msgid "More options"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Start from:"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Double-click to add a shape, drag to move it, and click a shape or an arrow to change it."
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/table_creator.rs
+msgid "Caption"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/table_creator.rs
+msgid "Label"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Distances"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "cm across,"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "cm down"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Diagrams can only go into LaTeX and Typst documents"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Diagram"
 msgstr ""
 
 #: crates/app/src/workspace.rs crates/app/src/workspace/files.rs
@@ -2958,26 +3146,6 @@ msgid "Introduction"
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
-msgid "Yellow"
-msgstr ""
-
-#: crates/app/src/workspace/table_creator.rs
-msgid "Green"
-msgstr ""
-
-#: crates/app/src/workspace/table_creator.rs
-msgid "Blue"
-msgstr ""
-
-#: crates/app/src/workspace/table_creator.rs
-msgid "Red"
-msgstr ""
-
-#: crates/app/src/workspace/table_creator.rs
-msgid "Grey"
-msgstr ""
-
-#: crates/app/src/workspace/table_creator.rs
 msgid "Someone changed the code of this table by hand. Save again to replace those changes."
 msgstr ""
 
@@ -3060,10 +3228,6 @@ msgid "The cells come from this file and follow it when it changes. Click to typ
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
-msgid "More options"
-msgstr ""
-
-#: crates/app/src/workspace/table_creator.rs
 msgid "Lines above and below"
 msgstr ""
 
@@ -3096,19 +3260,7 @@ msgid "Split"
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
-msgid "No colour"
-msgstr ""
-
-#: crates/app/src/workspace/table_creator.rs
 msgid "Paste cells from a spreadsheet into a cell to fill the table from there."
-msgstr ""
-
-#: crates/app/src/workspace/table_creator.rs
-msgid "Caption"
-msgstr ""
-
-#: crates/app/src/workspace/table_creator.rs
-msgid "Label"
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
@@ -3131,10 +3283,6 @@ msgstr ""
 #: crates/app/src/workspace/table_creator.rs
 #, ream-format
 msgid "{file} was changed by hand, so it does not follow its data: open it with “Edit table…” to update it"
-msgstr ""
-
-#: crates/app/src/workspace/table_creator.rs
-msgid "Save the document first, so that the table has a place"
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
@@ -3445,6 +3593,14 @@ msgid "Get Biber"
 msgstr ""
 
 #: crates/app/src/workspace.rs
+msgid "Edit table…"
+msgstr ""
+
+#: crates/app/src/workspace.rs
+msgid "Edit diagram…"
+msgstr ""
+
+#: crates/app/src/workspace.rs
 msgid "Log"
 msgstr ""
 
@@ -3543,6 +3699,72 @@ msgstr ""
 msgid "The server gave no answer"
 msgstr ""
 
+#: crates/creators/src/diagram.rs crates/creators/src/table.rs
+#, ream-format
+msgid "Typst cannot use {label} as a label: only letters, digits and the signs - _ : . are allowed"
+msgstr ""
+
+#: crates/creators/src/diagram.rs
+msgid "Flowchart"
+msgstr ""
+
+#: crates/creators/src/diagram.rs
+msgid "Tree"
+msgstr ""
+
+#: crates/creators/src/diagram.rs
+msgid "Mind map"
+msgstr ""
+
+#: crates/creators/src/diagram.rs
+msgid "State machine"
+msgstr ""
+
+#: crates/creators/src/diagram.rs
+msgid "Start"
+msgstr ""
+
+#: crates/creators/src/diagram.rs
+msgid "Do something"
+msgstr ""
+
+#: crates/creators/src/diagram.rs
+msgid "Done?"
+msgstr ""
+
+#: crates/creators/src/diagram.rs
+msgid "End"
+msgstr ""
+
+#: crates/creators/src/diagram.rs
+msgid "Change it"
+msgstr ""
+
+#: crates/creators/src/diagram.rs
+msgid "yes"
+msgstr ""
+
+#: crates/creators/src/diagram.rs
+msgid "no"
+msgstr ""
+
+#: crates/creators/src/diagram.rs
+msgid "Root"
+msgstr ""
+
+#: crates/creators/src/diagram.rs
+msgid "Topic"
+msgstr ""
+
+#: crates/creators/src/diagram.rs
+#, ream-format
+msgid "Idea {n}"
+msgstr ""
+
+#: crates/creators/src/diagram.rs
+msgid "diagram creator"
+msgstr ""
+
 #: crates/creators/src/file.rs
 #, ream-format
 msgid "Made with Ream's {creator}, which opens it again from the next line."
@@ -3588,11 +3810,6 @@ msgstr ""
 
 #: crates/creators/src/table.rs
 msgid "Cells read from a file cannot be merged or coloured in Typst"
-msgstr ""
-
-#: crates/creators/src/table.rs
-#, ream-format
-msgid "Typst cannot use {label} as a label: only letters, digits and the signs - _ : . are allowed"
 msgstr ""
 
 #: crates/creators/src/table.rs
