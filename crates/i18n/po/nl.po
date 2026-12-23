@@ -97,7 +97,7 @@ msgstr "Er ging iets mis: {error}"
 msgid "Edited {name}"
 msgstr "{name} bewerkt"
 
-#: crates/app/src/chat.rs crates/app/src/tools.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/chat.rs crates/app/src/tools.rs crates/app/src/workspace/table_creator.rs crates/app/src/workspace/unneeded.rs
 #, ream-format
 msgid "Not changed: {error}"
 msgstr "Niet gewijzigd: {error}"
@@ -3049,6 +3049,15 @@ msgid "Import CSV…"
 msgstr "CSV importeren…"
 
 #: crates/app/src/workspace/table_creator.rs
+#, ream-format
+msgid "Linked to {file}"
+msgstr "Gekoppeld aan {file}"
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "The cells come from this file and follow it when it changes. Click to type them here instead."
+msgstr "De cellen komen uit dit bestand en volgen het als het verandert. Klik om ze hier zelf te typen."
+
+#: crates/app/src/workspace/table_creator.rs
 msgid "More options"
 msgstr "Meer opties"
 
@@ -3118,6 +3127,11 @@ msgid "Table"
 msgstr "Tabel"
 
 #: crates/app/src/workspace/table_creator.rs
+#, ream-format
+msgid "{file} was changed by hand, so it does not follow its data: open it with “Edit table…” to update it"
+msgstr "{file} is met de hand gewijzigd en volgt zijn gegevens dus niet: open het met “Tabel bewerken…” om het bij te werken"
+
+#: crates/app/src/workspace/table_creator.rs
 msgid "Save the document first, so that the table has a place"
 msgstr "Sla het document eerst op, zodat de tabel een plek heeft"
 
@@ -3137,6 +3151,23 @@ msgstr "Nu niet"
 #: crates/app/src/workspace/table_creator.rs
 msgid "Add them"
 msgstr "Toevoegen"
+
+#: crates/app/src/workspace/unneeded.rs
+msgid "Packages no longer needed"
+msgstr "Pakketten die niet meer nodig zijn"
+
+#: crates/app/src/workspace/unneeded.rs
+#, ream-format
+msgid "Ream added these lines to {file} for created files, and none of them needs them any more. Ream removes them so:"
+msgstr "Ream heeft deze regels aan {file} toegevoegd voor gemaakte bestanden, en geen daarvan heeft ze nog nodig. Ream verwijdert ze zo:"
+
+#: crates/app/src/workspace/unneeded.rs
+msgid "Keep them"
+msgstr "Houden"
+
+#: crates/app/src/workspace/unneeded.rs
+msgid "Remove them"
+msgstr "Verwijderen"
 
 #: crates/app/src/workspace.rs crates/app/src/workspace/viewers.rs
 #, ream-format
@@ -3552,6 +3583,10 @@ msgstr "De pakketten van de bestanden die de makers van Ream maken. Ream houdt d
 #: crates/creators/src/table.rs
 msgid "Typst cannot line numbers up at their decimal point, so they are on the right"
 msgstr "Typst kan getallen niet op hun decimaalteken uitlijnen, dus staan ze rechts"
+
+#: crates/creators/src/table.rs
+msgid "Cells read from a file cannot be merged or coloured in Typst"
+msgstr "Cellen die uit een bestand komen, kunnen in Typst niet worden samengevoegd of gekleurd"
 
 #: crates/creators/src/table.rs
 #, ream-format

@@ -2776,3 +2776,87 @@ fn the_table_creator_keeps_every_part_of_a_table(cx: &mut TestAppContext) {
     });
     assert_eq!(kept, table);
 }
+
+#[gpui_kit::test]
+fn linked_tables_follow_their_data(cx: &mut TestAppContext) {
+    use ream_creators::table::Table;
+
+    let main = "\\documentclass{article}\n\\begin{document}\n\\end{document}\n";
+    let fixture = Fixture::new(&[("main.tex", main), ("results.csv", "A,B\n1,2\n")], cx);
+    fixture.open("main.tex", cx);
+    let data = fixture.folder.path().join("results.csv");
+    let mut table = Table::new(0, 0);
+    table.rows = vec![vec!["A".into(), "B".into()], vec!["1".into(), "2".into()]];
+    table.caption = "Results".into();
+    table.source = data.to_string_lossy().into_owned();
+    fixture
+        .update(cx, |this, window, cx| this.save_table(&table, window, cx))
+        .unwrap();
+    let saved = ream_creators::open(&fixture.disk("created/tables/results.tex")).unwrap();
+    assert_eq!(saved.model::<Table>().unwrap().source, "../../results.csv");
+
+    // The data changes, and the table follows.
+    fs::write(&data, "A,B\n1,2\n3,4\n").unwrap();
+    fixture.update(cx, |this, _, cx| {
+        this.follow_linked_tables(std::slice::from_ref(&data), cx)
+    });
+    let text = fixture.disk("created/tables/results.tex");
+    assert!(text.contains("3 & 4"), "{text}");
+
+    // Not over changes by hand.
+    let by_hand = text.replace("3 & 4", "3 & 5");
+    fs::write(
+        fixture.folder.path().join("created/tables/results.tex"),
+        &by_hand,
+    )
+    .unwrap();
+    fs::write(&data, "A,B\n9,9\n").unwrap();
+    let status = fixture.update(cx, |this, _, cx| {
+        this.follow_linked_tables(std::slice::from_ref(&data), cx);
+        this.status.to_string()
+    });
+    assert_eq!(fixture.disk("created/tables/results.tex"), by_hand);
+    assert!(status.contains("results.tex"), "{status}");
+}
+
+#[gpui_kit::test]
+fn packages_go_with_the_last_created_file_that_needs_them(cx: &mut TestAppContext) {
+    use ream_creators::{Language, table::Table, write};
+
+    let main = "\\documentclass{article}\n\\usepackage{booktabs} % added by Ream\n\
+                \\usepackage{multirow} % added by Ream\n\\usepackage{amsmath}\n\
+                \\begin{document}\n\\input{created/tables/a}\n\\input{created/tables/b}\n\\end{document}\n";
+    let simple = write(&Table::new(1, 1), Language::Latex, "").unwrap().text;
+    let fixture = Fixture::new(&[("main.tex", main)], cx);
+    let tables = fixture.folder.path().join("created/tables");
+    fs::create_dir_all(&tables).unwrap();
+    fs::write(tables.join("a.tex"), &simple).unwrap();
+    fs::write(tables.join("b.tex"), &simple).unwrap();
+    // As the project spells it: on macOS and Windows not as the fixture.
+    let main = fixture.update(cx, |this, _, _| {
+        this.folder.clone().unwrap().join("main.tex")
+    });
+
+    // multirow is needed by none, booktabs by both.
+    fixture.update(cx, |this, window, cx| {
+        this.offer_unneeded_anywhere(window, cx)
+    });
+    let is_open = cx
+        .update_window(fixture.window, |_, window, cx| window.has_active_dialog(cx))
+        .unwrap();
+    assert!(is_open);
+    let new = fixture.update(cx, |this, _, cx| {
+        this.without_unneeded(&main, cx).unwrap().1
+    });
+    assert!(new.contains("booktabs") && !new.contains("multirow") && new.contains("amsmath"));
+
+    // Without the tables, booktabs goes too; amsmath was not Ream's.
+    fs::remove_dir_all(&tables).unwrap();
+    let new = fixture.update(cx, |this, _, cx| {
+        this.without_unneeded(&main, cx).unwrap().1
+    });
+    assert!(
+        !new.contains("booktabs") && new.contains("amsmath"),
+        "{new}"
+    );
+}
