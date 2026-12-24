@@ -436,6 +436,10 @@ msgstr ""
 msgid "Open Folder…"
 msgstr ""
 
+#: crates/app/src/menus.rs
+msgid "Open Recent"
+msgstr ""
+
 #: crates/app/src/menus.rs crates/app/src/workspace.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/listing_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/slide_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Save"
 msgstr ""
@@ -762,6 +766,14 @@ msgstr ""
 
 #: crates/app/src/menus.rs
 msgid "Report a Problem…"
+msgstr ""
+
+#: crates/app/src/menus.rs
+msgid "No Recent Folders"
+msgstr ""
+
+#: crates/app/src/menus.rs
+msgid "Clear Recent"
 msgstr ""
 
 #: crates/app/src/menus.rs
@@ -1898,6 +1910,11 @@ msgstr ""
 
 #: crates/app/src/workspace/editable.rs
 msgid "Edit equation…"
+msgstr ""
+
+#: crates/app/src/workspace/editable.rs
+#, ream-format
+msgid "{file} is not there"
 msgstr ""
 
 #: crates/app/src/workspace/editable.rs
@@ -3729,6 +3746,11 @@ msgstr ""
 
 #: crates/app/src/workspace/printing.rs
 msgid "Both sides of the paper"
+msgstr ""
+
+#: crates/app/src/workspace/recent.rs
+#, ream-format
+msgid "{folder} is not there any more"
 msgstr ""
 
 #: crates/app/src/workspace/recent.rs

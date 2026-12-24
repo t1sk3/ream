@@ -50,7 +50,7 @@ use crate::{
     settings::{
         Appearance, NewDocuments, Settings, apply_appearance, set_appearance, toggle_appearance,
     },
-    shared_editor::{Changed, DraggedFile, Dropped, PastedPicture, Pointed},
+    shared_editor::{Changed, DraggedFile, Dropped, Followed, PastedPicture, Pointed},
     spelling::{self, Dictionary, Spelling},
     tools::{self, Tools, ToolsChanged},
     viewer::Kind,
@@ -79,7 +79,7 @@ mod picker;
 mod preferences;
 mod previews;
 mod printing;
-mod recent;
+pub mod recent;
 mod rename;
 mod watch;
 pub use mailbox::SealedProject;
@@ -207,7 +207,7 @@ struct Tabs {
 struct OpenDocument {
     document: Entity<Document>,
     autosave: Task<()>,
-    _subscriptions: [Subscription; 5],
+    _subscriptions: [Subscription; 6],
 }
 
 /// The window: a project folder, open documents and the preview.
@@ -398,6 +398,14 @@ impl Workspace {
                 move |this, _, dropped: &Dropped, window, cx| {
                     if let Some(document) = document.upgrade() {
                         this.insert_files(&document, dropped.0.clone(), window, cx);
+                    }
+                }
+            }),
+            cx.subscribe_in(&editor, window, {
+                let document = document.downgrade();
+                move |this, _, Followed(line), window, cx| {
+                    if let Some(document) = document.upgrade() {
+                        this.follow_include(&document, line, window, cx);
                     }
                 }
             }),
@@ -880,7 +888,7 @@ impl Workspace {
     /// A file or folder that the system asks to open.
     pub fn open_given(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
         if path.is_dir() {
-            self.open_folder(path.to_path_buf(), window, cx);
+            self.change_folder(path.to_path_buf(), window, cx, |_, _, _| {});
         } else {
             self.open_path(path, window, cx);
         }
@@ -983,6 +991,56 @@ impl Workspace {
         });
     }
 
+    /// Opens another folder in place of the one that is open: its files
+    /// close first, once their changes are saved or discarded. Files from
+    /// outside it, and new ones not saved yet, stay. `then` runs in the new
+    /// folder, at once when nothing needs saving.
+    fn change_folder(
+        &mut self,
+        folder: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        then: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        let old = self.folder.clone();
+        let canonical = folder.canonicalize().unwrap_or_else(|_| folder.clone());
+        let closing: Vec<_> = match &old {
+            Some(old) if *old != canonical => self
+                .tabs
+                .documents
+                .iter()
+                .map(|it| it.document.clone())
+                .filter(|it| it.read(cx).path().is_some_and(|it| it.starts_with(old)))
+                .collect(),
+            _ => Vec::new(),
+        };
+        let dirty: Vec<_> = closing
+            .iter()
+            .filter(|it| it.read(cx).is_dirty())
+            .cloned()
+            .collect();
+        let open = move |this: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
+            this.tabs
+                .documents
+                .retain(|it| !closing.contains(&it.document));
+            if this.folder.as_ref() != Some(&canonical) {
+                this.open_folder(folder, window, cx);
+            }
+            this.activate(0, window, cx);
+            then(this, window, cx);
+        };
+        if dirty.is_empty() {
+            return open(self, window, cx);
+        }
+        let settled = self.settle_changes(dirty, window, cx);
+        cx.spawn_in(window, async move |this, cx| {
+            if settled.await {
+                this.update_in(cx, open).ok();
+            }
+        })
+        .detach();
+    }
+
     fn open_folder(&mut self, folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         // A session belongs to one folder, and so does a shared folder.
         self.end_session(cx);
@@ -998,6 +1056,7 @@ impl Workspace {
         self.close_untouched_welcome(cx);
         self.tabs.active = 0;
         recent::remember(&folder, cx);
+        self.recent = recent::existing(cx);
         self.folder = Some(folder.clone());
         // What was allowed for another shared project is not for this one.
         if self.is_shared(cx) {
@@ -1919,8 +1978,7 @@ impl Workspace {
             let Some(path) = path else { return };
             this.update_in(cx, |this, window, cx| {
                 if folder {
-                    this.open_folder(path, window, cx);
-                    this.activate(0, window, cx);
+                    this.change_folder(path, window, cx, |_, _, _| {});
                 } else {
                     this.open_path(&path, window, cx);
                 }
@@ -2201,6 +2259,11 @@ impl Workspace {
             autosave: settings.autosave,
             dim_pages: settings.dim_pages,
             appearance: settings.appearance,
+            // Without the one that is open.
+            recent: (self.recent.iter())
+                .filter(|it| Some(*it) != self.folder.as_ref())
+                .cloned()
+                .collect(),
             language: ream_i18n::language(),
         };
         if self.menu_state.as_ref() == Some(&state) {
@@ -2980,6 +3043,14 @@ impl Workspace {
         }))
         .on_action(cx.listener(|this, _: &OpenFolder, window, cx| {
             this.ask_for_path(true, window, cx);
+        }))
+        .on_action(
+            cx.listener(|this, action: &recent::OpenRecent, window, cx| {
+                this.open_recent(action.folder.clone(), window, cx);
+            }),
+        )
+        .on_action(cx.listener(|this, _: &recent::ClearRecent, _, cx| {
+            this.clear_recent(cx);
         }))
         .on_action(after_menu(cx, |this, _: &NextPart, window, cx| {
             this.go_to_pane(false, window, cx);

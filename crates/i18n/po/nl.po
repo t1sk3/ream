@@ -5394,3 +5394,18 @@ msgstr ""
 "- Een punt\n"
 "  - Eronder\n"
 "Of gewone tekst"
+
+msgid "Open Recent"
+msgstr "Recent geopend"
+
+msgid "No Recent Folders"
+msgstr "Geen recente mappen"
+
+msgid "Clear Recent"
+msgstr "Lijst wissen"
+
+msgid "{folder} is not there any more"
+msgstr "{folder} is er niet meer"
+
+msgid "{file} is not there"
+msgstr "{file} bestaat niet"

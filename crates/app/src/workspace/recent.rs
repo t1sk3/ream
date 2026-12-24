@@ -1,9 +1,10 @@
-//! The folders that were open before, on the start page.
+//! The folders that were open before, on the start page and under
+//! *File → Open Recent*.
 
 use std::path::{Path, PathBuf};
 
 use gpui_kit::{
-    App, Context, IntoElement, ParentElement as _, Styled as _,
+    Action, App, Context, IntoElement, ParentElement as _, Styled as _,
     component::{
         ActiveTheme as _,
         button::{Button, ButtonVariants as _},
@@ -15,6 +16,29 @@ use super::Workspace;
 use crate::settings::Settings;
 
 const MAX: usize = 8;
+
+/// Opens a folder from *File → Open Recent*.
+#[derive(Debug, Clone, PartialEq, Action)]
+#[action(namespace = ream, no_json)]
+pub struct OpenRecent {
+    pub folder: PathBuf,
+}
+
+/// Forgets the folders that were open before.
+#[derive(Debug, Clone, PartialEq, Action)]
+#[action(namespace = ream, no_json)]
+pub struct ClearRecent;
+
+/// The name of a folder in the menu, with where it is.
+pub fn label_of(folder: &Path) -> String {
+    let home = dirs::home_dir().map(|it| it.canonicalize().unwrap_or(it));
+    let name = folder.file_name().unwrap_or(folder.as_os_str());
+    format!(
+        "{}  ({})",
+        name.to_string_lossy(),
+        place_of(folder, home.as_deref())
+    )
+}
 
 /// Puts a folder at the top of the list.
 pub(super) fn remember(folder: &Path, cx: &mut App) {
@@ -53,6 +77,28 @@ fn place_of(folder: &Path, home: Option<&Path>) -> String {
 }
 
 impl Workspace {
+    pub(super) fn open_recent(
+        &mut self,
+        folder: PathBuf,
+        window: &mut gpui_kit::Window,
+        cx: &mut Context<Self>,
+    ) {
+        if folder.is_dir() {
+            self.change_folder(folder, window, cx, |_, _, _| {});
+        } else {
+            self.status = tr!("{folder} is not there any more", folder = folder.display()).into();
+            Settings::update(cx, |it| it.recent_folders.retain(|it| *it != folder));
+            self.recent = existing(cx);
+            cx.notify();
+        }
+    }
+
+    pub(super) fn clear_recent(&mut self, cx: &mut Context<Self>) {
+        Settings::update(cx, |it| it.recent_folders.clear());
+        self.recent.clear();
+        cx.notify();
+    }
+
     pub(super) fn render_recent(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
         if self.recent.is_empty() {
             return None;
@@ -85,13 +131,7 @@ impl Workspace {
                         ),
                 )
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    if folder.is_dir() {
-                        this.open_folder(folder.clone(), window, cx);
-                    } else {
-                        this.status = format!("{} is not there any more", folder.display()).into();
-                        this.recent.retain(|it| *it != folder);
-                        cx.notify();
-                    }
+                    this.open_recent(folder.clone(), window, cx);
                 }))
         });
         Some(

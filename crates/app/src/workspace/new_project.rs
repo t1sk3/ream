@@ -158,15 +158,17 @@ impl Workspace {
                         return cx.notify();
                     }
                 };
-                this.open_folder(folder.clone(), window, cx);
-                this.open_path(&main, window, cx);
-                // Chapters in Typst do not say where they belong.
-                if main.extension().is_some_and(|it| it == "typ") {
-                    let main = main.canonicalize().unwrap_or(main);
-                    this.choose_main_file(Some(main), window, cx);
-                }
-                this.status = tr!("Created {folder}", folder = folder.display()).into();
-                cx.notify();
+                let created = tr!("Created {folder}", folder = folder.display());
+                this.change_folder(folder, window, cx, move |this, window, cx| {
+                    this.open_path(&main, window, cx);
+                    // Chapters in Typst do not say where they belong.
+                    if main.extension().is_some_and(|it| it == "typ") {
+                        let main = main.canonicalize().unwrap_or(main);
+                        this.choose_main_file(Some(main), window, cx);
+                    }
+                    this.status = created.into();
+                    cx.notify();
+                });
             })
             .ok();
         })
