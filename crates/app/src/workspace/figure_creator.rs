@@ -51,7 +51,7 @@ use crate::preview::to_image;
 /// The folder for created figures, in the folder of the main file.
 pub(super) const FOLDER: &str = "created/figures";
 /// Where pictures from outside the project are copied to, in the project.
-const PICTURE_FOLDER: &str = "pictures";
+pub(super) const PICTURE_FOLDER: &str = "pictures";
 const PREVIEW_DELAY: Duration = Duration::from_millis(300);
 /// The view in which a picture is edited.
 const AREA: (f32, f32) = (520.0, 300.0);

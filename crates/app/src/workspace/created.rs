@@ -256,6 +256,18 @@ impl Workspace {
                         cx,
                     );
                     made?.1
+                } else if opened.kind == <ream_creators::slides::Deck as Creator>::KIND {
+                    let deck = opened.model::<ream_creators::slides::Deck>()?;
+                    let made = self.write_created(
+                        path,
+                        path,
+                        ream_creators::slides::FOLDER,
+                        "talk",
+                        &deck,
+                        super::slide_creator::with_paths_from,
+                        cx,
+                    );
+                    made?.1
                 } else if opened.kind == Listing::KIND {
                     let listing = opened.model::<Listing>()?;
                     let name = name_from(&listing.label, &listing.caption, "listing");

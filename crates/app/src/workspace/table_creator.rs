@@ -1358,6 +1358,14 @@ impl Workspace {
             self.open_figure_creator(&figure, language, file, window, cx);
             return Ok(());
         }
+        if opened.kind == <ream_creators::slides::Deck as ream_creators::Creator>::KIND {
+            let mut deck = opened.model::<ream_creators::slides::Deck>()?;
+            if let Some(file) = &file {
+                deck = super::slide_creator::with_full_paths(deck, file);
+            }
+            self.open_slide_creator(&deck, file, window, cx);
+            return Ok(());
+        }
         if opened.kind == <ream_creators::page::PageDesign as ream_creators::Creator>::KIND {
             let design = opened.model::<ream_creators::page::PageDesign>()?;
             self.open_page_creator(&design, language, file, window, cx);

@@ -243,6 +243,14 @@ In the large view, choose what dragging does. With "Arrow", drag from where an a
 
 LaTeX gets the packages listings and xcolor for code, and algorithm and algpseudocode for algorithms; Ream adds them to the preamble. listings does not colour Stata, Julia, JavaScript and Rust, and with pdfLaTeX cannot show every letter in code; the window says so. Typst needs no package. "Insert" writes the block to `created/listings`, and "Edit listing…" opens it again. See the [how-to guide](how-to/code-and-algorithms.md).
 
+### Slides
+
+*Insert → Slides…* makes the slides of a talk, in a Typst document or a Beamer document; the templates *Slides in Typst* and *Slides in LaTeX* start with them, and "Edit slides…" opens them again. The list on the left holds the slides: "Add slide" adds one after the selected slide, and the arrows and the bin move and remove it. Each slide has a layout: "Title" (with the title of the talk, subtitle, author, institution, date and a colour for titles and points), "Section", "Outline" (the sections), "Points", "Two columns", "Picture" (with text beside it or alone) and "Key message". In the text, a line that starts with `- ` is a point, `1. ` a numbered one, two spaces in front put it under the one before, `*bold*` is bold, and formulas go between dollars in the document's language. "One point at a time" brings the points up one by one, each on a page of its own. "Notes" are for the speaker. The preview shows the selected slide, made by Typst.
+
+"Insert" writes the slides to `created/slides`, and copies pictures from outside the project into `pictures`. LaTeX gets Beamer frames, with the notes in `\note`; Typst gets pages of 16:9, with no package.
+
+*Document → Present Slides* (F5) shows the PDF as slides, from the first page. With two screens the slides fill the other one and the speaker's view, with the next slide, the notes and a clock, is on this one; with one screen, S switches between the two. → and Space go on, ← goes back, B shows black, R starts the clock from zero, and Esc stops. The notes show when the main file includes one set of slides from Ream and nothing else that makes pages. See the [how-to guide](how-to/slides.md).
+
 ### Page design
 
 *Document → Page Design…* designs the pages of the whole document: the paper (A4, A5 or Letter, and two-sided for printing on both sides), the four margins in centimetres, the font (Computer Modern, Libertinus or a sans serif: in Typst Source Sans 3, which Ream offers to download) and its size (10, 11 or 12 points), the line spacing (single, one and a half, or double), the header and footer, the font and colour of headings, and a title page with a title, subtitle, author, kind of work, supervisor, institution and date. In a header or footer, `{page}` is the page number, `{chapter}` the chapter and `{title}` the title. The right side shows the first pages of a sample text, made by Typst.
