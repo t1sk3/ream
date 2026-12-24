@@ -39,7 +39,7 @@ How it follows differs:
 
 To stop following the file, click *Linked to results.csv*: the cells stay, and you can type in them again.
 
-Cells you copy in a spreadsheet can also be pasted into a cell of the grid; they fill the table from there. A pasted table is not linked.
+Cells you copy in a spreadsheet can also be pasted into a cell of the grid; they fill the table from there. A pasted table is not linked. [Stata and Excel](stata-and-excel.md) has more on tables that come from other programs, including files with semicolons and decimal commas.
 
 ## 3. Merged cells, numbers at the point, and notes
 
@@ -72,4 +72,5 @@ The code beside the preview shows what Ream writes. In LaTeX, merged cells use t
 - **"Cells read from a file cannot be merged or coloured in Typst".** Unlink the table, or keep it simple.
 - **The linked table does not follow in LaTeX.** Ream only writes it again while the project is open. Is the CSV file inside the project folder? Changes to files outside it are not noticed.
 - **The table was changed by hand.** If you edited the table's own file, Ream says so before it writes it again, and only replaces your changes if you *Save* once more.
-- **The whole row is in one cell.** The file uses another separator than the comma. Save it again with commas as separators.
+- **Strange signs, such as `="0.05"`, in the cells.** The CSV file was written for Excel by Stata's `esttab`. See [Stata and Excel](stata-and-excel.md).
+- **The whole row is in one cell.** Ream reads commas, semicolons and tabs between cells, and finds which from the first line. A file with another separator, or none in its first line, needs to be saved again.
