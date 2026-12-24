@@ -327,7 +327,7 @@ jobs:
             case $result in success|skipped) ;; *) exit 1 ;; esac
           done
 
-  # A tag such as v1.0.0 makes a draft release with all packages, to look
+  # A tag such as v0.8.0 makes a draft release with all packages, to look
   # over before publishing it on GitHub.
   release:
     if: startsWith(github.ref, 'refs/tags/v')
