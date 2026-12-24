@@ -30,6 +30,7 @@ mod themes;
 mod tools;
 mod viewer;
 mod vim;
+mod workbook;
 mod workspace;
 
 use std::{env, io, path::PathBuf, process::ExitCode, sync::Arc, time::Duration};

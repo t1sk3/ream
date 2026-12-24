@@ -91,7 +91,7 @@ Use `plain`. Without it, `esttab` writes every cell as `="0.0812***"`, a trick t
 Then, in Ream:
 
 1. Put the caret where the table goes, and *Insert → Table…*.
-2. *Import CSV…*, and choose `tables/results.csv`. The table is linked to the file: *Linked to results.csv*.
+2. *Import CSV or spreadsheet…*, and choose `tables/results.csv`. The table is linked to the file: *Linked to results.csv*.
 3. Type a caption and a label, such as `tab:wages`, and *Insert*.
 
 Typst reads the CSV file every time it compiles, so the table follows each new run of Stata. See [tables](tables.md) for the options, and what a linked table can and cannot do.
@@ -113,14 +113,31 @@ and show it with *Insert → Figure…*, or with a line of code:
 ) <fig:wages>
 ```
 
-## Excel, for LaTeX and Typst
+## Excel and LibreOffice, for LaTeX and Typst
 
-Ream does not read `.xlsx` files. Save the sheet as CSV, and use it in one of two ways:
+There are three ways to get a sheet into a table:
 
-- **Linked**: *Insert → Table…*, *Import CSV…*, and choose the file. The table follows the file, as above. In Typst it reads the file itself; in LaTeX Ream writes the cells into the table's file again whenever the CSV changes, while the project is open in Ream.
+- **From the spreadsheet itself**, since Ream 0.9: *Insert → Table…*, *Import CSV or spreadsheet…*, and choose the `.xlsx`, `.xlsm`, `.xlsb`, `.xls` or `.ods` file. See below.
+- **Through a CSV file**: save the sheet as CSV in Excel, then *Import CSV or spreadsheet…* and choose that file. The table follows the CSV file, as above. In Typst it reads the file itself; in LaTeX Ream writes the cells into the table's file again whenever the CSV changes, while the project is open in Ream. A change in Excel only reaches Ream when you save the CSV again.
 - **Pasted**: select the cells in Excel, copy them, and paste them into the first cell of *Insert → Table…*. This is quick, but the table does not follow later changes in Excel.
 
-**A change in Excel only reaches Ream when you save the CSV again**, with *File → Save* in Excel, keeping the CSV format. Saving the `.xlsx` alone does not change the CSV.
+### Straight from the spreadsheet
+
+Try it with [survey.xlsx](examples/stata-and-excel/data/survey.xlsx) or [survey.ods](examples/stata-and-excel/data/survey.ods), copied into your project.
+
+1. *Insert → Table…*, *Import CSV or spreadsheet…*, and choose the file. The grid fills with the first sheet, and a row above it shows the sheets: click *Results* or *Notes* to choose another.
+2. Under *Cells*, type a range such as `A1:D3` to take only those cells; left empty, the table has every cell that has something.
+3. *Decimal comma* or *Decimal point* says how numbers are written in the table. It starts as Ream's language writes them: a comma in Dutch.
+4. *Save*. Ream writes the cells to a CSV file in the folder `data` of the project, such as `data/survey-Results.csv`, and the table reads that file, as a linked CSV table does.
+
+**When you save the spreadsheet again in Excel or LibreOffice, Ream writes the CSV file again, and the table follows**, in Typst and in LaTeX, while the project is open in Ream. While Excel is still saving or has the file locked, Ream tries again a few times. Keep the spreadsheet inside the project folder: Ream does not notice changes to one outside it.
+
+What it takes over, and what not:
+
+- **Values only.** A formula shows the value that Excel or LibreOffice saved last; Ream calculates nothing. A date is written as `2026-03-01`, a time as `18:00`.
+- **Not taken over**: number formats (12% becomes `0.12`, and a number shows up to 15 digits), merged cells, colours, borders and fonts. Set alignment, lines and merged cells in the table creator instead.
+- **Ream never writes to the spreadsheet.** Files larger than 50 MB, or larger than 400 MB once unpacked, are not read, as spreadsheets can come from others.
+- A table from a spreadsheet keeps working without Ream: the CSV file is in the project, and Typst and LaTeX only read that. The spreadsheet and the CSV file can differ until Ream is open again.
 
 ### Save it as CSV UTF-8
 

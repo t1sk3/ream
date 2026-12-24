@@ -1523,6 +1523,30 @@ msgstr ""
 msgid "This is not a valid pattern"
 msgstr ""
 
+#: crates/app/src/workbook.rs
+msgid "It cannot be read"
+msgstr ""
+
+#: crates/app/src/workbook.rs
+#, ream-format
+msgid "“{cell}” is not a cell such as B3"
+msgstr ""
+
+#: crates/app/src/workbook.rs
+#, ream-format
+msgid "It has no sheet “{sheet}”"
+msgstr ""
+
+#: crates/app/src/workbook.rs
+#, ream-format
+msgid "It is larger than {size} MB, too large to read"
+msgstr ""
+
+#: crates/app/src/workbook.rs
+#, ream-format
+msgid "Unpacked it would be larger than {size} MB, too large to read"
+msgstr ""
+
 #: crates/app/src/workspace/agent.rs
 msgid "Open a folder first. An agent works on a whole project."
 msgstr ""
@@ -3831,8 +3855,45 @@ msgid "Only {rows} rows and {columns} columns fit; larger tables are better kept
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
+msgid "Sheet"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Decimal comma"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Decimal point"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "How numbers are written in the table. With a comma, the CSV file that Ream writes separates its cells with semicolons."
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Cells"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Values only: a formula shows the value that was saved last. Number formats, merged cells and colours are not taken over. Ream writes the cells to a CSV file in the project and never changes the spreadsheet."
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
 #, ream-format
 msgid "Not converted: {error}"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Nothing imported: it has no sheets"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+#, ream-format
+msgid "Cannot read the spreadsheet: {error}"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "All, or such as A1:D20"
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
@@ -3925,7 +3986,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: crates/app/src/workspace/table_creator.rs
-msgid "Import CSV…"
+msgid "Import CSV or spreadsheet…"
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
