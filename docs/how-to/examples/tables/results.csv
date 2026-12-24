@@ -1,0 +1,4 @@
+Method,Accuracy,Time (s)
+Baseline,0.71,12.4
+With cleaning,0.78,13.1
+Ours,0.84,15.0

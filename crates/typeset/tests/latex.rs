@@ -609,3 +609,50 @@ fn the_biber_settings_of_a_project_are_ignored() {
         }
     }
 }
+
+/// Copies `from` into `to`, with its folders.
+fn copy_folder(from: &std::path::Path, to: &std::path::Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let path = entry.unwrap().path();
+        let target = to.join(path.file_name().unwrap());
+        if path.is_dir() {
+            copy_folder(&path, &target);
+        } else {
+            fs::copy(&path, target).unwrap();
+        }
+    }
+}
+
+/// The example documents of the how-to guides, in `docs/how-to/examples`;
+/// their Typst side is in `examples.rs`.
+#[test]
+#[ignore = "needs LaTeX"]
+fn latex_examples_build() {
+    let examples =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/how-to/examples");
+    let mut built = 0;
+    for entry in fs::read_dir(&examples).unwrap() {
+        let source = entry.unwrap().path();
+        if !source.join("main.tex").exists() {
+            continue;
+        }
+        for engine in engines() {
+            let folder = tempfile::tempdir().unwrap();
+            copy_folder(&source, folder.path());
+            let main = folder.path().join("main.tex");
+            let output = allow_tectonic(Builder::new(folder.path(), &main).unwrap(), &engine)
+                .build(&engine, &Cancel::default())
+                .unwrap()
+                .unwrap();
+            let errors: Vec<_> = output.problems.iter().filter(|it| it.is_error).collect();
+            assert!(
+                output.pdf.is_some() && errors.is_empty(),
+                "{}: {errors:?}",
+                source.display()
+            );
+        }
+        built += 1;
+    }
+    assert!(built >= 2, "only {built} examples");
+}

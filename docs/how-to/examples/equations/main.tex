@@ -1,0 +1,20 @@
+\documentclass[a4paper]{article}
+\usepackage[margin=2cm]{geometry}
+\usepackage{amsmath}
+
+\begin{document}
+
+A rotation by an angle $\theta$ is the matrix
+\begin{equation}
+  R = \begin{pmatrix} \cos\theta & -\sin\theta \\ \sin\theta & \cos\theta \end{pmatrix}
+  \label{eq:rotation}
+\end{equation}
+Turning twice by $\theta$ is one turn by $2\theta$, as equation~\eqref{eq:rotation} shows:
+\[
+  \begin{aligned}
+    R^2 &= \begin{pmatrix} \cos^2\theta - \sin^2\theta & -2\sin\theta\cos\theta \\ 2\sin\theta\cos\theta & \cos^2\theta - \sin^2\theta \end{pmatrix} \\
+      &= \begin{pmatrix} \cos 2\theta & -\sin 2\theta \\ \sin 2\theta & \cos 2\theta \end{pmatrix}
+  \end{aligned}
+\]
+
+\end{document}
