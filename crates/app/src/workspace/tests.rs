@@ -4596,3 +4596,38 @@ fn slides_are_inserted_and_open_again(cx: &mut TestAppContext) {
     let read = creator.read_with(cx, |it, cx| it.deck(cx));
     assert_eq!(read, again);
 }
+
+#[gpui_kit::test]
+fn a_document_that_is_not_slides_asks_before_it_is_presented(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(
+        &[
+            ("letter.typ", "Dear reader"),
+            (
+                "talk.typ",
+                "#set page(paper: \"presentation-16-9\")\nHello",
+            ),
+        ],
+        cx,
+    );
+    let before = cx.windows().len();
+    fixture.open("letter.typ", cx);
+    fixture.finish_build(cx);
+    fixture.update(cx, |this, window, cx| this.present(Mode::Talk, window, cx));
+    assert!(cx.has_pending_prompt());
+    cx.simulate_prompt_answer("Cancel");
+    cx.run_until_parked();
+    assert_eq!(cx.windows().len(), before);
+    fixture.update(cx, |this, window, cx| this.present(Mode::Talk, window, cx));
+    cx.simulate_prompt_answer("Present");
+    cx.run_until_parked();
+    assert_eq!(cx.windows().len(), before + 1);
+    let player = *cx.windows().last().unwrap();
+    cx.simulate_keystrokes(player, "escape");
+    cx.run_until_parked();
+    // Slides start at once.
+    fixture.open("talk.typ", cx);
+    fixture.finish_build(cx);
+    fixture.update(cx, |this, window, cx| this.present(Mode::Talk, window, cx));
+    assert!(!cx.has_pending_prompt());
+    assert_eq!(cx.windows().len(), before + 1);
+}

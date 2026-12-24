@@ -13,6 +13,8 @@ use crate::{settings::Appearance, shared_editor as ed, workspace as ws};
 pub struct MenuState {
     pub has_document: bool,
     pub has_preview: bool,
+    /// A built PDF or an open PDF file, to show as slides.
+    pub has_pdf: bool,
     pub has_log: bool,
     pub has_folder: bool,
     pub shows_chat: bool,
@@ -205,7 +207,8 @@ fn menus(state: &MenuState) -> Vec<Menu> {
         Menu::new(tr!("Document")).items([
             preview(MenuItem::action(tr!("Build Now"), ws::BuildNow)),
             preview(MenuItem::action(tr!("Show in Preview"), ws::ShowInPreview)),
-            preview(MenuItem::action(tr!("Present Slides"), ws::Present)),
+            MenuItem::action(tr!("Present Slides"), ws::Present).disabled(!state.has_pdf),
+            MenuItem::action(tr!("Rehearse Slides"), ws::Rehearse).disabled(!state.has_pdf),
             line(),
             document(MenuItem::action(tr!("Page Design…"), ws::DesignPages)),
             line(),

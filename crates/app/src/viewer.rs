@@ -174,6 +174,11 @@ impl Viewer {
         &self.path
     }
 
+    /// The file, when it is a PDF, which can be shown as slides.
+    pub fn pdf_path(&self) -> Option<&Path> {
+        (self.kind == Kind::Pdf).then_some(self.path.as_path())
+    }
+
     pub fn title(&self) -> SharedString {
         let name = self.path.file_name().unwrap_or_default();
         name.to_string_lossy().into_owned().into()
