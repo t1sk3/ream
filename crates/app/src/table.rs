@@ -301,4 +301,43 @@ mod tests {
         assert_eq!(output.problems, []);
         assert!(output.pdf.is_some());
     }
+
+    /// The examples of the guide to Stata and Excel, in
+    /// `docs/how-to/examples/stata-and-excel`, read as the guide says.
+    #[test]
+    fn files_from_stata_and_excel_are_read() {
+        macro_rules! example {
+            ($name:literal) => {
+                Table::read(include_bytes!(concat!(
+                    "../../../docs/how-to/examples/stata-and-excel/",
+                    $name
+                )))
+                .unwrap()
+            };
+        }
+        // Excel with English settings.
+        let survey = example!("data/survey.csv");
+        assert_eq!((survey.size(), survey.delimiter()), ((4, 3), ','));
+        assert_eq!(survey.cells()[1], ["Flanders", "412", "0.62"]);
+        assert_eq!(survey.numbers, [false, true, true]);
+
+        // Excel's "CSV UTF-8" with a decimal comma: semicolons, and a mark
+        // at the start that is not part of the first cell.
+        let belgian = example!("data/survey-semicolons.csv");
+        assert_eq!((belgian.size(), belgian.delimiter()), ((4, 3), ';'));
+        assert_eq!(belgian.cells()[0][0], "Region");
+        assert_eq!(belgian.cells()[1], ["Flanders", "412", "0,62"]);
+        assert_eq!(belgian.numbers, [false, true, true]);
+
+        // esttab with plain: the quotes go.
+        let plain = example!("tables/results.csv");
+        assert_eq!((plain.size(), plain.delimiter()), ((8, 3), ','));
+        assert_eq!(plain.cells()[0], ["", "Model 1", "Model 2"]);
+        assert_eq!(plain.cells()[1], ["educ", "0.0812", "0.0745"]);
+
+        // esttab without plain writes ="…" for Excel, which stays as it is.
+        let for_excel = example!("tables/results-for-excel.csv");
+        assert_eq!(for_excel.size(), (9, 3));
+        assert_eq!(for_excel.cells()[2][1], "=\"0.0812***\"");
+    }
 }

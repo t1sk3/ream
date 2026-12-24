@@ -31,7 +31,6 @@ const NOT_SOURCES: &[&str] = &[
     "lot",
     "nav",
     "out",
-    "pdf",
     "snm",
     "swp",
     "tmp",
@@ -163,7 +162,7 @@ impl Workspace {
 }
 
 impl Changes {
-    fn add(&mut self, event: &notify::Event, folder: &Path) {
+    pub(super) fn add(&mut self, event: &notify::Event, folder: &Path) {
         let came_or_went = match event.kind {
             EventKind::Create(_) | EventKind::Remove(_) => true,
             EventKind::Modify(notify::event::ModifyKind::Name(_)) => true,
@@ -223,7 +222,20 @@ fn is_source(path: &Path, folder: &Path) -> bool {
     let made = inside.extension().is_some_and(|it| {
         NOT_SOURCES.contains(&it.to_string_lossy().to_ascii_lowercase().as_str())
     });
-    !hidden && !probe && !made
+    !hidden && !probe && !made && !is_built_pdf(path)
+}
+
+/// A PDF that a build or an export made of a document beside it, such as
+/// `main.pdf` next to `main.tex`. Other PDFs are pictures, such as a graph
+/// that another program exports, and the document has to follow them.
+fn is_built_pdf(path: &Path) -> bool {
+    let is_pdf = path
+        .extension()
+        .is_some_and(|it| it.eq_ignore_ascii_case("pdf"));
+    is_pdf
+        && ["tex", "typ", "ltx"]
+            .iter()
+            .any(|it| path.with_extension(it).exists())
 }
 
 #[cfg(test)]
@@ -232,7 +244,9 @@ mod tests {
 
     #[test]
     fn only_changes_of_sources_count() {
-        let folder = Path::new("/project");
+        let project = tempfile::tempdir().unwrap();
+        let folder = project.path();
+        std::fs::write(folder.join("main.tex"), "").unwrap();
         let counts = |path: &str| is_source(&folder.join(path), folder);
         assert!(counts("main.tex"));
         assert!(counts("chapters/one.tex"));
@@ -244,15 +258,35 @@ mod tests {
         assert!(!counts("#main.tex#"));
         assert!(!counts("4913"));
         assert!(!counts("main.pdf"));
+        assert!(!counts("main.PDF"));
+        // A graph that another program exports.
+        assert!(counts("figures/plot.pdf"));
+        assert!(counts("other.pdf"));
         assert!(!counts("main.synctex.gz"));
         assert!(!counts("main.AUX"));
         assert!(!is_source(Path::new("/elsewhere/a.tex"), folder));
     }
 
     #[test]
+    fn only_pdfs_beside_their_document_are_built_ones() {
+        let project = tempfile::tempdir().unwrap();
+        let folder = project.path();
+        for name in ["thesis.tex", "notes.typ"] {
+            std::fs::write(folder.join(name), "").unwrap();
+        }
+        assert!(is_built_pdf(&folder.join("thesis.pdf")));
+        assert!(is_built_pdf(&folder.join("notes.pdf")));
+        assert!(!is_built_pdf(&folder.join("results.pdf")));
+        assert!(!is_built_pdf(&folder.join("figures/thesis.pdf")));
+        assert!(!is_built_pdf(&folder.join("thesis.png")));
+    }
+
+    #[test]
     fn a_batch_says_whether_files_came_or_went() {
         use notify::event::{CreateKind, DataChange, ModifyKind};
-        let folder = Path::new("/project");
+        let project = tempfile::tempdir().unwrap();
+        let folder = project.path();
+        std::fs::write(folder.join("main.tex"), "").unwrap();
         let event = |kind, path: &str| notify::Event::new(kind).add_path(folder.join(path));
         let mut changes = Changes::default();
         changes.add(

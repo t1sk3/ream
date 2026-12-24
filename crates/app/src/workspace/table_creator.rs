@@ -95,6 +95,8 @@ pub(super) struct TableCreator {
     advanced: bool,
     /// The CSV file that the cells come from and follow.
     linked: Option<PathBuf>,
+    /// What separates the cells of the linked file.
+    delimiter: String,
     /// The code as it will be written, in the document's language.
     code: SharedString,
     /// The cell with the caret, which merging and colours are for.
@@ -153,6 +155,7 @@ impl TableCreator {
             long: table.long,
             advanced: is_advanced(table),
             linked: (!table.source.is_empty()).then(|| PathBuf::from(&table.source)),
+            delimiter: table.delimiter.clone(),
             code: SharedString::default(),
             current: None,
             notes,
@@ -171,7 +174,11 @@ impl TableCreator {
             .linked
             .as_ref()
             .and_then(|it| read_cells(it).ok())
-            .filter(|it| !it.is_empty());
+            .filter(|it| !it.0.is_empty())
+            .map(|(rows, delimiter)| {
+                creator.delimiter = delimiter;
+                rows
+            });
         let rows = fresh.as_ref().unwrap_or(&table.rows);
         let columns = rows
             .iter()
@@ -238,6 +245,11 @@ impl TableCreator {
             // Absolute here; saving makes it relative to the table's file.
             source: (self.linked.as_ref())
                 .map_or(String::new(), |it| it.to_string_lossy().into_owned()),
+            delimiter: if self.linked.is_some() {
+                self.delimiter.clone()
+            } else {
+                String::new()
+            },
         }
     }
 
@@ -634,6 +646,7 @@ impl TableCreator {
                 Ok(table) => {
                     let rows = table.cells();
                     this.linked = None;
+                    this.delimiter = delimiter_name(table.delimiter());
                     this.resize(1, 1, window, cx);
                     this.cells[0][0].update(cx, |it, cx| it.set_value("", window, cx));
                     this.fill(0, 0, &rows, window, cx);
@@ -734,19 +747,29 @@ fn follow_linked(file: &Path, changed: &[PathBuf]) -> Result<Followed> {
     if opened.is_changed_by_hand {
         return Ok(Followed::ChangedByHand);
     }
-    let rows = read_cells(&source)?;
-    if rows == table.rows {
+    let (rows, delimiter) = read_cells(&source)?;
+    if rows == table.rows && delimiter == table.delimiter {
         return Ok(Followed::NotLinked);
     }
     table.rows = rows;
+    table.delimiter = delimiter;
     let written = ream_creators::write(&table, opened.language, "../packages.typ")?;
     fs::write(file, written.text)?;
     Ok(Followed::Written)
 }
 
-/// The cells of a CSV or TSV file.
-fn read_cells(file: &Path) -> Result<Vec<Vec<String>>> {
-    Ok(crate::table::Table::read(&fs::read(file)?)?.cells())
+/// The cells of a CSV or TSV file, and what separates them.
+fn read_cells(file: &Path) -> Result<(Vec<Vec<String>>, String)> {
+    let table = crate::table::Table::read(&fs::read(file)?)?;
+    Ok((table.cells(), delimiter_name(table.delimiter())))
+}
+
+/// As the model keeps it: empty for the usual comma.
+fn delimiter_name(delimiter: char) -> String {
+    match delimiter {
+        ',' => String::new(),
+        other => other.to_string(),
+    }
 }
 
 /// The table with its source relative to the folder of `file`, where it
