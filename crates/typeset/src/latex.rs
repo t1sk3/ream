@@ -642,7 +642,7 @@ fn tectonic_cache() -> Option<PathBuf> {
         env::var_os("XDG_CACHE_HOME")
             .map(PathBuf::from)
             .unwrap_or_else(|| home.join(".cache"))
-            .join("Tectonic")
+            .join("tectonic")
     };
     fs::create_dir_all(&cache).ok();
     Some(cache)
@@ -1082,7 +1082,17 @@ mod tests {
                 && crate::sandbox::strength(true) >= crate::sandbox::Strength::Files;
             let output = builder.build(&engine, &Cancel::default());
             if sandboxed {
-                assert!(output.is_err());
+                // It is not there; on macOS the sandbox starts and fails.
+                let refused = output
+                    .as_ref()
+                    .ok()
+                    .and_then(Option::as_ref)
+                    .is_some_and(|it| {
+                        it.problems
+                            .first()
+                            .is_some_and(|it| it.message.contains("not allowed"))
+                    });
+                assert!(!refused);
                 continue;
             }
             let output = output.unwrap().unwrap();

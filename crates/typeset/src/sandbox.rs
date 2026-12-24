@@ -54,6 +54,7 @@ fn home() -> Option<PathBuf> {
 }
 
 /// The places with links resolved, without those that do not exist.
+#[cfg_attr(not(any(target_os = "linux", target_os = "macos")), allow(dead_code))]
 fn resolved(paths: &[PathBuf]) -> Vec<PathBuf> {
     let mut paths: Vec<_> = paths
         .iter()
@@ -255,12 +256,14 @@ mod system {
         ))
     }
 
-    /// The rules: the later ones win.
+    /// The rules: the later ones win. Only the contents of what is kept
+    /// are kept out: TeX still looks up the folders on the way to its own,
+    /// such as the home folder above TinyTeX.
     pub(super) fn profile(places: &Places, kept: &[PathBuf]) -> Option<String> {
         let mut profile = String::from("(version 1)\n(allow default)\n");
         writeln!(profile, "(deny file-write* (subpath \"/\"))").ok()?;
         for path in kept {
-            writeln!(profile, "(deny file-read* (subpath {}))", quoted(path)?).ok()?;
+            writeln!(profile, "(deny file-read-data (subpath {}))", quoted(path)?).ok()?;
         }
         for path in resolved(&places.read) {
             writeln!(profile, "(allow file-read* (subpath {}))", quoted(&path)?).ok()?;
