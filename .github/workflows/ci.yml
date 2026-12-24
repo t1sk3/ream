@@ -104,7 +104,7 @@ jobs:
         run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
       - uses: r-lib/actions/setup-tinytex@v2
       - name: Install LaTeX packages
-        run: tlmgr install latexmk biblatex biber fontspec unicode-math mathspec luacode luamplib lualatex-math luatexbase booktabs caption adjustbox collectbox url siunitx multirow colortbl xcolor pgf pgfplots listings algorithms algorithmicx float geometry setspace fancyhdr sectsty libertinus libertinus-fonts libertinus-type1 libertinus-otf natbib microtype babel-english lm etoolbox hyperref beamer translator cm-super
+        run: tlmgr install latexmk biblatex biber fontspec unicode-math mathspec luacode luamplib lualatex-math luatexbase booktabs caption adjustbox collectbox url siunitx multirow colortbl xcolor pgf pgfplots listings algorithms algorithmicx float geometry setspace fancyhdr sectsty libertinus libertinus-fonts libertinus-type1 libertinus-otf natbib microtype babel-english lm etoolbox hyperref beamer translator cm-super fontaxes libertine figureversions sansmathaccent koma-script xkeyval ec zapfding amscls
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
