@@ -1099,12 +1099,14 @@ mod tests {
             assert!(output.pdf.is_none() && output.log.is_none());
             assert!(output.problems[0].message.contains("Tectonic"));
         }
-        // Allowed, it tries to start the program, which is not there.
+        // Allowed, it tries to start the program, which is not there; in
+        // the sandbox of macOS, the sandbox starts and the build fails.
         builder.set_trust(Trust {
             lualatex: true,
             ..Trust::default()
         });
-        assert!(builder.build(&engine, &Cancel::default()).is_err());
+        let output = builder.build(&engine, &Cancel::default());
+        assert!(output.is_err() || output.unwrap().unwrap().pdf.is_none());
     }
 
     #[test]
