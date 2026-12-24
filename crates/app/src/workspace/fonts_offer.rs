@@ -126,7 +126,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let document = self.documents.iter().map(|it| it.document.clone());
+        let document = self.tabs.documents.iter().map(|it| it.document.clone());
         let mut document = document.filter(|it| it.read(cx).place() == file);
         let text = document.next().map(|it| (it.read(cx).text(cx), it));
         let changed = text

@@ -68,7 +68,11 @@ impl Workspace {
         let code = cx.global::<Settings>().server.clone();
         let reach = reach(cx)?;
         self.share_folder(name, window, cx)?;
-        let open = self.session.as_ref().context("there is no session")?;
+        let open = self
+            .sharing
+            .session
+            .as_ref()
+            .context("there is no session")?;
         open.session.update(cx, |it, _| it.hand_over(code, reach));
         Ok(())
     }
@@ -99,16 +103,16 @@ impl Workspace {
             .iter()
             .find(|it| Some(&it.folder) == self.folder.as_ref());
         let Some(door) = project.map(|it| Door::Invite(it.invite.clone())) else {
-            self.returning = None;
+            self.sharing.returning = None;
             return;
         };
         let name = name.clone();
-        self.returning.get_or_insert(Return {
+        self.sharing.returning.get_or_insert(Return {
             pause: FIRST_PAUSE,
             waiting: None,
         });
         if let Err(error) = self.join_project(&door, &name, window, cx) {
-            self.returning = None;
+            self.sharing.returning = None;
             self.status = tr!(
                 "Cannot go to the server: {error}",
                 error = crate::problem::explain(&error)
@@ -125,11 +129,11 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(returning) = &mut self.returning else {
+        let Some(returning) = &mut self.sharing.returning else {
             return;
         };
         if reason == ream_i18n::text(REFUSED) {
-            self.returning = None;
+            self.sharing.returning = None;
             return;
         }
         let pause = returning.pause;
@@ -137,7 +141,7 @@ impl Workspace {
         returning.waiting = Some(cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(pause).await;
             this.update_in(cx, |this, window, cx| {
-                if this.session.is_none() {
+                if this.sharing.session.is_none() {
                     this.return_to_server(window, cx);
                 }
             })
@@ -152,14 +156,16 @@ impl Workspace {
 
     /// So that opening the folder is enough next time.
     pub(super) fn remember_server(&mut self, cx: &mut Context<Self>) {
-        let Some(open) = &self.session else { return };
+        let Some(open) = &self.sharing.session else {
+            return;
+        };
         let session = open.session.read(cx);
         let (Some(invite), Some(root)) = (session.server_invite(), session.root()) else {
             return;
         };
         let (invite, root) = (invite.to_string(), root.to_path_buf());
         remember(invite, root, cx);
-        self.returning = Some(Return {
+        self.sharing.returning = Some(Return {
             pause: FIRST_PAUSE,
             waiting: None,
         });
@@ -167,7 +173,7 @@ impl Workspace {
 
     /// Instead of the people, while there is no connection.
     pub(super) fn render_returning(&self, cx: &mut Context<Self>) -> Option<Button> {
-        self.returning.as_ref()?.waiting.as_ref()?;
+        self.sharing.returning.as_ref()?.waiting.as_ref()?;
         Some(
             Button::new("people")
                 .xsmall()
@@ -379,7 +385,7 @@ impl SharingPanel {
             return cx.notify();
         }
         self.server.is_removal_sure = false;
-        let open = self.workspace.read(cx).session.as_ref();
+        let open = self.workspace.read(cx).sharing.session.as_ref();
         let Some(id) = open.and_then(|it| it.session.read(cx).project_id()) else {
             return;
         };

@@ -122,7 +122,7 @@ impl Workspace {
             }
             Naming::Rename(path) => {
                 let new = manage::rename(path, name)?;
-                if let Some(open) = &self.session {
+                if let Some(open) = &self.sharing.session {
                     open.session
                         .update(cx, |session, _| session.moved(path, &new));
                 }
@@ -152,7 +152,7 @@ impl Workspace {
         };
         match result {
             Ok(new) => {
-                if let Some(open) = &self.session {
+                if let Some(open) = &self.sharing.session {
                     open.session
                         .update(cx, |session, _| session.moved(path, &new));
                 }
@@ -197,6 +197,7 @@ impl Workspace {
         };
         self.rename_viewed(moved, cx);
         let documents: Vec<_> = self
+            .tabs
             .documents
             .iter()
             .map(|it| it.document.clone())
@@ -216,7 +217,7 @@ impl Workspace {
         if let Some(main) = self.chosen_main_file(cx).and_then(|main| moved(main)) {
             self.choose_main_file(Some(main), window, cx);
         } else {
-            self.reactivate(self.active, window, cx);
+            self.reactivate(self.tabs.active, window, cx);
         }
         self.rename_comments(old, new);
         self.refresh_live_previews(cx);
@@ -249,7 +250,7 @@ impl Workspace {
             this.update_in(cx, |this, window, cx| {
                 match result {
                     Ok(()) => {
-                        if let Some(open) = &this.session {
+                        if let Some(open) = &this.sharing.session {
                             open.session.update(cx, |session, _| session.removed(&path));
                         }
                         this.forget_deleted(&path, window, cx);
@@ -286,7 +287,7 @@ impl Workspace {
             !document.is_dirty() && document.path().is_some_and(|it| it.starts_with(path))
         };
         let active = self.active_document().cloned();
-        for open in &self.documents {
+        for open in &self.tabs.documents {
             let document = open.document.read(cx);
             if let (true, Some(path)) = (is_gone(document), document.path()) {
                 for server in self.servers.values().flatten() {
@@ -294,7 +295,9 @@ impl Workspace {
                 }
             }
         }
-        self.documents.retain(|it| !is_gone(it.document.read(cx)));
+        self.tabs
+            .documents
+            .retain(|it| !is_gone(it.document.read(cx)));
         if self
             .chosen_main_file(cx)
             .is_some_and(|main| main.starts_with(path))
@@ -305,10 +308,15 @@ impl Workspace {
             });
         }
         let active = self
+            .tabs
             .documents
             .iter()
             .position(|it| Some(&it.document) == active.as_ref())
-            .unwrap_or_else(|| self.active.min(self.documents.len().saturating_sub(1)));
+            .unwrap_or_else(|| {
+                self.tabs
+                    .active
+                    .min(self.tabs.documents.len().saturating_sub(1))
+            });
         self.reactivate(active, window, cx);
         self.close_deleted_viewers(path, window, cx);
         self.refresh_live_previews(cx);

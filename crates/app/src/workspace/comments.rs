@@ -79,7 +79,7 @@ impl Workspace {
     }
 
     fn mark_all_comments(&self, cx: &mut Context<Self>) {
-        for open in &self.documents {
+        for open in &self.tabs.documents {
             self.mark_comments(&open.document, cx);
         }
         // The panel listens.
@@ -178,7 +178,9 @@ impl Workspace {
     }
 
     fn send_comments(&self, comments: Vec<Comment>, to: Option<Peer>, cx: &mut Context<Self>) {
-        let Some(open) = &self.session else { return };
+        let Some(open) = &self.sharing.session else {
+            return;
+        };
         // Another folder may be open.
         if open.session.read(cx).root() == self.folder.as_deref() && !comments.is_empty() {
             open.session
@@ -197,7 +199,9 @@ impl Workspace {
         comments: Vec<Comment>,
         cx: &mut Context<Self>,
     ) {
-        let Some(open) = &self.session else { return };
+        let Some(open) = &self.sharing.session else {
+            return;
+        };
         let session = open.session.read(cx);
         if session.root() != self.folder.as_deref() {
             return;

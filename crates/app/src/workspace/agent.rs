@@ -17,7 +17,7 @@ impl Workspace {
     pub fn toggle_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.chat_is_shown {
             self.chat_is_shown = false;
-            self.reactivate(self.active, window, cx);
+            self.reactivate(self.tabs.active, window, cx);
             return;
         }
         let Some(folder) = self.folder.clone() else {
@@ -104,7 +104,8 @@ impl Workspace {
     }
 
     fn document_at(&self, path: &Path, cx: &App) -> Option<Entity<Document>> {
-        self.documents
+        self.tabs
+            .documents
             .iter()
             .map(|it| &it.document)
             .find(|it| it.read(cx).path() == Some(path))
@@ -188,7 +189,7 @@ impl Workspace {
             return Err(io::Error::other("the file has changed in the meantime"));
         }
         ream_project::manage::move_to_trash(path)?;
-        if let Some(open) = &self.session {
+        if let Some(open) = &self.sharing.session {
             open.session.update(cx, |session, _| session.removed(path));
         }
         self.forget_deleted(path, window, cx);

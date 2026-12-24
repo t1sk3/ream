@@ -27,7 +27,7 @@ impl Workspace {
     /// Offers to put what is shown into the document behind it.
     pub(super) fn render_insert(&self, cx: &mut Context<Self>) -> Option<Button> {
         let viewer = self.shown_viewer()?.read(cx);
-        let document = &self.documents.get(self.active)?.document;
+        let document = &self.tabs.documents.get(self.tabs.active)?.document;
         let language = self.target_for(document, cx).ok()?.language;
         if self.is_viewer(cx) {
             return None;
@@ -63,8 +63,9 @@ impl Workspace {
             return;
         };
         let Some(document) = self
+            .tabs
             .documents
-            .get(self.active)
+            .get(self.tabs.active)
             .map(|it| it.document.clone())
         else {
             return;
@@ -211,7 +212,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let mut open = self.documents.iter();
+        let mut open = self.tabs.documents.iter();
         let Some(index) = open.position(|it| it.document == *document) else {
             return;
         };

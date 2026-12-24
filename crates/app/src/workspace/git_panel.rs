@@ -90,7 +90,7 @@ impl Workspace {
         let Some(folder) = &self.folder else {
             return Vec::new();
         };
-        let documents = self.documents.iter().map(|it| &it.document);
+        let documents = self.tabs.documents.iter().map(|it| &it.document);
         let unsaved = documents.filter(|it| {
             let document = it.read(cx);
             document.is_dirty() && document.path().is_some_and(|it| it.starts_with(folder))

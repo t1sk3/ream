@@ -150,11 +150,11 @@ impl Workspace {
     /// All documents and bibliographies of the project, and the active one.
     pub(super) fn project_texts(&self, cx: &App) -> Vec<ProjectText> {
         let mut texts = Vec::new();
-        for (index, open) in self.documents.iter().enumerate() {
+        for (index, open) in self.tabs.documents.iter().enumerate() {
             let document = open.document.read(cx);
             let path = document.place();
             let folder = self.folder.as_ref();
-            if index == self.active || folder.is_some_and(|it| path.starts_with(it)) {
+            if index == self.tabs.active || folder.is_some_and(|it| path.starts_with(it)) {
                 texts.push(ProjectText {
                     found: Found::Open(open.document.clone()),
                     language: language_of(&path),

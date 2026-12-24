@@ -27,6 +27,21 @@ use crate::{
     shared_editor::SharedEditor,
 };
 
+/// How the project is shared with others: live, through a folder, or
+/// through a server that it goes back to later. At most one of them is
+/// in use at a time, as a rule.
+#[derive(Default)]
+pub(super) struct Sharing {
+    /// Live, with others online at the same time.
+    pub(super) session: Option<OpenSession>,
+    /// Why the last session ended.
+    pub(super) problem: Option<SharedString>,
+    /// Shared through a folder.
+    pub(super) sealed: Option<super::mailbox::Sealed>,
+    /// Goes back to a server later.
+    pub(super) returning: Option<super::server::Return>,
+}
+
 pub(super) struct OpenSession {
     pub session: Entity<Session>,
     pub chat: Entity<SessionChat>,
@@ -46,6 +61,7 @@ impl Workspace {
         let folder = self.folder.clone();
         let folder = folder.ok_or_else(|| anyhow::anyhow!(tr!("Open a folder first")))?;
         let open = self
+            .tabs
             .documents
             .iter()
             .filter_map(|it| {
@@ -122,19 +138,19 @@ impl Workspace {
         }
         let talk = Talk::Session(session.clone());
         let chat = cx.new(|cx| SessionChat::new(talk, window, cx));
-        self.session = Some(OpenSession {
+        self.sharing.session = Some(OpenSession {
             session,
             chat,
             chat_is_shown: false,
             following: None,
             _subscriptions: subscriptions,
         });
-        self.session_problem = None;
+        self.sharing.problem = None;
         // Others can change a shared project, so letting LaTeX run programs
         // in it is asked for again, unless the user keeps it for this one.
         let folder = self.folder.clone();
         Settings::update(cx, |it| it.begin_session(folder.as_deref()));
-        if let Some(returning) = &mut self.returning {
+        if let Some(returning) = &mut self.sharing.returning {
             returning.stop_waiting();
         }
         self.status = "".into();
@@ -156,7 +172,7 @@ impl Workspace {
                     return;
                 };
                 Self::mark_shared(&root, cx);
-                for open in &self.documents {
+                for open in &self.tabs.documents {
                     let document = &open.document;
                     let is_inside = document
                         .read(cx)
@@ -197,8 +213,8 @@ impl Workspace {
             SessionEvent::MoveTo(invite) => self.move_session(invite.clone(), window, cx),
             SessionEvent::Ended(reason) => {
                 self.save_shared(cx);
-                self.session = None;
-                self.session_problem = Some(reason.clone());
+                self.sharing.session = None;
+                self.sharing.problem = Some(reason.clone());
                 self.status = reason.clone();
                 self.come_back_later(reason, window, cx);
             }
@@ -245,10 +261,10 @@ impl Workspace {
 
     /// What the others have should be on disk too when a session ends.
     fn save_shared(&mut self, cx: &mut Context<Self>) {
-        if self.session.is_none() {
+        if self.sharing.session.is_none() {
             return;
         }
-        for open in &self.documents {
+        for open in &self.tabs.documents {
             open.document.update(cx, |document, cx| {
                 if document.is_dirty()
                     && document.path().is_some()
@@ -279,9 +295,9 @@ impl Workspace {
 
     /// Stops sharing or leaves. Everyone keeps their copy.
     pub(super) fn end_session(&mut self, cx: &mut Context<Self>) {
-        self.returning = None;
+        self.sharing.returning = None;
         self.save_shared(cx);
-        if let Some(open) = self.session.take() {
+        if let Some(open) = self.sharing.session.take() {
             open.session.update(cx, |session, cx| {
                 session.end(tr!("The session ended").into(), cx);
             });
@@ -293,8 +309,11 @@ impl Workspace {
     /// Connects newly opened documents to the session, and lets go of closed
     /// ones.
     pub(super) fn follow_documents(&mut self, cx: &mut Context<Self>) {
-        let Some(open) = &self.session else { return };
+        let Some(open) = &self.sharing.session else {
+            return;
+        };
         let documents: Vec<(Option<PathBuf>, Entity<SharedEditor>)> = self
+            .tabs
             .documents
             .iter()
             .map(|it| {
@@ -305,7 +324,7 @@ impl Workspace {
                 )
             })
             .collect();
-        let active = documents.get(self.active).map(|it| it.1.clone());
+        let active = documents.get(self.tabs.active).map(|it| it.1.clone());
         let problem = open.session.update(cx, |session, cx| {
             let editors: Vec<_> = documents.iter().map(|it| it.1.clone()).collect();
             session.detach_others(&editors, cx);
@@ -332,14 +351,14 @@ impl Workspace {
     /// Before a file is opened or after files changed, so that the disk and the
     /// session agree.
     pub(super) fn compare_session_with_disk(&self, cx: &mut Context<Self>) {
-        if let Some(open) = &self.session {
+        if let Some(open) = &self.sharing.session {
             open.session.update(cx, Session::read_files);
         }
     }
 
     /// Whether the user takes part in a session and may change nothing.
     pub(super) fn is_viewer(&self, cx: &App) -> bool {
-        let session = self.session.as_ref();
+        let session = self.sharing.session.as_ref();
         session.is_some_and(|it| it.session.read(cx).is_viewer())
     }
 
@@ -350,7 +369,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(open) = &mut self.session else {
+        let Some(open) = &mut self.sharing.session else {
             return;
         };
         if open.following == person {
@@ -364,7 +383,9 @@ impl Workspace {
     }
 
     fn keep_following(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(open) = &self.session else { return };
+        let Some(open) = &self.sharing.session else {
+            return;
+        };
         let Some(person) = open.following else { return };
         let session = open.session.read(cx);
         if !session.people().iter().any(|it| it.id == person) {
@@ -401,7 +422,7 @@ impl Workspace {
 
     /// Tells in the status bar who is being followed.
     pub(super) fn render_following(&self, cx: &mut Context<Self>) -> Option<Button> {
-        let open = self.session.as_ref()?;
+        let open = self.sharing.session.as_ref()?;
         let person = open.following?;
         let people = open.session.read(cx).people();
         let name = &people.iter().find(|it| it.id == person)?.name;
@@ -418,7 +439,9 @@ impl Workspace {
 
     /// Shows the file that someone else looks at.
     fn go_to_person(&mut self, person: u64, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(open) = &self.session else { return };
+        let Some(open) = &self.sharing.session else {
+            return;
+        };
         let session = open.session.read(cx);
         let Some((path, place)) = session.file_of(person) else {
             return;
@@ -439,7 +462,7 @@ impl Workspace {
 
     pub(super) fn open_sharing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let workspace = cx.entity();
-        self.session_problem = None;
+        self.sharing.problem = None;
         let panel = cx.new(|cx| SharingPanel::new(workspace, window, cx));
         window.open_dialog(cx, move |dialog, _, _| {
             dialog
@@ -451,7 +474,7 @@ impl Workspace {
 
     /// Who is here, in the status bar. Someone who waits stands out.
     pub(super) fn render_people(&self, cx: &mut Context<Self>) -> Option<Button> {
-        let Some(open) = &self.session else {
+        let Some(open) = &self.sharing.session else {
             return self.render_returning(cx);
         };
         let session = open.session.read(cx);
@@ -591,7 +614,7 @@ impl SharingPanel {
         let muted = cx.theme().muted_foreground;
         let note = |text: String| div().text_sm().text_color(muted).child(text);
         let problem = if self.problem.is_empty() {
-            workspace.session_problem.clone()
+            workspace.sharing.problem.clone()
         } else {
             Some(self.problem.clone())
         };
@@ -936,7 +959,7 @@ impl SharingPanel {
 
 impl Render for SharingPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let session = self.workspace.read(cx).session.as_ref();
+        let session = self.workspace.read(cx).sharing.session.as_ref();
         match session.map(|it| it.session.clone()) {
             Some(session) => self.render_session(&session, cx).into_any_element(),
             None => self.render_start(cx).into_any_element(),
