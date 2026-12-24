@@ -1,5 +1,5 @@
 ; The Windows installer of Ream, made with Inno Setup 6:
-;   iscc /DVersion=0.8.0 /DBinaries=..\..\target\release packaging\windows\ream.iss
+;   iscc /DVersion=0.8.1 /DBinaries=..\..\target\release packaging\windows\ream.iss
 ; It installs for the current user, without administrator rights, unless the
 ; user chooses all users.
 
