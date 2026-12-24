@@ -513,7 +513,8 @@ fn untitled_files_are_separate(cx: &mut TestAppContext) {
     this.finish_build(cx);
     this.update(cx, |it, _, cx| {
         let titles: Vec<_> = it
-            .tabs.documents
+            .tabs
+            .documents
             .iter()
             .map(|it| it.document.read(cx).title())
             .collect();
