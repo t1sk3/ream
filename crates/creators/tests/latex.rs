@@ -1105,7 +1105,7 @@ fn slides_compile_in_latex() {
         let main = root.join("main.tex");
         fs::write(
             &main,
-            "\\documentclass[aspectratio=169]{beamer}\n\\usepackage[T1]{fontenc}\n\\begin{document}\n\\input{created/slides/talk}\n\\end{document}\n",
+            "\\documentclass[aspectratio=169]{beamer}\n\\usepackage[T1]{fontenc}\n\\usepackage{lmodern}\n\\begin{document}\n\\input{created/slides/talk}\n\\end{document}\n",
         )
         .unwrap();
         let output = own_builder(&root, &main)
