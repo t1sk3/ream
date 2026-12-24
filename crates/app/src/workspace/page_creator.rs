@@ -794,8 +794,14 @@ mod tests {
                 ..PageDesign::default()
             };
             let output = compiler.compile(&[(main.clone(), sample(&design))]);
+            // The sans serif is offered for download where it is missing.
+            let problems: Vec<_> = output
+                .problems
+                .iter()
+                .filter(|it| ream_typeset::missing_font(&it.message) != Some("source sans 3"))
+                .collect();
             assert!(
-                output.pdf.is_some() && output.problems.is_empty(),
+                output.pdf.is_some() && problems.is_empty(),
                 "{:?}\n{}",
                 output.problems,
                 sample(&design)

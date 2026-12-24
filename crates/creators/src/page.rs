@@ -19,6 +19,10 @@ use crate::{
     table::{add, escape_latex, escape_typst, number},
 };
 
+/// Typst comes without a sans serif. This one is free, and Ream offers to
+/// download it from Google Fonts when a document names it.
+const SANS: &str = "\"Source Sans 3\"";
+
 /// The file in the folder of created files, without its ending.
 pub const FILE: &str = "page";
 
@@ -51,7 +55,7 @@ pub enum Font {
     Modern,
     /// Libertinus Serif, Typst's own font.
     Libertinus,
-    /// The sans serif of Computer Modern.
+    /// The sans serif of Computer Modern in LaTeX; Source Sans 3 in Typst.
     Sans,
 }
 
@@ -301,7 +305,7 @@ impl PageDesign {
         let font = match self.font {
             Font::Modern => "\"New Computer Modern\"",
             Font::Libertinus => "\"Libertinus Serif\"",
-            Font::Sans => "\"New Computer Modern Sans\"",
+            Font::Sans => SANS,
         };
         let mut lines = vec![
             "// The design of the pages, from Ream's page design. It comes after the".to_owned(),
@@ -343,7 +347,7 @@ impl PageDesign {
         }
         let mut heading = Vec::new();
         if self.sans_headings {
-            heading.push("font: \"New Computer Modern Sans\"".to_owned());
+            heading.push(format!("font: {SANS}"));
         }
         if let Some(hex) = hex(&self.heading_color) {
             heading.push(format!("fill: rgb(\"#{hex}\")"));

@@ -988,10 +988,11 @@ fn the_page_design_of_the_thesis_template_changes_in_latex() {
             .build(&engine, &Cancel::default())
             .unwrap()
             .unwrap();
+        let log = tail(&output);
         let errors: Vec<_> = output.problems.iter().filter(|it| it.is_error).collect();
         assert!(
             output.pdf.is_some() && errors.is_empty(),
-            "{errors:?}\n{text}\n{}",
+            "{errors:?}\n{log}\n{text}\n{}",
             written.text
         );
         let pdf = output.pdf.unwrap();

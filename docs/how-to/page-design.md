@@ -14,7 +14,7 @@ A thesis from the template opens with its own design: its margins, one and a hal
 
 1. *Paper*: *A4*, *A5* or *Letter*. *Two-sided* mirrors left and right pages for printing on both sides: the margins become *Inner* and *Outer*, and what is left in the header goes to the outside of the page.
 2. *Margins (cm)*: type the four margins in centimetres, for example `3` for the left one; `2,5` works as well as `2.5`.
-3. *Font*: *Computer Modern* (LaTeX's own), *Libertinus* (Typst's own) or *Sans serif*, and the size: *10 pt*, *11 pt* or *12 pt*.
+3. *Font*: *Computer Modern* (LaTeX's own), *Libertinus* (Typst's own) or *Sans serif*, and the size: *10 pt*, *11 pt* or *12 pt*. In LaTeX the sans serif is that of Computer Modern. Typst has none of its own, so it uses Source Sans 3; if your computer does not have it, Ream offers to download it, free, from Google Fonts.
 4. *Line spacing*: *Single*, *One and a half* or *Double*.
 
 ## 3. Headers and footers
