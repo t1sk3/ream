@@ -22,10 +22,7 @@
 
 Ream is for students who write a paper or a thesis and cannot pay for services such as Overleaf, and for everyone who wants a LaTeX and Typst editor that works on their own machine, also offline. It is written in Rust, starts quickly, and has no browser inside.
 
-<p align="center">
-  <img src="docs/images/figure.png" alt="A figure made in Ream: a flowchart and a plot side by side, with a red note and a red arrow drawn on them, each with its own caption" width="760">
-</p>
-<p align="center"><sub>A figure made in Ream: a flowchart and a plot, both drawn in Ream, put side by side, cropped and marked by hand.</sub></p>
+> **Ream is a beta.** 0.8.0 is its first public version, and few people have used it yet. Keep backups of your work, for example with Git or a copy elsewhere. Working together live and sealed projects (through a shared folder or a server) are new; the protocol of sealed projects has not been reviewed by anyone independent. See [docs/security.md](docs/security.md).
 
 [Features](#what-it-does) · [Make things without code](#make-it-without-writing-the-code) · [Install](#install) · [How Ream is made](#how-ream-is-made) · [Build it yourself](#build-and-run)
 
@@ -45,16 +42,10 @@ Ream is for students who write a paper or a thesis and cannot pay for services s
 
 Tables, diagrams, plots and figures have their own editors. Ream writes the LaTeX or Typst code for you, adds the packages it needs, and opens it again in the same editor when you want to change it.
 
-<table>
-  <tr>
-    <td width="50%" align="center"><img src="docs/images/table.png" alt="A table with a caption, its numbers lined up on the right"><br><b>Tables</b><br><sub>Merge, colour and line up cells, or import a CSV file that stays linked.</sub></td>
-    <td width="50%" align="center"><img src="docs/images/diagram.png" alt="A flowchart from Start to End with a question and a loop back" width="300"><br><b>Diagrams</b><br><sub>Flowcharts, trees and mind maps on an endless canvas.</sub></td>
-  </tr>
-  <tr>
-    <td width="50%" align="center"><img src="docs/images/plot.png" alt="A plot of a solid sine and a dashed half cosine, with a legend"><br><b>Plots</b><br><sub>From a formula or your data, with the marks and lines you choose.</sub></td>
-    <td width="50%" align="center"><br><b>Equations, figures and sources</b><br><sub>Build equations from buttons. Put pictures side by side, crop them, and draw arrows and text on them. Paste a DOI, ISBN or arXiv number to add a source to your bibliography and cite it.</sub><br><br></td>
-  </tr>
-</table>
+- **Tables:** merge, colour and line up cells, or import a CSV file that stays linked.
+- **Diagrams:** flowcharts, trees and mind maps on an endless canvas.
+- **Plots:** from a formula or your data, with the marks and lines you choose.
+- **Equations, figures and sources:** build equations from buttons. Put pictures side by side, crop them, and draw arrows and text on them. Paste a DOI, ISBN or arXiv number to add a source to your bibliography and cite it.
 
 ## Install
 
@@ -75,7 +66,7 @@ The programs are not signed with a paid certificate, so macOS and Windows warn b
 
 Ream exists because its author wanted, and needed, an editor like this. Anyone is free to use it.
 
-It is written with [Claude Code](https://claude.com/claude-code), Anthropic's AI for programming. The author decides what Ream should be and do, and tries it on their own computers. Every feature comes with tests, over 400 of them, which run on Linux, macOS and Windows, and the larger features are also tried by hand in real windows.
+It is written with [Claude Code](https://claude.com/claude-code), Anthropic's AI for programming. The author decides what Ream should be and do, and tries it on their own computers. Every feature comes with tests, which run on Linux, macOS and Windows, and the larger features are also tried by hand in real windows.
 
 That still means: please report what does not work, under *Help → Report a Problem…* in Ream, or as an [issue](https://github.com/t1sk3/ream/issues).
 

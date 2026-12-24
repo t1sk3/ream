@@ -1,5 +1,7 @@
 # How Ream keeps shared projects safe
 
+**Nobody independent has reviewed Ream's security**, including the protocol of sealed projects described below. This page explains the design so that it can be checked; it is not the result of such a check.
+
 **Share a project only with people you trust.** Everyone you let in can read and change every file of the project, and Ream does not protect you from them. What it does protect against is everyone else: people without the invite, the relays and sync services in between, and a server that keeps a sealed project.
 
 Some easy checks still apply to everything that others send, so that a mistake or a broken copy cannot reach the rest of your computer:
@@ -56,6 +58,8 @@ The server, or a folder that a sync service such as Nextcloud, Syncthing or Drop
 **What storage and others can still learn or do.** It sees how many copies write (the writer numbers), when, how much, how many files there are, and how large they are, roughly. It can delete or hold back changes and contents, which the others then do not get; it cannot change them unnoticed. Replaying old changes does nothing, because merging the same change again changes nothing. Everyone with the key can write and can pretend to be another writer: there is no signature per person. Old keys stay on the computers of those in the project, so that older changes can still be opened.
 
 ## For anyone who wants to look closer
+
+None of this has had an independent review yet, and the sealed-project protocol is the part that most needs one.
 
 - Parsing of everything that comes from the network or from storage: `wire.rs`, `node.rs`, `vault/`. All of it is postcard or Loro data from people who may not be honest.
 - Paths: files arrive with names from others. `is_safe_path` in `project.rs`, used for live sessions and sealed projects alike, checks that they stay inside the project and are not hidden or device names; whether that holds on Windows and macOS file systems that ignore case is one of the things to check.
