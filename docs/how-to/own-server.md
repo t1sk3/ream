@@ -29,7 +29,7 @@ podman exec ream-node ream-node code
 
 The last command of each prints the server's code. Keep it to yourself: whoever has it can put projects on the server.
 
-Packages for ARM, such as a Raspberry Pi, come once Ream is published; until then, build `ream-node` on the Pi with `cargo build --release -p ream-node`.
+The `.rpm`, `.deb` and tarball are also made for ARM (aarch64), such as a Raspberry Pi with a 64-bit system. On a 32-bit system, build `ream-node` on the Pi itself with `cargo build --release -p ream-node`.
 
 ## Use it
 
