@@ -4602,10 +4602,7 @@ fn a_document_that_is_not_slides_asks_before_it_is_presented(cx: &mut TestAppCon
     let fixture = Fixture::new(
         &[
             ("letter.typ", "Dear reader"),
-            (
-                "talk.typ",
-                "#set page(paper: \"presentation-16-9\")\nHello",
-            ),
+            ("talk.typ", "#set page(paper: \"presentation-16-9\")\nHello"),
         ],
         cx,
     );
