@@ -51,18 +51,26 @@ Click *Insert* or *Save* (Ctrl+Enter).
 
 ## 6. Give the talk
 
-Choose *Document → Present Slides* (F5). It starts from the first page of the preview.
+Choose *Document → Present Slides* (F5). It starts from the first page of the preview. It also plays a PDF from elsewhere, such as slides saved as PDF from another program: open the PDF in Ream, then choose *Present Slides*. When the pages are higher than they are wide, Ream asks first: "This document does not look like slides. Present anyway?"
 
-- **One screen**: the slides fill the screen. S switches between the slide and your view, with the next slide, the notes, a clock and the number of the slide.
-- **Two screens**, such as a laptop and a projector: the slides fill the other screen, and your view is on this one. Not yet on Linux with Wayland, such as GNOME: see the limits below.
+- **One screen**: the slides fill the screen. S switches between the slide and your view.
+- **Two screens**, such as a laptop and a projector: the slides fill the other screen, and your view is on this one. S swaps the two, and D moves the slides to the next screen when there are more than two.
+- **Two screens on Linux with Wayland**, such as GNOME: Ream cannot choose the screen of a window there. The slides open in a window that says "Drag this window to the projector, then press F". Drag it to the projector and press F: it fills that screen. Your view opens on its own.
 
-Keys: → or Space for the next page, ← to go back, Home and End for the first and last, B for a black screen, R to start the clock from zero, and Esc to stop.
+Your view shows the slide, the next one, the notes, a clock, the time on this slide, and a strip of the slides around this one: click one to go there.
+
+Keys: → or Space for the next page, ← to go back, Home and End for the first and last, a number and Enter to go to that slide, B for a black screen, F for full screen or back, R to start the clock from zero, and Esc to stop.
+
+## 7. Rehearse
+
+*Document → Rehearse Slides* opens your view in a window of its own, without the slides full screen. Under each slide in the strip it shows how long that slide was shown, so you see where the time goes. R starts again from zero.
 
 ## Limits
 
 - The player shows the notes when the main file includes one set of slides made by Ream, and nothing else that makes pages. With other pages, the slides still show, without notes.
 - The player shows the pages of the PDF as they are: there are no transitions or videos.
-- On Linux with Wayland, such as GNOME, Ream cannot choose the screen of a window. The slides and your view both open on the screen where Ream is, and one covers the other. Use one screen and S, or mirror the screens in the system's display settings.
+- On Linux with Wayland, such as GNOME, Ream cannot choose the screen of a window, so you drag the slides to the projector yourself, and D does nothing there.
+- The player has been tried with test windows, not yet with two real screens.
 - In Typst, slides are pages that Ream writes without a package, in 16:9. In LaTeX, the look comes from the Beamer theme in the main file, such as `\usetheme{Madrid}`; the colour from the window colours titles and points.
 - The preview in the window is made by Typst, also for LaTeX slides.
 
