@@ -13,6 +13,7 @@ pub mod figure;
 mod file;
 pub mod formula;
 pub mod imports;
+pub mod listing;
 pub mod plot;
 pub mod table;
 

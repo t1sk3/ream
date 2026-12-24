@@ -5109,3 +5109,69 @@ msgstr "Alle, of zoals A1:D20"
 
 msgid "Import CSV or spreadsheet…"
 msgstr "CSV of rekenblad importeren…"
+
+msgid "Code or Algorithm…"
+msgstr "Code of algoritme…"
+
+msgid "Paste or type the code, or the steps of the algorithm"
+msgstr "Plak of typ de code, of de stappen van het algoritme"
+
+msgid "Such as 3-5, 8"
+msgstr "Zoals 3-5, 8"
+
+msgid "Such as “Reading the data”"
+msgstr "Zoals “De gegevens inlezen”"
+
+msgid "Such as lst:read"
+msgstr "Zoals lst:read"
+
+msgid "Code"
+msgstr "Code"
+
+msgid "Algorithm"
+msgstr "Algoritme"
+
+msgid "Plain text"
+msgstr "Platte tekst"
+
+msgid "Line numbers"
+msgstr "Regelnummers"
+
+msgid "First line"
+msgstr "Eerste regel"
+
+msgid "Marked lines"
+msgstr "Gemarkeerde regels"
+
+msgid "The code is shown as it is, coloured by its language."
+msgstr "De code wordt getoond zoals ze is, gekleurd volgens haar taal."
+
+msgid "One step on each line. Spaces or tabs in front indent a step; if, then, else, for, each, do, while, repeat, until and return are bold. Formulas go between dollars, written as the document's language writes them."
+msgstr "Eén stap per regel. Spaties of tabs vooraan laten een stap inspringen; if, then, else, for, each, do, while, repeat, until en return worden vet. Formules staan tussen dollartekens, geschreven zoals de taal van het document ze schrijft."
+
+msgid "Marked lines get a yellow background, by the numbers shown. {insert} inserts."
+msgstr "Gemarkeerde regels krijgen een gele achtergrond, volgens de getoonde nummers. {insert} voegt in."
+
+msgid "Code and algorithms can only go into LaTeX and Typst documents"
+msgstr "Code en algoritmen kunnen alleen in LaTeX- en Typst-documenten"
+
+msgid "Type or paste something first"
+msgstr "Typ of plak eerst iets"
+
+msgid "Code or Algorithm"
+msgstr "Code of algoritme"
+
+msgid "Edit listing…"
+msgstr "Codeblok bewerken…"
+
+msgid "LaTeX's package listings does not know {language}, so its code is not coloured there"
+msgstr "Het LaTeX-pakket listings kent {language} niet, dus de code wordt daar niet gekleurd"
+
+msgid "pdfLaTeX's listings cannot show {letters} in code; XeLaTeX and LuaLaTeX may"
+msgstr "listings in pdfLaTeX kan {letters} niet tonen in code; XeLaTeX en LuaLaTeX misschien wel"
+
+msgid "LaTeX ends a listing at \\end{lstlisting}, so it is written with a space: \\end {lstlisting}"
+msgstr "LaTeX beëindigt een codeblok bij \\end{lstlisting}, dus het wordt met een spatie geschreven: \\end {lstlisting}"
+
+msgid "listing creator"
+msgstr "codeblokmaker"

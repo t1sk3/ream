@@ -139,6 +139,10 @@ fn menus(state: &MenuState) -> Vec<Menu> {
             document(MenuItem::action(tr!("Diagram…"), ws::InsertDiagram)),
             document(MenuItem::action(tr!("Plot…"), ws::InsertPlot)),
             document(MenuItem::action(tr!("Figure…"), ws::InsertFigure)),
+            document(MenuItem::action(
+                tr!("Code or Algorithm…"),
+                ws::InsertListing,
+            )),
             line(),
             document(MenuItem::action(tr!("Citation…"), ws::InsertCitation)),
             document(MenuItem::action(tr!("New Source…"), ws::NewSource)),

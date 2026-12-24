@@ -4284,3 +4284,58 @@ fn tables_from_spreadsheets_follow_them(cx: &mut TestAppContext) {
         );
     }
 }
+
+/// Code goes into a file of its own, the package goes into the preamble,
+/// and the creator opens it again as it was.
+#[gpui_kit::test]
+fn listings_are_inserted_and_open_again(cx: &mut TestAppContext) {
+    use ream_creators::listing::{Kind, Listing};
+
+    let main = "\\documentclass{article}\n\\begin{document}\n\\end{document}\n";
+    let fixture = Fixture::new(&[("main.tex", main)], cx);
+    fixture.open("main.tex", cx);
+    let listing = Listing {
+        kind: Kind::Algorithm,
+        text: "for each $x$ in $A$ do\n  print $x$\n".into(),
+        marked: "2".into(),
+        caption: "Print all".into(),
+        label: "alg:print".into(),
+        ..Listing::default()
+    };
+    fixture
+        .update(cx, |this, window, cx| {
+            this.save_listing(&listing, window, cx)
+        })
+        .unwrap();
+    let file = fixture.folder.path().join("created/listings/print.tex");
+    let created = fs::read_to_string(&file).unwrap();
+    assert!(created.contains("\\begin{algorithmic}[1]"), "{created}");
+    assert_eq!(
+        super::editable::kind_of_created(&file),
+        Some(CreatedKind::Listing)
+    );
+    cx.run_until_parked();
+    let text = fixture.workspace.read_with(cx, |this, cx| {
+        this.active_document().unwrap().read(cx).text(cx)
+    });
+    assert!(text.contains("\\input{created/listings/print}"), "{text}");
+    assert!(text.contains("\\usepackage{algpseudocode}"), "{text}");
+
+    let opened = ream_creators::open(&created)
+        .unwrap()
+        .model::<Listing>()
+        .unwrap();
+    assert_eq!(opened, listing);
+    let again = fixture.update(cx, |_, window, cx| {
+        let creator = cx.new(|cx| {
+            super::listing_creator::ListingCreator::new(
+                &opened,
+                ream_creators::Language::Latex,
+                window,
+                cx,
+            )
+        });
+        creator.read(cx).listing(cx)
+    });
+    assert_eq!(again, listing);
+}

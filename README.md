@@ -47,6 +47,7 @@ Tables, diagrams, plots and figures have their own editors. Ream writes the LaTe
 - **Tables:** merge, colour and line up cells, or import a CSV file or a sheet of Excel or LibreOffice that stays linked.
 - **Diagrams:** flowcharts, trees and mind maps on an endless canvas.
 - **Plots:** from a formula or your data, with the marks and lines you choose.
+- **Code and algorithms:** code with line numbers and marked lines, and algorithms in steps.
 - **Equations, figures and sources:** build equations from buttons. Put pictures side by side, crop them, and draw arrows and text on them. Paste a DOI, ISBN or arXiv number to add a source to your bibliography and cite it.
 
 ## Install
@@ -60,7 +61,7 @@ Tables, diagrams, plots and figures have their own editors. Ream writes the LaTe
 | **macOS** (Intel and Apple chips) | `.dmg` |
 | **Windows** | installer `.exe` or `.zip` |
 
-Everything is on the [latest release](https://github.com/t1sk3/ream/releases/latest), for x86-64 and, on Linux, for ARM too. The [user guide](docs/guide.md) shows how to install and use Ream, and the [how-to guides](docs/how-to/README.md) help step by step: a first document, a thesis, tables, diagrams, plots, figures, sources, tables and graphs from Stata and Excel, LaTeX, moving from Overleaf, working together, your own server, AI agents and Git.
+Everything is on the [latest release](https://github.com/t1sk3/ream/releases/latest), for x86-64 and, on Linux, for ARM too. The [user guide](docs/guide.md) shows how to install and use Ream, and the [how-to guides](docs/how-to/README.md) help step by step: a first document, a thesis, tables, diagrams, plots, figures, code and algorithms, sources, tables and graphs from Stata and Excel, LaTeX, moving from Overleaf, working together, your own server, AI agents and Git.
 
 The programs are not signed with a paid certificate, so macOS and Windows warn before opening them the first time. The guide shows how to open them anyway.
 
