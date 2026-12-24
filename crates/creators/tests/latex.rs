@@ -273,10 +273,11 @@ fn tables_compile_in_latex() {
                 .build(&engine, &Cancel::default())
                 .unwrap()
                 .unwrap();
+            let log = tail(&output);
             let errors: Vec<_> = output.problems.iter().filter(|it| it.is_error).collect();
             assert!(
                 output.pdf.is_some() && errors.is_empty(),
-                "{errors:?}\n{main_text}\n{}",
+                "{errors:?}\n{log}\n{main_text}\n{}",
                 written.text
             );
         }
@@ -398,10 +399,11 @@ fn diagrams_compile_in_latex() {
                 .build(&engine, &Cancel::default())
                 .unwrap()
                 .unwrap();
+            let log = tail(&output);
             let errors: Vec<_> = output.problems.iter().filter(|it| it.is_error).collect();
             assert!(
                 output.pdf.is_some() && errors.is_empty(),
-                "{errors:?}\n{main_text}\n{}",
+                "{errors:?}\n{log}\n{main_text}\n{}",
                 written.text
             );
         }
@@ -551,10 +553,11 @@ fn plots_compile_in_latex() {
                 .build(&engine, &Cancel::default())
                 .unwrap()
                 .unwrap();
+            let log = tail(&output);
             let errors: Vec<_> = output.problems.iter().filter(|it| it.is_error).collect();
             assert!(
                 output.pdf.is_some() && errors.is_empty(),
-                "{errors:?}\n{main_text}\n{text}"
+                "{errors:?}\n{log}\n{main_text}\n{text}"
             );
         }
     }
@@ -717,10 +720,11 @@ fn figures_compile_in_latex() {
                 .build(&engine, &Cancel::default())
                 .unwrap()
                 .unwrap();
+            let log = tail(&output);
             let errors: Vec<_> = output.problems.iter().filter(|it| it.is_error).collect();
             assert!(
                 output.pdf.is_some() && errors.is_empty(),
-                "{errors:?}\n{main_text}\n{text}"
+                "{errors:?}\n{log}\n{main_text}\n{text}"
             );
         }
     }
@@ -768,6 +772,20 @@ fn listings() -> Vec<Listing> {
 }
 
 /// Keeps the PDF to look at, if `REAM_KEEP_PDF` names a folder.
+/// The end of what latexmk printed and of LaTeX's log, for a failure that
+/// the problems do not explain, as on a machine of CI.
+fn tail(output: &ream_typeset::Output) -> String {
+    let last = |text: &Option<String>| {
+        let lines: Vec<&str> = text.as_deref().unwrap_or_default().lines().collect();
+        lines[lines.len().saturating_sub(40)..].join("\n")
+    };
+    format!(
+        "--- console ---\n{}\n--- log ---\n{}",
+        last(&output.console),
+        last(&output.log)
+    )
+}
+
 fn keep(pdf: &[u8], name: &str) {
     if let Some(folder) = env::var_os("REAM_KEEP_PDF") {
         fs::write(std::path::Path::new(&folder).join(name), pdf).unwrap();
@@ -832,10 +850,11 @@ fn listings_compile_in_latex() {
                 .build(&engine, &Cancel::default())
                 .unwrap()
                 .unwrap();
+            let log = tail(&output);
             let errors: Vec<_> = output.problems.iter().filter(|it| it.is_error).collect();
             assert!(
                 output.pdf.is_some() && errors.is_empty(),
-                "{errors:?}\n{main_text}\n{}",
+                "{errors:?}\n{log}\n{main_text}\n{}",
                 written.text
             );
             if let Some(pdf) = &output.pdf {
