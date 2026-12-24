@@ -50,6 +50,8 @@ Every push to GitHub that changes more than documents runs the tests and builds 
 | `crates/creators` | Visual editors that write Typst or LaTeX, such as tables: their models, the code in both languages, and the packages they need, kept in one place. |
 | `crates/i18n` | Translations of the interface: the `tr!` macros and the `.po` files. |
 
+The example documents of the how-to guides, in `docs/how-to/examples`, are built by the tests too: Typst always (`crates/typeset/tests/examples.rs`), LaTeX with the LaTeX tests above (`latex_examples_build`).
+
 ## Documentation
 
 A change that users can see updates the documentation in the same pull request: this page's neighbours [guide.md](guide.md), [security.md](security.md) and the [how-to guides](how-to/README.md), and the README. `CLAUDE.md` in the root of the repository lists the rules.

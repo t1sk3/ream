@@ -1,11 +1,37 @@
 # How-to guides
 
-Step-by-step help for things that take some setting up. The [user guide](../guide.md) describes everything else.
+Step by step, with a small example to follow. Each guide says first what you will have made, and ends with what to do when it does not work. The [user guide](../guide.md) describes every part of Ream.
+
+## Start here
+
+New to Ream, Typst or LaTeX? **[Your first document](first-document.md)**: from a new document to a finished PDF in about ten minutes, in Typst or LaTeX.
+
+## Writing
+
+- [Writing a thesis](thesis.md): from a template, with a file per chapter, an outline, labels and references, named versions and backups
+- [Sources, spelling and grammar](sources-and-language.md): a source from its DOI, citing, Zotero, sources added twice, spelling, and grammar in any language with LanguageTool
+- [Moving a project from Overleaf](from-overleaf.md)
+
+## Tables, diagrams, plots and figures, without code
+
+- [Tables](tables.md): typed, linked to a CSV file, and with merged cells, numbers at the point and notes
+- [Diagrams](diagrams.md): a flowchart with the mouse and the keyboard, and changing it later
+- [Plots and equations](plots-and-equations.md): a formula and a CSV file in one plot; an equation with a matrix and steps lined up at =
+- [Figures](figures.md): pictures side by side with their own captions, cropping, and arrows and text on a picture
+
+## LaTeX
 
 - [Getting LaTeX to build](latex.md): which LaTeX, missing packages, fonts and bibliographies
-- [Moving a project from Overleaf](from-overleaf.md)
+
+## Working together
+
 - [Working together live](working-live.md): invites, friends, and networks that make it hard
 - [Working together through Dropbox, Google Drive and other synced folders](shared-folders.md)
 - [Running your own server](own-server.md), for example on a Raspberry Pi
-- [Setting up an AI agent](ai-agents.md)
 - [Using Git and GitHub](git-and-github.md)
+
+## AI
+
+- [Setting up an AI agent](ai-agents.md)
+
+The example files of these guides are in [examples](examples).

@@ -24,7 +24,7 @@ Ream is for students who write a paper or a thesis and cannot pay for services s
 
 > **Ream is a beta.** 0.8.0 is its first public version, and few people have used it yet. Keep backups of your work, for example with Git or a copy elsewhere. Working together live and sealed projects (through a shared folder or a server) are new; the protocol of sealed projects has not been reviewed by anyone independent. See [docs/security.md](docs/security.md).
 
-**Learning Ream?** The [how-to guides](docs/how-to/README.md) take you through it step by step, and the [user guide](docs/guide.md) describes every part.
+**New to Ream?** Start with [your first document](docs/how-to/first-document.md), ten minutes from an empty page to a PDF. The [how-to guides](docs/how-to/README.md) then take you through a thesis, tables, diagrams, plots, figures and sources step by step, and the [user guide](docs/guide.md) describes every part.
 
 [Features](#what-it-does) · [Make things without code](#make-it-without-writing-the-code) · [Install](#install) · [How Ream is made](#how-ream-is-made) · [Build it yourself](#build-it-yourself)
 
@@ -60,7 +60,7 @@ Tables, diagrams, plots and figures have their own editors. Ream writes the LaTe
 | **macOS** (Intel and Apple chips) | `.dmg` |
 | **Windows** | installer `.exe` or `.zip` |
 
-Everything is on the [latest release](https://github.com/t1sk3/ream/releases/latest), for x86-64 and, on Linux, for ARM too. The [user guide](docs/guide.md) shows how to install and use Ream, and the [how-to guides](docs/how-to/README.md) help step by step with LaTeX, moving from Overleaf, working together, your own server, AI agents and Git.
+Everything is on the [latest release](https://github.com/t1sk3/ream/releases/latest), for x86-64 and, on Linux, for ARM too. The [user guide](docs/guide.md) shows how to install and use Ream, and the [how-to guides](docs/how-to/README.md) help step by step: a first document, a thesis, tables, diagrams, plots, figures, sources, LaTeX, moving from Overleaf, working together, your own server, AI agents and Git.
 
 The programs are not signed with a paid certificate, so macOS and Windows warn before opening them the first time. The guide shows how to open them anyway.
 
