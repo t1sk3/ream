@@ -1043,6 +1043,9 @@ impl AgentList {
         if offer.needs_node() {
             details.push(tr!("uses Node").into());
         }
+        if offer.needs_uv() {
+            details.push(tr!("uses Python, through uv").into());
+        }
         if !offer.is_checked() {
             details.push(tr!("its maker publishes no checksum").into());
         }
