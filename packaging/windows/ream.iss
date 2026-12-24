@@ -1,10 +1,19 @@
 ; The Windows installer of Ream, made with Inno Setup 6:
 ;   iscc /DVersion=0.9.0 /DBinaries=..\..\target\release packaging\windows\ream.iss
+; with /DArch=aarch64 for Windows on ARM.
 ; It installs for the current user, without administrator rights, unless the
 ; user chooses all users.
 
 #ifndef Version
   #define Version "0.0.0"
+#endif
+#ifndef Arch
+  #define Arch "x86_64"
+#endif
+#if Arch == "aarch64"
+  #define Allowed "arm64"
+#else
+  #define Allowed "x64compatible"
 #endif
 #ifndef Binaries
   #define Binaries "..\..\target\release"
@@ -26,14 +35,14 @@ PrivilegesRequiredOverridesAllowed=dialog
 ChangesAssociations=yes
 LicenseFile=..\..\LICENSE
 OutputDir=..\..\dist
-OutputBaseFilename=Ream-{#Version}-windows-x86_64-setup
+OutputBaseFilename=Ream-{#Version}-windows-{#Arch}-setup
 SetupIconFile=..\..\crates\app\icon\ream.ico
 UninstallDisplayIcon={app}\ream.exe
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64compatible
+ArchitecturesAllowed={#Allowed}
+ArchitecturesInstallIn64BitMode={#Allowed}
 CloseApplications=yes
 
 [Tasks]
