@@ -638,7 +638,14 @@ impl Workspace {
     pub fn look_for_updates(&mut self, cx: &mut Context<Self>) {
         let settings = cx.global::<Settings>();
         let program = std::env::current_exe().unwrap_or_default();
-        if settings.no_updates || updates::is_updated_by_system(&program) {
+        if settings.no_updates {
+            return;
+        }
+        // Ream's own Node, which runs agents, follows its security releases,
+        // also where a package manager updates Ream.
+        Tools::shared(cx).update(cx, |tools, cx| tools.follow_node(cx));
+        let settings = cx.global::<Settings>();
+        if updates::is_updated_by_system(&program) {
             return;
         }
         let skipped = settings.skipped_version.clone();

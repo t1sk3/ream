@@ -3363,8 +3363,8 @@ msgid "Look for new versions"
 msgstr "Zoeken naar nieuwe versies"
 
 #: crates/app/src/workspace/preferences.rs
-msgid "Asks GitHub at each start whether a newer Ream is out, and says so in the status bar. GitHub sees a question from your computer, as with any web page, and nothing about your projects. Ream from your system's packages is updated with them instead."
-msgstr "Vraagt GitHub bij elke start of er een nieuwere Ream is, en meldt dat in de statusbalk. GitHub ziet een vraag van je computer, zoals bij elke webpagina, en niets over je projecten. Ream uit de pakketten van je systeem wordt in plaats daarvan met die pakketten bijgewerkt."
+msgid "Asks GitHub at each start whether a newer Ream is out, and says so in the status bar. GitHub sees a question from your computer, as with any web page, and nothing about your projects. Ream from your system's packages is updated with them instead. Ream's own Node, if it has one, asks nodejs.org for security releases the same way."
+msgstr "Vraagt GitHub bij elke start of er een nieuwere Ream is, en meldt dat in de statusbalk. GitHub ziet een vraag van je computer, zoals bij elke webpagina, en niets over je projecten. Ream uit de pakketten van je systeem wordt in plaats daarvan met die pakketten bijgewerkt. Ream's eigen Node, als het er een heeft, vraagt nodejs.org op dezelfde manier naar beveiligingsupdates."
 
 #: crates/app/src/workspace/preferences.rs
 msgid "Working together"
