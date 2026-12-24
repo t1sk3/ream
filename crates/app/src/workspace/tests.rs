@@ -4339,3 +4339,71 @@ fn listings_are_inserted_and_open_again(cx: &mut TestAppContext) {
     });
     assert_eq!(again, listing);
 }
+
+/// The page design goes to `created/page`, and the main file uses it, with
+/// the title page coming and going as it is turned on and off.
+#[gpui_kit::test]
+fn page_designs_are_applied_to_the_main_file(cx: &mut TestAppContext) {
+    use ream_creators::page::{PageDesign, TitlePage};
+
+    let latex = "\\documentclass[a4paper]{article}\n\\usepackage{amsmath}\n\\begin{document}\nHello.\n\\end{document}\n";
+    let typst = "#set text(lang: \"en\")\n\n= Hello\n";
+    let fixture = Fixture::new(&[("main.tex", latex), ("notes/main.typ", typst)], cx);
+    let with_title = PageDesign {
+        size: 12,
+        title_page: Some(TitlePage {
+            title: "Notes".into(),
+            ..TitlePage::default()
+        }),
+        ..PageDesign::default()
+    };
+    for (name, file, title_line) in [
+        ("main.tex", "created/page.tex", "\\reamtitlepage"),
+        ("notes/main.typ", "notes/created/page.typ", "#title-page()"),
+    ] {
+        fixture.open(name, cx);
+        let main = fixture.folder.path().join(name);
+        fixture
+            .update(cx, |this, window, cx| {
+                this.save_page_design(&with_title, &main, false, window, cx)
+            })
+            .unwrap();
+        cx.run_until_parked();
+        let file = fixture.folder.path().join(file);
+        assert_eq!(
+            super::editable::kind_of_created(&file),
+            Some(CreatedKind::Page)
+        );
+        let text = fixture.workspace.read_with(cx, |this, cx| {
+            this.active_document().unwrap().read(cx).text(cx)
+        });
+        assert!(text.contains(title_line), "{text}");
+        if name.ends_with(".tex") {
+            assert!(
+                text.contains("\\documentclass[12pt, a4paper]{article}"),
+                "{text}"
+            );
+            assert!(text.contains("\\usepackage{fancyhdr}"), "{text}");
+            let input = text.find("\\input{created/page}").unwrap();
+            assert!(
+                input > text.find("\\usepackage{fancyhdr}").unwrap(),
+                "{text}"
+            );
+        } else {
+            assert!(text.contains("#show: page-design"), "{text}");
+        }
+
+        fixture
+            .update(cx, |this, window, cx| {
+                this.save_page_design(&PageDesign::default(), &main, false, window, cx)
+            })
+            .unwrap();
+        cx.run_until_parked();
+        let text = fixture.workspace.read_with(cx, |this, cx| {
+            this.active_document().unwrap().read(cx).text(cx)
+        });
+        assert!(!text.contains(title_line), "{text}");
+        let opened = ream_creators::open(&fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!(opened.model::<PageDesign>().unwrap(), PageDesign::default());
+    }
+}

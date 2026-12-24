@@ -19,8 +19,8 @@ use gpui_kit::{
     },
 };
 use ream_creators::{
-    Creator as _, Language, diagram::Diagram, figure::Figure, listing::Listing, plot::Plot,
-    table::Table,
+    Creator as _, Language, diagram::Diagram, figure::Figure, listing::Listing, page::PageDesign,
+    plot::Plot, table::Table,
 };
 use ream_language::formulas::formula_at;
 
@@ -64,6 +64,7 @@ fn kind_of(opened: &ream_creators::Opened) -> Option<CreatedKind> {
         (Plot::KIND, CreatedKind::Plot),
         (Figure::KIND, CreatedKind::Figure),
         (Listing::KIND, CreatedKind::Listing),
+        (PageDesign::KIND, CreatedKind::Page),
     ]
     .into_iter()
     .find_map(|(name, kind)| (opened.kind == name).then_some(kind))

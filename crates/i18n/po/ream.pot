@@ -268,7 +268,7 @@ msgstr ""
 msgid "OK"
 msgstr ""
 
-#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/files.rs crates/app/src/workspace/listing_creator.rs crates/app/src/workspace/new_source.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/printing.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/files.rs crates/app/src/workspace/listing_creator.rs crates/app/src/workspace/new_source.rs crates/app/src/workspace/page_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/printing.rs crates/app/src/workspace/table_creator.rs
 msgid "Cancel"
 msgstr ""
 
@@ -682,6 +682,10 @@ msgstr ""
 
 #: crates/app/src/menus.rs
 msgid "Show in Preview"
+msgstr ""
+
+#: crates/app/src/menus.rs
+msgid "Page Design…"
 msgstr ""
 
 #: crates/app/src/menus.rs
@@ -1102,7 +1106,7 @@ msgstr ""
 msgid "It is too long for a LaTeX table"
 msgstr ""
 
-#: crates/app/src/table.rs crates/app/src/workspace/created.rs
+#: crates/app/src/table.rs crates/app/src/workspace/created.rs crates/app/src/workspace/page_creator.rs
 msgid "Open a document first"
 msgstr ""
 
@@ -1368,7 +1372,7 @@ msgstr ""
 msgid "From the public registry of the Agent Client Protocol. Agents are made by others, run with your rights, and mostly need an account with their maker."
 msgstr ""
 
-#: crates/app/src/viewer.rs
+#: crates/app/src/viewer.rs crates/app/src/workspace/page_creator.rs
 msgid "Font"
 msgstr ""
 
@@ -1936,7 +1940,7 @@ msgstr ""
 msgid "White"
 msgstr ""
 
-#: crates/app/src/workspace/figure_creator.rs
+#: crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/page_creator.rs
 msgid "Black"
 msgstr ""
 
@@ -2952,7 +2956,7 @@ msgstr ""
 msgid "Authors"
 msgstr ""
 
-#: crates/app/src/workspace/new_source.rs crates/app/src/workspace/plot_creator.rs
+#: crates/app/src/workspace/new_source.rs crates/app/src/workspace/page_creator.rs crates/app/src/workspace/plot_creator.rs
 msgid "Title"
 msgstr ""
 
@@ -2997,6 +3001,168 @@ msgstr[1] ""
 
 #: crates/app/src/workspace/outline.rs
 msgid "No headings yet"
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs crates/app/src/workspace/table_creator.rs
+msgid "Left"
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs
+msgid "Middle"
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs crates/app/src/workspace/table_creator.rs
+msgid "Right"
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs
+msgid "Top"
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs
+msgid "Bottom"
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs
+msgid "Inner"
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs
+msgid "Outer"
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs
+msgid "The Title"
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs
+msgid "Subtitle"
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs
+msgid "Author"
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs
+msgid "Such as “A thesis submitted for the degree of Master of Science”"
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs
+msgid "Such as “Supervisor: Prof. A. Name”"
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs
+msgid "University, faculty or company"
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs
+msgid "Empty for the day it is built"
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs
+msgid "Two-sided"
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs
+msgid "Margins (cm)"
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs
+msgid "Computer Modern"
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs
+msgid "Libertinus"
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs
+msgid "Sans serif"
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs
+msgid "Single"
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs
+msgid "One and a half"
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs
+msgid "Double"
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs
+msgid "Headings"
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs
+msgid "Title page"
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs
+msgid "Kind"
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs
+msgid "Supervisor"
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs crates/language/src/source.rs
+msgid "Institution"
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs
+msgid "Date"
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs
+msgid "The main file makes a title page of its own, which stays. Take it out, or turn off Title page here."
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs
+msgid "Paper"
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs
+msgid "Line spacing"
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs
+msgid "Header"
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs
+msgid "Footer"
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs
+#, ream-format
+msgid "In headers and footers, {page} is the page number, {chapter} the chapter, and {title} the title."
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs
+msgid "The preview is a sample text, made by Typst."
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs
+msgid "Save the document first: the page design goes next to it"
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs
+msgid "Pages can only be designed for LaTeX and Typst documents"
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs
+msgid "Page Design"
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs
+msgid "Apply"
+msgstr ""
+
+#: crates/app/src/workspace/page_creator.rs
+#, ream-format
+msgid "Applied the page design to {file}"
 msgstr ""
 
 #: crates/app/src/workspace/panes.rs crates/app/src/workspace/preferences.rs
@@ -3899,7 +4065,7 @@ msgid "Introduction"
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
-msgid "Someone changed the code of this table by hand. Save again to replace those changes."
+msgid "Someone changed this file by hand. Click again to replace those changes."
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
@@ -4100,15 +4266,7 @@ msgid "Split"
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
-msgid "Left"
-msgstr ""
-
-#: crates/app/src/workspace/table_creator.rs
 msgid "Centred"
-msgstr ""
-
-#: crates/app/src/workspace/table_creator.rs
-msgid "Right"
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
@@ -4434,6 +4592,10 @@ msgid "Edit listing…"
 msgstr ""
 
 #: crates/app/src/workspace.rs
+msgid "Edit page design…"
+msgstr ""
+
+#: crates/app/src/workspace.rs
 msgid "Clack, clack… ding! Escape brings back this century."
 msgstr ""
 
@@ -4729,6 +4891,10 @@ msgstr ""
 msgid "listing creator"
 msgstr ""
 
+#: crates/creators/src/page.rs
+msgid "page design"
+msgstr ""
+
 #: crates/creators/src/plot.rs
 msgid "plot creator"
 msgstr ""
@@ -4824,10 +4990,6 @@ msgstr ""
 
 #: crates/language/src/source.rs
 msgid "Place"
-msgstr ""
-
-#: crates/language/src/source.rs
-msgid "Institution"
 msgstr ""
 
 #: crates/language/src/source.rs

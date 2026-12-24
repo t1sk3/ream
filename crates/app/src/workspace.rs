@@ -97,6 +97,7 @@ pub use diagram_creator::{
 pub use editable::Editable;
 pub use equation_creator::{KEY_CONTEXT as EQUATION_CONTEXT, NextPlace};
 mod listing_creator;
+mod page_creator;
 mod plot_creator;
 mod server;
 mod session_chat;
@@ -176,6 +177,7 @@ gpui_kit::actions!(
         InsertPlot,
         InsertFigure,
         InsertListing,
+        DesignPages,
         InsertEquation,
         Rename,
         NextMistake,
@@ -2499,6 +2501,7 @@ pub enum CreatedKind {
     Plot,
     Figure,
     Listing,
+    Page,
 }
 
 impl CreatedKind {
@@ -2509,6 +2512,7 @@ impl CreatedKind {
             Self::Plot => tr!("Edit plot…"),
             Self::Figure => tr!("Edit figure…"),
             Self::Listing => tr!("Edit listing…"),
+            Self::Page => tr!("Edit page design…"),
         }
     }
 }
@@ -3082,6 +3086,9 @@ impl Workspace {
         }))
         .on_action(after_menu(cx, |this, _: &InsertListing, window, cx| {
             this.ask_for_listing(window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &DesignPages, window, cx| {
+            this.ask_for_page_design(window, cx);
         }))
         .on_action(after_menu(cx, |this, _: &InsertEquation, window, cx| {
             this.ask_for_equation(window, cx);

@@ -14,6 +14,7 @@ mod file;
 pub mod formula;
 pub mod imports;
 pub mod listing;
+pub mod page;
 pub mod plot;
 pub mod table;
 
