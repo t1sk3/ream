@@ -130,7 +130,17 @@ mod tests {
         fs::create_dir(root.path().join("someone-else")).unwrap();
 
         let now = SystemTime::now();
-        assert_eq!(clean_up_in(root.path(), now), 1);
+        // A program that another test starts at this moment may still hold
+        // the lock it inherited, until it has started.
+        let mut removed = 0;
+        for _ in 0..50 {
+            removed += clean_up_in(root.path(), now);
+            if removed > 0 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(removed, 1);
         assert!(running.folder.exists());
         assert!(!crashed_folder.exists());
         // Folders of Ream 1.0 only once they are old.
