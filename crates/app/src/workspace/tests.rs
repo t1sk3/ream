@@ -4440,3 +4440,65 @@ fn page_designs_are_applied_to_the_main_file(cx: &mut TestAppContext) {
         assert_eq!(opened.model::<PageDesign>().unwrap(), PageDesign::default());
     }
 }
+
+/// Slides go into Beamer documents only, into a file of their own, with
+/// their pictures in the project, and open again as they were.
+#[gpui_kit::test]
+fn slides_are_inserted_and_open_again(cx: &mut TestAppContext) {
+    use ream_creators::slides::{Deck, Layout, Slide};
+
+    let beamer = "\\documentclass{beamer}\n\\begin{document}\n\\end{document}\n";
+    let article = "\\documentclass{article}\n\\begin{document}\n\\end{document}\n";
+    let fixture = Fixture::new(&[("talk.tex", beamer), ("paper/main.tex", article)], cx);
+    let outside = tempfile::tempdir().unwrap();
+    let picture = outside.path().join("plant.png");
+    fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/how-to/examples/figures/after.png"),
+        &picture,
+    )
+    .unwrap();
+
+    fixture.open("paper/main.tex", cx);
+    fixture.update(cx, |this, window, cx| this.ask_for_slides(window, cx));
+    let status = fixture
+        .workspace
+        .read_with(cx, |this, _| this.status.to_string());
+    assert!(status.contains("Beamer"), "{status}");
+
+    fixture.open("talk.tex", cx);
+    let mut shown = Slide::new(Layout::Picture, "A plant", "- green");
+    shown.picture = picture.to_string_lossy().into_owned();
+    shown.notes = "Point at it".into();
+    let deck = Deck {
+        title: "Plants".into(),
+        slides: vec![Slide::new(Layout::Title, "", ""), shown],
+        ..Deck::default()
+    };
+    fixture
+        .update(cx, |this, window, cx| this.save_slides(&deck, window, cx))
+        .unwrap();
+    cx.run_until_parked();
+    let file = fixture.folder.path().join("created/slides/talk.tex");
+    assert_eq!(
+        super::editable::kind_of_created(&file),
+        Some(CreatedKind::Slides)
+    );
+    assert!(fixture.folder.path().join("pictures/plant.png").exists());
+    let text = fixture.workspace.read_with(cx, |this, cx| {
+        this.active_document().unwrap().read(cx).text(cx)
+    });
+    assert!(text.contains("\\input{created/slides/talk}"), "{text}");
+    let opened = ream_creators::open(&fs::read_to_string(&file).unwrap())
+        .unwrap()
+        .model::<Deck>()
+        .unwrap();
+    assert_eq!(opened.slides[1].picture, "../../pictures/plant.png");
+    assert_eq!(opened.slides[1].notes, "Point at it");
+    let again = super::slide_creator::with_full_paths(opened, &file);
+    let creator = fixture.update(cx, |_, window, cx| {
+        let deck = again.clone();
+        cx.new(|cx| super::slide_creator::SlideCreator::new(&deck, window, cx))
+    });
+    let read = creator.read_with(cx, |it, cx| it.deck(cx));
+    assert_eq!(read, again);
+}

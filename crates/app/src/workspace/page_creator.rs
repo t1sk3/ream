@@ -588,7 +588,7 @@ impl Workspace {
     }
 
     /// The text of `path`, as it is open or on disk.
-    fn text_of(&self, path: &Path, cx: &App) -> String {
+    pub(super) fn text_of(&self, path: &Path, cx: &App) -> String {
         self.project_texts(cx)
             .into_iter()
             .find(|it| is_same_file(&it.path, path))

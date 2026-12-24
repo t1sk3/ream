@@ -16,6 +16,7 @@ pub mod imports;
 pub mod listing;
 pub mod page;
 pub mod plot;
+pub mod slides;
 pub mod table;
 
 use std::path::Path;

@@ -12,6 +12,7 @@ use anyhow::{Context as _, Result, ensure};
 use ream_creators::{
     Language,
     page::{Font, PageDesign, Spacing, TitlePage},
+    slides::{Deck, Layout, Slide},
 };
 
 use crate::table::escape_latex;
@@ -27,6 +28,48 @@ pub struct Template {
     /// The design of its pages, written to `created/page` by the page
     /// design's creator, so that it opens there.
     design: Option<fn() -> PageDesign>,
+    /// Slides, written to `created/slides/talk` by the slide creator.
+    deck: Option<fn(Language) -> Deck>,
+}
+
+/// A short talk that shows what slides can have.
+fn talk(language: Language) -> Deck {
+    let formula = match language {
+        Language::Latex => "$\\bar{x} = \\frac{1}{n} \\sum_{i=1}^{n} x_i$",
+        Language::Typst => "$ macron(x) = 1 / n sum_(i=1)^n x_i $",
+    };
+    let mut points = Slide::new(
+        Layout::Points,
+        "One message for each slide",
+        "- Say it in the title.\n- Support it with a few short points.\n- Show them one at a time, if you like.",
+    );
+    points.steps = true;
+    points.notes = "Notes like these show in Ream's player, not on the slides.".into();
+    let mut columns = Slide::new(
+        Layout::Columns,
+        "Two things side by side",
+        "A short explanation goes here, next to the formula or picture that it is about.",
+    );
+    columns.right = formula.into();
+    Deck {
+        title: "The Title of Your Talk".into(),
+        subtitle: "A subtitle, if you need one".into(),
+        slides: vec![
+            Slide::new(Layout::Title, "", ""),
+            Slide::new(Layout::Outline, "Outline", ""),
+            Slide::new(Layout::Section, "Introduction", ""),
+            points,
+            Slide::new(Layout::Section, "Results", ""),
+            columns,
+            Slide::new(Layout::Section, "Conclusion", ""),
+            Slide::new(
+                Layout::Key,
+                "What to remember",
+                "End with the one thing that everybody should take home.",
+            ),
+        ],
+        ..Deck::default()
+    }
 }
 
 impl PartialEq for Template {
@@ -68,6 +111,7 @@ pub const TEMPLATES: &[Template] = &[
         about: tr_mark!("Article with an abstract, sections, a formula, a table and sources"),
         name: "paper",
         design: None,
+        deck: None,
         files: files!("paper-latex": "main.tex"; "references.bib"),
     },
     Template {
@@ -75,6 +119,7 @@ pub const TEMPLATES: &[Template] = &[
         about: tr_mark!("Article with an abstract, sections, a formula, a table and sources"),
         name: "paper",
         design: None,
+        deck: None,
         files: files!("paper-typst": "main.typ"; "references.bib"),
     },
     Template {
@@ -84,6 +129,7 @@ pub const TEMPLATES: &[Template] = &[
         ),
         name: "thesis",
         design: Some(|| thesis_design(Font::Modern)),
+        deck: None,
         files: files!(
             "thesis-latex": "main.tex", "chapters/introduction.tex", "chapters/background.tex",
             "chapters/method.tex", "chapters/results.tex", "chapters/conclusion.tex",
@@ -97,6 +143,7 @@ pub const TEMPLATES: &[Template] = &[
         ),
         name: "thesis",
         design: Some(|| thesis_design(Font::Libertinus)),
+        deck: None,
         files: files!(
             "thesis-typst": "main.typ", "chapters/introduction.typ", "chapters/background.typ",
             "chapters/method.typ", "chapters/results.typ", "chapters/conclusion.typ",
@@ -108,6 +155,7 @@ pub const TEMPLATES: &[Template] = &[
         about: tr_mark!("Presentation for a talk, with Beamer"),
         name: "slides",
         design: None,
+        deck: Some(talk),
         files: files!("slides-latex": "main.tex"),
     },
     Template {
@@ -115,6 +163,7 @@ pub const TEMPLATES: &[Template] = &[
         about: tr_mark!("Presentation for a talk"),
         name: "slides",
         design: None,
+        deck: Some(talk),
         files: files!("slides-typst": "main.typ"),
     },
     Template {
@@ -122,6 +171,7 @@ pub const TEMPLATES: &[Template] = &[
         about: tr_mark!("With addresses, a subject and a date, by KOMA-Script"),
         name: "letter",
         design: None,
+        deck: None,
         files: files!("letter-latex": "main.tex"),
     },
     Template {
@@ -129,6 +179,7 @@ pub const TEMPLATES: &[Template] = &[
         about: tr_mark!("With addresses, a subject and a date"),
         name: "letter",
         design: None,
+        deck: None,
         files: files!("letter-typst": "main.typ"),
     },
 ];
@@ -177,6 +228,21 @@ impl Template {
             let written = ream_creators::write(&design, language, "../packages.typ")?;
             let name = format!("{}.{}", ream_creators::page::FILE, language.ending());
             let path = folder.join("created").join(name);
+            fs::create_dir_all(path.parent().context("no folder")?)?;
+            fs::File::create_new(&path)?.write_all(written.text.as_bytes())?;
+        }
+        if let Some(deck) = self.deck {
+            let language = if main.ends_with(".tex") {
+                Language::Latex
+            } else {
+                Language::Typst
+            };
+            let mut deck = deck(language);
+            deck.author = author.to_owned();
+            let written = ream_creators::write(&deck, language, "../packages.typ")?;
+            let path = folder
+                .join(ream_creators::slides::FOLDER)
+                .join(format!("talk.{}", language.ending()));
             fs::create_dir_all(path.parent().context("no folder")?)?;
             fs::File::create_new(&path)?.write_all(written.text.as_bytes())?;
         }

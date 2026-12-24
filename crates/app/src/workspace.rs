@@ -102,6 +102,7 @@ mod plot_creator;
 mod server;
 mod session_chat;
 mod sharing;
+mod slide_creator;
 mod start;
 mod table_creator;
 mod unneeded;
@@ -176,6 +177,8 @@ gpui_kit::actions!(
         InsertPlot,
         InsertFigure,
         InsertListing,
+        InsertSlides,
+        Present,
         DesignPages,
         InsertEquation,
         Rename,
@@ -2528,6 +2531,7 @@ pub enum CreatedKind {
     Figure,
     Listing,
     Page,
+    Slides,
 }
 
 impl CreatedKind {
@@ -2539,6 +2543,7 @@ impl CreatedKind {
             Self::Figure => tr!("Edit figure…"),
             Self::Listing => tr!("Edit listing…"),
             Self::Page => tr!("Edit page design…"),
+            Self::Slides => tr!("Edit slides…"),
         }
     }
 }
@@ -3112,6 +3117,12 @@ impl Workspace {
         }))
         .on_action(after_menu(cx, |this, _: &InsertListing, window, cx| {
             this.ask_for_listing(window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &Present, window, cx| {
+            this.present(window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &InsertSlides, window, cx| {
+            this.ask_for_slides(window, cx);
         }))
         .on_action(after_menu(cx, |this, _: &DesignPages, window, cx| {
             this.ask_for_page_design(window, cx);

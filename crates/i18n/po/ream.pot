@@ -268,7 +268,7 @@ msgstr ""
 msgid "OK"
 msgstr ""
 
-#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/files.rs crates/app/src/workspace/listing_creator.rs crates/app/src/workspace/new_source.rs crates/app/src/workspace/page_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/printing.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/files.rs crates/app/src/workspace/listing_creator.rs crates/app/src/workspace/new_source.rs crates/app/src/workspace/page_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/printing.rs crates/app/src/workspace/slide_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Cancel"
 msgstr ""
 
@@ -436,7 +436,7 @@ msgstr ""
 msgid "Open Folder…"
 msgstr ""
 
-#: crates/app/src/menus.rs crates/app/src/workspace.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/listing_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/menus.rs crates/app/src/workspace.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/listing_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/slide_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Save"
 msgstr ""
 
@@ -560,7 +560,7 @@ msgstr ""
 msgid "Comment on Selection"
 msgstr ""
 
-#: crates/app/src/menus.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/listing_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/menus.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/listing_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/slide_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Insert"
 msgstr ""
 
@@ -593,6 +593,10 @@ msgid "Code or Algorithm…"
 msgstr ""
 
 #: crates/app/src/menus.rs
+msgid "Slides…"
+msgstr ""
+
+#: crates/app/src/menus.rs
 msgid "Citation…"
 msgstr ""
 
@@ -620,7 +624,7 @@ msgstr ""
 msgid "All Commands…"
 msgstr ""
 
-#: crates/app/src/menus.rs crates/app/src/workspace/outline.rs crates/app/src/workspace/panes.rs
+#: crates/app/src/menus.rs crates/app/src/workspace/outline.rs crates/app/src/workspace/panes.rs crates/app/src/workspace/slide_creator.rs
 msgid "Outline"
 msgstr ""
 
@@ -682,6 +686,10 @@ msgstr ""
 
 #: crates/app/src/menus.rs
 msgid "Show in Preview"
+msgstr ""
+
+#: crates/app/src/menus.rs
+msgid "Present Slides"
 msgstr ""
 
 #: crates/app/src/menus.rs
@@ -778,6 +786,27 @@ msgstr ""
 
 #: crates/app/src/menus.rs
 msgid "Previous Part of the Window"
+msgstr ""
+
+#: crates/app/src/player.rs
+msgid "No notes for this slide."
+msgstr ""
+
+#: crates/app/src/player.rs
+msgid "Next"
+msgstr ""
+
+#: crates/app/src/player.rs
+#, ream-format
+msgid "Slide {page} of {count}"
+msgstr ""
+
+#: crates/app/src/player.rs
+msgid "→ or Space: next · ←: back · B: black · S: switch view · R: clock from zero · Esc: stop"
+msgstr ""
+
+#: crates/app/src/player.rs
+msgid "Ream: Slides"
 msgstr ""
 
 #: crates/app/src/preview.rs
@@ -1969,11 +1998,11 @@ msgstr ""
 msgid "Add pictures, or drop them here."
 msgstr ""
 
-#: crates/app/src/workspace/figure_creator.rs
+#: crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/slide_creator.rs
 msgid "Move earlier"
 msgstr ""
 
-#: crates/app/src/workspace/figure_creator.rs
+#: crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/slide_creator.rs
 msgid "Move later"
 msgstr ""
 
@@ -2956,7 +2985,7 @@ msgstr ""
 msgid "Authors"
 msgstr ""
 
-#: crates/app/src/workspace/new_source.rs crates/app/src/workspace/page_creator.rs crates/app/src/workspace/plot_creator.rs
+#: crates/app/src/workspace/new_source.rs crates/app/src/workspace/page_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/slide_creator.rs
 msgid "Title"
 msgstr ""
 
@@ -3035,11 +3064,11 @@ msgstr ""
 msgid "The Title"
 msgstr ""
 
-#: crates/app/src/workspace/page_creator.rs
+#: crates/app/src/workspace/page_creator.rs crates/app/src/workspace/slide_creator.rs
 msgid "Subtitle"
 msgstr ""
 
-#: crates/app/src/workspace/page_creator.rs
+#: crates/app/src/workspace/page_creator.rs crates/app/src/workspace/slide_creator.rs
 msgid "Author"
 msgstr ""
 
@@ -3051,11 +3080,11 @@ msgstr ""
 msgid "Such as “Supervisor: Prof. A. Name”"
 msgstr ""
 
-#: crates/app/src/workspace/page_creator.rs
+#: crates/app/src/workspace/page_creator.rs crates/app/src/workspace/slide_creator.rs
 msgid "University, faculty or company"
 msgstr ""
 
-#: crates/app/src/workspace/page_creator.rs
+#: crates/app/src/workspace/page_creator.rs crates/app/src/workspace/slide_creator.rs
 msgid "Empty for the day it is built"
 msgstr ""
 
@@ -3107,11 +3136,11 @@ msgstr ""
 msgid "Supervisor"
 msgstr ""
 
-#: crates/app/src/workspace/page_creator.rs crates/language/src/source.rs
+#: crates/app/src/workspace/page_creator.rs crates/app/src/workspace/slide_creator.rs crates/language/src/source.rs
 msgid "Institution"
 msgstr ""
 
-#: crates/app/src/workspace/page_creator.rs
+#: crates/app/src/workspace/page_creator.rs crates/app/src/workspace/slide_creator.rs
 msgid "Date"
 msgstr ""
 
@@ -3283,7 +3312,7 @@ msgstr ""
 msgid "Line"
 msgstr ""
 
-#: crates/app/src/workspace/plot_creator.rs
+#: crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/slide_creator.rs
 msgid "Points"
 msgstr ""
 
@@ -4048,6 +4077,103 @@ msgstr ""
 msgid "They go on as the host, and everyone follows them with their copy"
 msgstr ""
 
+#: crates/app/src/workspace/slide_creator.rs
+msgid "Section"
+msgstr ""
+
+#: crates/app/src/workspace/slide_creator.rs
+msgid "Two columns"
+msgstr ""
+
+#: crates/app/src/workspace/slide_creator.rs
+msgid "Picture"
+msgstr ""
+
+#: crates/app/src/workspace/slide_creator.rs
+msgid "Key message"
+msgstr ""
+
+#: crates/app/src/workspace/slide_creator.rs
+msgid "The title of the talk"
+msgstr ""
+
+#: crates/app/src/workspace/slide_creator.rs
+msgid "The title of the slide"
+msgstr ""
+
+#: crates/app/src/workspace/slide_creator.rs
+msgid ""
+"- A point\n"
+"  - Under it\n"
+"Or plain text"
+msgstr ""
+
+#: crates/app/src/workspace/slide_creator.rs
+msgid "The right column"
+msgstr ""
+
+#: crates/app/src/workspace/slide_creator.rs
+msgid "What to say; only you see it, in the player"
+msgstr ""
+
+#: crates/app/src/workspace/slide_creator.rs
+msgid "Remove the slide"
+msgstr ""
+
+#: crates/app/src/workspace/slide_creator.rs
+msgid "Add slide"
+msgstr ""
+
+#: crates/app/src/workspace/slide_creator.rs
+msgid "Colour"
+msgstr ""
+
+#: crates/app/src/workspace/slide_creator.rs
+msgid "Choose picture…"
+msgstr ""
+
+#: crates/app/src/workspace/slide_creator.rs
+msgid "One point at a time"
+msgstr ""
+
+#: crates/app/src/workspace/slide_creator.rs crates/app/src/workspace/table_creator.rs
+msgid "Notes"
+msgstr ""
+
+#: crates/app/src/workspace/slide_creator.rs
+msgid "A line that starts with - is a point; two spaces in front put it under the one before, and 1. numbers it. *Bold* is bold, and formulas go between dollars, written as the document's language writes them."
+msgstr ""
+
+#: crates/app/src/workspace/slide_creator.rs
+#, ream-format
+msgid "The preview shows the slide with all its points, made by Typst. {insert} inserts."
+msgstr ""
+
+#: crates/app/src/workspace/slide_creator.rs
+msgid "The Title of Your Talk"
+msgstr ""
+
+#: crates/app/src/workspace/slide_creator.rs
+msgid "Slides can only go into LaTeX and Typst documents"
+msgstr ""
+
+#: crates/app/src/workspace/slide_creator.rs
+#, ream-format
+msgid "Slides go into a Beamer document, which starts with \\documentclass{beamer}. File → New from Template… has one."
+msgstr ""
+
+#: crates/app/src/workspace/slide_creator.rs
+msgid "Slides"
+msgstr ""
+
+#: crates/app/src/workspace/slide_creator.rs
+msgid "Open the slides first"
+msgstr ""
+
+#: crates/app/src/workspace/slide_creator.rs
+msgid "Build the slides first: there is nothing to show yet"
+msgstr ""
+
 #: crates/app/src/workspace/start.rs
 msgid "Ream 1.0 came out today."
 msgstr ""
@@ -4129,10 +4255,6 @@ msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
 msgid "All, or such as A1:D20"
-msgstr ""
-
-#: crates/app/src/workspace/table_creator.rs
-msgid "Notes"
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
@@ -4596,6 +4718,10 @@ msgid "Edit page design…"
 msgstr ""
 
 #: crates/app/src/workspace.rs
+msgid "Edit slides…"
+msgstr ""
+
+#: crates/app/src/workspace.rs
 msgid "Clack, clack… ding! Escape brings back this century."
 msgstr ""
 
@@ -4897,6 +5023,10 @@ msgstr ""
 
 #: crates/creators/src/plot.rs
 msgid "plot creator"
+msgstr ""
+
+#: crates/creators/src/slides.rs
+msgid "slide creator"
 msgstr ""
 
 #: crates/creators/src/table.rs

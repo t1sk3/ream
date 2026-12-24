@@ -143,6 +143,7 @@ fn menus(state: &MenuState) -> Vec<Menu> {
                 tr!("Code or Algorithm…"),
                 ws::InsertListing,
             )),
+            document(MenuItem::action(tr!("Slides…"), ws::InsertSlides)),
             line(),
             document(MenuItem::action(tr!("Citation…"), ws::InsertCitation)),
             document(MenuItem::action(tr!("New Source…"), ws::NewSource)),
@@ -201,6 +202,7 @@ fn menus(state: &MenuState) -> Vec<Menu> {
         Menu::new(tr!("Document")).items([
             preview(MenuItem::action(tr!("Build Now"), ws::BuildNow)),
             preview(MenuItem::action(tr!("Show in Preview"), ws::ShowInPreview)),
+            preview(MenuItem::action(tr!("Present Slides"), ws::Present)),
             line(),
             document(MenuItem::action(tr!("Page Design…"), ws::DesignPages)),
             line(),
