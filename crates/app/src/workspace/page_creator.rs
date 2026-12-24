@@ -591,7 +591,7 @@ impl Workspace {
     fn text_of(&self, path: &Path, cx: &App) -> String {
         self.project_texts(cx)
             .into_iter()
-            .find(|it| it.path == path)
+            .find(|it| is_same_file(&it.path, path))
             .map(|it| it.text)
             .or_else(|| fs::read_to_string(path).ok())
             .unwrap_or_default()
@@ -696,7 +696,7 @@ impl Workspace {
         let texts = self.project_texts(cx);
         let main_text = texts
             .iter()
-            .find(|it| it.path == main)
+            .find(|it| is_same_file(&it.path, main))
             .cloned()
             .context("the main file is not in the project")?;
         let path = format!("created/{}", page::FILE);
@@ -722,6 +722,16 @@ impl Workspace {
         cx.notify();
         Ok(())
     }
+}
+
+/// Whether two paths name one file, also when one of them is spelled
+/// another way, as macOS's `/private/var` and Windows's short names are.
+fn is_same_file(one: &Path, other: &Path) -> bool {
+    one == other
+        || matches!(
+            (one.canonicalize(), other.canonicalize()),
+            (Ok(one), Ok(other)) if one == other
+        )
 }
 
 /// `created/page.tex` or `.typ` in the folder of `main`.

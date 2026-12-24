@@ -4357,12 +4357,26 @@ fn page_designs_are_applied_to_the_main_file(cx: &mut TestAppContext) {
         }),
         ..PageDesign::default()
     };
+    let links = tempfile::tempdir().unwrap();
+    #[cfg(unix)]
+    let other_spelling = {
+        let link = links.path().join("project");
+        std::os::unix::fs::symlink(fixture.folder.path(), &link).unwrap();
+        link
+    };
+    #[cfg(not(unix))]
+    let other_spelling = {
+        let _ = &links;
+        fixture.folder.path().to_path_buf()
+    };
     for (name, file, title_line) in [
         ("main.tex", "created/page.tex", "\\reamtitlepage"),
         ("notes/main.typ", "notes/created/page.typ", "#title-page()"),
     ] {
         fixture.open(name, cx);
-        let main = fixture.folder.path().join(name);
+        // Spelled otherwise than the project spells it, as temporary
+        // folders are on macOS and Windows: here through a link.
+        let main = other_spelling.join(name);
         fixture
             .update(cx, |this, window, cx| {
                 this.save_page_design(&with_title, &main, false, window, cx)
