@@ -8,7 +8,7 @@ The example files are in [examples/stata-and-excel](examples/stata-and-excel); i
 
 ## How the files stay up to date
 
-Keep the files that Stata or Excel write **inside the project folder**, for example in `tables` and `figures`. Ream notices when another program writes or replaces a file there, also one that is not open in Ream, and builds the document again: a LaTeX document too, without saving. Files outside the project folder are not watched, and Typst cannot read them at all.
+Keep the files that Stata or Excel write **inside the project folder**, for example in `tables` and `figures`. Ream notices when another program writes or replaces a file there, also one that is not open in Ream, and builds the document again: a LaTeX document too, without saving. Files outside the project folder are not watched, and Typst cannot read them at all. A table or plot made from such a file gets a copy of it in the folder `data` of the project, which then no longer follows what Stata or Excel write.
 
 ## Stata, for LaTeX
 
@@ -124,7 +124,7 @@ Ream does not read `.xlsx` files. Save the sheet as CSV, and use it in one of tw
 
 ### Save it as CSV UTF-8
 
-In Excel, *File → Save As*, and choose **CSV UTF-8** as the type. Plain *CSV* on Windows writes letters such as é in an older encoding: Ream then shows them as `�`, and Typst refuses the file ("file is not valid UTF-8").
+In Excel, *File → Save As*, and choose **CSV UTF-8** as the type. Plain *CSV* on Windows writes letters such as é in an older encoding, Windows-1252. Ream reads such a file right, and the table creator says "… is not UTF-8, so Ream read it as Windows-1252. Typst can only read UTF-8." with a button *Convert to UTF-8*, which writes the file again as UTF-8. Typst refuses the file until then ("file is not valid UTF-8"), and again each time Excel saves it as plain *CSV*.
 
 ### Regional settings: semicolons and decimal commas
 
@@ -132,7 +132,7 @@ With Belgian, Dutch, German, French and many other regional settings, Excel writ
 
 - **Import**: Ream sees from the first line that the cells are separated by semicolons, and reads them so. The mark at the start of a *CSV UTF-8* file is not part of the first cell.
 - **Typst**: the linked table tells Typst about the semicolons, and the numbers are shown as they are in the file: `0,62`.
-- **LaTeX**: the numbers are shown as they are, with *Left*, *Centred* or *Right*. With *At the point*, the package `siunitx` lines them up, but prints a point, `0.62`, and stops the build with "Invalid number" at a number with a separator for thousands, such as `1.234,5`. Use *Right* for those columns, or format the cells in Excel without the separator for thousands.
+- **LaTeX**: the numbers are shown as they are, with *Left*, *Centred* or *Right*. With *At the point*, the package `siunitx` lines them up and keeps the decimal comma, `0,62`. Ream sees from the numbers of each column which sign is the decimal one: in `1.234,5` the comma, in `1,234.5` the point; the other sign, between thousands, is left out, so `1.234,5` becomes `1234,5`. A column with only `1,234` and the like is read as decimal commas.
 
 Tables that were linked to a file with semicolons before this version of Ream need one *Edit table…* and *Save*, or a change of the CSV file, before Typst reads them right.
 
@@ -142,5 +142,5 @@ Tables that were linked to a file with semicolons before this version of Ream ne
 - **LaTeX: "Undefined control sequence" at `\toprule`.** Add `\usepackage{booktabs}` to the preamble.
 - **LaTeX: "Misplaced alignment tab character &".** The file was written with `fragment`, so it has rows but no `tabular` around them. Write it again without `fragment`, and put `\input` directly in the `table` environment.
 - **Cells look like `="0.05"`.** The CSV was written by `esttab` without `plain`. Run it again with `plain`.
-- **Letters look like `�`, or Typst says "file is not valid UTF-8".** Save the sheet again as *CSV UTF-8*.
-- **"Invalid number" in LaTeX.** A column with *At the point* has a number that `siunitx` cannot read; see above.
+- **Typst says "file is not valid UTF-8".** Click *Convert to UTF-8* in *Edit table…*, or save the sheet again as *CSV UTF-8*.
+- **"Invalid number" in LaTeX.** A column with *At the point* has a number that `siunitx` cannot read, such as `1.234.567,5` with a point between each three digits and a comma: Ream reads only the last sign of each number. Use *Right* for that column.

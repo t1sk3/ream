@@ -209,6 +209,9 @@ async fn serve(
     answer: Arc<impl Fn(Request, bool) -> Reply + Send + Sync + 'static>,
 ) -> Result<()> {
     let connection = timeout(Duration::from_secs(20), incoming).await??;
+    if connection.alpn() == crate::version::ALPN {
+        return crate::version::answer(&connection).await.map(|_| ());
+    }
     // One question for each stream, as long as the other side wants.
     loop {
         let (mut send, mut recv) = connection.accept_bi().await?;

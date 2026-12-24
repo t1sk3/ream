@@ -1,6 +1,6 @@
 //! Tables from CSV files: reading, showing and writing them as code.
 
-use std::{path::Path, rc::Rc};
+use std::{borrow::Cow, fs, path::Path, rc::Rc};
 
 use anyhow::{Result, ensure};
 use gpui_kit::{
@@ -25,11 +25,39 @@ pub struct Table {
     /// Some rows have more cells than others.
     is_ragged: bool,
     is_cut: bool,
+    /// It was read as Windows-1252, as it is not UTF-8.
+    is_utf8: bool,
+}
+
+/// The text of a data file. Excel's plain "CSV" on Windows writes the
+/// older Windows-1252, not UTF-8, so that is read when UTF-8 is not; a
+/// file with the mark of UTF-16 is read as that.
+pub fn decode(bytes: &[u8]) -> (Cow<'_, str>, bool) {
+    let without_mark = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
+    match std::str::from_utf8(without_mark) {
+        Ok(text) => (Cow::Borrowed(text), true),
+        Err(_) => {
+            let (text, _, _) = encoding_rs::WINDOWS_1252.decode(bytes);
+            (text, false)
+        }
+    }
+}
+
+/// Writes a data file again as UTF-8, which Typst needs; returns whether
+/// it was not UTF-8 before.
+pub fn convert_to_utf8(path: &Path) -> anyhow::Result<bool> {
+    let bytes = fs::read(path)?;
+    let (text, is_utf8) = decode(&bytes);
+    if !is_utf8 {
+        fs::write(path, text.as_bytes())?;
+    }
+    Ok(!is_utf8)
 }
 
 impl Table {
     pub fn read(bytes: &[u8]) -> Result<Self> {
-        let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
+        let (text, is_utf8) = decode(bytes);
+        let bytes = text.as_bytes();
         let delimiter = delimiter_of(bytes);
         let mut reader = csv::ReaderBuilder::new()
             .delimiter(delimiter)
@@ -72,7 +100,13 @@ impl Table {
             delimiter,
             is_ragged,
             is_cut,
+            is_utf8,
         })
+    }
+
+    /// Whether the file was UTF-8, which Typst needs.
+    pub fn is_utf8(&self) -> bool {
+        self.is_utf8
     }
 
     /// What separates the columns.
@@ -280,6 +314,17 @@ mod tests {
             typst.contains("csv(\"x.csv\", delimiter: \";\")"),
             "{typst}"
         );
+
+        // Excel's plain "CSV" on Windows, with é in Windows-1252.
+        let older = Table::read(b"Name;Caf\xe9\nx;1,5\n").unwrap();
+        assert_eq!(older.rows[0][1], "Café");
+        assert!(!older.is_utf8() && table.is_utf8());
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("older.csv");
+        fs::write(&file, b"Caf\xe9\n").unwrap();
+        assert!(convert_to_utf8(&file).unwrap());
+        assert_eq!(fs::read_to_string(&file).unwrap(), "Café\n");
+        assert!(!convert_to_utf8(&file).unwrap());
 
         assert_eq!(Table::read(b"a\tb\n").unwrap().delimiter, b'\t');
         assert_eq!(Table::read(b"one\n").unwrap().delimiter, b',');

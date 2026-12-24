@@ -162,6 +162,36 @@ impl Table {
         rows.collect()
     }
 
+    /// The decimal sign of the numbers in a column, as the data writes it.
+    /// When a number has both signs, the last is the decimal one; a comma
+    /// alone, with no number that has only a point, is taken as decimal too.
+    fn decimal_sign(&self, column: usize) -> DecimalSign {
+        let numbers = self.rows.iter().skip(self.header_rows()).filter_map(|row| {
+            let text = row.get(column)?.trim();
+            is_number(text).then_some(text)
+        });
+        let (mut commas, mut points) = (false, false);
+        for text in numbers {
+            match (text.rfind(','), text.rfind('.')) {
+                (Some(comma), Some(point)) => {
+                    return if comma > point {
+                        DecimalSign::Comma
+                    } else {
+                        DecimalSign::PointWithCommas
+                    };
+                }
+                (Some(_), None) => commas = true,
+                (None, Some(_)) => points = true,
+                (None, None) => {}
+            }
+        }
+        match (commas, points) {
+            (true, false) => DecimalSign::Comma,
+            (true, true) => DecimalSign::PointWithCommas,
+            _ => DecimalSign::Point,
+        }
+    }
+
     fn header_rows(&self) -> usize {
         self.header_rows.min(self.rows.len())
     }
@@ -398,7 +428,17 @@ impl Table {
                 Align::Right => "r".into(),
                 Align::Decimal => {
                     add(needs, Need::package("siunitx"));
-                    "S".into()
+                    match self.decimal_sign(column) {
+                        DecimalSign::Point => "S".into(),
+                        // siunitx takes both as decimal signs, so a
+                        // separator for thousands would make two.
+                        DecimalSign::PointWithCommas => {
+                            "S[input-decimal-markers={.},input-ignore={,}]".into()
+                        }
+                        DecimalSign::Comma => "S[input-decimal-markers={,},input-ignore={.},\
+                                               output-decimal-marker={,}]"
+                            .into(),
+                    }
                 }
             },
         }
@@ -640,6 +680,15 @@ pub(crate) fn number(value: f32) -> String {
     if text == "-0" { "0" } else { text }.to_owned()
 }
 
+#[derive(Debug, PartialEq)]
+enum DecimalSign {
+    Point,
+    /// A point, and commas between thousands.
+    PointWithCommas,
+    /// A comma, perhaps with points between thousands.
+    Comma,
+}
+
 /// Whether siunitx reads it as a number.
 fn is_number(text: &str) -> bool {
     let text = text.trim();
@@ -814,6 +863,32 @@ mod tests {
             latex.text
         );
         assert!(latex.needs.contains(&Need::package("multirow")));
+    }
+
+    #[test]
+    fn decimal_columns_follow_the_sign_of_their_numbers() {
+        let mut table = Table::new(1, 1);
+        table.align = vec![Align::Decimal];
+        let sign = |cells: &[&str]| {
+            let mut table = table.clone();
+            table.rows = std::iter::once("Mean")
+                .chain(cells.iter().copied())
+                .map(|it| vec![it.to_owned()])
+                .collect();
+            table.decimal_sign(0)
+        };
+        assert_eq!(sign(&["1.5", "12"]), DecimalSign::Point);
+        assert_eq!(sign(&["0,62", "3"]), DecimalSign::Comma);
+        assert_eq!(sign(&["1.234,5", "2.5"]), DecimalSign::Comma);
+        assert_eq!(sign(&["1,234.5"]), DecimalSign::PointWithCommas);
+        assert_eq!(sign(&["1,5", "2.5"]), DecimalSign::PointWithCommas);
+        assert_eq!(sign(&["n/a"]), DecimalSign::Point);
+        table.rows = vec![vec!["Mean".into()], vec!["0,5".into()]];
+        assert!(
+            table.latex().text.contains("output-decimal-marker={,}"),
+            "{}",
+            table.latex().text
+        );
     }
 
     #[test]

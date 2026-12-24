@@ -56,6 +56,8 @@ const MAX_COLUMNS: usize = 20;
 const PREVIEW_DELAY: Duration = Duration::from_millis(250);
 /// The folder for created tables, in the folder of the main file.
 pub(super) const FOLDER: &str = "created/tables";
+/// Where data from outside the project is copied to, in the project.
+pub(super) const DATA: &str = "data";
 /// The colours that cells can have, light enough for black text.
 const FILLS: [(&str, u32); 5] = [
     (tr_mark!("Yellow"), 0xfff2b3),
@@ -97,6 +99,8 @@ pub(super) struct TableCreator {
     linked: Option<PathBuf>,
     /// What separates the cells of the linked file.
     delimiter: String,
+    /// The imported file, if it is not UTF-8, which Typst needs.
+    not_utf8: Option<PathBuf>,
     /// The code as it will be written, in the document's language.
     code: SharedString,
     /// The cell with the caret, which merging and colours are for.
@@ -156,6 +160,7 @@ impl TableCreator {
             advanced: is_advanced(table),
             linked: (!table.source.is_empty()).then(|| PathBuf::from(&table.source)),
             delimiter: table.delimiter.clone(),
+            not_utf8: None,
             code: SharedString::default(),
             current: None,
             notes,
@@ -179,6 +184,10 @@ impl TableCreator {
                 creator.delimiter = delimiter;
                 rows
             });
+        creator.not_utf8 = creator
+            .linked
+            .clone()
+            .filter(|it| fs::read(it).is_ok_and(|bytes| !crate::table::decode(&bytes).1));
         let rows = fresh.as_ref().unwrap_or(&table.rows);
         let columns = rows
             .iter()
@@ -645,6 +654,7 @@ impl TableCreator {
             this.update_in(cx, |this, window, cx| match read {
                 Ok(table) => {
                     let rows = table.cells();
+                    this.not_utf8 = (!table.is_utf8()).then(|| file.clone());
                     this.linked = None;
                     this.delimiter = delimiter_name(table.delimiter());
                     this.resize(1, 1, window, cx);
@@ -670,6 +680,23 @@ impl TableCreator {
             .ok();
         })
         .detach();
+    }
+
+    fn convert_to_utf8(&mut self, cx: &mut Context<Self>) {
+        let Some(file) = self.not_utf8.take() else {
+            return;
+        };
+        if let Err(error) = crate::table::convert_to_utf8(&file) {
+            self.problem = Some(
+                tr!(
+                    "Not converted: {error}",
+                    error = crate::problem::explain(&error)
+                )
+                .into(),
+            );
+            self.not_utf8 = Some(file);
+        }
+        cx.notify();
     }
 
     /// Follows the table with the preview, once typing pauses.
@@ -873,6 +900,22 @@ impl Render for TableCreator {
                     .clone()
                     .map(|it| div().text_sm().text_color(danger).child(it)),
             )
+            .children(self.not_utf8.as_ref().map(|file| {
+                let name = file
+                    .file_name()
+                    .map_or(String::new(), |it| it.to_string_lossy().into_owned());
+                div().flex().items_center().flex_wrap()
+                    .gap_2()
+                    .text_sm()
+                    .child(tr!(
+                        "{file} is not UTF-8, so Ream read it as Windows-1252. Typst can only read UTF-8.",
+                        file = name
+                    ))
+                    .child(button("utf8", tr!("Convert to UTF-8"), true, cx, |this, _, cx| {
+                        this.convert_to_utf8(cx)
+                    })
+                    .tooltip(tr!("Writes the file again as UTF-8, with the same letters. Excel can save it so too, as “CSV UTF-8”.")))
+            }))
     }
 }
 
@@ -1164,7 +1207,9 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<()> {
-        let table = linked_from(table, file);
+        let mut table = table.clone();
+        self.bring_in(std::iter::once(&mut table.source), DATA)?;
+        let table = linked_from(&table, file);
         self.save_created_again(&table, file, is_sure, window, cx)
     }
 
@@ -1177,7 +1222,9 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Result<()> {
         let name = name_of(table);
-        self.save_created(FOLDER, &name, table, linked_from, window, cx)
+        let mut table = table.clone();
+        self.bring_in(std::iter::once(&mut table.source), DATA)?;
+        self.save_created(FOLDER, &name, &table, linked_from, window, cx)
             .map(|_| ())
     }
 

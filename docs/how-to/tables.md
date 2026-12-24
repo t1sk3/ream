@@ -27,7 +27,7 @@ Ream writes the table to `created/tables/prices.typ` or `.tex`, named after the 
 
 A CSV file is a table as plain text, which every spreadsheet program can save. Ream can link a table to one: the table follows when the file changes.
 
-1. Copy [results.csv](examples/tables/results.csv) into your project folder, for example into a folder `data`. Keep linked files inside the project: Typst cannot read files outside it.
+1. Copy [results.csv](examples/tables/results.csv) into your project folder, for example into a folder `data`. Keep linked files inside the project: Typst cannot read files outside it. A file you choose from outside is copied into the folder `data` of the project when you save the table, and the table then follows the copy.
 2. *Insert → Table…*, then *Import CSV…*, and choose the file. The grid fills with its cells, and a button *Linked to results.csv* shows that it is linked. Linked cells cannot be typed in.
 3. Give it a caption, "Results of the three methods", and the label `tab:results`, and *Insert*.
 4. Now change the file in another program, for example open it in a text editor and change `0.84` to `0.86`, and save it. The table in Ream's preview follows.

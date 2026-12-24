@@ -155,7 +155,7 @@ impl Workspace {
                     it.offer_packages(&main, &needs, window, cx);
                 }
                 it.scan_folder(cx);
-            })
+            });
         });
         Ok(file)
     }
@@ -331,6 +331,10 @@ impl Workspace {
                 }
             }
         }
+        // No include line comes in, which would show it.
+        if let Some(copied) = self.copied.take() {
+            self.status = copied;
+        }
         Ok(())
     }
 
@@ -363,6 +367,71 @@ impl Workspace {
 }
 
 impl Workspace {
+    /// Copies the files at `paths` that lie outside the open project into
+    /// its folder `into`, as Typst reads only files inside the project, and
+    /// points the paths at the copies. A file used twice is copied once.
+    pub(super) fn bring_in<'a>(
+        &mut self,
+        paths: impl IntoIterator<Item = &'a mut String>,
+        into: &str,
+    ) -> Result<()> {
+        let Some(project) = self.folder.clone() else {
+            return Ok(());
+        };
+        let project = project.canonicalize().unwrap_or(project);
+        let mut copied: Vec<(PathBuf, PathBuf)> = Vec::new();
+        for path in paths {
+            let source = PathBuf::from(path.as_str());
+            if !source.is_absolute() || !source.is_file() {
+                continue;
+            }
+            let source = source.canonicalize().unwrap_or(source);
+            if source.starts_with(&project) {
+                continue;
+            }
+            let copy = match copied.iter().find(|(from, _)| *from == source) {
+                Some((_, copy)) => copy.clone(),
+                None => {
+                    let folder = project.join(into);
+                    fs::create_dir_all(&folder)?;
+                    let stem = source
+                        .file_stem()
+                        .map_or("file".into(), |it| it.to_string_lossy());
+                    let ending = source
+                        .extension()
+                        .map_or(String::new(), |it| it.to_string_lossy().into_owned());
+                    let copy = free_name(&folder, &stem, &ending);
+                    let copy = if ending.is_empty() {
+                        copy.with_extension("")
+                    } else {
+                        copy
+                    };
+                    fs::copy(&source, &copy)?;
+                    copied.push((source, copy.clone()));
+                    copy
+                }
+            };
+            *path = copy.to_string_lossy().into_owned();
+        }
+        if let Some((_, copy)) = copied.first() {
+            let name = |it: &Path| {
+                it.file_name()
+                    .map_or(String::new(), |it| it.to_string_lossy().into_owned())
+            };
+            let names: Vec<_> = copied.iter().map(|(_, it)| name(it)).collect();
+            // Shown once the include line is in, which clears the status.
+            self.copied = Some(
+                tr!(
+                    "Copied {files} into {folder}, as documents only read files inside the project",
+                    files = names.join(", "),
+                    folder = relative(&project, copy.parent().unwrap_or(&project))
+                )
+                .into(),
+            );
+        }
+        Ok(())
+    }
+
     /// The versions of Typst packages that the project imports, but for in
     /// `except`.
     fn typst_versions(&self, except: Option<&Path>, cx: &App) -> Vec<(String, String)> {

@@ -15,7 +15,7 @@ Formulas know `x`, `pi`, `e`, `+ - * / ^`, brackets, and `sin`, `cos`, `tan`, `a
 
 ## 2. Plot a CSV file
 
-1. Copy [measurements.csv](examples/plots/measurements.csv) into your project folder, for example into `data`. Keep data inside the project: Typst cannot read files outside it.
+1. Copy [measurements.csv](examples/plots/measurements.csv) into your project folder, for example into `data`. Keep data inside the project: Typst cannot read files outside it. A file you choose from outside is copied into the folder `data` of the project when you save the plot.
 2. In the same window, click *Add data from a file…* and choose it. Ream plots the first two columns: *Time (s)* against *Speed (m/s)*. The buttons below the series choose other columns; their names come from the first row of the file.
 3. Choose how it is drawn: *Line*, *Points*, *Line and points*, *Bars* or *Histogram*. Take *Points*, and name it "Measured".
 4. Fill in the *Title*, "Speed over time", the *x axis*, "Time (s)", and the *y axis*, "Speed (m/s)". They may contain a formula between dollar signs, as in `$v$ (m/s)`.

@@ -233,6 +233,8 @@ pub struct Workspace {
     returning: Option<server::Return>,
     title: SharedString,
     status: SharedString,
+    /// What was copied into the project while saving a creator's file.
+    copied: Option<SharedString>,
     /// What the caret is on that a creator can edit again.
     here: editable::HereCache,
     show_log: bool,
@@ -323,6 +325,7 @@ impl Workspace {
             sealed: None,
             title: "".into(),
             status: "".into(),
+            copied: None,
             here: None,
             show_log: false,
             menu_bar: AppMenuBar::new(cx),
@@ -370,7 +373,8 @@ impl Workspace {
                 cx.notify();
             }),
             cx.subscribe_in(&document, window, |this, document, _: &Changed, _, cx| {
-                this.status = "".into();
+                // The include line of a creator's file, after copying.
+                this.status = this.copied.take().unwrap_or_default();
                 this.refresh_preview_of(document, false, cx);
                 this.schedule_autosave(document, cx);
                 this.refresh_outline(cx);

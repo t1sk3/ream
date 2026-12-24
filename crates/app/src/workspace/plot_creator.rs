@@ -1034,8 +1034,10 @@ impl Workspace {
                     None => workspace.update(cx, |it, cx| it.save_plot(&plot, window, cx)),
                     Some(file) => {
                         let is_sure = creator.read(cx).overwrites_changes;
-                        let plot = with_paths_from(&plot, file);
                         workspace.update(cx, |it, cx| {
+                            let mut plot = plot;
+                            it.bring_in(data_paths(&mut plot), super::table_creator::DATA)?;
+                            let plot = with_paths_from(&plot, file);
                             it.save_created_again(&plot, file, is_sure, window, cx)
                         })
                     }
@@ -1089,9 +1091,21 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Result<()> {
         let name = name_from(&plot.label, &plot.caption, "plot");
-        self.save_created(FOLDER, &name, plot, with_paths_from, window, cx)
+        let mut plot = plot.clone();
+        self.bring_in(data_paths(&mut plot), super::table_creator::DATA)?;
+        self.save_created(FOLDER, &name, &plot, with_paths_from, window, cx)
             .map(|_| ())
     }
+}
+
+/// The paths of the data files of `plot`.
+fn data_paths(plot: &mut Plot) -> impl Iterator<Item = &mut String> {
+    plot.series
+        .iter_mut()
+        .filter_map(|series| match &mut series.data {
+            Data::File { path, .. } => Some(path),
+            _ => None,
+        })
 }
 
 /// The plot with the paths of its files relative to the folder of `file`,
