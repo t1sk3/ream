@@ -393,8 +393,14 @@ impl Listing {
                     let size = if self.numbers {
                         "\\footnotesize\\color{gray}"
                     } else {
-                        // Only the marks.
-                        "\\color{white}\\fontsize{0}{0}\\selectfont"
+                        ""
+                    };
+                    // Without numbers, the mark gets none, and the number
+                    // that listings gives after it is swallowed.
+                    let number = if self.numbers {
+                        ""
+                    } else {
+                        "{}\\csname @gobble\\endcsname"
                     };
                     if marked.is_empty() {
                         options.push(format!("numberstyle={{{size}}}"));
@@ -406,7 +412,7 @@ impl Listing {
                             ));
                         }
                         options.push(format!(
-                            "numberstyle={{{size}\\csname reamlisting@mark\\endcsname{{{name}}}}}"
+                            "numberstyle={{{size}\\csname reamlisting@mark\\endcsname{{{name}}}{number}}}"
                         ));
                     }
                 }

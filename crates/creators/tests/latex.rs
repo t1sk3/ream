@@ -823,7 +823,7 @@ fn listings_compile_in_latex() {
             fs::create_dir(folder.path().join("listings")).unwrap();
             let written = write(&listing, Language::Latex, "").unwrap();
             fs::write(folder.path().join("listings/code.tex"), &written.text).unwrap();
-            let main = "\\documentclass{article}\n\\usepackage[T1]{fontenc}\n\\begin{document}\nSee \\ref{lst:squares}.\n\\input{listings/code}\n\\end{document}\n";
+            let main = "\\documentclass{article}\n\\usepackage[T1]{fontenc}\n\\usepackage{lmodern}\n\\begin{document}\nSee \\ref{lst:squares}.\n\\input{listings/code}\n\\end{document}\n";
             let plan = imports::latex::plan(main, &written.code.needs, &|_| None);
             let main_text = imports::latex::apply(main, &plan);
             let main = folder.path().join("main.tex");
