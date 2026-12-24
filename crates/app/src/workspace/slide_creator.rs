@@ -16,8 +16,9 @@ use std::{
 use anyhow::Result;
 use gpui_kit::{
     App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, ObjectFit,
-    ParentElement as _, PathPromptOptions, Render, RenderImage, SharedString,
-    StatefulInteractiveElement as _, Styled as _, StyledImage as _, Subscription, Task, Window,
+    ParentElement as _, PathPromptOptions, PromptButton, PromptLevel, Render, RenderImage,
+    SharedString, StatefulInteractiveElement as _, Styled as _, StyledImage as _, Subscription,
+    Task, Window,
     assets::IconName,
     component::{
         ActiveTheme as _, Disableable as _, Selectable as _, Sizable as _, WindowExt as _,
@@ -39,9 +40,14 @@ use super::{
     figure_creator::PICTURE_FOLDER,
     table_creator::{ChangedByHand, creator_language, relative},
 };
-use crate::preview::to_image;
+use crate::{
+    player::{Mode, looks_like_slides, present},
+    preview::to_image,
+};
 
 const PREVIEW_DELAY: Duration = Duration::from_millis(300);
+/// A PDF file shown as slides is read whole, up to this size.
+const MAX_PDF: u64 = 300 * 1024 * 1024;
 const ACCENTS: [&str; 5] = [ACCENT, "2E7D32", "A4262C", "6A1B9A", "333333"];
 
 /// The fields of one slide.
@@ -802,22 +808,70 @@ impl Workspace {
             .map(|_| ())
     }
 
-    /// Shows the PDF of the active document as slides, from the first.
-    pub(super) fn present(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+    /// The PDF to show as slides: the preview of the active document, or a
+    /// PDF file that is open. With its notes, when Ream made the slides.
+    fn slides_to_show(&mut self, cx: &mut Context<Self>) -> Option<(Arc<Pdf>, Vec<String>)> {
+        if let Some(viewer) = self.shown_viewer() {
+            let Some(path) = viewer.read(cx).pdf_path().map(Path::to_path_buf) else {
+                self.status = tr!("Open the slides first").into();
+                cx.notify();
+                return None;
+            };
+            let opened = fs::metadata(&path)
+                .ok()
+                .filter(|it| it.len() <= MAX_PDF)
+                .and_then(|_| fs::read(&path).ok())
+                .and_then(|bytes| Pdf::open(Arc::new(bytes)).ok());
+            if opened.is_none() {
+                self.status = tr!("This PDF cannot be shown as slides").into();
+                cx.notify();
+            }
+            return opened.map(|it| (Arc::new(it), Vec::new()));
+        }
         let Some(preview) = self.active_preview(cx) else {
             self.status = tr!("Open the slides first").into();
-            return cx.notify();
+            cx.notify();
+            return None;
         };
         let Some(pdf) = preview.read(cx).document() else {
             self.status = tr!("Build the slides first: there is nothing to show yet").into();
-            return cx.notify();
+            cx.notify();
+            return None;
         };
         let main = preview.read(cx).main().to_path_buf();
         let count = pdf.page_sizes().len();
         let notes = notes_of(&self.text_of(&main, cx), &main)
             .filter(|it| it.len() == count)
             .unwrap_or_default();
-        crate::player::present(pdf, notes, cx);
+        Some((pdf, notes))
+    }
+
+    /// Shows the PDF of the active document as slides, from the first. A
+    /// document whose pages are not wider than high asks first.
+    pub(super) fn present(&mut self, mode: Mode, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((pdf, notes)) = self.slides_to_show(cx) else {
+            return;
+        };
+        let first = pdf.page_sizes().first().copied();
+        if first.is_none_or(|(width, height)| looks_like_slides(width, height)) {
+            return present(pdf, notes, mode, cx);
+        }
+        let answer = window.prompt(
+            PromptLevel::Info,
+            tr!("This document does not look like slides. Present anyway?"),
+            Some(tr!("Its pages are higher than they are wide.")),
+            &[
+                PromptButton::new(tr!("Present")),
+                PromptButton::cancel(tr!("Cancel")),
+            ],
+            cx,
+        );
+        cx.spawn(async move |_, cx| {
+            if answer.await == Ok(0) {
+                cx.update(|cx| present(pdf, notes, mode, cx));
+            }
+        })
+        .detach();
     }
 }
 

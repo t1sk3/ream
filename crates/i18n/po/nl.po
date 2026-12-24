@@ -2556,16 +2556,16 @@ msgstr "Typst Universe raadplegen…"
 #: crates/app/src/workspace/library.rs
 #, ream-format
 msgid "Removed {name}. Typst downloads it again if a document needs it."
-msgstr ""
+msgstr "{name} verwijderd. Typst downloadt het opnieuw als een document het nodig heeft."
 
 #: crates/app/src/workspace/library.rs
 msgid "No packages are downloaded."
-msgstr ""
+msgstr "Er zijn geen pakketten gedownload."
 
 #: crates/app/src/workspace/library.rs
 #, ream-format
 msgid "{count} take {size} on this computer."
-msgstr ""
+msgstr "{count} nemen {size} in op deze computer."
 
 #: crates/app/src/workspace/library.rs
 #, ream-format
@@ -2586,11 +2586,11 @@ msgstr "Importeren"
 
 #: crates/app/src/workspace/library.rs
 msgid "On this computer"
-msgstr ""
+msgstr "Op deze computer"
 
 #: crates/app/src/workspace/library.rs
 msgid "Downloaded packages, and the room they take"
-msgstr ""
+msgstr "Gedownloade pakketten, en de ruimte die ze innemen"
 
 #: crates/app/src/workspace/library.rs crates/app/src/workspace/picker.rs
 msgid "Search"
@@ -5311,8 +5311,41 @@ msgstr "Volgende"
 msgid "Slide {page} of {count}"
 msgstr "Dia {page} van {count}"
 
-msgid "→ or Space: next · ←: back · B: black · S: switch view · R: clock from zero · Esc: stop"
-msgstr "→ of spatie: verder · ←: terug · B: zwart · S: ander beeld · R: klok op nul · Esc: stoppen"
+msgid "→ or Space: next · ←: back · number and Enter: go to slide · B: black · S: swap views · D: slides to the next screen · F: full screen · R: clock from zero · Esc: stop"
+msgstr "→ of spatie: verder · ←: terug · nummer en Enter: naar die dia · B: zwart · S: beelden wisselen · D: dia's naar het volgende scherm · F: volledig scherm · R: klok op nul · Esc: stoppen"
+
+msgid "→ or Space: next · ←: back · number and Enter: go to slide · R: start again · Esc: stop"
+msgstr "→ of spatie: verder · ←: terug · nummer en Enter: naar die dia · R: opnieuw beginnen · Esc: stoppen"
+
+msgid "Rehearse Slides"
+msgstr "Dia's oefenen"
+
+msgid "Press F for full screen"
+msgstr "Druk op F voor volledig scherm"
+
+msgid "Drag this window to the projector, then press F"
+msgstr "Sleep dit venster naar de projector en druk dan op F"
+
+msgid "This slide: {time}"
+msgstr "Deze dia: {time}"
+
+msgid "Go to slide {page}"
+msgstr "Naar dia {page}"
+
+msgid "Ream: Rehearsal"
+msgstr "Ream: oefenen"
+
+msgid "This PDF cannot be shown as slides"
+msgstr "Deze pdf kan niet als dia's worden getoond"
+
+msgid "This document does not look like slides. Present anyway?"
+msgstr "Dit document lijkt niet op dia's. Toch presenteren?"
+
+msgid "Its pages are higher than they are wide."
+msgstr "De pagina's zijn hoger dan breed."
+
+msgid "Present"
+msgstr "Presenteren"
 
 msgid "Ream: Slides"
 msgstr "Ream: dia's"
