@@ -1,6 +1,6 @@
 # Ream user guide
 
-Ream is an editor for LaTeX and Typst. It shows the document beside its text, builds LaTeX without a TeX installation of its own, talks with AI agents, and lets people work on a project together, straight between their computers. This guide is for people who use it; the [README](../README.md) is for people who work on it. For things that take some setting up, such as LaTeX, working together through Dropbox, your own server or an AI agent, see the [how-to guides](how-to/README.md).
+Ream is an editor for LaTeX and Typst. It shows the document beside its text, builds LaTeX without a TeX installation of its own, talks with AI agents, and lets people work on a project together, straight between their computers. This guide is for people who use it; [building Ream](building.md) is for people who work on it. For things that take some setting up, such as LaTeX, working together through Dropbox, your own server or an AI agent, see the [how-to guides](how-to/README.md).
 
 - [Installing](#installing)
 - [First steps](#first-steps)
@@ -11,7 +11,7 @@ Ream is an editor for LaTeX and Typst. It shows the document beside its text, bu
 
 ### Linux
 
-Each build makes these packages, which run on RHEL 9, Ubuntu 22.04, Debian 12 and anything newer:
+Each release has these packages, for x86-64 and for ARM (aarch64), which run on RHEL 9, Ubuntu 22.04, Debian 12 and anything newer:
 
 | File | For | Install with |
 | --- | --- | --- |
@@ -20,7 +20,7 @@ Each build makes these packages, which run on RHEL 9, Ubuntu 22.04, Debian 12 an
 | `Ream-….AppImage` | any other | `chmod +x Ream-*.AppImage`, then start it |
 | `ream-…-linux-….tar.gz` | without administrator rights | `tar -xzf ream-*.tar.gz -C ~/.local` |
 
-The server, `ream-node`, is a package of its own as `.rpm` and `.deb`, and comes with the tarball. For Arch Linux, `packaging/arch` makes the PKGBUILD of `ream-bin` for the AUR. The scripts in `packaging/linux` make each kind from programs that are already built, so that they can also be made by hand; build the programs on RHEL 9 or a copy of it, such as AlmaLinux 9, for them to run everywhere.
+The server, `ream-node`, is a package of its own as `.rpm` and `.deb`, and comes with the tarball. For Arch Linux, the release has a `PKGBUILD`: put it in an empty folder and run `makepkg -si` there; it downloads the tarball of the same release. Ream is not on the AUR yet. The scripts in `packaging/linux` make each kind from programs that are already built, so that they can also be made by hand; build the programs on RHEL 9 or a copy of it, such as AlmaLinux 9, for them to run everywhere.
 
 ### macOS and Windows
 
@@ -30,7 +30,9 @@ On Windows, run `Ream-…-setup.exe`. It installs for your account without admin
 
 ### Updates
 
-Ream installed with `dnf`, `apt` or from the AUR is updated with the rest of the system. Otherwise Ream asks GitHub at each start whether a newer version is out and says so in the status bar; "Updates" in the settings turns that off.
+The AppImage, the tarball, macOS and Windows: Ream asks GitHub at each start whether a newer version is out and says so in the status bar; "Updates" in the settings turns that off. Download the new version from the [releases](https://github.com/t1sk3/ream/releases) and install it as before; Ream does not replace itself yet.
+
+Installed from the `.rpm`, the `.deb` or the `PKGBUILD`, Ream leaves updates to the system's package manager and does not ask GitHub. There is no package repository for Ream yet, though, so the package manager does not hear of new versions either: look at the [releases](https://github.com/t1sk3/ream/releases) now and then, or choose *Watch → Custom → Releases* on GitHub, and install the new package the same way.
 
 ## First steps
 
@@ -63,7 +65,7 @@ Settings are under *File → Settings…*, or Ctrl+, (*Ream → Settings…* on 
 | Alt+Up, Alt+Down | Move the line |
 | Ctrl+Shift+Alt+Up, Ctrl+Shift+Alt+Down | Duplicate the line (Shift+Alt on macOS and Windows) |
 | Ctrl+], Ctrl+[ | Indent, outdent |
-| Ctrl+G, Ctrl+Shift+G | Go to a line, go to a heading |
+| Ctrl+G, Ctrl+Shift+G | Go to a line (Ctrl+G on macOS too), go to a heading |
 | F2 | Rename the label or source at the caret in the whole project |
 | F7 | Go to the next mistake in spelling or grammar |
 | Shift+Alt+F | Format the document |
@@ -79,6 +81,7 @@ Settings are under *File → Settings…*, or Ctrl+, (*Ream → Settings…* on 
 | Ctrl+E | Export the preview as PDF |
 | Ctrl+P | Print the document |
 | Ctrl+Alt+G | Show what changed, and commit it with Git |
+| Ctrl+Alt+M | Comment on the selected text |
 | Ctrl+N | New file |
 | Ctrl+Shift+S | Save as |
 | Ctrl+Shift+B | Build now |
@@ -100,6 +103,8 @@ The menu bar holds all commands. Settings are in its View and File menus, such a
 Everything works without a mouse: F6 goes around the parts of the window, Tab to the next thing in it, and Enter or Space presses it. Screen readers get names for all of it, but none has been tried with Ream yet.
 
 "Citation from Zotero…" in the Insert menu needs a running Zotero with "Allow other applications on this computer to communicate with Zotero" turned on, in its settings under Advanced. The source is copied into the project's bibliography, so others do not need Zotero.
+
+"Import Sources from BibTeX…" in the Insert menu copies the entries of one or more `.bib` files into the project's bibliography, and says how many were there already.
 
 "New Source…" in the Insert menu adds a source that is not in the bibliography yet. Paste a DOI, an ISBN or an arXiv number, or a link to one, and press Enter or "Fill in": Ream asks doi.org, Open Library or arXiv, and fills in the form. Only that number goes out. Or choose the kind of source, an article, a book, a chapter, a conference paper, a thesis, a report, a web page or a preprint, and fill in its form by hand: each kind asks for what it needs. Authors are written "Last, First", separated by semicolons. The key is made from the first author, the year and the first word of the title, such as `lecun2015deep`, unless you type one. Below, the entry is shown as it will be written. "Add and cite" (Ctrl+Enter) adds it to the bibliography and cites it at the caret, and "Add" only adds it. It goes into the BibTeX file that the document names, or into a new `references.bib`; for a Typst document whose bibliography is a YAML file, it is written in that format, which Typst reads too. If the project has the source already, with the same DOI, or the same title, year and authors, Ream says so and cites that one instead of adding it twice.
 

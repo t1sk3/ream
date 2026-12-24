@@ -24,7 +24,9 @@ Ream is for students who write a paper or a thesis and cannot pay for services s
 
 > **Ream is a beta.** 0.8.0 is its first public version, and few people have used it yet. Keep backups of your work, for example with Git or a copy elsewhere. Working together live and sealed projects (through a shared folder or a server) are new; the protocol of sealed projects has not been reviewed by anyone independent. See [docs/security.md](docs/security.md).
 
-[Features](#what-it-does) · [Make things without code](#make-it-without-writing-the-code) · [Install](#install) · [How Ream is made](#how-ream-is-made) · [Build it yourself](#build-and-run)
+**Learning Ream?** The [how-to guides](docs/how-to/README.md) take you through it step by step, and the [user guide](docs/guide.md) describes every part.
+
+[Features](#what-it-does) · [Make things without code](#make-it-without-writing-the-code) · [Install](#install) · [How Ream is made](#how-ream-is-made) · [Build it yourself](#build-it-yourself)
 
 ## What it does
 
@@ -53,12 +55,12 @@ Tables, diagrams, plots and figures have their own editors. Ream writes the LaTe
 |---|---|
 | **Fedora, RHEL 9 and up** | `.rpm` |
 | **Ubuntu 22.04, Debian 12 and up** | `.deb` |
-| **Arch Linux** | AUR `PKGBUILD` |
+| **Arch Linux** | `PKGBUILD` (not on the AUR yet) |
 | **Other Linux** | AppImage or `.tar.gz` |
 | **macOS** (Intel and Apple chips) | `.dmg` |
 | **Windows** | installer `.exe` or `.zip` |
 
-Everything is on the [latest release](https://github.com/t1sk3/ream/releases/latest). The [user guide](docs/guide.md) shows how to install and use Ream, and the [how-to guides](docs/how-to/README.md) help step by step with LaTeX, moving from Overleaf, working together, your own server, AI agents and Git.
+Everything is on the [latest release](https://github.com/t1sk3/ream/releases/latest), for x86-64 and, on Linux, for ARM too. The [user guide](docs/guide.md) shows how to install and use Ream, and the [how-to guides](docs/how-to/README.md) help step by step with LaTeX, moving from Overleaf, working together, your own server, AI agents and Git.
 
 The programs are not signed with a paid certificate, so macOS and Windows warn before opening them the first time. The guide shows how to open them anyway.
 
@@ -66,59 +68,13 @@ The programs are not signed with a paid certificate, so macOS and Windows warn b
 
 Ream exists because its author wanted, and needed, an editor like this. Anyone is free to use it.
 
-It is written with [Claude Code](https://claude.com/claude-code), Anthropic's AI for programming. The author decides what Ream should be and do, and tries it on their own computers. Every feature comes with tests, which run on Linux, macOS and Windows, and the larger features are also tried by hand in real windows.
+It is written with [Claude Code](https://claude.com/claude-code), Anthropic's AI for programming. The author decides what Ream should be and do, and tries it on their own computers. Every feature comes with tests, which run on Linux, macOS and Windows. Many features have also been tried by hand in real windows, but not all of them yet.
 
 That still means: please report what does not work, under *Help → Report a Problem…* in Ream, or as an [issue](https://github.com/t1sk3/ream/issues).
 
-## Build and run
+## Build it yourself
 
-Install Rust with [rustup](https://rustup.rs). It fetches the version pinned in `rust-toolchain.toml` by itself. On Linux, also install these libraries:
-
-```sh
-# Fedora, RHEL
-sudo dnf install gcc fontconfig-devel libxcb-devel libxkbcommon-devel libxkbcommon-x11-devel wayland-devel
-# Ubuntu, Debian
-sudo apt install build-essential libfontconfig-dev libwayland-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev
-# Arch
-sudo pacman -S base-devel fontconfig libxcb libxkbcommon libxkbcommon-x11 wayland
-```
-
-Then:
-
-```sh
-cargo run                                                       # the start page
-cargo run -- crates/typeset/tests/fixtures/sample.typ           # opens a file
-cargo run -- path/to/project                                    # opens a folder
-cargo test --workspace
-scripts/check-ignoring-case.sh                                  # sharing, on a disk like those of macOS and Windows
-cargo test --workspace --test latex -- --ignored                 # needs latexmk
-cargo test --workspace --test download -- --ignored              # downloads 120 MB
-cargo test -p ream-collab --test session -- --ignored           # needs internet
-cargo test -p ream downloaded_agents -- --ignored              # downloads real agents and says hello
-```
-
-The first build compiles several hundred crates and takes a while. In RustRover, open the folder and use the shared run configurations: Ream, Ream (Typst sample), Tests and Clippy.
-
-Opening a `.tex` file builds it. Ream chooses between pdfLaTeX, XeLaTeX and LuaLaTeX by itself; `% !TEX program = lualatex` at the top of the main file decides it. It does not run `latexmkrc` files and turns shell escape off, because both can run programs; from a `latexmkrc` it only reads which of the three to use. If a document needs either, as minted needs shell escape, allow it in *Settings → Running programs*, apart for your own projects and for shared ones. The status bar then says so after each build. LuaLaTeX lets a document read and write any of your files, and Tectonic lets it write them, so shared projects do not build with either unless you allow that there too; your own projects do, and a project you downloaded counts as your own. [docs/security.md](docs/security.md) has the details.
-
-## Builds
-
-Every push to GitHub that changes more than documents runs the tests and builds Ream and `ream-node` for Linux (x86-64, from RHEL 9, Ubuntu 22.04 and Debian 12 on), macOS (Intel and Apple chips) and Windows (x86-64). The programs and the Linux packages are under "Artifacts" on the page of the run, for 14 days. The Linux packages are installed on clean Fedora, Rocky Linux 9, Ubuntu 22.04, Debian 12 and Arch Linux systems first, to see that they start. They are not signed, so macOS and Windows warn before opening them.
-
-## Code layout
-
-| Crate | Contents |
-| --- | --- |
-| `crates/app` | The window, editor and preview. The only crate that knows about the interface toolkit, GPUI. |
-| `crates/project` | Files on disk and the `TextEdit` type that every change is expressed in. |
-| `crates/typeset` | Typst compiler, LaTeX builds through latexmk or Tectonic, and PDF rendering. |
-| `crates/language` | Language server client for completion and hover. |
-| `crates/agents` | Client for AI agents that speak the Agent Client Protocol. |
-| `crates/toolchain` | Finds, downloads and removes the programs Ream uses. |
-| `crates/collab` | Mergeable documents (Loro) and peer-to-peer sync (iroh). |
-| `crates/node` | `ream-node`, the server that keeps projects available. |
-| `crates/creators` | Visual editors that write Typst or LaTeX, such as tables: their models, the code in both languages, and the packages they need, kept in one place. |
-| `crates/i18n` | Translations of the interface: the `tr!` macros and the `.po` files. |
+[docs/building.md](docs/building.md) shows how to build and test Ream, how CI builds it, and where the code is.
 
 ## Translating
 
