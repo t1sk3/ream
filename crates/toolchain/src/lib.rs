@@ -10,6 +10,7 @@ pub mod fonts;
 pub mod git;
 pub mod languagetool;
 pub mod lookup;
+pub mod self_update;
 mod texlive;
 pub mod updates;
 mod versions;

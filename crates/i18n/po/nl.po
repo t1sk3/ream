@@ -5409,3 +5409,18 @@ msgstr "{folder} is er niet meer"
 
 msgid "{file} is not there"
 msgstr "{file} bestaat niet"
+
+msgid "Update and Restart"
+msgstr "Bijwerken en herstarten"
+
+msgid "Downloads it, checks that it was signed by Ream, and puts it in place"
+msgstr "Downloadt het, controleert of Ream het ondertekend heeft, en zet het op zijn plaats"
+
+msgid "Restart Now"
+msgstr "Nu herstarten"
+
+msgid "The new version starts when Ream quits"
+msgstr "De nieuwe versie start wanneer Ream stopt"
+
+msgid "Not updated: {error}"
+msgstr "Niet bijgewerkt: {error}"

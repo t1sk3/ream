@@ -58,6 +58,10 @@ The server, or a folder that a sync service such as Nextcloud, Syncthing or Drop
 
 **What storage and others can still learn or do.** It sees how many copies write (the writer numbers), when, how much, how many files there are, and how large they are, roughly. It can delete or hold back changes and contents, which the others then do not get; it cannot change them unnoticed. Replaying old changes does nothing, because merging the same change again changes nothing. Everyone with the key can write and can pretend to be another writer: there is no signature per person. Old keys stay on the computers of those in the project, so that older changes can still be opened.
 
+## Updates
+
+Ream updates itself only with files that are signed with its own key: a [minisign](https://jedisct1.github.io/minisign/) key of Ed25519, whose public half is part of Ream (`PUBLIC_KEY` in `crates/toolchain/src/self_update.rs`) and whose secret half is a secret of the repository, used only by the job that drafts a release. Each file of a release has a `.minisig` beside it, whose trusted comment names the file, version included, so that an older or another file cannot pass for the one asked for. Ream downloads only from the releases of `t1sk3/ream` on GitHub, checks the size and the signature before anything is written in place, and leaves everything as it was when either does not match. This takes the place of the paid certificates of macOS and Windows, which Ream does not have: those systems still warn about an unknown publisher the first time, and the signature only protects updates. Whoever gets the secret key, or the GitHub account that runs the releases, can sign a version that every Ream installs when asked; Ream never updates without being asked.
+
 ## For anyone who wants to look closer
 
 None of this has had an independent review yet, and the sealed-project protocol is the part that most needs one.
@@ -66,3 +70,4 @@ None of this has had an independent review yet, and the sealed-project protocol 
 - Paths: files arrive with names from others. `is_safe_path` in `project.rs`, used for live sessions and sealed projects alike, checks that they stay inside the project and are not hidden or device names; whether that holds on Windows and macOS file systems that ignore case is one of the things to check.
 - Merging: `random_changes_end_the_same` in `vault/tests.rs` and the tests in `project.rs` run random series of changes between several copies.
 - The server, `crates/node`: which requests need which secret, and what an attacker with only the server's address can do.
+- Updates: `self_update.rs` in `crates/toolchain`, how a file is checked and put in place.
