@@ -82,6 +82,10 @@ pub struct Table {
     /// LaTeX, Ream writes the cells again when it changes.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub source: String,
+    /// What separates the cells in [`Self::source`], if not a comma, such
+    /// as the semicolon of spreadsheets with a decimal comma.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub delimiter: String,
 }
 
 fn one() -> usize {
@@ -117,6 +121,7 @@ impl Table {
             notes: String::new(),
             long: false,
             source: String::new(),
+            delimiter: String::new(),
         }
     }
 
@@ -357,7 +362,12 @@ impl Table {
         };
         let text = if is_linked {
             let source = self.source.replace('\\', "\\\\").replace('"', "\\\"");
-            format!("#let data = csv(\"{source}\")\n{text}")
+            let delimiter = match self.delimiter.as_str() {
+                "" | "," => String::new(),
+                "\t" => ", delimiter: \"\\t\"".to_owned(),
+                other => format!(", delimiter: \"{}\"", other.replace('"', "\\\"")),
+            };
+            format!("#let data = csv(\"{source}\"{delimiter})\n{text}")
         } else {
             text
         };

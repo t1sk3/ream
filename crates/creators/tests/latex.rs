@@ -181,6 +181,64 @@ fn linked_tables_read_their_file_in_typst() {
     assert!(output.pdf.is_some(), "{:?}", output.problems);
 }
 
+/// Spreadsheets in many languages, such as Dutch or German, separate cells
+/// with semicolons, as the decimal point is a comma.
+#[test]
+fn linked_tables_with_semicolons_read_their_cells_in_typst() {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path().canonicalize().unwrap();
+    fs::create_dir_all(root.join("created/tables")).unwrap();
+    fs::write(root.join("data.csv"), "Name;Score\nOurs;0,93\nTheirs;1,5\n").unwrap();
+    let mut table = Table::new(1, 2);
+    table.source = "../../data.csv".into();
+    table.delimiter = ";".into();
+    let written = write(&table, Language::Typst, "../packages.typ").unwrap();
+    assert!(
+        written.text.contains("delimiter: \";\""),
+        "{}",
+        written.text
+    );
+    fs::write(root.join("created/tables/linked.typ"), &written.text).unwrap();
+    let main = root.join("main.typ");
+    fs::write(&main, "#include \"created/tables/linked.typ\"\n").unwrap();
+    let output = Compiler::new(&root, &main).unwrap().compile(&[]);
+    let pdf = output.pdf.expect("compiles");
+    let text = ream_typeset::pdf::Document::open(std::sync::Arc::new(pdf))
+        .unwrap()
+        .text(0)
+        .unwrap();
+    assert!(text.contains("0,93") && text.contains("Theirs"), "{text}");
+    assert!(!text.contains(';'), "cells were not split: {text}");
+}
+
+/// The example of the guide to Stata and Excel: saved by Excel as "CSV
+/// UTF-8" with a decimal comma, so with semicolons and a byte order mark.
+#[test]
+fn linked_tables_read_a_csv_file_from_excel_in_typst() {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path().canonicalize().unwrap();
+    fs::create_dir_all(root.join("created/tables")).unwrap();
+    let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../docs/how-to/examples/stata-and-excel/data/survey-semicolons.csv");
+    fs::copy(example, root.join("survey.csv")).unwrap();
+    let mut table = Table::new(1, 3);
+    table.source = "../../survey.csv".into();
+    table.delimiter = ";".into();
+    table.align = vec![Align::Left, Align::Right, Align::Decimal];
+    let written = write(&table, Language::Typst, "../packages.typ").unwrap();
+    fs::write(root.join("created/tables/survey.typ"), &written.text).unwrap();
+    let main = root.join("main.typ");
+    fs::write(&main, "#include \"created/tables/survey.typ\"\n").unwrap();
+    let output = Compiler::new(&root, &main).unwrap().compile(&[]);
+    let pdf = output.pdf.expect("compiles");
+    let text = ream_typeset::pdf::Document::open(std::sync::Arc::new(pdf))
+        .unwrap()
+        .text(0)
+        .unwrap();
+    assert!(text.contains("Region") && text.contains("0,62"), "{text}");
+    assert!(!text.contains(';'), "{text}");
+}
+
 #[test]
 #[ignore = "needs LaTeX"]
 fn tables_compile_in_latex() {

@@ -2902,6 +2902,91 @@ fn changes_by_other_programs_are_built(cx: &mut TestAppContext) {
     assert_eq!(problems(cx), 0);
 }
 
+/// Programs such as Stata and Excel save by writing a new file and putting
+/// it in the place of the old one. A part that is included, a CSV file that
+/// is read and a PDF graph are all built again, also when none is open.
+#[gpui_kit::test]
+fn files_that_other_programs_replace_are_built(cx: &mut TestAppContext) {
+    use notify::event::{CreateKind, EventKind, ModifyKind, RenameMode};
+
+    let graph = |words: &str| {
+        let folder = tempfile::tempdir().unwrap();
+        let main = folder.path().join("graph.typ");
+        fs::write(
+            &main,
+            format!("#set page(width: 4cm, height: 3cm)\n{words}"),
+        )
+        .unwrap();
+        let output = ream_typeset::typst::Compiler::new(folder.path(), &main)
+            .unwrap()
+            .compile(&[]);
+        output.pdf.unwrap()
+    };
+    let main = "#include \"tables/results.typ\"\n\
+                #table(columns: 2, ..csv(\"data.csv\").flatten())\n\
+                #image(\"figures/plot.pdf\", width: 3cm)\n";
+    let fixture = Fixture::new(
+        &[
+            ("main.typ", main),
+            ("tables/results.typ", "Part one"),
+            ("data.csv", "Name,Value\nfirst,1\n"),
+        ],
+        cx,
+    );
+    let folder = fixture.folder.path().canonicalize().unwrap();
+    fs::create_dir(folder.join("figures")).unwrap();
+    fs::write(folder.join("figures/plot.pdf"), graph("one")).unwrap();
+    fixture.open("main.typ", cx);
+    fixture.finish_build(cx);
+    let shown = |cx: &mut TestAppContext| {
+        fixture.update(cx, |this, _, cx| {
+            let preview = this.active_preview(cx).unwrap();
+            let preview = preview.read(cx);
+            let text = (preview.pdf.clone())
+                .and_then(|it| ream_typeset::pdf::Document::open(it).ok())
+                .and_then(|it| it.text(0))
+                .unwrap_or_default();
+            (text, preview.problems.len())
+        })
+    };
+    let (text, problems) = shown(cx);
+    assert!(
+        text.contains("Part one") && text.contains("first"),
+        "{text}"
+    );
+    assert_eq!(problems, 0);
+
+    // Written beside it, then renamed over it, as the watcher reports it.
+    let replace = |name: &str, bytes: &[u8], cx: &mut TestAppContext| {
+        let target = folder.join(name);
+        let temporary = target.with_extension("tmp");
+        fs::write(&temporary, bytes).unwrap();
+        fs::rename(&temporary, &target).unwrap();
+        let mut changes = watch::Changes::default();
+        let created =
+            notify::Event::new(EventKind::Create(CreateKind::File)).add_path(temporary.clone());
+        let renamed = notify::Event::new(EventKind::Modify(ModifyKind::Name(RenameMode::Both)))
+            .add_path(temporary)
+            .add_path(target);
+        changes.add(&created, &folder);
+        changes.add(&renamed, &folder);
+        fixture.update(cx, |this, window, cx| {
+            this.take_outside_changes(changes, window, cx)
+        });
+        fixture.finish_build(cx);
+    };
+
+    replace("tables/results.typ", b"Part two", cx);
+    assert!(shown(cx).0.contains("Part two"));
+    replace("data.csv", b"Name,Value\nsecond,2\n", cx);
+    assert!(shown(cx).0.contains("second"));
+    // A broken graph shows that the build read it; a good one again, too.
+    replace("figures/plot.pdf", b"not a PDF", cx);
+    assert_eq!(shown(cx).1, 1);
+    replace("figures/plot.pdf", &graph("two"), cx);
+    assert_eq!(shown(cx).1, 0);
+}
+
 #[gpui_kit::test]
 fn programs_are_allowed_by_the_settings_for_own_projects(cx: &mut TestAppContext) {
     let fixture = Fixture::new(&[("main.tex", "\\documentclass{article}")], cx);
@@ -3399,6 +3484,50 @@ fn linked_tables_follow_their_data(cx: &mut TestAppContext) {
     });
     assert_eq!(fixture.disk("created/tables/results.tex"), by_hand);
     assert!(status.contains("results.tex"), "{status}");
+}
+
+/// A spreadsheet with a decimal comma separates its cells with semicolons;
+/// Typst reads the file itself, so the table has to say so.
+#[gpui_kit::test]
+fn linked_tables_keep_the_separator_of_their_file(cx: &mut TestAppContext) {
+    use ream_creators::{Language, table::Table};
+
+    let fixture = Fixture::new(
+        &[
+            ("main.typ", ""),
+            ("survey.csv", "Region;Share\nFlanders;0,52\n"),
+        ],
+        cx,
+    );
+    fixture.open("main.typ", cx);
+    let data = fixture.folder.path().join("survey.csv");
+    let mut table = Table::new(0, 0);
+    table.source = data.to_string_lossy().into_owned();
+
+    // Opened in the creator, the table learns it from the file.
+    let opened = fixture.update(cx, |_, window, cx| {
+        let creator = cx
+            .new(|cx| super::table_creator::TableCreator::new(&table, Language::Typst, window, cx));
+        creator.read(cx).table(cx)
+    });
+    assert_eq!(opened.delimiter, ";");
+    assert_eq!(opened.rows[1], ["Flanders", "0,52"]);
+
+    // Saved without it, as by an older Ream, it is written when the data
+    // changes.
+    table.rows = vec![vec!["Region".into(), "Share".into()]];
+    fixture
+        .update(cx, |this, window, cx| this.save_table(&table, window, cx))
+        .unwrap();
+    fs::write(&data, "Region;Share\nFlanders;0,52\nWallonia;0,48\n").unwrap();
+    fixture.update(cx, |this, _, cx| {
+        this.follow_linked_tables(std::slice::from_ref(&data), cx)
+    });
+    let text = fixture.disk("created/tables/table.typ");
+    assert!(
+        text.contains("csv(\"../../survey.csv\", delimiter: \";\")"),
+        "{text}"
+    );
 }
 
 #[gpui_kit::test]

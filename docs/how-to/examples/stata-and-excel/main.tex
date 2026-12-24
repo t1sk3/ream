@@ -1,0 +1,24 @@
+\documentclass[a4paper]{article}
+\usepackage[margin=2cm]{geometry}
+\usepackage{booktabs}
+\usepackage{graphicx}
+
+\begin{document}
+
+Table~\ref{tab:wages} shows the two models, and figure~\ref{fig:wages} the data.
+
+\begin{table}[ht]
+  \centering
+  \caption{Log hourly wage and education}
+  \label{tab:wages}
+  \input{tables/results.tex}
+\end{table}
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=0.6\linewidth]{figures/plot.pdf}
+  \caption{Education and wages}
+  \label{fig:wages}
+\end{figure}
+
+\end{document}
