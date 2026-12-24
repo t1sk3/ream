@@ -12,12 +12,13 @@ New to Ream, Typst or LaTeX? **[Your first document](first-document.md)**: from 
 - [Sources, spelling and grammar](sources-and-language.md): a source from its DOI, citing, Zotero, sources added twice, spelling, and grammar in any language with LanguageTool
 - [Moving a project from Overleaf](from-overleaf.md)
 
-## Tables, diagrams, plots and figures, without code
+## Tables, diagrams, plots, figures and code, without code
 
 - [Tables](tables.md): typed, linked to a CSV file, and with merged cells, numbers at the point and notes
 - [Diagrams](diagrams.md): a flowchart with the mouse and the keyboard, and changing it later
 - [Plots and equations](plots-and-equations.md): a formula and a CSV file in one plot; an equation with a matrix and steps lined up at =
 - [Figures](figures.md): pictures side by side with their own captions, cropping, and arrows and text on a picture
+- [Code and algorithms](code-and-algorithms.md): code with line numbers and marked lines, and algorithms in steps
 - [Tables and graphs from Stata and Excel](stata-and-excel.md): `esttab`, `graph export`, sheets of Excel and LibreOffice, and CSV files that stay up to date, in LaTeX and Typst; semicolons and decimal commas
 
 ## LaTeX

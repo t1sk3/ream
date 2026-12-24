@@ -209,7 +209,9 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        use ream_creators::{diagram::Diagram, figure::Figure, plot::Plot, table::Table};
+        use ream_creators::{
+            diagram::Diagram, figure::Figure, listing::Listing, plot::Plot, table::Table,
+        };
 
         let text = document.read(cx).text(cx);
         let mut problems = Vec::new();
@@ -251,6 +253,19 @@ impl Workspace {
                         &name,
                         &figure,
                         super::figure_creator::with_paths_from,
+                        cx,
+                    );
+                    made?.1
+                } else if opened.kind == Listing::KIND {
+                    let listing = opened.model::<Listing>()?;
+                    let name = name_from(&listing.label, &listing.caption, "listing");
+                    let made = self.write_created(
+                        path,
+                        path,
+                        super::listing_creator::FOLDER,
+                        &name,
+                        &listing,
+                        |it, _| it.clone(),
                         cx,
                     );
                     made?.1

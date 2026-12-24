@@ -1358,6 +1358,11 @@ impl Workspace {
             self.open_figure_creator(&figure, language, file, window, cx);
             return Ok(());
         }
+        if opened.kind == <ream_creators::listing::Listing as ream_creators::Creator>::KIND {
+            let listing = opened.model::<ream_creators::listing::Listing>()?;
+            self.open_listing_creator(&listing, language, file, window, cx);
+            return Ok(());
+        }
         if opened.kind == <Diagram as ream_creators::Creator>::KIND {
             let diagram = opened.model::<Diagram>()?;
             self.open_diagram_creator(&diagram, language, file, window, cx);

@@ -9,6 +9,7 @@ use ream_creators::{
     diagram::{Arrow, Dash, Diagram, Edge, Node, Shape, Start},
     figure::{self, Crop, Figure, Panel},
     imports,
+    listing::{Kind as ListingKind, Listing},
     plot::{Data, Kind, LineStyle, Look, Mark, Plot, Range, Series},
     table::{Align, Fill, Lines, Span, Table},
     write,
@@ -721,6 +722,125 @@ fn figures_compile_in_latex() {
                 output.pdf.is_some() && errors.is_empty(),
                 "{errors:?}\n{main_text}\n{text}"
             );
+        }
+    }
+}
+
+/// Code with marks, accents and signs, code that LaTeX cannot colour,
+/// and algorithms with formulas, marks and their own first number.
+fn listings() -> Vec<Listing> {
+    let python = Listing {
+        text: "def squares(n):\n    # café, schön\n    return [i * i for i in range(n)]\n\nprint(squares(4))\n".into(),
+        marked: "2-3".into(),
+        caption: format!("Squares {SIGNS}"),
+        label: "lst:squares".into(),
+        ..Listing::default()
+    };
+    let rust = Listing {
+        language: "rust".into(),
+        text: "fn main() {\n\tprintln!(\"{}\", 1 + 1); // \\end{lstlisting}\n}".into(),
+        numbers: false,
+        marked: "2".into(),
+        ..Listing::default()
+    };
+    let plain = Listing {
+        language: String::new(),
+        text: SIGNS.into(),
+        first: 10,
+        ..Listing::default()
+    };
+    let algorithm = Listing {
+        kind: ListingKind::Algorithm,
+        text: "m = $-infinity$\nfor each $x$ in $A$ do\n  if $x > m$ then\n    m = x\n  end if\nend for\nreturn m\n".into(),
+        marked: "4".into(),
+        caption: "Find the largest".into(),
+        label: "alg:largest".into(),
+        ..Listing::default()
+    };
+    let steps = Listing {
+        kind: ListingKind::Algorithm,
+        text: format!("repeat\n\tread {SIGNS}\nuntil done"),
+        numbers: false,
+        first: 3,
+        ..Listing::default()
+    };
+    vec![python, rust, plain, algorithm, steps]
+}
+
+/// Keeps the PDF to look at, if `REAM_KEEP_PDF` names a folder.
+fn keep(pdf: &[u8], name: &str) {
+    if let Some(folder) = env::var_os("REAM_KEEP_PDF") {
+        fs::write(std::path::Path::new(&folder).join(name), pdf).unwrap();
+    }
+}
+
+#[test]
+fn listings_compile_in_typst() {
+    for (index, listing) in listings().into_iter().enumerate() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path().canonicalize().unwrap();
+        fs::create_dir_all(root.join("created/listings")).unwrap();
+        let mut listing = listing;
+        if listing.kind == ListingKind::Algorithm {
+            // Typst writes formulas its own way.
+            listing.text = listing.text.replace("-infinity", "-oo");
+        }
+        let written = write(&listing, Language::Typst, "../packages.typ").unwrap();
+        assert!(written.code.lost.is_empty(), "{:?}", written.code.lost);
+        fs::write(root.join("created/listings/code.typ"), &written.text).unwrap();
+        let main = root.join("main.typ");
+        let reference = if listing.label.is_empty() {
+            String::new()
+        } else {
+            format!("See @{}.\n", listing.label)
+        };
+        fs::write(
+            &main,
+            format!("{reference}#include \"created/listings/code.typ\"\n"),
+        )
+        .unwrap();
+        let output = Compiler::new(&root, &main).unwrap().compile(&[]);
+        let pdf = output
+            .pdf
+            .unwrap_or_else(|| panic!("{:?}\n{}", output.problems, written.text));
+        keep(&pdf, &format!("listing-{index}.pdf"));
+    }
+}
+
+#[test]
+#[ignore = "needs LaTeX"]
+fn listings_compile_in_latex() {
+    let tectonic = env::var_os("REAM_TECTONIC").map(|path| Engine::Tectonic {
+        program: path.into(),
+        biber: None,
+    });
+    for engine in [Engine::Latexmk(None)].into_iter().chain(tectonic) {
+        for (index, mut listing) in listings().into_iter().enumerate() {
+            if listing.kind == ListingKind::Algorithm {
+                listing.text = listing.text.replace("-infinity", "-\\infty");
+            }
+            let folder = tempfile::tempdir().unwrap();
+            fs::create_dir(folder.path().join("listings")).unwrap();
+            let written = write(&listing, Language::Latex, "").unwrap();
+            fs::write(folder.path().join("listings/code.tex"), &written.text).unwrap();
+            let main = "\\documentclass{article}\n\\usepackage[T1]{fontenc}\n\\begin{document}\nSee \\ref{lst:squares}.\n\\input{listings/code}\n\\end{document}\n";
+            let plan = imports::latex::plan(main, &written.code.needs, &|_| None);
+            let main_text = imports::latex::apply(main, &plan);
+            let main = folder.path().join("main.tex");
+            fs::write(&main, &main_text).unwrap();
+            let output = own_builder(folder.path(), &main)
+                .build(&engine, &Cancel::default())
+                .unwrap()
+                .unwrap();
+            let errors: Vec<_> = output.problems.iter().filter(|it| it.is_error).collect();
+            assert!(
+                output.pdf.is_some() && errors.is_empty(),
+                "{errors:?}\n{main_text}\n{}",
+                written.text
+            );
+            if let Some(pdf) = &output.pdf {
+                keep(pdf, &format!("listing-{index}.tex.pdf"));
+            }
         }
     }
 }

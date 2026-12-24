@@ -96,6 +96,7 @@ pub use diagram_creator::{
 };
 pub use editable::Editable;
 pub use equation_creator::{KEY_CONTEXT as EQUATION_CONTEXT, NextPlace};
+mod listing_creator;
 mod plot_creator;
 mod server;
 mod session_chat;
@@ -174,6 +175,7 @@ gpui_kit::actions!(
         InsertDiagram,
         InsertPlot,
         InsertFigure,
+        InsertListing,
         InsertEquation,
         Rename,
         NextMistake,
@@ -2496,6 +2498,7 @@ pub enum CreatedKind {
     Diagram,
     Plot,
     Figure,
+    Listing,
 }
 
 impl CreatedKind {
@@ -2505,6 +2508,7 @@ impl CreatedKind {
             Self::Diagram => tr!("Edit diagram…"),
             Self::Plot => tr!("Edit plot…"),
             Self::Figure => tr!("Edit figure…"),
+            Self::Listing => tr!("Edit listing…"),
         }
     }
 }
@@ -3075,6 +3079,9 @@ impl Workspace {
         }))
         .on_action(after_menu(cx, |this, _: &InsertPlot, window, cx| {
             this.ask_for_plot(window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &InsertListing, window, cx| {
+            this.ask_for_listing(window, cx);
         }))
         .on_action(after_menu(cx, |this, _: &InsertEquation, window, cx| {
             this.ask_for_equation(window, cx);

@@ -268,7 +268,7 @@ msgstr ""
 msgid "OK"
 msgstr ""
 
-#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/files.rs crates/app/src/workspace/new_source.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/printing.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/files.rs crates/app/src/workspace/listing_creator.rs crates/app/src/workspace/new_source.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/printing.rs crates/app/src/workspace/table_creator.rs
 msgid "Cancel"
 msgstr ""
 
@@ -436,7 +436,7 @@ msgstr ""
 msgid "Open Folder…"
 msgstr ""
 
-#: crates/app/src/menus.rs crates/app/src/workspace.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/menus.rs crates/app/src/workspace.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/listing_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Save"
 msgstr ""
 
@@ -560,7 +560,7 @@ msgstr ""
 msgid "Comment on Selection"
 msgstr ""
 
-#: crates/app/src/menus.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/menus.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/listing_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Insert"
 msgstr ""
 
@@ -586,6 +586,10 @@ msgstr ""
 
 #: crates/app/src/menus.rs
 msgid "Figure…"
+msgstr ""
+
+#: crates/app/src/menus.rs
+msgid "Code or Algorithm…"
 msgstr ""
 
 #: crates/app/src/menus.rs
@@ -1702,11 +1706,11 @@ msgstr ""
 msgid "Start from:"
 msgstr ""
 
-#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/listing_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Caption"
 msgstr ""
 
-#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/listing_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Label"
 msgstr ""
 
@@ -2673,6 +2677,71 @@ msgstr ""
 
 #: crates/app/src/workspace/library.rs
 msgid "Add font files…"
+msgstr ""
+
+#: crates/app/src/workspace/listing_creator.rs
+msgid "Paste or type the code, or the steps of the algorithm"
+msgstr ""
+
+#: crates/app/src/workspace/listing_creator.rs
+msgid "Such as 3-5, 8"
+msgstr ""
+
+#: crates/app/src/workspace/listing_creator.rs
+msgid "Such as “Reading the data”"
+msgstr ""
+
+#: crates/app/src/workspace/listing_creator.rs
+msgid "Such as lst:read"
+msgstr ""
+
+#: crates/app/src/workspace/listing_creator.rs
+msgid "Code"
+msgstr ""
+
+#: crates/app/src/workspace/listing_creator.rs
+msgid "Algorithm"
+msgstr ""
+
+#: crates/app/src/workspace/listing_creator.rs
+msgid "Plain text"
+msgstr ""
+
+#: crates/app/src/workspace/listing_creator.rs
+msgid "Line numbers"
+msgstr ""
+
+#: crates/app/src/workspace/listing_creator.rs
+msgid "First line"
+msgstr ""
+
+#: crates/app/src/workspace/listing_creator.rs
+msgid "Marked lines"
+msgstr ""
+
+#: crates/app/src/workspace/listing_creator.rs
+msgid "The code is shown as it is, coloured by its language."
+msgstr ""
+
+#: crates/app/src/workspace/listing_creator.rs
+msgid "One step on each line. Spaces or tabs in front indent a step; if, then, else, for, each, do, while, repeat, until and return are bold. Formulas go between dollars, written as the document's language writes them."
+msgstr ""
+
+#: crates/app/src/workspace/listing_creator.rs
+#, ream-format
+msgid "Marked lines get a yellow background, by the numbers shown. {insert} inserts."
+msgstr ""
+
+#: crates/app/src/workspace/listing_creator.rs
+msgid "Code and algorithms can only go into LaTeX and Typst documents"
+msgstr ""
+
+#: crates/app/src/workspace/listing_creator.rs
+msgid "Type or paste something first"
+msgstr ""
+
+#: crates/app/src/workspace/listing_creator.rs
+msgid "Code or Algorithm"
 msgstr ""
 
 #: crates/app/src/workspace/mailbox.rs crates/app/src/workspace/sharing.rs
@@ -4361,6 +4430,10 @@ msgid "Edit figure…"
 msgstr ""
 
 #: crates/app/src/workspace.rs
+msgid "Edit listing…"
+msgstr ""
+
+#: crates/app/src/workspace.rs
 msgid "Clack, clack… ding! Escape brings back this century."
 msgstr ""
 
@@ -4481,7 +4554,7 @@ msgstr ""
 msgid "The server gave no answer"
 msgstr ""
 
-#: crates/creators/src/diagram.rs crates/creators/src/figure.rs crates/creators/src/plot.rs crates/creators/src/table.rs
+#: crates/creators/src/diagram.rs crates/creators/src/figure.rs crates/creators/src/listing.rs crates/creators/src/plot.rs crates/creators/src/table.rs
 #, ream-format
 msgid "Typst cannot use {label} as a label: only letters, digits and the signs - _ : . are allowed"
 msgstr ""
@@ -4635,6 +4708,25 @@ msgstr ""
 
 #: crates/creators/src/imports/typst.rs
 msgid "The packages of the files that Ream's creators make. Ream keeps this file up to date."
+msgstr ""
+
+#: crates/creators/src/listing.rs
+#, ream-format
+msgid "LaTeX's package listings does not know {language}, so its code is not coloured there"
+msgstr ""
+
+#: crates/creators/src/listing.rs
+#, ream-format
+msgid "pdfLaTeX's listings cannot show {letters} in code; XeLaTeX and LuaLaTeX may"
+msgstr ""
+
+#: crates/creators/src/listing.rs
+#, ream-format
+msgid "LaTeX ends a listing at \\end{lstlisting}, so it is written with a space: \\end {lstlisting}"
+msgstr ""
+
+#: crates/creators/src/listing.rs
+msgid "listing creator"
 msgstr ""
 
 #: crates/creators/src/plot.rs
