@@ -697,6 +697,10 @@ msgid "Present Slides"
 msgstr ""
 
 #: crates/app/src/menus.rs
+msgid "Rehearse Slides"
+msgstr ""
+
+#: crates/app/src/menus.rs
 msgid "Page Design…"
 msgstr ""
 
@@ -801,7 +805,23 @@ msgid "Previous Part of the Window"
 msgstr ""
 
 #: crates/app/src/player.rs
+msgid "Press F for full screen"
+msgstr ""
+
+#: crates/app/src/player.rs
+msgid "Drag this window to the projector, then press F"
+msgstr ""
+
+#: crates/app/src/player.rs
 msgid "No notes for this slide."
+msgstr ""
+
+#: crates/app/src/player.rs
+msgid "→ or Space: next · ←: back · number and Enter: go to slide · R: start again · Esc: stop"
+msgstr ""
+
+#: crates/app/src/player.rs
+msgid "→ or Space: next · ←: back · number and Enter: go to slide · B: black · S: swap views · D: slides to the next screen · F: full screen · R: clock from zero · Esc: stop"
 msgstr ""
 
 #: crates/app/src/player.rs
@@ -810,15 +830,25 @@ msgstr ""
 
 #: crates/app/src/player.rs
 #, ream-format
+msgid "This slide: {time}"
+msgstr ""
+
+#: crates/app/src/player.rs
+#, ream-format
 msgid "Slide {page} of {count}"
 msgstr ""
 
 #: crates/app/src/player.rs
-msgid "→ or Space: next · ←: back · B: black · S: switch view · R: clock from zero · Esc: stop"
+#, ream-format
+msgid "Go to slide {page}"
 msgstr ""
 
 #: crates/app/src/player.rs
 msgid "Ream: Slides"
+msgstr ""
+
+#: crates/app/src/player.rs
+msgid "Ream: Rehearsal"
 msgstr ""
 
 #: crates/app/src/preview.rs
@@ -4213,7 +4243,23 @@ msgid "Open the slides first"
 msgstr ""
 
 #: crates/app/src/workspace/slide_creator.rs
+msgid "This PDF cannot be shown as slides"
+msgstr ""
+
+#: crates/app/src/workspace/slide_creator.rs
 msgid "Build the slides first: there is nothing to show yet"
+msgstr ""
+
+#: crates/app/src/workspace/slide_creator.rs
+msgid "This document does not look like slides. Present anyway?"
+msgstr ""
+
+#: crates/app/src/workspace/slide_creator.rs
+msgid "Its pages are higher than they are wide."
+msgstr ""
+
+#: crates/app/src/workspace/slide_creator.rs
+msgid "Present"
 msgstr ""
 
 #: crates/app/src/workspace/start.rs
