@@ -1038,6 +1038,22 @@ fn deck(formula: &str) -> Deck {
     }
 }
 
+/// A talk of twenty slides, as the plan for slides asks.
+fn long_deck(formula: &str) -> Deck {
+    let mut deck = deck(formula);
+    while deck.slides.len() < 20 {
+        let number = deck.slides.len();
+        let mut slide = Slide::new(
+            Layout::Points,
+            &format!("Point {number}"),
+            "- One\n- Two\n  - Under two",
+        );
+        slide.steps = number % 2 == 0;
+        deck.slides.insert(deck.slides.len() - 1, slide);
+    }
+    deck
+}
+
 /// The folder of a talk: the picture, and the slides in created/slides.
 fn talk(root: &std::path::Path, deck: &Deck, language: Language) {
     let pictures = root.join("created/slides/pictures");
@@ -1059,7 +1075,7 @@ fn talk(root: &std::path::Path, deck: &Deck, language: Language) {
 fn slides_compile_in_typst() {
     let folder = tempfile::tempdir().unwrap();
     let root = folder.path().canonicalize().unwrap();
-    let deck = deck("$x^2$");
+    let deck = long_deck("$x^2$");
     talk(&root, &deck, Language::Typst);
     let main = root.join("main.typ");
     fs::write(&main, "#include \"created/slides/talk.typ\"\n").unwrap();
@@ -1084,7 +1100,7 @@ fn slides_compile_in_latex() {
     for engine in [Engine::Latexmk(None)].into_iter().chain(tectonic) {
         let folder = tempfile::tempdir().unwrap();
         let root = folder.path().canonicalize().unwrap();
-        let deck = deck("$x^2$");
+        let deck = long_deck("$x^2$");
         talk(&root, &deck, Language::Latex);
         let main = root.join("main.tex");
         fs::write(
