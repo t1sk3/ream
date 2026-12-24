@@ -1048,7 +1048,7 @@ fn long_deck(formula: &str) -> Deck {
             &format!("Point {number}"),
             "- One\n- Two\n  - Under two",
         );
-        slide.steps = number % 2 == 0;
+        slide.steps = number.is_multiple_of(2);
         deck.slides.insert(deck.slides.len() - 1, slide);
     }
     deck
@@ -1112,11 +1112,12 @@ fn slides_compile_in_latex() {
             .build(&engine, &Cancel::default())
             .unwrap()
             .unwrap();
+        let log = tail(&output);
         let errors: Vec<_> = output.problems.iter().filter(|it| it.is_error).collect();
         let written = fs::read_to_string(root.join("created/slides/talk.tex")).unwrap();
         assert!(
             output.pdf.is_some() && errors.is_empty(),
-            "{errors:?}\n{written}"
+            "{errors:?}\n{log}\n{written}"
         );
         let pdf = output.pdf.unwrap();
         keep(&pdf, "slides.tex.pdf");
