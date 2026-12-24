@@ -50,6 +50,7 @@ use crate::{
     languages::language_of,
     logo::{Mood, logo, turning_logo},
     menus::{MenuState, set_menus},
+    player::Mode,
     preview::{OpenSource, Preview, can_compile},
     settings::{
         Appearance, NewDocuments, Settings, apply_appearance, set_appearance, toggle_appearance,
@@ -183,6 +184,7 @@ gpui_kit::actions!(
         InsertListing,
         InsertSlides,
         Present,
+        Rehearse,
         DesignPages,
         InsertEquation,
         Rename,
@@ -2333,6 +2335,10 @@ impl Workspace {
         let state = MenuState {
             has_document: self.active_document().is_some(),
             has_preview: preview.is_some(),
+            has_pdf: preview.is_some_and(|it| it.document().is_some())
+                || self
+                    .shown_viewer()
+                    .is_some_and(|it| it.read(cx).pdf_path().is_some()),
             has_log: preview.is_some_and(|it| it.log.is_some()),
             has_folder: self.folder.is_some(),
             shows_chat: self.chat_is_shown,
@@ -3281,7 +3287,10 @@ impl Workspace {
             this.ask_for_listing(window, cx);
         }))
         .on_action(after_menu(cx, |this, _: &Present, window, cx| {
-            this.present(window, cx);
+            this.present(Mode::Talk, window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &Rehearse, window, cx| {
+            this.present(Mode::Rehearsal, window, cx);
         }))
         .on_action(after_menu(cx, |this, _: &InsertSlides, window, cx| {
             this.ask_for_slides(window, cx);
