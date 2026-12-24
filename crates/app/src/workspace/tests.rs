@@ -517,7 +517,7 @@ fn untitled_files_are_separate(cx: &mut TestAppContext) {
             .map(|it| it.document.read(cx).title())
             .collect();
         assert_eq!(titles, ["Untitled", "Untitled 2"]);
-        assert_eq!(it.previews.len(), 2);
+        assert_eq!(it.previews.mains().count(), 2);
         let preview = it.active_preview(cx).unwrap();
         let problem = preview.read(cx).problems[0].message.clone();
         assert!(problem.contains("two"), "{problem}");
@@ -1647,7 +1647,7 @@ fn the_outline_spans_the_whole_document(cx: &mut TestAppContext) {
     assert_eq!(titles(cx), ["Alone"]);
     let mains = |cx: &mut TestAppContext| -> Vec<String> {
         fixture.workspace.read_with(cx, |this, _| {
-            let names = this.previews.keys().filter_map(|it| it.file_name());
+            let names = this.previews.mains().filter_map(|it| it.file_name());
             let mut names: Vec<_> = names.map(|it| it.display().to_string()).collect();
             names.sort();
             names

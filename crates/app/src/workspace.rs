@@ -1,6 +1,5 @@
 use std::{
     collections::HashMap,
-    mem,
     path::{Path, PathBuf},
     rc::Rc,
     sync::Arc,
@@ -72,11 +71,13 @@ mod insert_code;
 mod insert_files;
 mod library;
 mod mailbox;
+mod main_files;
 mod new_project;
 mod outline;
 mod panes;
 mod picker;
 mod preferences;
+mod previews;
 mod printing;
 mod recent;
 mod rename;
@@ -196,11 +197,6 @@ struct OpenDocument {
     _subscriptions: [Subscription; 5],
 }
 
-struct OpenPreview {
-    preview: Entity<Preview>,
-    _subscriptions: [Subscription; 2],
-}
-
 /// The window: a project folder, open documents and the preview.
 pub struct Workspace {
     folder: Option<PathBuf>,
@@ -213,21 +209,14 @@ pub struct Workspace {
     versions: Versions,
     files: Entity<TreeState>,
     outline: Entity<Outline>,
-    /// Of LaTeX files that others include.
-    main_files: HashMap<PathBuf, PathBuf>,
-    /// Documents may have another preview since the last look.
-    main_files_changed: bool,
+    /// Of files that others include.
+    main_files: main_files::MainFiles,
     documents: Vec<OpenDocument>,
     active: usize,
     viewers: Viewers,
     /// Downloads of fonts by name, and why they failed.
     fonts: FontDownloads,
-    /// By main file. Several documents may share one.
-    previews: HashMap<PathBuf, OpenPreview>,
-    /// Of a document that is not open here, for an agent.
-    agent_preview: Option<Entity<Preview>>,
-    /// Where agents get copies of the PDF, until Ream closes.
-    agent_files: Option<tempfile::TempDir>,
+    previews: previews::Previews,
     /// By language and the folder they look after. `None` if not available.
     servers: HashMap<(&'static str, PathBuf), Option<Arc<Server>>>,
     /// Kept while hidden, so that an agent can go on working.
@@ -317,15 +306,12 @@ impl Workspace {
             versions: Versions::default(),
             files: cx.new(|cx| TreeState::new(cx)),
             outline: Outline::new(cx),
-            main_files: HashMap::new(),
-            main_files_changed: false,
+            main_files: main_files::MainFiles::default(),
             documents: Vec::new(),
             active: 0,
             viewers: Viewers::default(),
             fonts: FontDownloads::default(),
-            previews: HashMap::new(),
-            agent_preview: None,
-            agent_files: None,
+            previews: previews::Previews::default(),
             servers: HashMap::new(),
             chats: None,
             chat_is_shown: false,
@@ -482,8 +468,7 @@ impl Workspace {
         if !self.read_versions() {
             return;
         }
-        let previews = self.previews.values().map(|it| &it.preview);
-        for preview in previews.chain(&self.agent_preview) {
+        for preview in self.previews.all() {
             let versions = &self.versions;
             preview.update(cx, |it, _| it.use_versions(versions));
         }
@@ -1006,7 +991,6 @@ impl Workspace {
         self.load_comments(cx);
         // Typst files may now refer to the whole folder.
         self.previews.clear();
-        self.agent_preview = None;
         // Language servers look after one folder each.
         self.servers.clear();
         // So do agents.
@@ -1038,9 +1022,7 @@ impl Workspace {
             let work = async move { (scan(&folder), structure::main_files(&folder)) };
             let (entries, main_files) = cx.background_spawn(work).await;
             this.update(cx, |this, cx| {
-                if this.main_files != main_files {
-                    this.main_files = main_files;
-                    this.main_files_changed = true;
+                if this.main_files.update(main_files) {
                     cx.notify();
                 }
                 this.files.update(cx, |files, cx| {
@@ -1100,7 +1082,7 @@ impl Workspace {
             "typst" => true,
             _ => false,
         };
-        if is_part && let Some(main) = self.main_files.get(path) {
+        if is_part && let Some(main) = self.main_files.of(path) {
             return Some(main.clone());
         }
         can_compile(path).then(|| path.to_path_buf())
@@ -1151,7 +1133,7 @@ impl Workspace {
         let Some(main) = self.main_file_of(document.read(cx), cx) else {
             return;
         };
-        if self.previews.contains_key(&main) {
+        if self.previews.get(&main).is_some() {
             return;
         }
         let preview = match Preview::new(self.folder.as_deref(), &main, &self.versions) {
@@ -1184,13 +1166,7 @@ impl Workspace {
                 },
             ),
         ];
-        self.previews.insert(
-            main,
-            OpenPreview {
-                preview,
-                _subscriptions: subscriptions,
-            },
-        );
+        self.previews.insert(main, preview, subscriptions);
         self.refresh_preview_of(document, true, cx);
     }
 
@@ -1303,7 +1279,7 @@ impl Workspace {
 
     fn preview_of(&self, document: &Entity<Document>, cx: &App) -> Option<Entity<Preview>> {
         let main = self.main_file_of(document.read(cx), cx)?;
-        Some(self.previews.get(&main)?.preview.clone())
+        self.previews.get(&main).cloned()
     }
 
     fn active_preview(&self, cx: &App) -> Option<Entity<Preview>> {
@@ -1324,7 +1300,7 @@ impl Workspace {
             .iter()
             .filter_map(|it| self.main_file_of(it.document.read(cx), cx))
             .collect();
-        self.previews.retain(|main, _| used.contains(main));
+        self.previews.keep_only(&used);
     }
 
     fn mark_problems(&self, preview: &Entity<Preview>, cx: &mut Context<Self>) {
@@ -2579,7 +2555,7 @@ impl Render for Workspace {
             self.title = title;
         }
         self.update_menus(window, cx);
-        if mem::take(&mut self.main_files_changed) && !self.documents.is_empty() {
+        if self.main_files.take_changed() && !self.documents.is_empty() {
             // Not while drawing.
             cx.defer_in(window, |this, window, cx| this.use_main_files(window, cx));
         }
@@ -2588,95 +2564,95 @@ impl Render for Workspace {
             self.render_problems(preview, cx)
                 .map(IntoElement::into_any_element)
         });
-        let editor = self
-            .active_document()
-            .map(|document| document.read(cx).editor.clone());
         let log = preview.as_ref().and_then(|it| it.read(cx).log.clone());
-        let log_button = log.is_some().then(|| {
-            Button::new("show-log")
-                .ghost()
-                .xsmall()
-                .selected(self.show_log)
-                .label(tr!("Log"))
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.show_log = !this.show_log;
-                    cx.notify();
-                }))
-        });
         let log = log
             .filter(|_| self.show_log)
             .map(|log| self.render_log(log, cx));
-        let status = if let (true, Some(count)) = (self.status.is_empty(), self.restored) {
-            tr!(
-                "Ream closed unexpectedly. Restored unsaved changes: {count}",
-                count = count
+        let panes = self.render_panes(preview.clone(), cx);
+        let theme = cx.theme();
+        let root = div()
+            .key_context("Workspace")
+            .track_focus(&self.focus)
+            .capture_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                if this.is_start_page() && this.start.key(&event.keystroke.key) {
+                    cx.notify();
+                }
+            }))
+            .on_drop(cx.listener(|this, files: &ExternalPaths, window, cx| {
+                this.open_dropped(files, window, cx);
+            }))
+            // A click beside the text does not stop the user from typing.
+            .on_any_mouse_down(|_, window, _| window.prevent_default())
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(theme.background)
+            .text_color(theme.foreground);
+        self.on_actions(root, cx)
+            .children(self.render_title_bar(window, cx))
+            .child(self.panes.wrap(Pane::Tabs, self.render_tabs(cx)))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .child(self.render_side_panels(panes)),
             )
-            .into()
-        } else if self.status.is_empty() {
-            preview
-                .as_ref()
-                .map_or_else(Default::default, |it| it.read(cx).status.clone())
-        } else {
-            self.status.clone()
-        };
-        let viewer = self.shown_viewer().cloned();
-        let mood = self.mood(cx);
-        let zoom = preview.as_ref().map(|it| render_zoom(it, cx));
-        let files = self.folder.clone().map(|folder| {
-            let target = folder.clone();
-            div()
-                .id("files")
-                .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                    let keys = &event.keystroke;
-                    if keys.key != "enter" || keys.modifiers.modified() {
-                        return;
-                    }
-                    let files = this.files.read(cx);
-                    let chosen = files.selected_entry();
-                    let file = chosen.filter(|it| !it.is_folder()).map(path_of);
-                    cx.stop_propagation();
-                    if let Some(path) = file {
-                        this.follow(None, window, cx);
-                        this.open_path(&path, window, cx);
-                    } else {
-                        // The tree folds and unfolds with this.
-                        window.dispatch_action(Box::new(Confirm { secondary: false }), cx);
-                    }
-                }))
-                .drag_over::<ExternalPaths>(|style, _, _, cx| style.bg(cx.theme().muted))
-                .on_drop(cx.listener(move |this, files: &ExternalPaths, _, cx| {
-                    cx.stop_propagation();
-                    this.copy_files(files, target.clone(), cx);
-                }))
-                // To the top of the project.
-                .drag_over::<DraggedFile>(|style, _, _, cx| style.bg(cx.theme().muted))
-                .on_drop(cx.listener(move |this, file: &DraggedFile, window, cx| {
-                    cx.stop_propagation();
-                    if let Some(folder) = this.folder.clone() {
-                        this.move_into_folder(&file.0, &folder, window, cx);
-                    }
-                }))
-                .size_full()
-                .flex()
-                .flex_col()
-                .child(self.render_folder_title(&folder, cx))
-                .child(div().flex_1().min_h_0().child(self.render_files(cx)))
-        });
-        let has_outline = !self.documents.is_empty() && !cx.global::<Settings>().hide_outline;
-        let part = |pane, content: AnyElement| self.panes.wrap(pane, content).size_full();
-        let outline = self.panes.wrap(Pane::Outline, self.outline.clone());
-        let outline = outline.size_full();
-        let files = files.map(|files| {
-            let files = self.panes.wrap(Pane::Files, files).size_full();
-            if !has_outline {
-                return files.into_any_element();
-            }
-            v_resizable("files-and-outline")
-                .child(resizable_panel().child(files))
-                .child(resizable_panel().child(outline))
-                .into_any_element()
-        });
-        let empty = div()
+            .children(problems.map(|it| self.panes.wrap(Pane::Problems, it)))
+            .children(self.render_comment_popup(cx))
+            .children(log)
+            .child(self.render_status_bar(preview.as_ref(), cx))
+    }
+}
+
+/// The parts of the window.
+impl Workspace {
+    /// The file tree of the open folder, which takes files dropped on it.
+    fn render_files_pane(&self, folder: PathBuf, cx: &mut Context<Self>) -> AnyElement {
+        let target = folder.clone();
+        div()
+            .id("files")
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                let keys = &event.keystroke;
+                if keys.key != "enter" || keys.modifiers.modified() {
+                    return;
+                }
+                let files = this.files.read(cx);
+                let chosen = files.selected_entry();
+                let file = chosen.filter(|it| !it.is_folder()).map(path_of);
+                cx.stop_propagation();
+                if let Some(path) = file {
+                    this.follow(None, window, cx);
+                    this.open_path(&path, window, cx);
+                } else {
+                    // The tree folds and unfolds with this.
+                    window.dispatch_action(Box::new(Confirm { secondary: false }), cx);
+                }
+            }))
+            .drag_over::<ExternalPaths>(|style, _, _, cx| style.bg(cx.theme().muted))
+            .on_drop(cx.listener(move |this, files: &ExternalPaths, _, cx| {
+                cx.stop_propagation();
+                this.copy_files(files, target.clone(), cx);
+            }))
+            // To the top of the project.
+            .drag_over::<DraggedFile>(|style, _, _, cx| style.bg(cx.theme().muted))
+            .on_drop(cx.listener(move |this, file: &DraggedFile, window, cx| {
+                cx.stop_propagation();
+                if let Some(folder) = this.folder.clone() {
+                    this.move_into_folder(&file.0, &folder, window, cx);
+                }
+            }))
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(self.render_folder_title(&folder, cx))
+            .child(div().flex_1().min_h_0().child(self.render_files(cx)))
+            .into_any_element()
+    }
+
+    /// What the text pane shows without a document: the start page, or a
+    /// hint.
+    fn render_empty(&self, cx: &mut Context<Self>) -> AnyElement {
+        div()
             .size_full()
             .flex()
             .items_center()
@@ -2743,10 +2719,38 @@ impl Render for Workspace {
                     page.child(logo(Mood::Calm, px(72.), cx))
                         .child(tr!("Open a file to start writing."))
                 }
-            });
+            })
+            .into_any_element()
+    }
+
+    /// The files and the outline, the text, and the preview.
+    fn render_panes(&self, preview: Option<Entity<Preview>>, cx: &mut Context<Self>) -> AnyElement {
+        let editor = self
+            .active_document()
+            .map(|document| document.read(cx).editor.clone());
+        let viewer = self.shown_viewer().cloned();
+        let files = self
+            .folder
+            .clone()
+            .map(|folder| self.render_files_pane(folder, cx));
+        let has_outline = !self.documents.is_empty() && !cx.global::<Settings>().hide_outline;
+        let part = |pane, content: AnyElement| self.panes.wrap(pane, content).size_full();
+        let outline = self.panes.wrap(Pane::Outline, self.outline.clone());
+        let outline = outline.size_full();
+        let files = files.map(|files| {
+            let files = self.panes.wrap(Pane::Files, files).size_full();
+            if !has_outline {
+                return files.into_any_element();
+            }
+            v_resizable("files-and-outline")
+                .child(resizable_panel().child(files))
+                .child(resizable_panel().child(outline))
+                .into_any_element()
+        });
+        let empty = self.render_empty(cx);
         // Nested, so that the files keep their width when a preview comes or
         // goes.
-        let panes = h_resizable(if files.is_some() {
+        h_resizable(if files.is_some() {
             "files-and-text"
         } else {
             "only-text"
@@ -2794,323 +2798,339 @@ impl Render for Workspace {
                     )
                 }),
             ),
-        );
+        )
+        .into_any_element()
+    }
+
+    /// The panels beside the panes: comments, Git and the two chats.
+    fn render_side_panels(&self, panes: AnyElement) -> AnyElement {
+        let part = |pane, content: AnyElement| self.panes.wrap(pane, content).size_full();
         let chat = self.chats.clone().filter(|_| self.chat_is_shown);
         let session_chat = self.shown_talk();
         let comments = self.comments.panel.clone();
         let git = self.git.clone();
-        let theme = cx.theme();
-        let border = theme.border;
-        div()
-            .key_context("Workspace")
-            .track_focus(&self.focus)
-            .capture_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
-                if this.is_start_page() && this.start.key(&event.keystroke.key) {
-                    cx.notify();
-                }
-            }))
-            .on_drop(cx.listener(|this, files: &ExternalPaths, window, cx| {
-                this.open_dropped(files, window, cx);
-            }))
-            // A click beside the text does not stop the user from typing.
-            .on_any_mouse_down(|_, window, _| window.prevent_default())
-            .size_full()
-            .flex()
-            .flex_col()
-            .bg(theme.background)
-            .text_color(theme.foreground)
-            .on_action(cx.listener(|this, _: &Save, window, cx| {
-                if let Some(document) = this.active_document().cloned() {
-                    this.save(document, window, cx).detach();
-                }
-            }))
-            .on_action(cx.listener(|this, _: &OpenFile, window, cx| {
-                this.ask_for_path(false, window, cx);
-            }))
-            .on_action(cx.listener(|this, _: &OpenFolder, window, cx| {
-                this.ask_for_path(true, window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &NextPart, window, cx| {
-                this.go_to_pane(false, window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &PreviousPart, window, cx| {
-                this.go_to_pane(true, window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &ShowCommands, window, cx| {
-                this.pick_command(window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &ShowSettings, window, cx| {
-                this.open_preferences(window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &ToggleGit, window, cx| {
-                this.toggle_git(window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &ExportPng, window, cx| {
-                this.export_pictures(pictures::Format::Png, window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &ExportSvg, window, cx| {
-                this.export_pictures(pictures::Format::Svg, window, cx);
-            }))
-            .on_action(cx.listener(|this, _: &ExportPdf, window, cx| {
-                this.export_pdf(window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &Print, window, cx| {
-                this.print(window, cx);
-            }))
-            .on_action(cx.listener(|this, _: &ShowInPreview, _, cx| this.show_in_preview(cx)))
-            .on_action(after_menu(cx, |this, _: &SaveAndClose, window, cx| {
-                this.save_and_close(window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &CloseTab, window, cx| {
-                if !this.close_shown_viewer(window, cx) {
-                    this.close_tab(this.active, window, cx);
-                }
-            }))
-            .on_action(after_menu(cx, |this, _: &Quit, window, cx| {
-                if this.may_close(window, cx) {
-                    window.remove_window();
-                }
-            }))
-            .on_action(cx.listener(|this, _: &ZoomIn, _, cx| this.zoom_preview(ZOOM_STEP, cx)))
-            .on_action(cx.listener(|this, _: &ZoomOut, _, cx| {
-                this.zoom_preview(1. / ZOOM_STEP, cx);
-            }))
-            .on_action(cx.listener(|this, _: &FitPreview, _, cx| {
-                if let Some(viewer) = this.shown_viewer() {
-                    viewer.update(cx, |viewer, cx| viewer.fit(cx));
-                } else if let Some(preview) = this.active_preview(cx) {
-                    preview.update(cx, |preview, cx| preview.fit(cx));
-                }
-            }))
-            .on_action(after_menu(cx, |this, _: &NewFromTemplate, window, cx| {
-                this.pick_template(window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &NewDocument, window, cx| {
-                this.new_document(window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &NewTypstDocument, window, cx| {
-                this.new_document_in(NewDocuments::Typst, window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &NewLatexDocument, window, cx| {
-                this.new_document_in(NewDocuments::Latex, window, cx);
-            }))
-            .on_action(cx.listener(|this, _: &SaveAs, window, cx| {
-                if let Some(document) = this.active_document().cloned() {
-                    this.save_at(document, true, window, cx).detach();
-                }
-            }))
-            .on_action(cx.listener(|this, _: &ToggleAutosave, _, cx| this.toggle_autosave(cx)))
-            .on_action(cx.listener(|this, _: &ToggleLog, _, cx| {
-                this.show_log = !this.show_log;
-                cx.notify();
-            }))
-            .on_action(cx.listener(|this, _: &BuildNow, window, cx| this.build_now(window, cx)))
-            .on_action(after_menu(cx, |_, _: &ShowAgents, window, cx| {
-                tools::open_agents(window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &ShowSharing, window, cx| {
-                this.open_sharing(window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &ShowHistory, window, cx| {
-                this.open_history(window, cx);
-            }))
-            .on_action(|_: &ShowGuide, _, cx| cx.open_url(GUIDE))
-            .on_action(|_: &ReportProblem, _, cx| cx.open_url(ISSUES))
-            .on_action(cx.listener(|this, _: &ExportBackup, window, cx| {
-                this.export_backup(window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &ToggleSessionChat, window, cx| {
-                this.toggle_session_chat(window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &ToggleComments, window, cx| {
-                this.toggle_comments(window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &AddComment, window, cx| {
-                this.start_comment(window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &EditIncluded, window, cx| {
-                this.edit_here(window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &GoToLine, window, cx| {
-                this.ask_for_line(window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &GoToHeading, window, cx| {
-                this.pick_heading(window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &NewSource, window, cx| {
-                this.ask_for_new_source(window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &InsertCitation, window, cx| {
-                this.pick_source(window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &CiteFromZotero, window, cx| {
-                this.pick_from_zotero(window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &ImportSources, window, cx| {
-                this.ask_for_sources(window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &InsertSymbol, window, cx| {
-                this.pick_symbol(window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &InsertTable, window, cx| {
-                this.ask_for_table(window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &InsertDiagram, window, cx| {
-                this.ask_for_diagram(window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &InsertFigure, window, cx| {
-                this.ask_for_figure(window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &InsertPlot, window, cx| {
-                this.ask_for_plot(window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &InsertEquation, window, cx| {
-                this.ask_for_equation(window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &InsertReference, window, cx| {
-                this.pick_label(window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &Format, window, cx| {
-                this.format_document(window, cx);
-            }))
-            .on_action(cx.listener(|this, _: &NextMistake, window, cx| {
-                let document = this.active_document();
-                let Some(editor) = document.map(|it| it.read(cx).editor.clone()) else {
-                    return;
-                };
-                if !editor.update(cx, |it, cx| it.go_to_mistake(window, cx)) {
-                    this.status = tr!("No mistakes found").into();
-                    cx.notify();
-                }
-            }))
-            .on_action(after_menu(cx, |this, _: &ShowSpelling, window, cx| {
-                spelling::open_dialog(this.outline.read(cx).stated, window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &Rename, window, cx| {
-                this.ask_for_new_name(window, cx);
-            }))
-            .on_action(cx.listener(|this, _: &ToggleOutline, _, cx| this.toggle_outline(cx)))
-            .on_action(after_menu(cx, |this, _: &NextTab, window, cx| {
-                this.switch_tab(true, window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &PreviousTab, window, cx| {
-                this.switch_tab(false, window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &NextProblem, window, cx| {
-                this.go_to_problem(true, window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &PreviousProblem, window, cx| {
-                this.go_to_problem(false, window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &ShowPackages, window, cx| {
-                this.open_packages(window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &ShowFonts, window, cx| {
-                this.open_fonts(window, cx);
-            }))
-            .on_action(after_menu(cx, |_, _: &ShowPrograms, window, cx| {
-                tools::open_dialog(window, cx);
-            }))
-            .on_action(after_menu(cx, |this, _: &ShowVersions, window, cx| {
-                if let Some(folder) = this.folder.clone() {
-                    tools::open_versions(folder, window, cx);
-                }
-            }))
-            .on_action(|_: &FollowSystem, window, cx| {
-                set_appearance(Appearance::System, window, cx);
-            })
-            .on_action(|_: &LightMode, window, cx| set_appearance(Appearance::Light, window, cx))
-            .on_action(|_: &DarkMode, window, cx| set_appearance(Appearance::Dark, window, cx))
-            .on_action(|_: &ToggleDimPages, window, cx| toggle_dim_pages(window, cx))
-            .on_action(|_: &ToggleAppearance, window, cx| toggle_appearance(window, cx))
-            .on_action(after_menu(cx, |this, _: &ToggleChat, window, cx| {
-                this.toggle_chat(window, cx);
-            }))
-            .children(self.render_title_bar(window, cx))
-            .child(self.panes.wrap(Pane::Tabs, self.render_tabs(cx)))
-            .child(
-                div().flex_1().min_h_0().child(
-                    // A name for each set of panels, which have their own sizes.
-                    h_resizable(SharedString::from(format!(
-                        "window-{}-{}-{}-{}",
-                        comments.is_some(),
-                        git.is_some(),
-                        chat.is_some(),
-                        session_chat.is_some()
-                    )))
-                    .child(resizable_panel().child(panes))
-                    .when_some(comments, |window, comments| {
-                        window.child(
-                            resizable_panel()
-                                .size(px(300.))
-                                .child(part(Pane::Comments, comments.into_any_element())),
-                        )
-                    })
-                    .when_some(git, |window, git| {
-                        window.child(
-                            resizable_panel()
-                                .size(px(300.))
-                                .child(part(Pane::Git, git.into_any_element())),
-                        )
-                    })
-                    .when_some(chat, |window, chat| {
-                        window.child(
-                            resizable_panel()
-                                .size(px(380.))
-                                .child(part(Pane::Chat, chat.into_any_element())),
-                        )
-                    })
-                    .when_some(session_chat, |window, chat| {
-                        window.child(
-                            resizable_panel()
-                                .size(px(280.))
-                                .child(part(Pane::SessionChat, chat.into_any_element())),
-                        )
-                    }),
-                ),
+        // A name for each set of panels, which have their own sizes.
+        h_resizable(SharedString::from(format!(
+            "window-{}-{}-{}-{}",
+            comments.is_some(),
+            git.is_some(),
+            chat.is_some(),
+            session_chat.is_some()
+        )))
+        .child(resizable_panel().child(panes))
+        .when_some(comments, |window, comments| {
+            window.child(
+                resizable_panel()
+                    .size(px(300.))
+                    .child(part(Pane::Comments, comments.into_any_element())),
             )
-            .children(problems.map(|it| self.panes.wrap(Pane::Problems, it)))
-            .children(self.render_comment_popup(cx))
-            .children(log)
+        })
+        .when_some(git, |window, git| {
+            window.child(
+                resizable_panel()
+                    .size(px(300.))
+                    .child(part(Pane::Git, git.into_any_element())),
+            )
+        })
+        .when_some(chat, |window, chat| {
+            window.child(
+                resizable_panel()
+                    .size(px(380.))
+                    .child(part(Pane::Chat, chat.into_any_element())),
+            )
+        })
+        .when_some(session_chat, |window, chat| {
+            window.child(
+                resizable_panel()
+                    .size(px(280.))
+                    .child(part(Pane::SessionChat, chat.into_any_element())),
+            )
+        })
+        .into_any_element()
+    }
+
+    /// The bar at the bottom: the mood, what is going on, and what Ream
+    /// offers.
+    fn render_status_bar(
+        &self,
+        preview: Option<&Entity<Preview>>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let has_log = preview.is_some_and(|it| it.read(cx).log.is_some());
+        let log_button = has_log.then(|| {
+            Button::new("show-log")
+                .ghost()
+                .xsmall()
+                .selected(self.show_log)
+                .label(tr!("Log"))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.show_log = !this.show_log;
+                    cx.notify();
+                }))
+        });
+        let status = if let (true, Some(count)) = (self.status.is_empty(), self.restored) {
+            tr!(
+                "Ream closed unexpectedly. Restored unsaved changes: {count}",
+                count = count
+            )
+            .into()
+        } else if self.status.is_empty() {
+            preview.map_or_else(Default::default, |it| it.read(cx).status.clone())
+        } else {
+            self.status.clone()
+        };
+        let mood = self.mood(cx);
+        let zoom = preview.map(|it| render_zoom(it, cx));
+        let border = cx.theme().border;
+        div()
+            .h(px(26.))
+            .flex_none()
+            .px_3()
+            .flex()
+            .items_center()
+            .border_t_1()
+            .border_color(border)
+            .gap_2()
+            .text_sm()
             .child(
                 div()
-                    .h(px(26.))
-                    .flex_none()
-                    .px_3()
-                    .flex()
-                    .items_center()
-                    .border_t_1()
-                    .border_color(border)
-                    .gap_2()
-                    .text_sm()
-                    .child(
-                        div().id("mood").child(logo(mood, px(14.), cx)).tooltip(
-                            move |window, cx| Tooltip::new(mood.describe()).build(window, cx),
-                        ),
-                    )
-                    .child(
-                        LiveRegion::new("status", status)
-                            .flex_1()
-                            .min_w_0()
-                            .truncate(),
-                    )
-                    .children(self.render_edit_here(cx))
-                    .children(self.render_crash_offer(cx))
-                    .children(self.render_update_offer(cx))
-                    .children(self.render_vim(cx))
-                    .children(self.render_insert(cx))
-                    .children(self.render_version_offer(cx))
-                    .children(self.render_latex_offer(cx))
-                    .children(self.render_server_offer(cx))
-                    .children(self.render_dictionary_offer(cx))
-                    .children(self.render_count(cx))
-                    .children(self.render_following(cx))
-                    .children(self.render_people(cx))
-                    .children(self.render_sealed(cx))
-                    .children(self.render_session_chat_button(cx))
-                    .children(log_button)
-                    .children(zoom),
+                    .id("mood")
+                    .child(logo(mood, px(14.), cx))
+                    .tooltip(move |window, cx| Tooltip::new(mood.describe()).build(window, cx)),
             )
+            .child(
+                LiveRegion::new("status", status)
+                    .flex_1()
+                    .min_w_0()
+                    .truncate(),
+            )
+            .children(self.render_edit_here(cx))
+            .children(self.render_crash_offer(cx))
+            .children(self.render_update_offer(cx))
+            .children(self.render_vim(cx))
+            .children(self.render_insert(cx))
+            .children(self.render_version_offer(cx))
+            .children(self.render_latex_offer(cx))
+            .children(self.render_server_offer(cx))
+            .children(self.render_dictionary_offer(cx))
+            .children(self.render_count(cx))
+            .children(self.render_following(cx))
+            .children(self.render_people(cx))
+            .children(self.render_sealed(cx))
+            .children(self.render_session_chat_button(cx))
+            .children(log_button)
+            .children(zoom)
+    }
+
+    /// What the commands of the menus and keys do.
+    fn on_actions(&self, root: gpui_kit::Div, cx: &mut Context<Self>) -> gpui_kit::Div {
+        root.on_action(cx.listener(|this, _: &Save, window, cx| {
+            if let Some(document) = this.active_document().cloned() {
+                this.save(document, window, cx).detach();
+            }
+        }))
+        .on_action(cx.listener(|this, _: &OpenFile, window, cx| {
+            this.ask_for_path(false, window, cx);
+        }))
+        .on_action(cx.listener(|this, _: &OpenFolder, window, cx| {
+            this.ask_for_path(true, window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &NextPart, window, cx| {
+            this.go_to_pane(false, window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &PreviousPart, window, cx| {
+            this.go_to_pane(true, window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &ShowCommands, window, cx| {
+            this.pick_command(window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &ShowSettings, window, cx| {
+            this.open_preferences(window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &ToggleGit, window, cx| {
+            this.toggle_git(window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &ExportPng, window, cx| {
+            this.export_pictures(pictures::Format::Png, window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &ExportSvg, window, cx| {
+            this.export_pictures(pictures::Format::Svg, window, cx);
+        }))
+        .on_action(cx.listener(|this, _: &ExportPdf, window, cx| {
+            this.export_pdf(window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &Print, window, cx| {
+            this.print(window, cx);
+        }))
+        .on_action(cx.listener(|this, _: &ShowInPreview, _, cx| this.show_in_preview(cx)))
+        .on_action(after_menu(cx, |this, _: &SaveAndClose, window, cx| {
+            this.save_and_close(window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &CloseTab, window, cx| {
+            if !this.close_shown_viewer(window, cx) {
+                this.close_tab(this.active, window, cx);
+            }
+        }))
+        .on_action(after_menu(cx, |this, _: &Quit, window, cx| {
+            if this.may_close(window, cx) {
+                window.remove_window();
+            }
+        }))
+        .on_action(cx.listener(|this, _: &ZoomIn, _, cx| this.zoom_preview(ZOOM_STEP, cx)))
+        .on_action(cx.listener(|this, _: &ZoomOut, _, cx| {
+            this.zoom_preview(1. / ZOOM_STEP, cx);
+        }))
+        .on_action(cx.listener(|this, _: &FitPreview, _, cx| {
+            if let Some(viewer) = this.shown_viewer() {
+                viewer.update(cx, |viewer, cx| viewer.fit(cx));
+            } else if let Some(preview) = this.active_preview(cx) {
+                preview.update(cx, |preview, cx| preview.fit(cx));
+            }
+        }))
+        .on_action(after_menu(cx, |this, _: &NewFromTemplate, window, cx| {
+            this.pick_template(window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &NewDocument, window, cx| {
+            this.new_document(window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &NewTypstDocument, window, cx| {
+            this.new_document_in(NewDocuments::Typst, window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &NewLatexDocument, window, cx| {
+            this.new_document_in(NewDocuments::Latex, window, cx);
+        }))
+        .on_action(cx.listener(|this, _: &SaveAs, window, cx| {
+            if let Some(document) = this.active_document().cloned() {
+                this.save_at(document, true, window, cx).detach();
+            }
+        }))
+        .on_action(cx.listener(|this, _: &ToggleAutosave, _, cx| this.toggle_autosave(cx)))
+        .on_action(cx.listener(|this, _: &ToggleLog, _, cx| {
+            this.show_log = !this.show_log;
+            cx.notify();
+        }))
+        .on_action(cx.listener(|this, _: &BuildNow, window, cx| this.build_now(window, cx)))
+        .on_action(after_menu(cx, |_, _: &ShowAgents, window, cx| {
+            tools::open_agents(window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &ShowSharing, window, cx| {
+            this.open_sharing(window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &ShowHistory, window, cx| {
+            this.open_history(window, cx);
+        }))
+        .on_action(|_: &ShowGuide, _, cx| cx.open_url(GUIDE))
+        .on_action(|_: &ReportProblem, _, cx| cx.open_url(ISSUES))
+        .on_action(cx.listener(|this, _: &ExportBackup, window, cx| {
+            this.export_backup(window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &ToggleSessionChat, window, cx| {
+            this.toggle_session_chat(window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &ToggleComments, window, cx| {
+            this.toggle_comments(window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &AddComment, window, cx| {
+            this.start_comment(window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &EditIncluded, window, cx| {
+            this.edit_here(window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &GoToLine, window, cx| {
+            this.ask_for_line(window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &GoToHeading, window, cx| {
+            this.pick_heading(window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &NewSource, window, cx| {
+            this.ask_for_new_source(window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &InsertCitation, window, cx| {
+            this.pick_source(window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &CiteFromZotero, window, cx| {
+            this.pick_from_zotero(window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &ImportSources, window, cx| {
+            this.ask_for_sources(window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &InsertSymbol, window, cx| {
+            this.pick_symbol(window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &InsertTable, window, cx| {
+            this.ask_for_table(window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &InsertDiagram, window, cx| {
+            this.ask_for_diagram(window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &InsertFigure, window, cx| {
+            this.ask_for_figure(window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &InsertPlot, window, cx| {
+            this.ask_for_plot(window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &InsertEquation, window, cx| {
+            this.ask_for_equation(window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &InsertReference, window, cx| {
+            this.pick_label(window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &Format, window, cx| {
+            this.format_document(window, cx);
+        }))
+        .on_action(cx.listener(|this, _: &NextMistake, window, cx| {
+            let document = this.active_document();
+            let Some(editor) = document.map(|it| it.read(cx).editor.clone()) else {
+                return;
+            };
+            if !editor.update(cx, |it, cx| it.go_to_mistake(window, cx)) {
+                this.status = tr!("No mistakes found").into();
+                cx.notify();
+            }
+        }))
+        .on_action(after_menu(cx, |this, _: &ShowSpelling, window, cx| {
+            spelling::open_dialog(this.outline.read(cx).stated, window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &Rename, window, cx| {
+            this.ask_for_new_name(window, cx);
+        }))
+        .on_action(cx.listener(|this, _: &ToggleOutline, _, cx| this.toggle_outline(cx)))
+        .on_action(after_menu(cx, |this, _: &NextTab, window, cx| {
+            this.switch_tab(true, window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &PreviousTab, window, cx| {
+            this.switch_tab(false, window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &NextProblem, window, cx| {
+            this.go_to_problem(true, window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &PreviousProblem, window, cx| {
+            this.go_to_problem(false, window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &ShowPackages, window, cx| {
+            this.open_packages(window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &ShowFonts, window, cx| {
+            this.open_fonts(window, cx);
+        }))
+        .on_action(after_menu(cx, |_, _: &ShowPrograms, window, cx| {
+            tools::open_dialog(window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &ShowVersions, window, cx| {
+            if let Some(folder) = this.folder.clone() {
+                tools::open_versions(folder, window, cx);
+            }
+        }))
+        .on_action(|_: &FollowSystem, window, cx| {
+            set_appearance(Appearance::System, window, cx);
+        })
+        .on_action(|_: &LightMode, window, cx| set_appearance(Appearance::Light, window, cx))
+        .on_action(|_: &DarkMode, window, cx| set_appearance(Appearance::Dark, window, cx))
+        .on_action(|_: &ToggleDimPages, window, cx| toggle_dim_pages(window, cx))
+        .on_action(|_: &ToggleAppearance, window, cx| toggle_appearance(window, cx))
+        .on_action(after_menu(cx, |this, _: &ToggleChat, window, cx| {
+            this.toggle_chat(window, cx);
+        }))
     }
 }
 

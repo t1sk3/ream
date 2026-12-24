@@ -13,8 +13,8 @@ use std::{
 
 use anyhow::Result;
 use gpui_kit::{
-    App, AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement,
-    ParentElement as _, PathPromptOptions, Render, RenderImage, SharedString,
+    App, AppContext as _, Context, Div, Entity, FontWeight, InteractiveElement as _, IntoElement,
+    ParentElement as _, PathPromptOptions, Render, RenderImage, SharedString, Stateful,
     StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
     assets::IconName,
     base::input::{Enter, IndentInline, MoveDown, MoveUp, OutdentInline},
@@ -796,281 +796,9 @@ fn text_input(
 impl Render for TableCreator {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
-        let (muted, warning, danger) = (theme.muted_foreground, theme.warning, theme.danger);
-        let header_background = theme.muted;
-        let (border, mono) = (theme.border, theme.mono_font_family.clone());
-        let (rows, columns) = (self.cells.len(), self.columns());
-
-        let aligns = (0..columns).map(|column| {
-            let (icon, label) = match self.align.get(column).copied().unwrap_or_default() {
-                Align::Left => (IconName::TextAlignStart, tr!("Left")),
-                Align::Center => (IconName::TextAlignCenter, tr!("Centred")),
-                Align::Right => (IconName::TextAlignEnd, tr!("Right")),
-                Align::Decimal => (IconName::DecimalsArrowRight, tr!("At the point")),
-            };
-            Button::new(("align", column))
-                .w(px(CELL))
-                .small()
-                .ghost()
-                .icon(icon)
-                .label(label)
-                .tooltip(tr!(
-                    "Alignment of this column. Click to change it. “At the point” lines numbers up at their decimal point."
-                ))
-                .on_click(cx.listener(move |this, _, _, cx| this.cycle_align(column, cx)))
-        });
-        let aligns: Vec<_> = aligns.collect();
-        let widths: Vec<_> = (self.widths.iter())
-            .map(|input| div().w(px(CELL)).child(Input::new(input).small()))
-            .collect();
-        let layout = self.layout();
-        let accent = theme.primary;
-        let (field, field_border) = (theme.background, theme.input);
-        let caret = self.current;
-        let is_linked = self.linked.is_some();
-        let fill_of = |row: usize, column: usize| {
-            let fill = self
-                .fills
-                .iter()
-                .rev()
-                .find(|it| (it.row, it.column) == (row, column))?;
-            u32::from_str_radix(fill.color.trim_start_matches('#'), 16).ok()
-        };
-        let grid = self.cells.iter().enumerate().map(|(index, row)| {
-            let is_header = index < self.header_rows;
-            let layout = &layout;
-            let cells = row.iter().enumerate().map(move |(column, input)| {
-                let place = layout[index][column];
-                let is_covered = matches!(place, Place::Covered { .. });
-                let is_merged =
-                    matches!(place, Place::Cell { rows, columns } if rows * columns > 1);
-                div()
-                    .w(px(CELL))
-                    .rounded_md()
-                    // A field to type in, also on a dark theme.
-                    .bg(field)
-                    .border_1()
-                    .border_color(field_border)
-                    .hover(|it| it.border_color(accent))
-                    .when(caret == Some((index, column)), |it| it.border_color(accent))
-                    .when_some(fill_of(index, column), |it, color| {
-                        it.bg(gpui_kit::rgb(color)).text_color(gpui_kit::black())
-                    })
-                    .when(is_merged, |it| it.border_2().border_color(accent))
-                    .when(is_covered, |it| it.opacity(0.4))
-                    .child(
-                        Input::new(input)
-                            .appearance(false)
-                            .disabled(is_covered || is_linked),
-                    )
-            });
-            div()
-                .flex()
-                .items_center()
-                .gap_1()
-                .when(is_header, |it| {
-                    it.bg(header_background).font_weight(FontWeight::SEMIBOLD)
-                })
-                .child(
-                    div()
-                        .w(px(GUTTER))
-                        .text_xs()
-                        .text_color(muted)
-                        .text_right()
-                        .pr_1()
-                        .child((index + 1).to_string()),
-                )
-                .children(cells.collect::<Vec<_>>())
-        });
-
-        let buttons = toolbar()
-            .child(
-                group(border)
-                    .child(
-                icon_button(
-                    "add-row",
-                    IconName::BetweenHorizontalStart,
-                    tr!("Add row"),
-                    rows < MAX_ROWS,
-                    cx,
-                    |this, window, cx| {
-                        let (row, column) = this.caret();
-                        this.insert_row(row + 1, window, cx);
-                        this.go_to(row + 1, column, window, cx);
-                    },
-                )
-                .tooltip(tr!("Below the cell with the caret")),
-            )
-                    .child(
-                icon_button("remove-row", IconName::Minus, tr!("Remove row"), rows > 1, cx, |this, _, cx| {
-                    this.remove_row(this.caret().0, cx)
-                })
-                .tooltip(tr!("The row with the caret")),
-            ),
-            )
-            .child(
-                group(border)
-                    .child(
-                icon_button(
-                    "add-column",
-                    IconName::BetweenVerticalStart,
-                    tr!("Add column"),
-                    columns < MAX_COLUMNS,
-                    cx,
-                    |this, window, cx| {
-                        let (row, column) = this.caret();
-                        this.insert_column(column + 1, window, cx);
-                        this.go_to(row, column + 1, window, cx);
-                    },
-                )
-                .tooltip(tr!("Right of the cell with the caret")),
-            )
-                    .child(
-                icon_button("remove-column", IconName::Minus, tr!("Remove column"), columns > 1, cx, |this, _, cx| {
-                    this.remove_column(this.caret().1, cx)
-                })
-                .tooltip(tr!("The column with the caret")),
-            ),
-            )
-            .child(group(border).child(icon_button(
-                "header",
-                IconName::Heading,
-                trn!(self.header_rows, "{n} header row", "{n} header rows"),
-                true,
-                cx,
-                move |this, _, cx| {
-                    let next = (this.header_rows + 1) % 3;
-                    this.set_header_rows(next, cx)
-                },
-            )))
-            .child(
-                group(border)
-                    .child(icon_button(
-                "import",
-                IconName::FileUp,
-                tr!("Import CSV…"),
-                true,
-                cx,
-                |this, window, cx| this.import(window, cx),
-            ))
-                    .when_some(self.linked.as_ref(), |it, linked| {
-                let name = linked
-                    .file_name()
-                    .map_or(String::new(), |it| it.to_string_lossy().into_owned());
-                it.child(
-                    icon_button("unlink", IconName::Unlink, tr!("Linked to {file}", file = name), true, cx, |this, _, cx| {
-                        this.linked = None;
-                        this.refresh(cx);
-                    })
-                    .selected(true)
-                    .tooltip(tr!(
-                        "The cells come from this file and follow it when it changes. Click to type them here instead."
-                    )),
-                )
-            }),
-            )
-            .when(self.advanced, |it| it.child(group(border).child(icon_button(
-                    "lines",
-                    IconName::Grid3x3,
-                    match self.lines {
-                        Lines::Booktabs => tr!("Lines above and below"),
-                        Lines::Grid => tr!("Lines around every cell"),
-                        Lines::None => tr!("No lines"),
-                    },
-                    true,
-                    cx,
-                    |this, _, cx| {
-                        this.lines = match this.lines {
-                            Lines::Booktabs => Lines::Grid,
-                            Lines::Grid => Lines::None,
-                            Lines::None => Lines::Booktabs,
-                        };
-                        this.refresh(cx);
-                    },
-                ))
-                .child(
-                    icon_button(
-                        "long",
-                        IconName::Rows3,
-                        tr!("Over several pages"),
-                        true,
-                        cx,
-                        |this, _, cx| {
-                            this.long = !this.long;
-                            this.refresh(cx);
-                        },
-                    )
-                    .selected(self.long),
-                )));
-
-        let current = self.current_cell();
-        let has_cell = current.is_some();
-        let (can_merge_right, can_merge_down, is_merged) = match current {
-            Some((row, column)) => match layout[row][column] {
-                Place::Cell {
-                    rows: high,
-                    columns: wide,
-                } => {
-                    let header = self.header_rows.min(rows);
-                    let end = if row < header { header } else { rows };
-                    (column + wide < columns, row + high < end, high * wide > 1)
-                }
-                Place::Covered { .. } => (false, false, false),
-            },
-            None => (false, false, false),
-        };
-        let swatches = FILLS.iter().map(|&(name, color)| {
-            Button::new(("fill", color as usize))
-                .small()
-                .outline()
-                .disabled(!has_cell)
-                .tooltip(ream_i18n::translation(name).unwrap_or(name))
-                .child(div().size(px(12.)).rounded_sm().bg(gpui_kit::rgb(color)))
-                .on_click(cx.listener(move |this, _, _, cx| this.colour(Some(color), cx)))
-        });
-        let swatches: Vec<_> = swatches.collect();
-        let cell_buttons = toolbar()
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(muted)
-                    .child(tr!("Cell with the caret:")),
-            )
-            .child(
-                group(border)
-                    .child(icon_button(
-                        "merge-right",
-                        IconName::TableCellsMerge,
-                        tr!("Merge right"),
-                        can_merge_right,
-                        cx,
-                        |this, _, cx| this.merge(0, 1, cx),
-                    ))
-                    .child(icon_button(
-                        "merge-down",
-                        IconName::TableCellsMerge,
-                        tr!("Merge down"),
-                        can_merge_down,
-                        cx,
-                        |this, _, cx| this.merge(1, 0, cx),
-                    ))
-                    .child(icon_button(
-                        "split",
-                        IconName::TableCellsSplit,
-                        tr!("Split"),
-                        is_merged,
-                        cx,
-                        |this, _, cx| this.split(cx),
-                    )),
-            )
-            .child(group(border).children(swatches).child(icon_button(
-                "no-fill",
-                IconName::Eraser,
-                tr!("No colour"),
-                has_cell,
-                cx,
-                |this, _, cx| this.colour(None, cx),
-            )));
+        let (warning, danger) = (theme.warning, theme.danger);
+        let buttons = self.render_buttons(cx);
+        let cell_buttons = self.render_cell_buttons(cx);
 
         let field = |name: &'static str, input: &Entity<InputState>| {
             div()
@@ -1087,107 +815,13 @@ impl Render for TableCreator {
             .gap_2()
             .child(buttons)
             .when(self.advanced, |it| it.child(cell_buttons))
-            .child(
-                div()
-                    .id("table-grid")
-                    // The keys of a spreadsheet, before the fields take them.
-                    .capture_action(cx.listener(|this, action: &Enter, window, cx| {
-                        if !action.secondary {
-                            cx.stop_propagation();
-                            this.go_down(if action.shift { -1 } else { 1 }, window, cx);
-                        }
-                    }))
-                    .capture_action(cx.listener(|this, _: &MoveDown, window, cx| {
-                        cx.stop_propagation();
-                        this.go_down(1, window, cx);
-                    }))
-                    .capture_action(cx.listener(|this, _: &MoveUp, window, cx| {
-                        cx.stop_propagation();
-                        this.go_down(-1, window, cx);
-                    }))
-                    .capture_action(cx.listener(|this, _: &IndentInline, window, cx| {
-                        cx.stop_propagation();
-                        this.go_across(false, window, cx);
-                    }))
-                    .capture_action(cx.listener(|this, _: &OutdentInline, window, cx| {
-                        cx.stop_propagation();
-                        this.go_across(true, window, cx);
-                    }))
-                    .max_h(px(360.))
-                    .overflow_scroll()
-                    .child(
-                        div()
-                            // In the middle, and from the left when wider.
-                            .mx_auto()
-                            .w(px(GUTTER + (CELL + 4.0) * columns as f32))
-                            .flex()
-                            .flex_col()
-                            .gap_1()
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap_1()
-                                    .child(gutter(tr!("Align"), muted))
-                                    .children(aligns),
-                            )
-                            .when(self.advanced, |it| {
-                                it.child(
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .gap_1()
-                                        .child(gutter(tr!("Width"), muted))
-                                        .children(widths),
-                                )
-                            })
-                            .children(grid.collect::<Vec<_>>()),
-                    ),
-            )
+            .child(self.render_grid(cx))
             .child(field(tr!("Caption"), &self.caption))
             .child(field(tr!("Label"), &self.label))
             .when(self.advanced, |it| {
                 it.child(field(tr!("Notes"), &self.notes))
             })
-            .child(
-                div()
-                    .flex()
-                    .gap_2()
-                    .child(
-                        div()
-                            .id("table-preview")
-                            .flex_1()
-                            .max_h(px(240.))
-                            .overflow_scroll()
-                            .flex()
-                            .justify_center()
-                            .p_2()
-                            .bg(gpui_kit::white())
-                            .rounded_md()
-                            .children(self.preview.clone().map(|it| img(it).max_w_full())),
-                    )
-                    .when(self.advanced, |it| {
-                        it.child(
-                            div()
-                                .id("table-code")
-                                .flex_1()
-                                .max_h(px(240.))
-                                .overflow_scroll()
-                                .p_2()
-                                .rounded_md()
-                                .border_1()
-                                .border_color(border)
-                                .font_family(mono)
-                                .text_xs()
-                                .whitespace_nowrap()
-                                .children(
-                                    self.code.lines().map(|line| {
-                                        div().child(SharedString::from(line.to_owned()))
-                                    }),
-                                ),
-                        )
-                    }),
-            )
+            .child(self.render_output(cx))
             .children(
                 self.lost
                     .iter()
@@ -1689,6 +1323,400 @@ pub(super) fn relative(from: &Path, to: &Path) -> String {
             .map(|it| it.as_os_str().to_string_lossy().into_owned()),
     );
     parts.collect::<Vec<_>>().join("/")
+}
+
+/// The parts of the window.
+impl TableCreator {
+    /// What changes the whole table: rows, columns, the header, importing,
+    /// and with more options its lines and pages.
+    fn render_buttons(&self, cx: &mut Context<Self>) -> Div {
+        let theme = cx.theme();
+        let border = theme.border;
+        let (rows, columns) = (self.cells.len(), self.columns());
+        toolbar()
+            .child(
+                group(border)
+                    .child(
+                icon_button(
+                    "add-row",
+                    IconName::BetweenHorizontalStart,
+                    tr!("Add row"),
+                    rows < MAX_ROWS,
+                    cx,
+                    |this, window, cx| {
+                        let (row, column) = this.caret();
+                        this.insert_row(row + 1, window, cx);
+                        this.go_to(row + 1, column, window, cx);
+                    },
+                )
+                .tooltip(tr!("Below the cell with the caret")),
+            )
+                    .child(
+                icon_button("remove-row", IconName::Minus, tr!("Remove row"), rows > 1, cx, |this, _, cx| {
+                    this.remove_row(this.caret().0, cx)
+                })
+                .tooltip(tr!("The row with the caret")),
+            ),
+            )
+            .child(
+                group(border)
+                    .child(
+                icon_button(
+                    "add-column",
+                    IconName::BetweenVerticalStart,
+                    tr!("Add column"),
+                    columns < MAX_COLUMNS,
+                    cx,
+                    |this, window, cx| {
+                        let (row, column) = this.caret();
+                        this.insert_column(column + 1, window, cx);
+                        this.go_to(row, column + 1, window, cx);
+                    },
+                )
+                .tooltip(tr!("Right of the cell with the caret")),
+            )
+                    .child(
+                icon_button("remove-column", IconName::Minus, tr!("Remove column"), columns > 1, cx, |this, _, cx| {
+                    this.remove_column(this.caret().1, cx)
+                })
+                .tooltip(tr!("The column with the caret")),
+            ),
+            )
+            .child(group(border).child(icon_button(
+                "header",
+                IconName::Heading,
+                trn!(self.header_rows, "{n} header row", "{n} header rows"),
+                true,
+                cx,
+                move |this, _, cx| {
+                    let next = (this.header_rows + 1) % 3;
+                    this.set_header_rows(next, cx)
+                },
+            )))
+            .child(
+                group(border)
+                    .child(icon_button(
+                "import",
+                IconName::FileUp,
+                tr!("Import CSV…"),
+                true,
+                cx,
+                |this, window, cx| this.import(window, cx),
+            ))
+                    .when_some(self.linked.as_ref(), |it, linked| {
+                let name = linked
+                    .file_name()
+                    .map_or(String::new(), |it| it.to_string_lossy().into_owned());
+                it.child(
+                    icon_button("unlink", IconName::Unlink, tr!("Linked to {file}", file = name), true, cx, |this, _, cx| {
+                        this.linked = None;
+                        this.refresh(cx);
+                    })
+                    .selected(true)
+                    .tooltip(tr!(
+                        "The cells come from this file and follow it when it changes. Click to type them here instead."
+                    )),
+                )
+            }),
+            )
+            .when(self.advanced, |it| it.child(group(border).child(icon_button(
+                    "lines",
+                    IconName::Grid3x3,
+                    match self.lines {
+                        Lines::Booktabs => tr!("Lines above and below"),
+                        Lines::Grid => tr!("Lines around every cell"),
+                        Lines::None => tr!("No lines"),
+                    },
+                    true,
+                    cx,
+                    |this, _, cx| {
+                        this.lines = match this.lines {
+                            Lines::Booktabs => Lines::Grid,
+                            Lines::Grid => Lines::None,
+                            Lines::None => Lines::Booktabs,
+                        };
+                        this.refresh(cx);
+                    },
+                ))
+                .child(
+                    icon_button(
+                        "long",
+                        IconName::Rows3,
+                        tr!("Over several pages"),
+                        true,
+                        cx,
+                        |this, _, cx| {
+                            this.long = !this.long;
+                            this.refresh(cx);
+                        },
+                    )
+                    .selected(self.long),
+                )))
+    }
+
+    /// What changes the cell with the caret: merging and colours.
+    fn render_cell_buttons(&self, cx: &mut Context<Self>) -> Div {
+        let theme = cx.theme();
+        let (muted, border) = (theme.muted_foreground, theme.border);
+        let (rows, columns) = (self.cells.len(), self.columns());
+        let layout = self.layout();
+        let current = self.current_cell();
+        let has_cell = current.is_some();
+        let (can_merge_right, can_merge_down, is_merged) = match current {
+            Some((row, column)) => match layout[row][column] {
+                Place::Cell {
+                    rows: high,
+                    columns: wide,
+                } => {
+                    let header = self.header_rows.min(rows);
+                    let end = if row < header { header } else { rows };
+                    (column + wide < columns, row + high < end, high * wide > 1)
+                }
+                Place::Covered { .. } => (false, false, false),
+            },
+            None => (false, false, false),
+        };
+        let swatches = FILLS.iter().map(|&(name, color)| {
+            Button::new(("fill", color as usize))
+                .small()
+                .outline()
+                .disabled(!has_cell)
+                .tooltip(ream_i18n::translation(name).unwrap_or(name))
+                .child(div().size(px(12.)).rounded_sm().bg(gpui_kit::rgb(color)))
+                .on_click(cx.listener(move |this, _, _, cx| this.colour(Some(color), cx)))
+        });
+        let swatches: Vec<_> = swatches.collect();
+        toolbar()
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(muted)
+                    .child(tr!("Cell with the caret:")),
+            )
+            .child(
+                group(border)
+                    .child(icon_button(
+                        "merge-right",
+                        IconName::TableCellsMerge,
+                        tr!("Merge right"),
+                        can_merge_right,
+                        cx,
+                        |this, _, cx| this.merge(0, 1, cx),
+                    ))
+                    .child(icon_button(
+                        "merge-down",
+                        IconName::TableCellsMerge,
+                        tr!("Merge down"),
+                        can_merge_down,
+                        cx,
+                        |this, _, cx| this.merge(1, 0, cx),
+                    ))
+                    .child(icon_button(
+                        "split",
+                        IconName::TableCellsSplit,
+                        tr!("Split"),
+                        is_merged,
+                        cx,
+                        |this, _, cx| this.split(cx),
+                    )),
+            )
+            .child(group(border).children(swatches).child(icon_button(
+                "no-fill",
+                IconName::Eraser,
+                tr!("No colour"),
+                has_cell,
+                cx,
+                |this, _, cx| this.colour(None, cx),
+            )))
+    }
+
+    /// The cells to type in, with the alignment and width of each column,
+    /// moving like a spreadsheet.
+    fn render_grid(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let theme = cx.theme();
+        let muted = theme.muted_foreground;
+        let header_background = theme.muted;
+        let columns = self.columns();
+        let aligns = (0..columns).map(|column| {
+            let (icon, label) = match self.align.get(column).copied().unwrap_or_default() {
+                Align::Left => (IconName::TextAlignStart, tr!("Left")),
+                Align::Center => (IconName::TextAlignCenter, tr!("Centred")),
+                Align::Right => (IconName::TextAlignEnd, tr!("Right")),
+                Align::Decimal => (IconName::DecimalsArrowRight, tr!("At the point")),
+            };
+            Button::new(("align", column))
+                .w(px(CELL))
+                .small()
+                .ghost()
+                .icon(icon)
+                .label(label)
+                .tooltip(tr!(
+                    "Alignment of this column. Click to change it. “At the point” lines numbers up at their decimal point."
+                ))
+                .on_click(cx.listener(move |this, _, _, cx| this.cycle_align(column, cx)))
+        });
+        let aligns: Vec<_> = aligns.collect();
+        let widths: Vec<_> = (self.widths.iter())
+            .map(|input| div().w(px(CELL)).child(Input::new(input).small()))
+            .collect();
+        let layout = self.layout();
+        let accent = theme.primary;
+        let (field, field_border) = (theme.background, theme.input);
+        let caret = self.current;
+        let is_linked = self.linked.is_some();
+        let fill_of = |row: usize, column: usize| {
+            let fill = self
+                .fills
+                .iter()
+                .rev()
+                .find(|it| (it.row, it.column) == (row, column))?;
+            u32::from_str_radix(fill.color.trim_start_matches('#'), 16).ok()
+        };
+        let grid = self.cells.iter().enumerate().map(|(index, row)| {
+            let is_header = index < self.header_rows;
+            let layout = &layout;
+            let cells = row.iter().enumerate().map(move |(column, input)| {
+                let place = layout[index][column];
+                let is_covered = matches!(place, Place::Covered { .. });
+                let is_merged =
+                    matches!(place, Place::Cell { rows, columns } if rows * columns > 1);
+                div()
+                    .w(px(CELL))
+                    .rounded_md()
+                    // A field to type in, also on a dark theme.
+                    .bg(field)
+                    .border_1()
+                    .border_color(field_border)
+                    .hover(|it| it.border_color(accent))
+                    .when(caret == Some((index, column)), |it| it.border_color(accent))
+                    .when_some(fill_of(index, column), |it, color| {
+                        it.bg(gpui_kit::rgb(color)).text_color(gpui_kit::black())
+                    })
+                    .when(is_merged, |it| it.border_2().border_color(accent))
+                    .when(is_covered, |it| it.opacity(0.4))
+                    .child(
+                        Input::new(input)
+                            .appearance(false)
+                            .disabled(is_covered || is_linked),
+                    )
+            });
+            div()
+                .flex()
+                .items_center()
+                .gap_1()
+                .when(is_header, |it| {
+                    it.bg(header_background).font_weight(FontWeight::SEMIBOLD)
+                })
+                .child(
+                    div()
+                        .w(px(GUTTER))
+                        .text_xs()
+                        .text_color(muted)
+                        .text_right()
+                        .pr_1()
+                        .child((index + 1).to_string()),
+                )
+                .children(cells.collect::<Vec<_>>())
+        });
+        div()
+            .id("table-grid")
+            // The keys of a spreadsheet, before the fields take them.
+            .capture_action(cx.listener(|this, action: &Enter, window, cx| {
+                if !action.secondary {
+                    cx.stop_propagation();
+                    this.go_down(if action.shift { -1 } else { 1 }, window, cx);
+                }
+            }))
+            .capture_action(cx.listener(|this, _: &MoveDown, window, cx| {
+                cx.stop_propagation();
+                this.go_down(1, window, cx);
+            }))
+            .capture_action(cx.listener(|this, _: &MoveUp, window, cx| {
+                cx.stop_propagation();
+                this.go_down(-1, window, cx);
+            }))
+            .capture_action(cx.listener(|this, _: &IndentInline, window, cx| {
+                cx.stop_propagation();
+                this.go_across(false, window, cx);
+            }))
+            .capture_action(cx.listener(|this, _: &OutdentInline, window, cx| {
+                cx.stop_propagation();
+                this.go_across(true, window, cx);
+            }))
+            .max_h(px(360.))
+            .overflow_scroll()
+            .child(
+                div()
+                    // In the middle, and from the left when wider.
+                    .mx_auto()
+                    .w(px(GUTTER + (CELL + 4.0) * columns as f32))
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .child(gutter(tr!("Align"), muted))
+                            .children(aligns),
+                    )
+                    .when(self.advanced, |it| {
+                        it.child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_1()
+                                .child(gutter(tr!("Width"), muted))
+                                .children(widths),
+                        )
+                    })
+                    .children(grid.collect::<Vec<_>>()),
+            )
+    }
+
+    /// The compiled table, and its code with more options.
+    fn render_output(&self, cx: &mut Context<Self>) -> Div {
+        let theme = cx.theme();
+        let (border, mono) = (theme.border, theme.mono_font_family.clone());
+        div()
+            .flex()
+            .gap_2()
+            .child(
+                div()
+                    .id("table-preview")
+                    .flex_1()
+                    .max_h(px(240.))
+                    .overflow_scroll()
+                    .flex()
+                    .justify_center()
+                    .p_2()
+                    .bg(gpui_kit::white())
+                    .rounded_md()
+                    .children(self.preview.clone().map(|it| img(it).max_w_full())),
+            )
+            .when(self.advanced, |it| {
+                it.child(
+                    div()
+                        .id("table-code")
+                        .flex_1()
+                        .max_h(px(240.))
+                        .overflow_scroll()
+                        .p_2()
+                        .rounded_md()
+                        .border_1()
+                        .border_color(border)
+                        .font_family(mono)
+                        .text_xs()
+                        .whitespace_nowrap()
+                        .children(
+                            self.code
+                                .lines()
+                                .map(|line| div().child(SharedString::from(line.to_owned()))),
+                        ),
+                )
+            })
+    }
 }
 
 #[cfg(test)]

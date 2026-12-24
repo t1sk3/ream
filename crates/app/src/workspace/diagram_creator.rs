@@ -15,10 +15,11 @@ use std::{
 
 use anyhow::Result;
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Bounds, Context, Entity, FocusHandle, Hsla,
+    AnyElement, App, AppContext as _, Bounds, Context, Div, Entity, FocusHandle, Hsla,
     InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, ObjectFit,
     ParentElement as _, PathBuilder, Pixels, Point, Render, RenderImage, ScrollEvent, SharedString,
-    StatefulInteractiveElement as _, Styled as _, StyledImage as _, Subscription, Task, Window,
+    Stateful, StatefulInteractiveElement as _, Styled as _, StyledImage as _, Subscription, Task,
+    Window,
     assets::IconName,
     base::input::Escape,
     canvas,
@@ -1069,378 +1070,16 @@ impl Render for DiagramCreator {
             theme.danger,
             theme.border,
         );
-        let foreground = theme.foreground;
         let accent = theme.blue;
-        let mono = theme.mono_font_family.clone();
-
-        let drawing = self.drawing();
-        let bounds = self.canvas.clone();
-        let view = self.view;
-        let painter = canvas(
-            move |found, _, _| bounds.set(found),
-            move |found, (), window, _| paint(drawing, found, view, accent, window),
-        );
-        let texts = self.diagram.nodes.iter().map(|node| {
-            let center = self.to_canvas(node.x, node.y);
-            let (width, height) = Self::half_size(node);
-            div()
-                .absolute()
-                .left(px(center.x - width))
-                .top(px(center.y - height))
-                .w(px(width * 2.0))
-                .h(px(height * 2.0))
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_xs()
-                .text_color(gpui_kit::black())
-                .child(SharedString::from(node.text.clone()))
-        });
-        let labels = self
-            .diagram
-            .edges
-            .iter()
-            .filter(|it| !it.text.is_empty())
-            .filter_map(|edge| {
-                let points = self.edge_points(edge);
-                let middle = *points.get(points.len() / 2)?;
-                let before = *points.get(points.len() / 2 - 1)?;
-                // Beside the line, on its left, as TikZ and Fletcher put it.
-                let (dx, dy) = (middle.x - before.x, middle.y - before.y);
-                let length = (dx * dx + dy * dy).sqrt().max(0.01);
-                let (x, y) = (middle.x + 14.0 * dy / length, middle.y - 14.0 * dx / length);
-                Some(
-                    div()
-                        .absolute()
-                        .left(px(x - 50.0))
-                        .top(px(y - 8.0))
-                        .w(px(100.0))
-                        .h(px(16.0))
-                        .flex()
-                        .justify_center()
-                        .items_center()
-                        .text_xs()
-                        .text_color(gpui_kit::black())
-                        .child(SharedString::from(edge.text.clone())),
-                )
-            });
-        let is_focused = self.focus.is_focused(window);
-        let surface = div()
-            .id("diagram-canvas")
-            .track_focus(&self.focus)
-            .key_context(KEY_CONTEXT)
-            .on_action(
-                cx.listener(|this, _: &RemoveSelected, window, cx| {
-                    this.remove_selected(window, cx)
-                }),
-            )
-            .on_action(cx.listener(|this, _: &Deselect, window, cx| this.deselect(window, cx)))
-            .on_action(
-                cx.listener(|this, _: &NudgeLeft, window, cx| this.nudge(-0.5, 0.0, window, cx)),
-            )
-            .on_action(
-                cx.listener(|this, _: &NudgeRight, window, cx| this.nudge(0.5, 0.0, window, cx)),
-            )
-            .on_action(
-                cx.listener(|this, _: &NudgeUp, window, cx| this.nudge(0.0, -0.5, window, cx)),
-            )
-            .on_action(
-                cx.listener(|this, _: &NudgeDown, window, cx| this.nudge(0.0, 0.5, window, cx)),
-            )
-            .on_action(
-                cx.listener(|this, _: &NextShape, window, cx| this.select_next(false, window, cx)),
-            )
-            .on_action(
-                cx.listener(|this, _: &PreviousShape, window, cx| {
-                    this.select_next(true, window, cx)
-                }),
-            )
-            .on_action(cx.listener(|this, _: &EditText, window, cx| {
-                if this.selected.is_some() {
-                    this.text.update(cx, |it, cx| it.focus(window, cx));
-                } else {
-                    cx.propagate();
-                }
-            }))
-            .on_action(cx.listener(|this, _: &Duplicate, window, cx| this.duplicate(window, cx)))
-            .on_action(cx.listener(|this, _: &UndoChange, window, cx| this.undo(false, window, cx)))
-            .on_action(cx.listener(|this, _: &RedoChange, window, cx| this.undo(true, window, cx)))
-            .relative()
-            .w_full()
-            .h(px(CANVAS_HEIGHT))
-            .overflow_hidden()
-            .bg(gpui_kit::white())
-            .child(painter.absolute().size_full())
-            .children(texts.collect::<Vec<_>>())
-            .children(labels.collect::<Vec<_>>())
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, event: &MouseDownEvent, window, cx| {
-                    this.on_mouse_down(event, window, cx)
-                }),
-            )
-            .on_mouse_move(
-                cx.listener(|this, event: &MouseMoveEvent, _, cx| this.on_mouse_move(event, cx)),
-            )
-            .on_mouse_up(
-                MouseButton::Left,
-                cx.listener(|this, _, window, cx| this.on_mouse_up(window, cx)),
-            )
-            .on_scroll(cx.listener(|this, event: &ScrollEvent, _, cx| {
-                let delta = event.delta.pixel_delta(px(20.));
-                this.view.x += f32::from(delta.x);
-                this.view.y += f32::from(delta.y);
-                cx.notify();
-            }));
-
-        let shapes = [
-            (Shape::Rectangle, tr!("Box")),
-            (Shape::Rounded, tr!("Rounded")),
-            (Shape::Circle, tr!("Circle")),
-            (Shape::Ellipse, tr!("Ellipse")),
-            (Shape::Diamond, tr!("Diamond")),
-            (Shape::Text, tr!("Text only")),
-        ];
-        let selected_shape = match self.selected {
-            Some(Selected::Node(id)) => self.diagram.node(id).map(|it| it.shape),
-            _ => None,
-        }
-        .unwrap_or(self.shape);
-        let shape_buttons: Vec<_> = shapes
-            .into_iter()
-            .map(|(shape, name)| {
-                Button::new(SharedString::from(format!("shape-{name}")))
-                    .outline()
-                    .w(px(72.))
-                    .h(px(46.))
-                    .tooltip(name)
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .items_center()
-                            .gap_0p5()
-                            .child(shape_icon(shape, foreground))
-                            .child(div().text_xs().child(name)),
-                    )
-                    .selected(selected_shape == shape)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.shape = shape;
-                        if let Some(node) = this.selected_node() {
-                            node.shape = shape;
-                        }
-                        this.refresh(cx);
-                    }))
-            })
-            .collect();
-        let starts: Vec<_> = Start::ALL
-            .into_iter()
-            .map(|start| {
-                Button::new(SharedString::from(format!("start-{}", start.name())))
-                    .small()
-                    .ghost()
-                    .label(start.name())
-                    .on_click(
-                        cx.listener(move |this, _, window, cx| this.start_from(start, window, cx)),
-                    )
-            })
-            .collect();
 
         let has_node = matches!(self.selected, Some(Selected::Node(_)));
         let has_edge = matches!(self.selected, Some(Selected::Edge(_)));
-        let edge = match self.selected {
-            Some(Selected::Edge(index)) => self.diagram.edges.get(index).cloned(),
-            _ => None,
-        };
-        let swatches: Vec<_> = FILLS
-            .iter()
-            .map(|&(name, color)| {
-                Button::new(("diagram-fill", color as usize))
-                    .small()
-                    .outline()
-                    .disabled(!has_node)
-                    .tooltip(ream_i18n::translation(name).unwrap_or(name))
-                    .child(div().size(px(12.)).rounded_sm().bg(rgb(color)))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        if let Some(node) = this.selected_node() {
-                            node.fill = Some(format!("#{color:06x}"));
-                        }
-                        this.refresh(cx);
-                    }))
-            })
-            .collect();
-        let mut selection = toolbar();
-        if has_node {
-            let colours = group(border).children(swatches).child(icon_button(
-                "no-fill",
-                IconName::Eraser,
-                tr!("No colour"),
-                cx,
-                |this, _, cx| {
-                    if let Some(node) = this.selected_node() {
-                        node.fill = None;
-                    }
-                    this.refresh(cx);
-                },
-            ));
-            selection = selection.child(colours).child(
-                icon_button(
-                    "connect",
-                    IconName::MoveRight,
-                    tr!("Arrow to…"),
-                    cx,
-                    |this, _, cx| {
-                        if let Some(Selected::Node(id)) = this.selected {
-                            this.connecting = Some(id);
-                        }
-                        cx.notify();
-                    },
-                )
-                .selected(self.connecting.is_some())
-                .tooltip(tr!("Then click the shape that the arrow goes to")),
-            );
-        }
-        if let Some(edge) = &edge {
-            let arrow = match edge.arrow {
-                Arrow::Forward => tr!("Arrow at the end"),
-                Arrow::Back => tr!("Arrow at the start"),
-                Arrow::Both => tr!("Arrows at both ends"),
-                Arrow::None => tr!("No arrowheads"),
-            };
-            let mut heads = group(border).child(icon_button(
-                "arrow",
-                IconName::ArrowRight,
-                arrow,
-                cx,
-                |this, _, cx| {
-                    if let Some(edge) = this.selected_edge() {
-                        edge.arrow = match edge.arrow {
-                            Arrow::Forward => Arrow::Both,
-                            Arrow::Both => Arrow::Back,
-                            Arrow::Back => Arrow::None,
-                            Arrow::None => Arrow::Forward,
-                        };
-                    }
-                    this.refresh(cx);
-                },
-            ));
-            if self.advanced {
-                let dash = match edge.dash {
-                    Dash::Solid => tr!("Solid"),
-                    Dash::Dashed => tr!("Dashed"),
-                    Dash::Dotted => tr!("Dotted"),
-                };
-                heads = heads.child(icon_button(
-                    "dash",
-                    IconName::Ellipsis,
-                    dash,
-                    cx,
-                    |this, _, cx| {
-                        if let Some(edge) = this.selected_edge() {
-                            edge.dash = match edge.dash {
-                                Dash::Solid => Dash::Dashed,
-                                Dash::Dashed => Dash::Dotted,
-                                Dash::Dotted => Dash::Solid,
-                            };
-                        }
-                        this.refresh(cx);
-                    },
-                ));
-            }
-            let bends = group(border)
-                .child(icon_button(
-                    "bend-left",
-                    IconName::Spline,
-                    tr!("Bend left"),
-                    cx,
-                    |this, _, cx| {
-                        if let Some(edge) = this.selected_edge() {
-                            edge.bend = (edge.bend + 15.0).min(90.0);
-                        }
-                        this.refresh(cx);
-                    },
-                ))
-                .child(icon_button(
-                    "bend-right",
-                    IconName::Spline,
-                    tr!("Bend right"),
-                    cx,
-                    |this, _, cx| {
-                        if let Some(edge) = this.selected_edge() {
-                            edge.bend = (edge.bend - 15.0).max(-90.0);
-                        }
-                        this.refresh(cx);
-                    },
-                ))
-                .child(icon_button(
-                    "reverse",
-                    IconName::ArrowLeftRight,
-                    tr!("Turn around"),
-                    cx,
-                    |this, _, cx| {
-                        if let Some(edge) = this.selected_edge() {
-                            std::mem::swap(&mut edge.from, &mut edge.to);
-                        }
-                        this.refresh(cx);
-                    },
-                ));
-            selection = selection.child(heads).child(bends);
-        }
-        // More of the selected shape or arrow.
-        let mut more = toolbar();
-        let is_thick = match self.selected {
-            Some(Selected::Node(id)) => self.diagram.node(id).is_some_and(|it| it.thick),
-            Some(Selected::Edge(index)) => self.diagram.edges.get(index).is_some_and(|it| it.thick),
-            None => false,
-        };
-        if self.advanced && (has_node || has_edge) {
-            more = more.child(
-                group(border).child(
-                    icon_button("thick", IconName::Bold, tr!("Thick"), cx, |this, _, cx| {
-                        if let Some(node) = this.selected_node() {
-                            node.thick = !node.thick;
-                        } else if let Some(edge) = this.selected_edge() {
-                            edge.thick = !edge.thick;
-                        }
-                        this.refresh(cx);
-                    })
-                    .selected(is_thick),
-                ),
-            );
-        }
-        if self.advanced && has_node {
-            let place = |name: &'static str, input: &Entity<InputState>| {
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_1()
-                    .child(div().text_xs().text_color(muted).child(name))
-                    .child(div().w(px(64.)).child(Input::new(input).small()))
-            };
-            more = more
-                .child(
-                    group(border)
-                        .child(icon_button(
-                            "front",
-                            IconName::BringToFront,
-                            tr!("To front"),
-                            cx,
-                            |this, _, cx| this.move_selected_to(true, cx),
-                        ))
-                        .child(icon_button(
-                            "back",
-                            IconName::SendToBack,
-                            tr!("To back"),
-                            cx,
-                            |this, _, cx| this.move_selected_to(false, cx),
-                        )),
-                )
-                .child(
-                    group(border)
-                        .child(place(tr!("Across"), &self.across))
-                        .child(place(tr!("Down"), &self.down)),
-                );
-        }
+        let is_focused = self.focus.is_focused(window);
+        let surface = self.render_surface(cx);
+        let shape_buttons = self.render_shape_buttons(cx);
+        let starts = self.render_starts(cx);
+        let selection = self.render_selection(cx);
+        let more = self.render_more(cx);
         let field = |name: &'static str, input: &Entity<InputState>| {
             div()
                 .flex()
@@ -1456,58 +1095,7 @@ impl Render for DiagramCreator {
             .gap_2()
             // The large buttons by themselves, the small ones in groups.
             .child(div().flex().flex_wrap().gap_1().children(shape_buttons))
-            .child(
-                toolbar()
-                    .child(
-                        group(border)
-                            .child(icon_button("add", IconName::SquarePlus, tr!("Add shape"), cx, |this, window, cx| {
-                                this.add_node(None, window, cx)
-                            }))
-                            .child(
-                                icon_button("duplicate", IconName::Copy, tr!("Duplicate"), cx, |this, window, cx| {
-                                    this.duplicate(window, cx)
-                                })
-                                .disabled(!has_node),
-                            )
-                            .child(
-                                icon_button("remove", IconName::Trash, tr!("Remove"), cx, |this, window, cx| {
-                                    this.remove_selected(window, cx)
-                                })
-                                .disabled(!has_node && !has_edge),
-                            ),
-                    )
-                    .child(
-                        group(border)
-                            .child(
-                                icon_button("undo", IconName::Undo2, tr!("Undo"), cx, |this, window, cx| {
-                                    this.undo(false, window, cx)
-                                })
-                                .disabled(self.past.is_empty()),
-                            )
-                            .child(
-                                icon_button("redo", IconName::Redo2, tr!("Redo"), cx, |this, window, cx| {
-                                    this.undo(true, window, cx)
-                                })
-                                .disabled(self.future.is_empty()),
-                            ),
-                    )
-                    .child(
-                        group(border)
-                            .child(
-                                icon_button("arrange", IconName::WandSparkles, tr!("Tidy up"), cx, |this, window, cx| {
-                                    this.diagram.arrange();
-                                    this.wants_centering = true;
-                                    this.show_place(window, cx);
-                                    this.refresh(cx);
-                                })
-                                .tooltip(tr!("Puts each shape below the ones that lead to it")),
-                            )
-                            .child(icon_button("show-all", IconName::Scan, tr!("Show all"), cx, |this, _, cx| {
-                                this.wants_centering = true;
-                                cx.notify();
-                            })),
-                    ),
-            )
+            .child(self.render_edit_buttons(cx))
             .child(
                 div()
                     .flex()
@@ -1559,45 +1147,7 @@ impl Render for DiagramCreator {
                         .child(div().text_xs().text_color(muted).child(tr!("cm down"))),
                 )
             })
-            .child(
-                div()
-                    .flex()
-                    .gap_2()
-                    .child(
-                        div()
-                            .id("diagram-preview")
-                            .flex_1()
-                            .h(px(200.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .p_2()
-                            .bg(gpui_kit::white())
-                            .rounded_md()
-                            .children(self.preview.clone().map(|it| img(it).max_w_full().max_h(px(184.)).object_fit(ObjectFit::Contain))),
-                    )
-                    .when(self.advanced, |it| {
-                        it.child(
-                            div()
-                                .id("diagram-code")
-                                .flex_1()
-                                .max_h(px(220.))
-                                .overflow_scroll()
-                                .p_2()
-                                .rounded_md()
-                                .border_1()
-                                .border_color(border)
-                                .font_family(mono)
-                                .text_xs()
-                                .whitespace_nowrap()
-                                .children(
-                                    self.code
-                                        .lines()
-                                        .map(|line| div().child(SharedString::from(line.to_owned()))),
-                                ),
-                        )
-                    }),
-            )
+            .child(self.render_output(cx))
             .child(
                 bottom(
                     "diagram-help",
@@ -1791,6 +1341,543 @@ impl Workspace {
         let name = name_from(&diagram.label, &diagram.caption, "diagram");
         self.save_created(FOLDER, &name, diagram, |it, _| it.clone(), window, cx)
             .map(|_| ())
+    }
+}
+
+/// The parts of the window.
+impl DiagramCreator {
+    /// The canvas with the shapes, which takes the keys and the mouse.
+    fn render_surface(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let accent = cx.theme().blue;
+        let drawing = self.drawing();
+        let bounds = self.canvas.clone();
+        let view = self.view;
+        let painter = canvas(
+            move |found, _, _| bounds.set(found),
+            move |found, (), window, _| paint(drawing, found, view, accent, window),
+        );
+        let texts = self.diagram.nodes.iter().map(|node| {
+            let center = self.to_canvas(node.x, node.y);
+            let (width, height) = Self::half_size(node);
+            div()
+                .absolute()
+                .left(px(center.x - width))
+                .top(px(center.y - height))
+                .w(px(width * 2.0))
+                .h(px(height * 2.0))
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_xs()
+                .text_color(gpui_kit::black())
+                .child(SharedString::from(node.text.clone()))
+        });
+        let labels = self
+            .diagram
+            .edges
+            .iter()
+            .filter(|it| !it.text.is_empty())
+            .filter_map(|edge| {
+                let points = self.edge_points(edge);
+                let middle = *points.get(points.len() / 2)?;
+                let before = *points.get(points.len() / 2 - 1)?;
+                // Beside the line, on its left, as TikZ and Fletcher put it.
+                let (dx, dy) = (middle.x - before.x, middle.y - before.y);
+                let length = (dx * dx + dy * dy).sqrt().max(0.01);
+                let (x, y) = (middle.x + 14.0 * dy / length, middle.y - 14.0 * dx / length);
+                Some(
+                    div()
+                        .absolute()
+                        .left(px(x - 50.0))
+                        .top(px(y - 8.0))
+                        .w(px(100.0))
+                        .h(px(16.0))
+                        .flex()
+                        .justify_center()
+                        .items_center()
+                        .text_xs()
+                        .text_color(gpui_kit::black())
+                        .child(SharedString::from(edge.text.clone())),
+                )
+            });
+        div()
+            .id("diagram-canvas")
+            .track_focus(&self.focus)
+            .key_context(KEY_CONTEXT)
+            .on_action(
+                cx.listener(|this, _: &RemoveSelected, window, cx| {
+                    this.remove_selected(window, cx)
+                }),
+            )
+            .on_action(cx.listener(|this, _: &Deselect, window, cx| this.deselect(window, cx)))
+            .on_action(
+                cx.listener(|this, _: &NudgeLeft, window, cx| this.nudge(-0.5, 0.0, window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &NudgeRight, window, cx| this.nudge(0.5, 0.0, window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &NudgeUp, window, cx| this.nudge(0.0, -0.5, window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &NudgeDown, window, cx| this.nudge(0.0, 0.5, window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &NextShape, window, cx| this.select_next(false, window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &PreviousShape, window, cx| {
+                    this.select_next(true, window, cx)
+                }),
+            )
+            .on_action(cx.listener(|this, _: &EditText, window, cx| {
+                if this.selected.is_some() {
+                    this.text.update(cx, |it, cx| it.focus(window, cx));
+                } else {
+                    cx.propagate();
+                }
+            }))
+            .on_action(cx.listener(|this, _: &Duplicate, window, cx| this.duplicate(window, cx)))
+            .on_action(cx.listener(|this, _: &UndoChange, window, cx| this.undo(false, window, cx)))
+            .on_action(cx.listener(|this, _: &RedoChange, window, cx| this.undo(true, window, cx)))
+            .relative()
+            .w_full()
+            .h(px(CANVAS_HEIGHT))
+            .overflow_hidden()
+            .bg(gpui_kit::white())
+            .child(painter.absolute().size_full())
+            .children(texts.collect::<Vec<_>>())
+            .children(labels.collect::<Vec<_>>())
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                    this.on_mouse_down(event, window, cx)
+                }),
+            )
+            .on_mouse_move(
+                cx.listener(|this, event: &MouseMoveEvent, _, cx| this.on_mouse_move(event, cx)),
+            )
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _, window, cx| this.on_mouse_up(window, cx)),
+            )
+            .on_scroll(cx.listener(|this, event: &ScrollEvent, _, cx| {
+                let delta = event.delta.pixel_delta(px(20.));
+                this.view.x += f32::from(delta.x);
+                this.view.y += f32::from(delta.y);
+                cx.notify();
+            }))
+    }
+
+    /// A large button for each kind of shape, with its picture.
+    fn render_shape_buttons(&self, cx: &mut Context<Self>) -> Vec<Button> {
+        let foreground = cx.theme().foreground;
+        let shapes = [
+            (Shape::Rectangle, tr!("Box")),
+            (Shape::Rounded, tr!("Rounded")),
+            (Shape::Circle, tr!("Circle")),
+            (Shape::Ellipse, tr!("Ellipse")),
+            (Shape::Diamond, tr!("Diamond")),
+            (Shape::Text, tr!("Text only")),
+        ];
+        let selected_shape = match self.selected {
+            Some(Selected::Node(id)) => self.diagram.node(id).map(|it| it.shape),
+            _ => None,
+        }
+        .unwrap_or(self.shape);
+        let shape_buttons: Vec<_> = shapes
+            .into_iter()
+            .map(|(shape, name)| {
+                Button::new(SharedString::from(format!("shape-{name}")))
+                    .outline()
+                    .w(px(72.))
+                    .h(px(46.))
+                    .tooltip(name)
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .items_center()
+                            .gap_0p5()
+                            .child(shape_icon(shape, foreground))
+                            .child(div().text_xs().child(name)),
+                    )
+                    .selected(selected_shape == shape)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.shape = shape;
+                        if let Some(node) = this.selected_node() {
+                            node.shape = shape;
+                        }
+                        this.refresh(cx);
+                    }))
+            })
+            .collect();
+        shape_buttons
+    }
+
+    /// Ready-made diagrams to start from.
+    fn render_starts(&self, cx: &mut Context<Self>) -> Vec<Button> {
+        let starts: Vec<_> = Start::ALL
+            .into_iter()
+            .map(|start| {
+                Button::new(SharedString::from(format!("start-{}", start.name())))
+                    .small()
+                    .ghost()
+                    .label(start.name())
+                    .on_click(
+                        cx.listener(move |this, _, window, cx| this.start_from(start, window, cx)),
+                    )
+            })
+            .collect();
+
+        starts
+    }
+
+    /// What can be done with the selected shape or arrow.
+    fn render_selection(&self, cx: &mut Context<Self>) -> Div {
+        let border = cx.theme().border;
+        let has_node = matches!(self.selected, Some(Selected::Node(_)));
+        let edge = match self.selected {
+            Some(Selected::Edge(index)) => self.diagram.edges.get(index).cloned(),
+            _ => None,
+        };
+        let swatches: Vec<_> = FILLS
+            .iter()
+            .map(|&(name, color)| {
+                Button::new(("diagram-fill", color as usize))
+                    .small()
+                    .outline()
+                    .disabled(!has_node)
+                    .tooltip(ream_i18n::translation(name).unwrap_or(name))
+                    .child(div().size(px(12.)).rounded_sm().bg(rgb(color)))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if let Some(node) = this.selected_node() {
+                            node.fill = Some(format!("#{color:06x}"));
+                        }
+                        this.refresh(cx);
+                    }))
+            })
+            .collect();
+        let mut selection = toolbar();
+        if has_node {
+            let colours = group(border).children(swatches).child(icon_button(
+                "no-fill",
+                IconName::Eraser,
+                tr!("No colour"),
+                cx,
+                |this, _, cx| {
+                    if let Some(node) = this.selected_node() {
+                        node.fill = None;
+                    }
+                    this.refresh(cx);
+                },
+            ));
+            selection = selection.child(colours).child(
+                icon_button(
+                    "connect",
+                    IconName::MoveRight,
+                    tr!("Arrow to…"),
+                    cx,
+                    |this, _, cx| {
+                        if let Some(Selected::Node(id)) = this.selected {
+                            this.connecting = Some(id);
+                        }
+                        cx.notify();
+                    },
+                )
+                .selected(self.connecting.is_some())
+                .tooltip(tr!("Then click the shape that the arrow goes to")),
+            );
+        }
+        if let Some(edge) = &edge {
+            let arrow = match edge.arrow {
+                Arrow::Forward => tr!("Arrow at the end"),
+                Arrow::Back => tr!("Arrow at the start"),
+                Arrow::Both => tr!("Arrows at both ends"),
+                Arrow::None => tr!("No arrowheads"),
+            };
+            let mut heads = group(border).child(icon_button(
+                "arrow",
+                IconName::ArrowRight,
+                arrow,
+                cx,
+                |this, _, cx| {
+                    if let Some(edge) = this.selected_edge() {
+                        edge.arrow = match edge.arrow {
+                            Arrow::Forward => Arrow::Both,
+                            Arrow::Both => Arrow::Back,
+                            Arrow::Back => Arrow::None,
+                            Arrow::None => Arrow::Forward,
+                        };
+                    }
+                    this.refresh(cx);
+                },
+            ));
+            if self.advanced {
+                let dash = match edge.dash {
+                    Dash::Solid => tr!("Solid"),
+                    Dash::Dashed => tr!("Dashed"),
+                    Dash::Dotted => tr!("Dotted"),
+                };
+                heads = heads.child(icon_button(
+                    "dash",
+                    IconName::Ellipsis,
+                    dash,
+                    cx,
+                    |this, _, cx| {
+                        if let Some(edge) = this.selected_edge() {
+                            edge.dash = match edge.dash {
+                                Dash::Solid => Dash::Dashed,
+                                Dash::Dashed => Dash::Dotted,
+                                Dash::Dotted => Dash::Solid,
+                            };
+                        }
+                        this.refresh(cx);
+                    },
+                ));
+            }
+            let bends = group(border)
+                .child(icon_button(
+                    "bend-left",
+                    IconName::Spline,
+                    tr!("Bend left"),
+                    cx,
+                    |this, _, cx| {
+                        if let Some(edge) = this.selected_edge() {
+                            edge.bend = (edge.bend + 15.0).min(90.0);
+                        }
+                        this.refresh(cx);
+                    },
+                ))
+                .child(icon_button(
+                    "bend-right",
+                    IconName::Spline,
+                    tr!("Bend right"),
+                    cx,
+                    |this, _, cx| {
+                        if let Some(edge) = this.selected_edge() {
+                            edge.bend = (edge.bend - 15.0).max(-90.0);
+                        }
+                        this.refresh(cx);
+                    },
+                ))
+                .child(icon_button(
+                    "reverse",
+                    IconName::ArrowLeftRight,
+                    tr!("Turn around"),
+                    cx,
+                    |this, _, cx| {
+                        if let Some(edge) = this.selected_edge() {
+                            std::mem::swap(&mut edge.from, &mut edge.to);
+                        }
+                        this.refresh(cx);
+                    },
+                ));
+            selection = selection.child(heads).child(bends);
+        }
+        selection
+    }
+
+    /// The advanced options of the selected shape or arrow.
+    fn render_more(&self, cx: &mut Context<Self>) -> Div {
+        let theme = cx.theme();
+        let (muted, border) = (theme.muted_foreground, theme.border);
+        let has_node = matches!(self.selected, Some(Selected::Node(_)));
+        let has_edge = matches!(self.selected, Some(Selected::Edge(_)));
+        // More of the selected shape or arrow.
+        let mut more = toolbar();
+        let is_thick = match self.selected {
+            Some(Selected::Node(id)) => self.diagram.node(id).is_some_and(|it| it.thick),
+            Some(Selected::Edge(index)) => self.diagram.edges.get(index).is_some_and(|it| it.thick),
+            None => false,
+        };
+        if self.advanced && (has_node || has_edge) {
+            more = more.child(
+                group(border).child(
+                    icon_button("thick", IconName::Bold, tr!("Thick"), cx, |this, _, cx| {
+                        if let Some(node) = this.selected_node() {
+                            node.thick = !node.thick;
+                        } else if let Some(edge) = this.selected_edge() {
+                            edge.thick = !edge.thick;
+                        }
+                        this.refresh(cx);
+                    })
+                    .selected(is_thick),
+                ),
+            );
+        }
+        if self.advanced && has_node {
+            let place = |name: &'static str, input: &Entity<InputState>| {
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .child(div().text_xs().text_color(muted).child(name))
+                    .child(div().w(px(64.)).child(Input::new(input).small()))
+            };
+            more = more
+                .child(
+                    group(border)
+                        .child(icon_button(
+                            "front",
+                            IconName::BringToFront,
+                            tr!("To front"),
+                            cx,
+                            |this, _, cx| this.move_selected_to(true, cx),
+                        ))
+                        .child(icon_button(
+                            "back",
+                            IconName::SendToBack,
+                            tr!("To back"),
+                            cx,
+                            |this, _, cx| this.move_selected_to(false, cx),
+                        )),
+                )
+                .child(
+                    group(border)
+                        .child(place(tr!("Across"), &self.across))
+                        .child(place(tr!("Down"), &self.down)),
+                );
+        }
+        more
+    }
+
+    /// Adding, removing, undoing and tidying up.
+    fn render_edit_buttons(&self, cx: &mut Context<Self>) -> Div {
+        let theme = cx.theme();
+        let border = theme.border;
+        let has_node = matches!(self.selected, Some(Selected::Node(_)));
+        let has_edge = matches!(self.selected, Some(Selected::Edge(_)));
+        toolbar()
+            .child(
+                group(border)
+                    .child(icon_button(
+                        "add",
+                        IconName::SquarePlus,
+                        tr!("Add shape"),
+                        cx,
+                        |this, window, cx| this.add_node(None, window, cx),
+                    ))
+                    .child(
+                        icon_button(
+                            "duplicate",
+                            IconName::Copy,
+                            tr!("Duplicate"),
+                            cx,
+                            |this, window, cx| this.duplicate(window, cx),
+                        )
+                        .disabled(!has_node),
+                    )
+                    .child(
+                        icon_button(
+                            "remove",
+                            IconName::Trash,
+                            tr!("Remove"),
+                            cx,
+                            |this, window, cx| this.remove_selected(window, cx),
+                        )
+                        .disabled(!has_node && !has_edge),
+                    ),
+            )
+            .child(
+                group(border)
+                    .child(
+                        icon_button(
+                            "undo",
+                            IconName::Undo2,
+                            tr!("Undo"),
+                            cx,
+                            |this, window, cx| this.undo(false, window, cx),
+                        )
+                        .disabled(self.past.is_empty()),
+                    )
+                    .child(
+                        icon_button(
+                            "redo",
+                            IconName::Redo2,
+                            tr!("Redo"),
+                            cx,
+                            |this, window, cx| this.undo(true, window, cx),
+                        )
+                        .disabled(self.future.is_empty()),
+                    ),
+            )
+            .child(
+                group(border)
+                    .child(
+                        icon_button(
+                            "arrange",
+                            IconName::WandSparkles,
+                            tr!("Tidy up"),
+                            cx,
+                            |this, window, cx| {
+                                this.diagram.arrange();
+                                this.wants_centering = true;
+                                this.show_place(window, cx);
+                                this.refresh(cx);
+                            },
+                        )
+                        .tooltip(tr!("Puts each shape below the ones that lead to it")),
+                    )
+                    .child(icon_button(
+                        "show-all",
+                        IconName::Scan,
+                        tr!("Show all"),
+                        cx,
+                        |this, _, cx| {
+                            this.wants_centering = true;
+                            cx.notify();
+                        },
+                    )),
+            )
+    }
+
+    /// The compiled diagram, and its code with more options.
+    fn render_output(&self, cx: &mut Context<Self>) -> Div {
+        let theme = cx.theme();
+        let (border, mono) = (theme.border, theme.mono_font_family.clone());
+        div()
+            .flex()
+            .gap_2()
+            .child(
+                div()
+                    .id("diagram-preview")
+                    .flex_1()
+                    .h(px(200.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .p_2()
+                    .bg(gpui_kit::white())
+                    .rounded_md()
+                    .children(self.preview.clone().map(|it| {
+                        img(it)
+                            .max_w_full()
+                            .max_h(px(184.))
+                            .object_fit(ObjectFit::Contain)
+                    })),
+            )
+            .when(self.advanced, |it| {
+                it.child(
+                    div()
+                        .id("diagram-code")
+                        .flex_1()
+                        .max_h(px(220.))
+                        .overflow_scroll()
+                        .p_2()
+                        .rounded_md()
+                        .border_1()
+                        .border_color(border)
+                        .font_family(mono)
+                        .text_xs()
+                        .whitespace_nowrap()
+                        .children(
+                            self.code
+                                .lines()
+                                .map(|line| div().child(SharedString::from(line.to_owned()))),
+                        ),
+                )
+            })
     }
 }
 
