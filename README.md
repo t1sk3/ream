@@ -48,6 +48,7 @@ Tables, diagrams, plots and figures have their own editors. Ream writes the LaTe
 - **Diagrams:** flowcharts, trees and mind maps on an endless canvas.
 - **Plots:** from a formula or your data, with the marks and lines you choose.
 - **Code and algorithms:** code with line numbers and marked lines, and algorithms in steps.
+- **Page design:** paper, margins, fonts, headers and footers, headings and a title page, without touching the preamble.
 - **Equations, figures and sources:** build equations from buttons. Put pictures side by side, crop them, and draw arrows and text on them. Paste a DOI, ISBN or arXiv number to add a source to your bibliography and cite it.
 
 ## Install

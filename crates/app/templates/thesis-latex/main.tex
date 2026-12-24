@@ -7,34 +7,23 @@
 \fi
 % The language decides on hyphenation, dates and headings such as "Chapter".
 \usepackage[@BABEL@]{babel}
-\usepackage[left=3cm, right=2.5cm, top=2.5cm, bottom=3cm]{geometry}
+\usepackage{geometry}
 \usepackage{microtype}
 \usepackage{setspace}
+\usepackage{fancyhdr}
 \usepackage{amsmath, amssymb}
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage[numbers]{natbib}
 \usepackage[hidelinks]{hyperref}
 
-\onehalfspacing
+% Paper, margins, spacing, page numbers and the title page are in
+% created/page.tex: change them with Document → Page Design….
+\input{created/page}
 
 \begin{document}
+\reamtitlepage
 
-\begin{titlepage}
-  \centering
-  \vspace*{3cm}
-  {\Huge\bfseries The Title of Your Thesis\par}
-  \vspace{2cm}
-  {\Large @AUTHOR@\par}
-  \vfill
-  A thesis submitted for the degree of\\
-  Master of Science\par
-  \vspace{1cm}
-  Supervisor: Name of Your Supervisor\par
-  \vspace{1cm}
-  Name of Your University\\
-  \today
-\end{titlepage}
 
 \pagenumbering{roman}
 

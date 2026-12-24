@@ -3794,8 +3794,8 @@ msgid "Introduction"
 msgstr "Inleiding"
 
 #: crates/app/src/workspace/table_creator.rs
-msgid "Someone changed the code of this table by hand. Save again to replace those changes."
-msgstr "Iemand heeft de code van deze tabel met de hand gewijzigd. Sla opnieuw op om die wijzigingen te vervangen."
+msgid "Someone changed this file by hand. Click again to replace those changes."
+msgstr "Iemand heeft dit bestand met de hand gewijzigd. Klik nogmaals om die wijzigingen te vervangen."
 
 #: crates/app/src/workspace/table_creator.rs
 msgid "Such as “Results of the survey”"
@@ -5175,3 +5175,123 @@ msgstr "LaTeX beëindigt een codeblok bij \\end{lstlisting}, dus het wordt met e
 
 msgid "listing creator"
 msgstr "codeblokmaker"
+
+msgid "Page Design…"
+msgstr "Pagina-opmaak…"
+
+msgid "Middle"
+msgstr "Midden"
+
+msgid "Top"
+msgstr "Boven"
+
+msgid "Bottom"
+msgstr "Onder"
+
+msgid "Inner"
+msgstr "Binnen"
+
+msgid "Outer"
+msgstr "Buiten"
+
+msgid "The Title"
+msgstr "De titel"
+
+msgid "Subtitle"
+msgstr "Ondertitel"
+
+msgid "Author"
+msgstr "Auteur"
+
+msgid "Such as “A thesis submitted for the degree of Master of Science”"
+msgstr "Zoals “Masterproef voorgelegd tot het behalen van de graad van Master of Science”"
+
+msgid "Such as “Supervisor: Prof. A. Name”"
+msgstr "Zoals “Promotor: Prof. A. Naam”"
+
+msgid "University, faculty or company"
+msgstr "Universiteit, faculteit of bedrijf"
+
+msgid "Empty for the day it is built"
+msgstr "Leeg voor de dag waarop het gebouwd wordt"
+
+msgid "Two-sided"
+msgstr "Dubbelzijdig"
+
+msgid "Margins (cm)"
+msgstr "Marges (cm)"
+
+msgid "Computer Modern"
+msgstr "Computer Modern"
+
+msgid "Libertinus"
+msgstr "Libertinus"
+
+msgid "Sans serif"
+msgstr "Schreefloos"
+
+msgid "Single"
+msgstr "Enkel"
+
+msgid "One and a half"
+msgstr "Anderhalf"
+
+msgid "Double"
+msgstr "Dubbel"
+
+msgid "Headings"
+msgstr "Koppen"
+
+msgid "Title page"
+msgstr "Titelpagina"
+
+msgid "Kind"
+msgstr "Soort"
+
+msgid "Supervisor"
+msgstr "Promotor"
+
+msgid "Date"
+msgstr "Datum"
+
+msgid "The main file makes a title page of its own, which stays. Take it out, or turn off Title page here."
+msgstr "Het hoofdbestand maakt een eigen titelpagina, die blijft. Haal ze weg, of zet Titelpagina hier uit."
+
+msgid "Paper"
+msgstr "Papier"
+
+msgid "Line spacing"
+msgstr "Regelafstand"
+
+msgid "Header"
+msgstr "Koptekst"
+
+msgid "Footer"
+msgstr "Voettekst"
+
+msgid "In headers and footers, {page} is the page number, {chapter} the chapter, and {title} the title."
+msgstr "In kop- en voetteksten is {page} het paginanummer, {chapter} het hoofdstuk en {title} de titel."
+
+msgid "The preview is a sample text, made by Typst."
+msgstr "Het voorbeeld is een proeftekst, gemaakt door Typst."
+
+msgid "Save the document first: the page design goes next to it"
+msgstr "Sla het document eerst op: de pagina-opmaak komt ernaast"
+
+msgid "Pages can only be designed for LaTeX and Typst documents"
+msgstr "Pagina-opmaak kan alleen voor LaTeX- en Typst-documenten"
+
+msgid "Page Design"
+msgstr "Pagina-opmaak"
+
+msgid "Apply"
+msgstr "Toepassen"
+
+msgid "Applied the page design to {file}"
+msgstr "Pagina-opmaak toegepast op {file}"
+
+msgid "Edit page design…"
+msgstr "Pagina-opmaak bewerken…"
+
+msgid "page design"
+msgstr "pagina-opmaak"

@@ -74,7 +74,7 @@ pub(super) struct ChangedByHand;
 impl std::fmt::Display for ChangedByHand {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str(tr!(
-            "Someone changed the code of this table by hand. Save again to replace those changes."
+            "Someone changed this file by hand. Click again to replace those changes."
         ))
     }
 }
@@ -1356,6 +1356,11 @@ impl Workspace {
                 figure = super::figure_creator::with_full_paths(figure, file);
             }
             self.open_figure_creator(&figure, language, file, window, cx);
+            return Ok(());
+        }
+        if opened.kind == <ream_creators::page::PageDesign as ream_creators::Creator>::KIND {
+            let design = opened.model::<ream_creators::page::PageDesign>()?;
+            self.open_page_creator(&design, language, file, window, cx);
             return Ok(());
         }
         if opened.kind == <ream_creators::listing::Listing as ream_creators::Creator>::KIND {

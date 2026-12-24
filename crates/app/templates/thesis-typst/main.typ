@@ -1,11 +1,6 @@
-#let title = "The Title of Your Thesis"
-#let author = "@AUTHOR@"
-
-#set document(title: title, author: author)
 // The language decides on hyphenation and words such as "Chapter".
 #set text(lang: "@LANG@", region: "@REGION@", size: 11pt)
-#set page(paper: "a4", margin: (left: 3cm, rest: 2.5cm))
-#set par(justify: true, leading: 0.8em)
+#set par(justify: true)
 #set math.equation(numbering: "(1)")
 #show figure.where(kind: table): set figure.caption(position: top)
 
@@ -19,22 +14,11 @@
   v(1cm)
 }
 
-#page(align(center)[
-  #v(3cm)
-  #text(24pt, strong(title))
-  #v(2cm)
-  #text(14pt, author)
-  #v(1fr)
-  A thesis submitted for the degree of \
-  Master of Science
-
-  #v(1cm)
-  Supervisor: Name of Your Supervisor
-
-  #v(1cm)
-  Name of Your University \
-  #datetime.today().display("[day padding:none] [month repr:long] [year]")
-])
+// Paper, margins, spacing, page numbers and the title page are in
+// created/page.typ: change them with Document → Page Design….
+#import "created/page.typ": page-design, title-page
+#show: page-design
+#title-page()
 
 #set page(numbering: "i")
 #counter(page).update(1)

@@ -9,9 +9,14 @@ use std::{
 
 use anyhow::{Context as _, Result, ensure};
 
+use ream_creators::{
+    Language,
+    page::{Font, PageDesign, Spacing, TitlePage},
+};
+
 use crate::table::escape_latex;
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug)]
 pub struct Template {
     pub title: &'static str,
     pub about: &'static str,
@@ -19,6 +24,33 @@ pub struct Template {
     pub name: &'static str,
     /// The first one is the main file.
     files: &'static [(&'static str, &'static str)],
+    /// The design of its pages, written to `created/page` by the page
+    /// design's creator, so that it opens there.
+    design: Option<fn() -> PageDesign>,
+}
+
+impl PartialEq for Template {
+    fn eq(&self, other: &Self) -> bool {
+        self.title == other.title
+    }
+}
+
+/// A thesis: wide margins, one and a half lines apart, the page number
+/// below, and a title page.
+fn thesis_design(font: Font) -> PageDesign {
+    PageDesign {
+        margins: [2.5, 3.0, 3.0, 2.5],
+        font,
+        spacing: Spacing::OneHalf,
+        title_page: Some(TitlePage {
+            title: "The Title of Your Thesis".into(),
+            kind: "A thesis submitted for the degree of Master of Science".into(),
+            supervisor: "Supervisor: Name of Your Supervisor".into(),
+            institution: "Name of Your University".into(),
+            ..TitlePage::default()
+        }),
+        ..PageDesign::default()
+    }
 }
 
 macro_rules! files {
@@ -35,12 +67,14 @@ pub const TEMPLATES: &[Template] = &[
         title: tr_mark!("Paper in LaTeX"),
         about: tr_mark!("Article with an abstract, sections, a formula, a table and sources"),
         name: "paper",
+        design: None,
         files: files!("paper-latex": "main.tex"; "references.bib"),
     },
     Template {
         title: tr_mark!("Paper in Typst"),
         about: tr_mark!("Article with an abstract, sections, a formula, a table and sources"),
         name: "paper",
+        design: None,
         files: files!("paper-typst": "main.typ"; "references.bib"),
     },
     Template {
@@ -49,6 +83,7 @@ pub const TEMPLATES: &[Template] = &[
             "Report with a title page, contents, an appendix and a file for each chapter"
         ),
         name: "thesis",
+        design: Some(|| thesis_design(Font::Modern)),
         files: files!(
             "thesis-latex": "main.tex", "chapters/introduction.tex", "chapters/background.tex",
             "chapters/method.tex", "chapters/results.tex", "chapters/conclusion.tex",
@@ -61,6 +96,7 @@ pub const TEMPLATES: &[Template] = &[
             "Report with a title page, contents, an appendix and a file for each chapter"
         ),
         name: "thesis",
+        design: Some(|| thesis_design(Font::Libertinus)),
         files: files!(
             "thesis-typst": "main.typ", "chapters/introduction.typ", "chapters/background.typ",
             "chapters/method.typ", "chapters/results.typ", "chapters/conclusion.typ",
@@ -71,24 +107,28 @@ pub const TEMPLATES: &[Template] = &[
         title: tr_mark!("Slides in LaTeX"),
         about: tr_mark!("Presentation for a talk, with Beamer"),
         name: "slides",
+        design: None,
         files: files!("slides-latex": "main.tex"),
     },
     Template {
         title: tr_mark!("Slides in Typst"),
         about: tr_mark!("Presentation for a talk"),
         name: "slides",
+        design: None,
         files: files!("slides-typst": "main.typ"),
     },
     Template {
         title: tr_mark!("Letter in LaTeX"),
         about: tr_mark!("With addresses, a subject and a date, by KOMA-Script"),
         name: "letter",
+        design: None,
         files: files!("letter-latex": "main.tex"),
     },
     Template {
         title: tr_mark!("Letter in Typst"),
         about: tr_mark!("With addresses, a subject and a date"),
         name: "letter",
+        design: None,
         files: files!("letter-typst": "main.typ"),
     },
 ];
@@ -124,6 +164,22 @@ impl Template {
             fs::File::create_new(&path)?.write_all(text.as_bytes())?;
         }
         let (main, _) = self.files.first().context("no files")?;
+        if let Some(design) = self.design {
+            let mut design = design();
+            if let Some(page) = &mut design.title_page {
+                page.author = author.to_owned();
+            }
+            let language = if main.ends_with(".tex") {
+                Language::Latex
+            } else {
+                Language::Typst
+            };
+            let written = ream_creators::write(&design, language, "../packages.typ")?;
+            let name = format!("{}.{}", ream_creators::page::FILE, language.ending());
+            let path = folder.join("created").join(name);
+            fs::create_dir_all(path.parent().context("no folder")?)?;
+            fs::File::create_new(&path)?.write_all(written.text.as_bytes())?;
+        }
         Ok(folder.join(main))
     }
 }

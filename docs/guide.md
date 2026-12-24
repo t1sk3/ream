@@ -243,6 +243,12 @@ In the large view, choose what dragging does. With "Arrow", drag from where an a
 
 LaTeX gets the packages listings and xcolor for code, and algorithm and algpseudocode for algorithms; Ream adds them to the preamble. listings does not colour Stata, Julia, JavaScript and Rust, and with pdfLaTeX cannot show every letter in code; the window says so. Typst needs no package. "Insert" writes the block to `created/listings`, and "Edit listing…" opens it again. See the [how-to guide](how-to/code-and-algorithms.md).
 
+### Page design
+
+*Document → Page Design…* designs the pages of the whole document: the paper (A4, A5 or Letter, and two-sided for printing on both sides), the four margins in centimetres, the font (Computer Modern, Libertinus or a sans serif: in Typst Source Sans 3, which Ream offers to download) and its size (10, 11 or 12 points), the line spacing (single, one and a half, or double), the header and footer, the font and colour of headings, and a title page with a title, subtitle, author, kind of work, supervisor, institution and date. In a header or footer, `{page}` is the page number, `{chapter}` the chapter and `{title}` the title. The right side shows the first pages of a sample text, made by Typst.
+
+"Apply" writes the design to `created/page.tex` or `created/page.typ` next to the main file, and has the main file read it after its own settings, so the design wins: LaTeX with `\input{created/page}` at the end of the preamble and the packages it needs, Typst with `#show: page-design`. The title page goes in with `\reamtitlepage` or `#title-page()`. The thesis templates come with a design. Choosing the menu again opens the design as it is. The LaTeX design is for the standard classes. See the [how-to guide](how-to/page-design.md).
+
 ### Equations
 
 *Insert → Equation…* (Ctrl+Shift+E) shows the formula you are writing as it will look. Click a symbol to put it at the caret, or a template, such as a fraction, to put what you selected in its first place; Tab goes on to the next empty place. "Matrix" puts in a matrix of the size you choose, and "Steps lined up at =" a derivation whose lines line up at their equals signs. What you write is the document's own code, so the equation reads the same as one typed by hand, and selected text opens in the editor to be changed. To change an equation that is already there, put the caret in it and choose "Edit equation…" in the status bar or by right-clicking it; it opens with its place and label, and "Insert" puts it back where it was.

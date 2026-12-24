@@ -202,6 +202,8 @@ fn menus(state: &MenuState) -> Vec<Menu> {
             preview(MenuItem::action(tr!("Build Now"), ws::BuildNow)),
             preview(MenuItem::action(tr!("Show in Preview"), ws::ShowInPreview)),
             line(),
+            document(MenuItem::action(tr!("Page Design…"), ws::DesignPages)),
+            line(),
             document(MenuItem::action(tr!("Go to Line…"), ws::GoToLine)),
             document(MenuItem::action(tr!("Go to Heading…"), ws::GoToHeading)),
             preview(MenuItem::action(tr!("Next Problem"), ws::NextProblem)),

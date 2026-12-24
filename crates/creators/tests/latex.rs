@@ -10,6 +10,7 @@ use ream_creators::{
     figure::{self, Crop, Figure, Panel},
     imports,
     listing::{Kind as ListingKind, Listing},
+    page::{self, Font, Line, PageDesign, Spacing, TitlePage},
     plot::{Data, Kind, LineStyle, Look, Mark, Plot, Range, Series},
     table::{Align, Fill, Lines, Span, Table},
     write,
@@ -861,5 +862,140 @@ fn listings_compile_in_latex() {
                 keep(pdf, &format!("listing-{index}.tex.pdf"));
             }
         }
+    }
+}
+
+/// A design that changes everything: paper, margins on two sides, font,
+/// size, spacing, headers and footers with every place, headings and a
+/// title page.
+fn design() -> PageDesign {
+    PageDesign {
+        paper: page::Paper::A5,
+        margins: [2.0, 2.5, 3.0, 1.5],
+        two_sided: true,
+        font: Font::Libertinus,
+        size: 12,
+        spacing: Spacing::OneHalf,
+        header: Line {
+            left: "{chapter}".into(),
+            right: "{title}".into(),
+            ..Line::default()
+        },
+        footer: Line {
+            center: "Page {page}".into(),
+            ..Line::default()
+        },
+        sans_headings: true,
+        heading_color: Some("#1F4E79".into()),
+        title_page: Some(TitlePage {
+            title: "Designed & Built".into(),
+            subtitle: "A test".into(),
+            author: "Ann Author".into(),
+            kind: "A thesis for the degree of Master of Science".into(),
+            supervisor: "Supervisor: Prof. B".into(),
+            institution: "University of C".into(),
+            date: "June 2027".into(),
+        }),
+    }
+}
+
+/// The thesis template of `language`, filled in as Ream does, in `root`.
+fn thesis(root: &std::path::Path, language: Language) -> std::path::PathBuf {
+    let templates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../app/templates");
+    let (folder, ending) = match language {
+        Language::Typst => ("thesis-typst", "typ"),
+        Language::Latex => ("thesis-latex", "tex"),
+    };
+    fs::create_dir_all(root.join("chapters")).unwrap();
+    for entry in fs::read_dir(templates.join(folder).join("chapters")).unwrap() {
+        let entry = entry.unwrap();
+        fs::copy(entry.path(), root.join("chapters").join(entry.file_name())).unwrap();
+    }
+    fs::copy(
+        templates.join("references.bib"),
+        root.join("references.bib"),
+    )
+    .unwrap();
+    let main = fs::read_to_string(templates.join(folder).join(format!("main.{ending}")))
+        .unwrap()
+        .replace("@AUTHOR@", "Ann Author")
+        .replace("@LANG@", "en")
+        .replace("@REGION@", "GB")
+        .replace("@BABEL@", "british");
+    let path = root.join(format!("main.{ending}"));
+    fs::write(&path, main).unwrap();
+    path
+}
+
+/// The plan's test of the page design: a thesis template changes without
+/// its preamble being opened.
+#[test]
+fn the_page_design_of_the_thesis_template_changes_in_typst() {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path().canonicalize().unwrap();
+    let main = thesis(&root, Language::Typst);
+    let design = design();
+    let written = write(&design, Language::Typst, "packages.typ").unwrap();
+    assert!(written.code.lost.is_empty(), "{:?}", written.code.lost);
+    fs::create_dir_all(root.join("created")).unwrap();
+    fs::write(root.join("created/page.typ"), &written.text).unwrap();
+    let text = fs::read_to_string(&main).unwrap();
+    let text = page::use_in_main(&text, Language::Typst, "created/page", &design);
+    fs::write(&main, &text).unwrap();
+    let output = Compiler::new(&root, &main).unwrap().compile(&[]);
+    let pdf = output
+        .pdf
+        .unwrap_or_else(|| panic!("{:?}\n{text}\n{}", output.problems, written.text));
+    keep(&pdf, "thesis.pdf");
+    let document = ream_typeset::pdf::Document::open(std::sync::Arc::new(pdf)).unwrap();
+    let first = document.text(0).unwrap_or_default();
+    assert!(first.contains("Designed & Built"), "{first}");
+    let pages: Vec<String> = (1..8).filter_map(|it| document.text(it)).collect();
+    // A page of the introduction has its chapter above and its number below.
+    assert!(
+        pages
+            .iter()
+            .any(|it| it.contains("Introduction") && it.contains("Page ")),
+        "{pages:?}"
+    );
+}
+
+#[test]
+#[ignore = "needs LaTeX"]
+fn the_page_design_of_the_thesis_template_changes_in_latex() {
+    let tectonic = env::var_os("REAM_TECTONIC").map(|path| Engine::Tectonic {
+        program: path.into(),
+        biber: None,
+    });
+    for engine in [Engine::Latexmk(None)].into_iter().chain(tectonic) {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path().canonicalize().unwrap();
+        let main = thesis(&root, Language::Latex);
+        let design = design();
+        let written = write(&design, Language::Latex, "").unwrap();
+        fs::create_dir_all(root.join("created")).unwrap();
+        fs::write(root.join("created/page.tex"), &written.text).unwrap();
+        let text = fs::read_to_string(&main).unwrap();
+        let text = page::use_in_main(&text, Language::Latex, "created/page", &design);
+        let plan = imports::latex::plan(&text, &written.code.needs, &|_| None);
+        let text = imports::latex::apply(&text, &plan);
+        assert!(
+            text.contains("\\documentclass[12pt, a4paper]{report}"),
+            "{text}"
+        );
+        fs::write(&main, &text).unwrap();
+        let output = own_builder(&root, &main)
+            .build(&engine, &Cancel::default())
+            .unwrap()
+            .unwrap();
+        let log = tail(&output);
+        let errors: Vec<_> = output.problems.iter().filter(|it| it.is_error).collect();
+        assert!(
+            output.pdf.is_some() && errors.is_empty(),
+            "{errors:?}\n{log}\n{text}\n{}",
+            written.text
+        );
+        let pdf = output.pdf.unwrap();
+        keep(&pdf, "thesis.tex.pdf");
     }
 }
