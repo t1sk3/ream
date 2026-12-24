@@ -12,6 +12,7 @@ use ream_creators::{
     listing::{Kind as ListingKind, Listing},
     page::{self, Font, Line, PageDesign, Spacing, TitlePage},
     plot::{Data, Kind, LineStyle, Look, Mark, Plot, Range, Series},
+    slides::{Deck, Layout, Slide},
     table::{Align, Fill, Lines, Span, Table},
     write,
 };
@@ -997,5 +998,113 @@ fn the_page_design_of_the_thesis_template_changes_in_latex() {
         );
         let pdf = output.pdf.unwrap();
         keep(&pdf, "thesis.tex.pdf");
+    }
+}
+
+/// A talk with every layout, steps, notes, a picture and signs.
+fn deck(formula: &str) -> Deck {
+    let mut steps = Slide::new(
+        Layout::Points,
+        "One *message*",
+        &format!(
+            "- Say it in the title\n  - and once more\n1. first\n2. second\n\nText with {formula} and {SIGNS}"
+        ),
+    );
+    steps.steps = true;
+    steps.notes = format!("Mention {SIGNS}\nand smile");
+    let mut columns = Slide::new(Layout::Columns, "Side by side", "- left\n- more");
+    columns.right = "Right side".into();
+    let mut with_text = Slide::new(Layout::Picture, "A seedling", "- small\n- green");
+    with_text.picture = "pictures/before.png".into();
+    let mut alone = Slide::new(Layout::Picture, "", "");
+    alone.picture = "pictures/before.png".into();
+    Deck {
+        title: format!("A talk with {SIGNS}"),
+        subtitle: "About slides".into(),
+        author: "Ann Author".into(),
+        institution: "University of C".into(),
+        slides: vec![
+            Slide::new(Layout::Title, "", ""),
+            Slide::new(Layout::Outline, "Outline", ""),
+            Slide::new(Layout::Section, "Introduction", ""),
+            steps,
+            columns,
+            Slide::new(Layout::Section, "Pictures & more", ""),
+            with_text,
+            alone,
+            Slide::new(Layout::Key, "", "Remember *this*"),
+        ],
+        ..Deck::default()
+    }
+}
+
+/// The folder of a talk: the picture, and the slides in created/slides.
+fn talk(root: &std::path::Path, deck: &Deck, language: Language) {
+    let pictures = root.join("created/slides/pictures");
+    fs::create_dir_all(&pictures).unwrap();
+    let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../docs/how-to/examples/figures/before.png");
+    fs::copy(&examples, pictures.join("before.png")).unwrap();
+    let written = write(deck, language, "../packages.typ").unwrap();
+    assert!(written.code.lost.is_empty(), "{:?}", written.code.lost);
+    let ending = language.ending();
+    fs::write(
+        root.join(format!("created/slides/talk.{ending}")),
+        &written.text,
+    )
+    .unwrap();
+}
+
+#[test]
+fn slides_compile_in_typst() {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path().canonicalize().unwrap();
+    let deck = deck("$x^2$");
+    talk(&root, &deck, Language::Typst);
+    let main = root.join("main.typ");
+    fs::write(&main, "#include \"created/slides/talk.typ\"\n").unwrap();
+    let output = Compiler::new(&root, &main).unwrap().compile(&[]);
+    let written = fs::read_to_string(root.join("created/slides/talk.typ")).unwrap();
+    let pdf = output
+        .pdf
+        .unwrap_or_else(|| panic!("{:?}\n{written}", output.problems));
+    assert!(output.problems.is_empty(), "{:?}", output.problems);
+    keep(&pdf, "slides.pdf");
+    let document = ream_typeset::pdf::Document::open(std::sync::Arc::new(pdf)).unwrap();
+    assert_eq!(document.page_sizes().len(), deck.slide_of_pages().len());
+}
+
+#[test]
+#[ignore = "needs LaTeX"]
+fn slides_compile_in_latex() {
+    let tectonic = env::var_os("REAM_TECTONIC").map(|path| Engine::Tectonic {
+        program: path.into(),
+        biber: None,
+    });
+    for engine in [Engine::Latexmk(None)].into_iter().chain(tectonic) {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path().canonicalize().unwrap();
+        let deck = deck("$x^2$");
+        talk(&root, &deck, Language::Latex);
+        let main = root.join("main.tex");
+        fs::write(
+            &main,
+            "\\documentclass[aspectratio=169]{beamer}\n\\usepackage[T1]{fontenc}\n\\begin{document}\n\\input{created/slides/talk}\n\\end{document}\n",
+        )
+        .unwrap();
+        let output = own_builder(&root, &main)
+            .build(&engine, &Cancel::default())
+            .unwrap()
+            .unwrap();
+        let errors: Vec<_> = output.problems.iter().filter(|it| it.is_error).collect();
+        let written = fs::read_to_string(root.join("created/slides/talk.tex")).unwrap();
+        assert!(
+            output.pdf.is_some() && errors.is_empty(),
+            "{errors:?}\n{written}"
+        );
+        let pdf = output.pdf.unwrap();
+        keep(&pdf, "slides.tex.pdf");
+        let document = ream_typeset::pdf::Document::open(std::sync::Arc::new(pdf)).unwrap();
+        assert_eq!(document.page_sizes().len(), deck.slide_of_pages().len());
     }
 }

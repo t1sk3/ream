@@ -51,7 +51,10 @@ impl Layout {
 
     /// Whether it shows the text of the slide.
     pub fn has_text(self) -> bool {
-        matches!(self, Self::Points | Self::Columns | Self::Picture | Self::Key)
+        matches!(
+            self,
+            Self::Points | Self::Columns | Self::Picture | Self::Key
+        )
     }
 }
 
@@ -297,7 +300,10 @@ impl Deck {
         let mut out = vec![
             "% The slides, from Ream's slide creator. The main file is of the class beamer."
                 .to_owned(),
-            format!("\\definecolor{{reamaccent}}{{HTML}}{{{}}}", hex(&self.accent)),
+            format!(
+                "\\definecolor{{reamaccent}}{{HTML}}{{{}}}",
+                hex(&self.accent)
+            ),
             "\\setbeamercolor{structure}{fg=reamaccent}".to_owned(),
             "\\setbeamercolor{title}{fg=reamaccent}".to_owned(),
             "\\setbeamercolor{frametitle}{fg=reamaccent}".to_owned(),
@@ -370,7 +376,7 @@ impl Deck {
                         .iter()
                         .map(|it| {
                             format!(
-                                "  ream-point(0, [•], true, [{}]),",
+                                "  ream-point(0, [•], true, [{}])",
                                 inline(it, Language::Typst)
                             )
                         })
@@ -536,7 +542,10 @@ fn latex_blocks(blocks: &[Block], steps: bool, indent: &str) -> Vec<String> {
         while open.len() > depth {
             let numbered = open.pop().unwrap_or(false);
             let name = if numbered { "enumerate" } else { "itemize" };
-            out.push(format!("{indent}{}\\end{{{name}}}", "  ".repeat(open.len())));
+            out.push(format!(
+                "{indent}{}\\end{{{name}}}",
+                "  ".repeat(open.len())
+            ));
         }
     };
     for block in blocks {
