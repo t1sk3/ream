@@ -18,7 +18,13 @@ use std::{
 use anyhow::{Context as _, Result};
 
 pub use crate::process::Cancel;
-use crate::{Output, Place, Problem, Spot, Target, mirror::Mirror, process::run, synctex::Links};
+use crate::{
+    Output, Place, Problem, Spot, Target,
+    mirror::Mirror,
+    process::run,
+    sandbox::{self, Places, Strength},
+    synctex::Links,
+};
 
 /// What builds the documents.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,6 +62,8 @@ pub struct Builder {
     trust: Mutex<Trust>,
     /// The trust changed, and latexmk would not build again for that.
     trust_changed: AtomicBool,
+    /// Builds run in a sandbox of the system, where there is one.
+    sandboxed: AtomicBool,
     /// For a text without a file: where it pretends to be, and the folder its
     /// text is written into before each build, as LaTeX only reads files.
     unsaved: Option<(PathBuf, tempfile::TempDir)>,
@@ -75,6 +83,10 @@ pub struct Trust {
     /// without shell escape, and Tectonic, which writes the files that a
     /// document opens wherever their names point.
     pub lualatex: bool,
+    /// The build may read the user's files outside the project, such as a
+    /// picture elsewhere in the home folder, as in the user's own projects.
+    /// It still writes only into the project and TeX's caches.
+    pub reads_home: bool,
 }
 
 impl Trust {
@@ -135,6 +147,7 @@ impl Builder {
             fonts,
             trust: Mutex::default(),
             trust_changed: AtomicBool::new(false),
+            sandboxed: AtomicBool::new(true),
             unsaved: None,
         })
     }
@@ -157,6 +170,12 @@ impl Builder {
         if old != trust {
             self.trust_changed.store(true, Ordering::Relaxed);
         }
+    }
+
+    /// Whether builds run in a sandbox of the system, where there is one,
+    /// as they do unless this turns it off.
+    pub fn set_sandboxed(&self, sandboxed: bool) {
+        self.sandboxed.store(sandboxed, Ordering::Relaxed);
     }
 
     pub fn is_unsaved(&self) -> bool {
@@ -256,24 +275,71 @@ impl Builder {
             Engine::Latexmk(_) => program == Program::Lua,
             Engine::Tectonic { .. } => true,
         };
-        if writes_anywhere && !trust.lualatex {
-            return Ok(Some(not_allowed(engine)));
-        }
-
         // A name starting with a dash must not be read as an option.
         let input = Path::new(".").join(name);
-        let mut command;
+        let temporary = build_dir.path().join("tmp");
+        fs::create_dir_all(&temporary)?;
+        let mut places = Places {
+            reads_home: trust.reads_home,
+            write: vec![
+                self.root.clone(),
+                folder.to_path_buf(),
+                build_dir.path().to_path_buf(),
+            ],
+            read: self.fonts.clone(),
+            network: false,
+        };
+        places.read.extend(user_fonts());
+        let executable = match engine {
+            Engine::Latexmk(Some(programs)) => programs.join("latexmk").into_os_string(),
+            Engine::Latexmk(None) => "latexmk".into(),
+            Engine::Tectonic { program, .. } => program.clone().into_os_string(),
+        };
         match engine {
             Engine::Latexmk(programs) => {
-                command = match programs {
-                    Some(programs) => {
-                        // latexmk looks for the others there.
-                        let mut command = Command::new(programs.join("latexmk"));
-                        command.env("PATH", ream_toolchain::with_path(programs));
-                        command
-                    }
-                    None => Command::new("latexmk"),
-                };
+                let tex = tex_places(programs.as_deref());
+                places.read.extend(tex.read);
+                places.write.extend(tex.write);
+                places.read.extend(programs.clone());
+            }
+            Engine::Tectonic { program, biber } => {
+                places.read.extend(program.parent().map(Path::to_path_buf));
+                places.read.extend(
+                    biber
+                        .as_deref()
+                        .and_then(Path::parent)
+                        .map(Path::to_path_buf),
+                );
+                places.write.extend(tectonic_cache());
+                // It downloads its packages.
+                places.network = true;
+            }
+        }
+        // Programs that the user lets the document run, such as Pygments
+        // for minted, may live anywhere in the home folder.
+        let unconfined = !self.sandboxed.load(Ordering::Relaxed);
+        let (mut command, sandbox) = if unconfined || trust.shell_escape || trust.latexmkrc {
+            (Command::new(&executable), Strength::None)
+        } else {
+            sandbox::command(&executable, &places)
+        };
+        // Allowed without asking where the sandbox keeps the document from
+        // what it could reach: the files, and for Lua, which can open
+        // connections, the network.
+        let needed = match engine {
+            Engine::Latexmk(_) => Strength::Full,
+            Engine::Tectonic { .. } => Strength::Files,
+        };
+        if writes_anywhere && !trust.lualatex && sandbox < needed {
+            return Ok(Some(not_allowed(engine)));
+        }
+        command.envs(["TMPDIR", "TMP", "TEMP"].map(|it| (it, &temporary)));
+        match engine {
+            Engine::Latexmk(programs) => {
+                if let Some(programs) = programs {
+                    // latexmk looks for the others there.
+                    command.env("PATH", ream_toolchain::with_path(programs));
+                }
                 // A project's latexmkrc is a Perl program, and shell escape
                 // lets a document run commands. Opening a file must not do
                 // either, unless the user allowed it.
@@ -309,11 +375,7 @@ impl Builder {
                     // A setting for one program would come before this one.
                     .envs(OPENOUT.iter().map(|it| (*it, "p")));
             }
-            Engine::Tectonic {
-                program: tectonic,
-                biber,
-            } => {
-                command = Command::new(tectonic);
+            Engine::Tectonic { biber, .. } => {
                 if let Some(folder) = biber.as_deref().and_then(Path::parent) {
                     command.env("PATH", ream_toolchain::with_path(folder));
                 }
@@ -485,6 +547,107 @@ const OPENOUT: &[&str] = &[
 
 /// Instead of a build: LuaLaTeX or Tectonic would have run, and neither
 /// is allowed. Nothing ran.
+/// Where TeX keeps itself, its packages and its caches, as TeX's own
+/// `kpsewhich` says: to read, and its caches to write. Asked once for each
+/// installation.
+fn tex_places(programs: Option<&Path>) -> Places {
+    static KNOWN: Mutex<Option<HashMap<Option<PathBuf>, Places>>> = Mutex::new(None);
+    let key = programs.map(Path::to_path_buf);
+    let mut known = KNOWN.lock().expect("TeX places lock");
+    let known = known.get_or_insert_default();
+    if let Some(places) = known.get(&key) {
+        return places.clone();
+    }
+    let ask = |vars: &str| -> Vec<PathBuf> {
+        let mut command = match programs {
+            Some(programs) => {
+                let mut command = Command::new(programs.join("kpsewhich"));
+                command.env("PATH", ream_toolchain::with_path(programs));
+                command
+            }
+            None => Command::new("kpsewhich"),
+        };
+        let output = command
+            .arg(format!("-expand-var={vars}"))
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output();
+        output.map_or_else(
+            |_| Vec::new(),
+            |it| tex_folders(&String::from_utf8_lossy(&it.stdout)),
+        )
+    };
+    let read = "$SELFAUTOPARENT\n$TEXMFHOME\n$TEXMFLOCAL\n$TEXMFDIST\n$TEXMFSYSCONFIG";
+    let write = "$TEXMFVAR\n$TEXMFCONFIG\n$TEXMFCACHE";
+    let places = Places {
+        read: ask(read),
+        write: ask(write),
+        ..Places::default()
+    };
+    // A cache that is not there yet must be there to be allowed.
+    for folder in &places.write {
+        fs::create_dir_all(folder).ok();
+    }
+    known.insert(key, places.clone());
+    places
+}
+
+/// The folders in what `kpsewhich` printed: lists with `:`, `;` or `,`,
+/// braces, `!!` and `//` in front of or after them.
+fn tex_folders(printed: &str) -> Vec<PathBuf> {
+    let separators: &[char] = if cfg!(windows) {
+        &['\n', ';', ',', '{', '}']
+    } else {
+        &['\n', ':', ';', ',', '{', '}']
+    };
+    let mut folders: Vec<_> = printed
+        .split(separators)
+        .map(|it| it.trim().trim_start_matches("!!").trim_end_matches('/'))
+        .filter(|it| !it.is_empty() && !it.contains('$'))
+        .map(PathBuf::from)
+        .filter(|it| it.is_absolute())
+        .collect();
+    folders.sort();
+    folders.dedup();
+    folders
+}
+
+/// Where the user's own fonts are, which XeLaTeX and LuaLaTeX may use, and
+/// fontconfig's settings and cache.
+fn user_fonts() -> Vec<PathBuf> {
+    let Some(home) = env::var_os("HOME").map(PathBuf::from) else {
+        return Vec::new();
+    };
+    [
+        ".fonts",
+        ".local/share/fonts",
+        ".config/fontconfig",
+        ".cache/fontconfig",
+        "Library/Fonts",
+    ]
+    .iter()
+    .map(|it| home.join(it))
+    .collect()
+}
+
+/// Where Tectonic keeps the packages it downloaded.
+fn tectonic_cache() -> Option<PathBuf> {
+    if let Some(folder) = env::var_os("TECTONIC_CACHE_DIR") {
+        return Some(PathBuf::from(folder));
+    }
+    let home = PathBuf::from(env::var_os("HOME")?);
+    let cache = if cfg!(target_os = "macos") {
+        home.join("Library/Caches/Tectonic")
+    } else {
+        env::var_os("XDG_CACHE_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join(".cache"))
+            .join("Tectonic")
+    };
+    fs::create_dir_all(&cache).ok();
+    Some(cache)
+}
+
 fn not_allowed(engine: &Engine) -> Output {
     let (message, hint) = match engine {
         Engine::Latexmk(_) => (
@@ -909,11 +1072,20 @@ mod tests {
             Trust {
                 shell_escape: true,
                 latexmkrc: true,
-                lualatex: false,
+                ..Trust::default()
             },
         ] {
             builder.set_trust(trust);
-            let output = builder.build(&engine, &Cancel::default()).unwrap().unwrap();
+            // Where a sandbox keeps its files in, Tectonic may run, and
+            // fails to start, as it is not there.
+            let sandboxed = !trust.shell_escape
+                && crate::sandbox::strength(true) >= crate::sandbox::Strength::Files;
+            let output = builder.build(&engine, &Cancel::default());
+            if sandboxed {
+                assert!(output.is_err());
+                continue;
+            }
+            let output = output.unwrap().unwrap();
             assert!(output.pdf.is_none() && output.log.is_none());
             assert!(output.problems[0].message.contains("Tectonic"));
         }

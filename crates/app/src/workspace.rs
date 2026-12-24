@@ -1290,12 +1290,14 @@ impl Workspace {
                 shell_escape: settings.shared_shell_escape,
                 latexmkrc: settings.shared_latexmkrc,
                 lualatex: settings.shared_lualatex,
+                reads_home: false,
             }
         } else {
             Trust {
                 shell_escape: settings.own_shell_escape,
                 latexmkrc: settings.own_latexmkrc,
                 lualatex: !settings.no_own_lualatex,
+                reads_home: true,
             }
         }
     }

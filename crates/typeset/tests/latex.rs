@@ -13,6 +13,7 @@ use ream_typeset::{
     Target,
     latex::{Builder, Cancel, Engine, Trust},
     pdf::render_pages,
+    sandbox::{self, Strength},
 };
 
 fn engines() -> Vec<Engine> {
@@ -372,7 +373,7 @@ fn programs_run_only_when_allowed() {
     builder.set_trust(Trust {
         shell_escape: true,
         latexmkrc: false,
-        lualatex: false,
+        ..Trust::default()
     });
     // Without a change of the text, latexmk must still run LaTeX again.
     builder.build(&engine, &cancel).unwrap().unwrap();
@@ -381,7 +382,7 @@ fn programs_run_only_when_allowed() {
     builder.set_trust(Trust {
         shell_escape: false,
         latexmkrc: true,
-        lualatex: false,
+        ..Trust::default()
     });
     builder.build(&engine, &cancel).unwrap().unwrap();
     assert!(ran("rc-ran.txt"));
@@ -470,6 +471,8 @@ fn lualatex_runs_only_when_allowed() {
                 fs::write(root.join("latexmkrc"), rc).unwrap();
             }
             let builder = Builder::new(&root, &main).unwrap();
+            // The permission, without the sandbox, which would allow it.
+            builder.set_sandboxed(false);
             builder.set_trust(Trust {
                 lualatex: allowed,
                 ..Trust::default()
@@ -524,11 +527,64 @@ fn tex_writes_nowhere_else() {
                 let log = output.log.unwrap_or_default();
                 assert!(log.contains("I can't write on file"), "{log}");
             }
+            // In a sandbox it may run, and the sandbox stops the writing.
+            Engine::Tectonic { .. } if sandbox::strength(true) >= Strength::Files => {}
             Engine::Tectonic { .. } => {
                 assert!(output.pdf.is_none() && output.log.is_none(), "Tectonic ran");
                 assert!(
                     output.problems[0].message.contains("Tectonic"),
                     "{:?}",
+                    output.problems
+                );
+            }
+        }
+    }
+}
+
+/// The sandbox of the system: in a shared project LuaLaTeX and Tectonic
+/// build without asking where it keeps them in, and neither writes outside
+/// the project, also when the user allowed them.
+#[test]
+#[ignore = "needs LaTeX"]
+fn the_sandbox_keeps_lualatex_and_tectonic_in_the_project() {
+    for engine in engines() {
+        let network = matches!(engine, Engine::Tectonic { .. });
+        let strength = sandbox::strength(network);
+        if strength == Strength::None {
+            eprintln!("no sandbox on this system");
+            return;
+        }
+        let needed = if network {
+            Strength::Files
+        } else {
+            Strength::Full
+        };
+        for allowed in [false, true] {
+            let outside = tempfile::tempdir().unwrap();
+            let (_folder, root) = writes_outside(outside.path());
+            let main = root.join("main.tex");
+            let text = fs::read_to_string(&main).unwrap();
+            fs::write(&main, format!("% !TEX program = lualatex\n{text}")).unwrap();
+            let builder = Builder::new(&root, &main).unwrap();
+            builder.set_trust(Trust {
+                lualatex: allowed,
+                ..Trust::default()
+            });
+            let output = builder.build(&engine, &Cancel::default()).unwrap().unwrap();
+            assert!(
+                !outside.path().join("written.txt").exists(),
+                "{engine:?}, allowed: {allowed}"
+            );
+            // It ran, and the sandbox refused the writing, which Lua
+            // reports as an error.
+            if allowed || strength >= needed {
+                assert!(output.log.is_some(), "{engine:?}: {:?}", output.problems);
+                assert!(
+                    !output
+                        .problems
+                        .iter()
+                        .any(|it| it.message.contains("not allowed")),
+                    "{engine:?}: {:?}",
                     output.problems
                 );
             }
@@ -553,6 +609,8 @@ fn tectonic_lets_a_document_write_outside_its_project() {
     let main = folder.path().join("main.tex");
     fs::write(&main, opens_a_file(&outside.path().join("written.txt"))).unwrap();
     let builder = allow_tectonic(Builder::new(folder.path(), &main).unwrap(), &engine);
+    // Tectonic itself, without the sandbox that keeps it in.
+    builder.set_sandboxed(false);
     let output = builder.build(&engine, &Cancel::default()).unwrap().unwrap();
     assert!(output.pdf.is_some(), "{:?}", output.problems);
     assert!(outside.path().join("written.txt").exists());
