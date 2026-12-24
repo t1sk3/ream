@@ -54,7 +54,7 @@ Click *Insert* or *Save* (Ctrl+Enter).
 Choose *Document → Present Slides* (F5). It starts from the first page of the preview.
 
 - **One screen**: the slides fill the screen. S switches between the slide and your view, with the next slide, the notes, a clock and the number of the slide.
-- **Two screens**, such as a laptop and a projector: the slides fill the other screen, and your view is on this one.
+- **Two screens**, such as a laptop and a projector: the slides fill the other screen, and your view is on this one. Not yet on Linux with Wayland, such as GNOME: see the limits below.
 
 Keys: → or Space for the next page, ← to go back, Home and End for the first and last, B for a black screen, R to start the clock from zero, and Esc to stop.
 
@@ -62,6 +62,7 @@ Keys: → or Space for the next page, ← to go back, Home and End for the first
 
 - The player shows the notes when the main file includes one set of slides made by Ream, and nothing else that makes pages. With other pages, the slides still show, without notes.
 - The player shows the pages of the PDF as they are: there are no transitions or videos.
+- On Linux with Wayland, such as GNOME, Ream cannot choose the screen of a window. The slides and your view both open on the screen where Ream is, and one covers the other. Use one screen and S, or mirror the screens in the system's display settings.
 - In Typst, slides are pages that Ream writes without a package, in 16:9. In LaTeX, the look comes from the Beamer theme in the main file, such as `\usetheme{Madrid}`; the colour from the window colours titles and points.
 - The preview in the window is made by Typst, also for LaTeX slides.
 

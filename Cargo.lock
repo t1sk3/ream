@@ -10729,7 +10729,7 @@ dependencies = [
 
 [[package]]
 name = "ream"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -10770,7 +10770,7 @@ dependencies = [
 
 [[package]]
 name = "ream-agents"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "agent-client-protocol-schema",
  "anyhow",
@@ -10786,7 +10786,7 @@ dependencies = [
 
 [[package]]
 name = "ream-collab"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -10809,7 +10809,7 @@ dependencies = [
 
 [[package]]
 name = "ream-creators"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "anyhow",
  "ream-i18n",
@@ -10822,7 +10822,7 @@ dependencies = [
 
 [[package]]
 name = "ream-i18n"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "proc-macro2",
  "syn 2.0.119",
@@ -10831,7 +10831,7 @@ dependencies = [
 
 [[package]]
 name = "ream-language"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "anyhow",
  "futures-channel",
@@ -10853,7 +10853,7 @@ dependencies = [
 
 [[package]]
 name = "ream-node"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -10867,7 +10867,7 @@ dependencies = [
 
 [[package]]
 name = "ream-project"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "ignore",
  "ream-i18n",
@@ -10881,7 +10881,7 @@ dependencies = [
 
 [[package]]
 name = "ream-toolchain"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -10905,7 +10905,7 @@ dependencies = [
 
 [[package]]
 name = "ream-typeset"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "anyhow",
  "flate2",
