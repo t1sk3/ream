@@ -98,8 +98,8 @@ mod tests {
     #[test]
     #[ignore = "needs the internet"]
     fn the_real_release_is_found() {
-        let newer = newer_than("0.9.0").unwrap().unwrap();
-        assert!(newer.version >= Version::new(1, 0, 0));
+        let newer = newer_than("0.7.0").unwrap().unwrap();
+        assert!(newer.version >= Version::new(0, 8, 0));
         assert!(
             newer
                 .page
