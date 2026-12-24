@@ -29,6 +29,7 @@ use tokio::{
 
 use crate::{
     identity::{Friend, Identity, PersonKey},
+    version,
     wire::{self, MAX_MESSAGE, Message},
 };
 
@@ -104,6 +105,9 @@ pub enum Event {
         message: Message,
     },
     Left(Peer),
+    /// Someone with this version of Ream, which cannot share with this
+    /// one, tried to join.
+    OtherVersion(String),
     /// The last event.
     Ended(String),
 }
@@ -427,7 +431,7 @@ pub(crate) async fn bind_for(
             }
         };
         let protocols = if accepts {
-            vec![protocol.to_vec()]
+            vec![protocol.to_vec(), version::ALPN.to_vec()]
         } else {
             vec![]
         };
@@ -523,8 +527,13 @@ async fn receive_guest(
     members: &Shared,
     events: &EventSender,
 ) -> Result<()> {
+    let connection = timeout(Duration::from_secs(20), incoming).await??;
+    if connection.alpn() == version::ALPN {
+        let theirs = version::answer(&connection).await?;
+        events.unbounded_send(Event::OtherVersion(theirs)).ok();
+        return Ok(());
+    }
     let greeting = async {
-        let connection = incoming.await?;
         let (send, mut recv) = connection.accept_bi().await?;
         let hello: Hello = wire::read(&mut recv, MAX_HELLO).await?;
         anyhow::Ok((connection, send, recv, hello))
@@ -652,23 +661,52 @@ pub(crate) async fn connect(
     };
     match timeout(Duration::from_secs(40), attempts).await {
         Ok(Ok(connection)) => Ok(connection),
-        Ok(Err(error)) if is_other_version(&error) => bail!(
-            "{}",
-            match callee {
-                Callee::Host => tr!(
-                    "The host has a version of Ream that cannot share with this one. Both need the newest version."
-                ),
-                Callee::Server => tr!(
-                    "The server has a version of Ream that cannot work with this one. Both need the newest version."
-                ),
-            }
-        ),
+        Ok(Err(error)) if is_other_version(&error) => {
+            let theirs = version::ask(endpoint, address).await;
+            bail!("{}", other_version(callee, theirs.as_deref()))
+        }
         _ => bail!(
             "{}",
             match callee {
                 Callee::Host => tr!("The host cannot be reached. Is the session still open?"),
                 Callee::Server => tr!("The server cannot be reached"),
             }
+        ),
+    }
+}
+
+/// What to do when the other side has a Ream that cannot work with this
+/// one: `theirs` is its version, if it said.
+fn other_version(callee: Callee, theirs: Option<&str>) -> String {
+    let mine = version::THIS;
+    match (callee, theirs) {
+        (Callee::Host, Some(theirs)) if version::is_theirs_newer(theirs) => tr!(
+            "The host has Ream {theirs}, which cannot share with this Ream {mine}. Install Ream {theirs} to join.",
+            theirs = theirs,
+            mine = mine
+        ),
+        (Callee::Host, Some(theirs)) => tr!(
+            "The host has Ream {theirs}, which cannot share with this Ream {mine}. The host needs Ream {mine}.",
+            theirs = theirs,
+            mine = mine
+        ),
+        (Callee::Host, None) => tr!(
+            "The host has an older version of Ream, which cannot share with this Ream {mine}. The host needs Ream {mine}.",
+            mine = mine
+        ),
+        (Callee::Server, Some(theirs)) if version::is_theirs_newer(theirs) => tr!(
+            "The server has Ream {theirs}, which cannot work with this Ream {mine}. Install Ream {theirs}.",
+            theirs = theirs,
+            mine = mine
+        ),
+        (Callee::Server, Some(theirs)) => tr!(
+            "The server has Ream {theirs}, which cannot work with this Ream {mine}. The server needs Ream {mine}.",
+            theirs = theirs,
+            mine = mine
+        ),
+        (Callee::Server, None) => tr!(
+            "The server has an older version of Ream, which cannot work with this Ream {mine}. The server needs Ream {mine}.",
+            mine = mine
         ),
     }
 }
@@ -773,7 +811,11 @@ mod tests {
             let host = host.clone();
             async move {
                 while let Some(incoming) = host.accept().await {
-                    incoming.await.ok();
+                    if let Ok(connection) = incoming.await
+                        && connection.alpn() == version::ALPN
+                    {
+                        tokio::spawn(async move { version::answer(&connection).await });
+                    }
                 }
             }
         });
@@ -783,11 +825,18 @@ mod tests {
         let error = connect(&guest, host.addr(), ALPN, Callee::Host)
             .await
             .unwrap_err();
-        assert!(error.to_string().contains("version of Ream"), "{error}");
+        // The host says which Ream it has.
+        let mine = version::THIS;
+        assert!(
+            error
+                .to_string()
+                .contains(&format!("The host needs Ream {mine}")),
+            "{error}"
+        );
         let error = connect(&guest, host.addr(), ALPN, Callee::Server)
             .await
             .unwrap_err();
-        assert!(error.to_string().contains("The server has"), "{error}");
+        assert!(error.to_string().contains("The server has Ream"), "{error}");
         // The same version is let in.
         assert!(
             connect(&guest, host.addr(), b"ream/session/0", Callee::Host)
@@ -795,6 +844,20 @@ mod tests {
                 .is_ok()
         );
         accepting.abort();
+    }
+
+    #[test]
+    fn the_message_says_who_needs_which_version() {
+        let mine = version::THIS;
+        let newer = other_version(Callee::Host, Some("99.0.0"));
+        assert!(newer.contains("Install Ream 99.0.0"), "{newer}");
+        let older = other_version(Callee::Host, Some("0.1.0"));
+        assert!(
+            older.contains(&format!("The host needs Ream {mine}")),
+            "{older}"
+        );
+        let silent = other_version(Callee::Server, None);
+        assert!(silent.contains("an older version"), "{silent}");
     }
 
     #[test]

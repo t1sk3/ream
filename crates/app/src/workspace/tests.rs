@@ -4157,3 +4157,60 @@ fn a_new_source_is_added_once_and_cited(cx: &mut TestAppContext) {
     });
     assert!(text.contains("As shown \\cite{lecun2015deep}"), "{text}");
 }
+
+/// Typst reads only files inside the project, so data and pictures from
+/// elsewhere are copied in when the creator saves.
+#[gpui_kit::test]
+fn files_from_outside_the_project_are_copied_into_it(cx: &mut TestAppContext) {
+    use ream_creators::plot::{Data, Plot, Series};
+
+    let fixture = Fixture::new(&[("main.typ", "= Results\n")], cx);
+    fixture.open("main.typ", cx);
+    let outside = tempfile::tempdir().unwrap();
+    let data = outside.path().join("speed.csv");
+    fs::write(&data, "t,v\n0,1\n1,3\n").unwrap();
+    let series = |path: &Path| Series {
+        data: Data::File {
+            path: path.to_string_lossy().into_owned(),
+            x: 0,
+            y: 1,
+            error: None,
+            header: true,
+            delimiter: ',',
+        },
+        ..Series::formula("x", 0.0, 1.0)
+    };
+    let plot = Plot {
+        series: vec![series(&data), series(&data)],
+        label: "speed".into(),
+        ..Plot::default()
+    };
+    fixture
+        .update(cx, |this, window, cx| this.save_plot(&plot, window, cx))
+        .unwrap();
+    assert_eq!(fixture.disk("data/speed.csv"), "t,v\n0,1\n1,3\n");
+    assert!(!fixture.folder.path().join("data/speed-2.csv").exists());
+    let created = fixture.disk("created/plots/speed.typ");
+    let opened = ream_creators::open(&created).unwrap();
+    let Data::File { path, .. } = &opened.model::<Plot>().unwrap().series[1].data else {
+        panic!("no file");
+    };
+    assert_eq!(path, "../../data/speed.csv");
+    cx.run_until_parked();
+    let status = fixture
+        .workspace
+        .read_with(cx, |this, _| this.status.clone());
+    assert!(status.contains("speed.csv"), "{status}");
+
+    // A file inside stays where it is.
+    let inside = fixture.folder.path().join("data/speed.csv");
+    let plot = Plot {
+        series: vec![series(&inside)],
+        label: "again".into(),
+        ..Plot::default()
+    };
+    fixture
+        .update(cx, |this, window, cx| this.save_plot(&plot, window, cx))
+        .unwrap();
+    assert!(!fixture.folder.path().join("data/speed-2.csv").exists());
+}

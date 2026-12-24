@@ -30,9 +30,9 @@ On Windows, run `Ream-…-setup.exe`. It installs for your account without admin
 
 ### Updates
 
-The AppImage, the tarball, macOS and Windows: Ream asks GitHub at each start whether a newer version is out and says so in the status bar; "Updates" in the settings turns that off. Download the new version from the [releases](https://github.com/t1sk3/ream/releases) and install it as before; Ream does not replace itself yet.
+Ream asks GitHub at each start whether a newer version is out and says so in the status bar; "Updates" in the settings turns that off. Download the new version from the [releases](https://github.com/t1sk3/ream/releases) and install it as before: the AppImage, the tarball, the `.rpm`, the `.deb` or the `PKGBUILD` again, the same way as the first time. Ream does not replace itself yet.
 
-Installed from the `.rpm`, the `.deb` or the `PKGBUILD`, Ream leaves updates to the system's package manager and does not ask GitHub. There is no package repository for Ream yet, though, so the package manager does not hear of new versions either: look at the [releases](https://github.com/t1sk3/ream/releases) now and then, or choose *Watch → Custom → Releases* on GitHub, and install the new package the same way.
+There is no package repository for Ream, so the system's package manager does not hear of new versions; Ream's own notice is what tells you, also for the `.rpm` and the `.deb`. Before 0.8.1, Ream from these packages did not ask GitHub at all.
 
 ## First steps
 
@@ -137,7 +137,7 @@ Typst packages are downloaded when a document imports them, into the same folder
 
 Open a folder and choose "Work Together…" in the Tools menu, or the button with two people. Sharing creates an invite to send to people you trust: everyone you let in can read and change every file of the project. They paste it in the same place, and you decide who comes in. If an invite reached someone it should not have, "New invite" replaces it: the old one stops working, and those already in stay. Everyone then types in the same files and sees where the others are.
 
-When someone asks to join, you can also let them in only to view. They see everything and can chat, but change nothing; you can change this during the session. "Follow" takes you wherever someone goes, until you type, click or scroll in the text yourself. "Chat" in the status bar is for writing to everyone in the session; it is not saved. Everyone in a session needs the same version of Ream.
+When someone asks to join, you can also let them in only to view. They see everything and can chat, but change nothing; you can change this during the session. "Follow" takes you wherever someone goes, until you type, click or scroll in the text yourself. "Chat" in the status bar is for writing to everyone in the session; it is not saved. Everyone in a session needs the same version of Ream; if the versions differ, both are told which version is needed.
 
 Others can change a shared project, so its LaTeX documents cannot run programs, use the project's `latexmkrc` or build with LuaLaTeX or Tectonic, which can write any of your files; an installed LaTeX, such as TeX Live, still builds them, unless the project asks for a version of Tectonic. A project stays shared after the session, also without a connection, and so do projects on a server or in a shared folder. To allow one of these for a project whose people you trust, use *Settings → Running programs*; they are off again the next time, unless you choose "Keep for this project". Projects that you downloaded count as your own, where LuaLaTeX and Tectonic are allowed unless you turn them off there.
 

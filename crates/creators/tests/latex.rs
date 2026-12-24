@@ -45,6 +45,15 @@ fn tables() -> Vec<Table> {
     let mut headers = Table::new(4, 2);
     headers.header_rows = 2;
     headers.caption = "Two header rows".into();
+    // Numbers at their point with the signs of other languages.
+    let mut commas = Table::new(4, 3);
+    commas.rows = vec![
+        vec!["Region".into(), "Mean".into(), "Total".into()],
+        vec!["North".into(), "0,62".into(), "1,234.5".into()],
+        vec!["South".into(), "1.234,5".into(), "12".into()],
+        vec!["East".into(), "-3".into(), "0.5".into()],
+    ];
+    commas.align = vec![Align::Left, Align::Decimal, Align::Decimal];
     vec![
         full,
         plain,
@@ -52,6 +61,7 @@ fn tables() -> Vec<Table> {
         merged(Lines::Booktabs),
         merged(Lines::Grid),
         long(),
+        commas,
     ]
 }
 

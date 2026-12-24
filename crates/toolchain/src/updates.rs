@@ -1,5 +1,5 @@
-//! Whether a newer Ream is out. Ream installed by the system's package
-//! manager is left to it.
+//! Whether a newer Ream is out. Ream from a package repository is left to
+//! its package manager.
 
 use std::path::Path;
 
@@ -67,9 +67,19 @@ fn read(text: &str, current: &str) -> Result<Option<Newer>> {
     }))
 }
 
-/// Ream from a package of the system, which its package manager updates.
+/// Ream from a package repository, which its package manager updates.
+/// Ream's own `.rpm` and `.deb` come from no repository, so they hear of
+/// new versions as the other downloads do; a package of a distribution
+/// is built with `REAM_UPDATED_BY_SYSTEM` set.
 pub fn is_updated_by_system(program: &Path) -> bool {
-    cfg!(target_os = "linux") && program.starts_with("/usr/") && !program.starts_with("/usr/local/")
+    is_from_repository(program, option_env!("REAM_UPDATED_BY_SYSTEM").is_some())
+}
+
+fn is_from_repository(program: &Path, is_built_for_one: bool) -> bool {
+    is_built_for_one
+        && cfg!(target_os = "linux")
+        && program.starts_with("/usr/")
+        && !program.starts_with("/usr/local/")
 }
 
 #[cfg(test)]
@@ -109,12 +119,16 @@ mod tests {
     }
 
     #[test]
-    fn packages_of_the_system_are_left_alone() {
+    fn packages_of_a_repository_are_left_alone() {
         assert_eq!(
-            is_updated_by_system(Path::new("/usr/bin/ream")),
+            is_from_repository(Path::new("/usr/bin/ream"), true),
             cfg!(target_os = "linux")
         );
-        assert!(!is_updated_by_system(Path::new("/usr/local/bin/ream")));
-        assert!(!is_updated_by_system(Path::new("/home/a/.local/bin/ream")));
+        assert!(!is_from_repository(Path::new("/usr/bin/ream"), false));
+        assert!(!is_from_repository(Path::new("/usr/local/bin/ream"), true));
+        assert!(!is_from_repository(
+            Path::new("/home/a/.local/bin/ream"),
+            true
+        ));
     }
 }

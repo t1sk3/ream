@@ -4340,13 +4340,7 @@ msgid "The host ended the session"
 msgstr "De host heeft de sessie beëindigd"
 
 #: crates/collab/src/network.rs
-msgid "The host has a version of Ream that cannot share with this one. Both need the newest version."
-msgstr "De host heeft een versie van Ream die niet met deze kan delen. Allebei hebben de nieuwste versie nodig."
-
 #: crates/collab/src/network.rs
-msgid "The server has a version of Ream that cannot work with this one. Both need the newest version."
-msgstr "De server heeft een versie van Ream die niet met deze kan werken. Allebei hebben de nieuwste versie nodig."
-
 #: crates/collab/src/network.rs
 msgid "The host cannot be reached. Is the session still open?"
 msgstr "De host is niet bereikbaar. Is de sessie nog open?"
@@ -5037,3 +5031,39 @@ msgstr "Dit komt van {package}"
 #: crates/typeset/src/typst_program.rs
 msgid "Typst failed"
 msgstr "Typst is mislukt"
+
+msgid "Someone with Ream {theirs} tried to join. This session needs Ream {mine}."
+msgstr "Iemand met Ream {theirs} probeerde mee te doen. Deze sessie heeft Ream {mine} nodig."
+
+msgid "Copied {files} into {folder}, as documents only read files inside the project"
+msgstr "{files} gekopieerd naar {folder}, want documenten lezen alleen bestanden in het project"
+
+msgid "Not converted: {error}"
+msgstr "Niet omgezet: {error}"
+
+msgid "{file} is not UTF-8, so Ream read it as Windows-1252. Typst can only read UTF-8."
+msgstr "{file} is geen UTF-8, dus Ream las het als Windows-1252. Typst kan alleen UTF-8 lezen."
+
+msgid "Convert to UTF-8"
+msgstr "Omzetten naar UTF-8"
+
+msgid "Writes the file again as UTF-8, with the same letters. Excel can save it so too, as “CSV UTF-8”."
+msgstr "Schrijft het bestand opnieuw als UTF-8, met dezelfde letters. Excel kan het ook zo opslaan, als “CSV UTF-8”."
+
+msgid "The host has Ream {theirs}, which cannot share with this Ream {mine}. Install Ream {theirs} to join."
+msgstr "De host heeft Ream {theirs}, dat niet kan delen met deze Ream {mine}. Installeer Ream {theirs} om mee te doen."
+
+msgid "The host has Ream {theirs}, which cannot share with this Ream {mine}. The host needs Ream {mine}."
+msgstr "De host heeft Ream {theirs}, dat niet kan delen met deze Ream {mine}. De host heeft Ream {mine} nodig."
+
+msgid "The host has an older version of Ream, which cannot share with this Ream {mine}. The host needs Ream {mine}."
+msgstr "De host heeft een oudere versie van Ream, die niet kan delen met deze Ream {mine}. De host heeft Ream {mine} nodig."
+
+msgid "The server has Ream {theirs}, which cannot work with this Ream {mine}. Install Ream {theirs}."
+msgstr "De server heeft Ream {theirs}, dat niet kan werken met deze Ream {mine}. Installeer Ream {theirs}."
+
+msgid "The server has Ream {theirs}, which cannot work with this Ream {mine}. The server needs Ream {mine}."
+msgstr "De server heeft Ream {theirs}, dat niet kan werken met deze Ream {mine}. De server heeft Ream {mine} nodig."
+
+msgid "The server has an older version of Ream, which cannot work with this Ream {mine}. The server needs Ream {mine}."
+msgstr "De server heeft een oudere versie van Ream, die niet kan werken met deze Ream {mine}. De server heeft Ream {mine} nodig."

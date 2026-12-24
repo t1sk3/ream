@@ -17,6 +17,7 @@ loro.workspace = true
 postcard.workspace = true
 ring.workspace = true
 ream-project.workspace = true
+semver.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

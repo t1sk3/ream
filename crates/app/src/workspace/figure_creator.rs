@@ -50,6 +50,8 @@ use crate::preview::to_image;
 
 /// The folder for created figures, in the folder of the main file.
 pub(super) const FOLDER: &str = "created/figures";
+/// Where pictures from outside the project are copied to, in the project.
+const PICTURE_FOLDER: &str = "pictures";
 const PREVIEW_DELAY: Duration = Duration::from_millis(300);
 /// The view in which a picture is edited.
 const AREA: (f32, f32) = (520.0, 300.0);
@@ -1520,8 +1522,11 @@ impl Workspace {
                         None => workspace.update(cx, |it, cx| it.save_figure(&figure, window, cx)),
                         Some(file) => {
                             let is_sure = creator.read(cx).overwrites_changes;
-                            let figure = with_paths_from(&figure, file);
                             workspace.update(cx, |it, cx| {
+                                let mut figure = figure;
+                                let paths = figure.panels.iter_mut().map(|it| &mut it.path);
+                                it.bring_in(paths, PICTURE_FOLDER)?;
+                                let figure = with_paths_from(&figure, file);
                                 it.save_created_again(&figure, file, is_sure, window, cx)
                             })
                         }
@@ -1579,7 +1584,12 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Result<()> {
         let name = name_from(&figure.label, &figure.caption, "figure");
-        self.save_created(FOLDER, &name, figure, with_paths_from, window, cx)
+        let mut figure = figure.clone();
+        self.bring_in(
+            figure.panels.iter_mut().map(|it| &mut it.path),
+            PICTURE_FOLDER,
+        )?;
+        self.save_created(FOLDER, &name, &figure, with_paths_from, window, cx)
             .map(|_| ())
     }
 }

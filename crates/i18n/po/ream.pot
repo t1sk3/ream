@@ -944,6 +944,11 @@ msgstr ""
 
 #: crates/app/src/session.rs
 #, ream-format
+msgid "Someone with Ream {theirs} tried to join. This session needs Ream {mine}."
+msgstr ""
+
+#: crates/app/src/session.rs
+#, ream-format
 msgid "Cannot write a file: {error}"
 msgstr ""
 
@@ -1630,6 +1635,11 @@ msgstr ""
 #: crates/app/src/workspace/created.rs
 #, ream-format
 msgid "Kept in the document, not in a file of its own: {problems}"
+msgstr ""
+
+#: crates/app/src/workspace/created.rs
+#, ream-format
+msgid "Copied {files} into {folder}, as documents only read files inside the project"
 msgstr ""
 
 #: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/table_creator.rs
@@ -3821,6 +3831,11 @@ msgid "Only {rows} rows and {columns} columns fit; larger tables are better kept
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
+#, ream-format
+msgid "Not converted: {error}"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
 msgid "Notes"
 msgstr ""
 
@@ -3831,6 +3846,19 @@ msgstr ""
 #: crates/app/src/workspace/table_creator.rs
 #, ream-format
 msgid "Enter and the arrow keys go down and up, Tab goes right; past the last row, a new one comes. {insert} inserts."
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+#, ream-format
+msgid "{file} is not UTF-8, so Ream read it as Windows-1252. Typst can only read UTF-8."
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Convert to UTF-8"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+msgid "Writes the file again as UTF-8, with the same letters. Excel can save it so too, as “CSV UTF-8”."
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
@@ -4342,19 +4370,41 @@ msgid "The host ended the session"
 msgstr ""
 
 #: crates/collab/src/network.rs
-msgid "The host has a version of Ream that cannot share with this one. Both need the newest version."
-msgstr ""
-
-#: crates/collab/src/network.rs
-msgid "The server has a version of Ream that cannot work with this one. Both need the newest version."
-msgstr ""
-
-#: crates/collab/src/network.rs
 msgid "The host cannot be reached. Is the session still open?"
 msgstr ""
 
 #: crates/collab/src/network.rs
 msgid "The server cannot be reached"
+msgstr ""
+
+#: crates/collab/src/network.rs
+#, ream-format
+msgid "The host has Ream {theirs}, which cannot share with this Ream {mine}. Install Ream {theirs} to join."
+msgstr ""
+
+#: crates/collab/src/network.rs
+#, ream-format
+msgid "The host has Ream {theirs}, which cannot share with this Ream {mine}. The host needs Ream {mine}."
+msgstr ""
+
+#: crates/collab/src/network.rs
+#, ream-format
+msgid "The host has an older version of Ream, which cannot share with this Ream {mine}. The host needs Ream {mine}."
+msgstr ""
+
+#: crates/collab/src/network.rs
+#, ream-format
+msgid "The server has Ream {theirs}, which cannot work with this Ream {mine}. Install Ream {theirs}."
+msgstr ""
+
+#: crates/collab/src/network.rs
+#, ream-format
+msgid "The server has Ream {theirs}, which cannot work with this Ream {mine}. The server needs Ream {mine}."
+msgstr ""
+
+#: crates/collab/src/network.rs
+#, ream-format
+msgid "The server has an older version of Ream, which cannot work with this Ream {mine}. The server needs Ream {mine}."
 msgstr ""
 
 #: crates/collab/src/node.rs

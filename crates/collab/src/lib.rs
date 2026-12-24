@@ -12,6 +12,7 @@ pub mod node;
 mod project;
 mod shared_text;
 pub mod vault;
+pub mod version;
 mod wire;
 
 pub use iroh::RelayUrl;

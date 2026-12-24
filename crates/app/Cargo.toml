@@ -11,6 +11,7 @@ anyhow.workspace = true
 base64.workspace = true
 csv.workspace = true
 dirs.workspace = true
+encoding_rs.workspace = true
 futures-channel.workspace = true
 futures-util.workspace = true
 gpui-kit.workspace = true

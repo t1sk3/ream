@@ -235,6 +235,10 @@ impl Work {
                     tasks.spawn(async move {
                         let answer = async {
                             let connection = incoming.await?;
+                            if connection.alpn() == crate::version::ALPN {
+                                crate::version::answer(&connection).await?;
+                                anyhow::bail!("only asked for the version");
+                            }
                             work.answer(connection).await
                         };
                         if let Ok(Ok(link)) = timeout(Duration::from_secs(20), answer).await {

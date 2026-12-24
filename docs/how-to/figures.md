@@ -48,7 +48,7 @@ Ream writes the figure to `created/figures/plant.typ` or `.tex` and includes it 
 
 ## When it does not work
 
-- **The figure looks right in its window, but the Typst document says it cannot read a picture.** The picture is outside the project folder. Move it into the project, then *Edit figure…*, remove the picture and add it again from its new place.
+- **The figure looks right in its window, but the Typst document says it cannot read a picture.** The picture is outside the project folder. Since 0.8.1, Ream copies such pictures into the folder `pictures` of the project when you save the figure, and the status bar says so; for a figure saved before, open *Edit figure…* and *Save* once.
 - **LaTeX says it does not know the picture's format.** Save it as PNG or PDF. A picture dropped straight into the text of a LaTeX document is converted for you; one in a figure is not.
-- **The picture changed, and the figure did not follow.** The figure refers to the file, and Ream builds again when a file of the project changes. A picture outside the project folder is not watched: move it in.
+- **The picture changed, and the figure did not follow.** The figure refers to the file, and Ream builds again when a file of the project changes. A picture outside the project folder is not watched. Ream copied it into `pictures` when you saved the figure: change that copy, or replace it.
 - **A crop or an arrow is in the wrong place after you replaced the picture with one of another size.** Crops and marks are kept as parts of the picture's width and height. Open *Edit figure…* and adjust them.

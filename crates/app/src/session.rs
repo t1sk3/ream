@@ -696,6 +696,17 @@ impl Session {
                     self.problem = Some(format!("{error:#}").into());
                 }
             }
+            Event::OtherVersion(theirs) => {
+                let mine = ream_collab::version::THIS;
+                self.problem = Some(
+                    tr!(
+                        "Someone with Ream {theirs} tried to join. This session needs Ream {mine}.",
+                        theirs = theirs,
+                        mine = mine
+                    )
+                    .into(),
+                );
+            }
             Event::Ended(reason) => self.end(reason.into(), cx),
         }
         cx.notify();
