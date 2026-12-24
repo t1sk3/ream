@@ -1504,6 +1504,100 @@ fn recent_projects_are_remembered(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn recent_folders_are_in_the_file_menu(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[], cx);
+    let first = fixture.folder.path().canonicalize().unwrap();
+    let other = tempfile::tempdir().unwrap();
+    let second = other.path().canonicalize().unwrap();
+    let in_menu = |cx: &mut TestAppContext| {
+        cx.update_window(fixture.window, |_, window, cx| window.render_frame(cx))
+            .unwrap();
+        fixture.update(cx, |this, _, _| {
+            this.menu_state
+                .as_ref()
+                .map(|it| it.recent.clone())
+                .unwrap_or_default()
+        })
+    };
+    let folder = second.clone();
+    fixture.update(cx, |this, window, cx| this.open_recent(folder, window, cx));
+    assert_eq!(
+        fixture.update(cx, |this, _, _| this.folder.clone()),
+        Some(second.clone())
+    );
+    // Not the folder that is open.
+    assert_eq!(in_menu(cx), std::slice::from_ref(&first));
+    fixture.update(cx, |this, _, cx| this.clear_recent(cx));
+    assert!(in_menu(cx).is_empty());
+    // One that is gone is forgotten.
+    let gone = first.join("gone");
+    fixture.update(cx, |this, window, cx| this.open_recent(gone, window, cx));
+    assert_eq!(
+        fixture.update(cx, |this, _, _| this.folder.clone()),
+        Some(second)
+    );
+}
+
+#[gpui_kit::test]
+fn included_files_open_on_a_click(cx: &mut TestAppContext) {
+    let main = "\\documentclass{report}\n\\begin{document}\n\\input{chapters/one}\n\\include{gone}\n\\end{document}\n";
+    let fixture = Fixture::new(&[("main.tex", main), ("chapters/one.tex", "One")], cx);
+    fixture.open("main.tex", cx);
+    let follow = |line: &str, cx: &mut TestAppContext| {
+        let line = line.to_owned();
+        fixture.update(cx, |this, window, cx| {
+            let document = this.active_document().unwrap().clone();
+            this.follow_include(&document, &line, window, cx);
+            let document = this.active_document().unwrap().read(cx);
+            (
+                document.path().map(Path::to_path_buf),
+                this.status.to_string(),
+            )
+        })
+    };
+    let (path, _) = follow("\\input{chapters/one}", cx);
+    assert!(path.unwrap().ends_with("chapters/one.tex"));
+    fixture.open("main.tex", cx);
+    let (path, status) = follow("\\include{gone}", cx);
+    assert!(path.unwrap().ends_with("main.tex"));
+    assert!(status.contains("gone.tex"), "{status}");
+}
+
+#[gpui_kit::test]
+fn another_folder_closes_the_files_of_the_first(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("main.typ", "= First"), ("notes.typ", "x")], cx);
+    fixture.open("main.typ", cx);
+    fixture.open("notes.typ", cx);
+    // A file from elsewhere stays open.
+    let elsewhere = tempfile::tempdir().unwrap();
+    let loose = elsewhere.path().join("loose.typ");
+    fs::write(&loose, "loose").unwrap();
+    fixture.update(cx, |this, window, cx| this.open_path(&loose, window, cx));
+    let other = tempfile::tempdir().unwrap();
+    fs::write(other.path().join("main.typ"), "= Second").unwrap();
+    let second = other.path().to_path_buf();
+    fixture.update(cx, |this, window, cx| {
+        this.change_folder(second, window, cx, |_, _, _| {})
+    });
+    let first = fixture.folder.path().canonicalize().unwrap();
+    let (folder, paths) = fixture.update(cx, |this, _, cx| {
+        let paths: Vec<_> = this
+            .tabs
+            .documents
+            .iter()
+            .filter_map(|it| it.document.read(cx).path().map(Path::to_path_buf))
+            .collect();
+        (this.folder.clone(), paths)
+    });
+    assert_eq!(folder, Some(other.path().canonicalize().unwrap()));
+    assert!(paths.iter().all(|it| !it.starts_with(&first)), "{paths:?}");
+    assert!(
+        paths.iter().any(|it| it.ends_with("loose.typ")),
+        "{paths:?}"
+    );
+}
+
+#[gpui_kit::test]
 fn tables_and_fonts_have_viewers(cx: &mut TestAppContext) {
     let files = [
         ("a.typ", "x"),

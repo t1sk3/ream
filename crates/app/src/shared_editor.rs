@@ -18,7 +18,9 @@ use gpui_kit::{
         ActiveTheme as _, Theme,
         input::{Editor, EditorState, default_context_menu},
     },
-    div, fill, point, px, size, white,
+    div, fill, point,
+    prelude::FluentBuilder as _,
+    px, size, white,
 };
 use ream_collab::SharedText;
 use ream_language::{Builtin, Snippet};
@@ -78,6 +80,10 @@ pub enum Pointed {
 
 /// Files were dropped at the caret.
 pub struct Dropped(pub Vec<PathBuf>);
+
+/// Ctrl+click (Cmd+click on macOS) on a line that includes a file: the
+/// line, which the workspace opens.
+pub struct Followed(pub String);
 
 /// A picture came from the clipboard.
 pub struct PastedPicture(pub Image);
@@ -141,6 +147,8 @@ pub struct SharedEditor {
     colors: TextDecorationCollection,
     /// Where the files that the mouse carries would go.
     drop_at: Option<usize>,
+    /// The mouse is on a line that includes a file, with Ctrl held.
+    on_link: bool,
     /// What suggestions left to fill in.
     stops: Stops,
     offered: Offered,
@@ -157,6 +165,7 @@ type Step = fn(&mut SharedText) -> Result<Vec<TextEdit>>;
 impl EventEmitter<Changed> for SharedEditor {}
 impl EventEmitter<Pointed> for SharedEditor {}
 impl EventEmitter<Dropped> for SharedEditor {}
+impl EventEmitter<Followed> for SharedEditor {}
 impl EventEmitter<PastedPicture> for SharedEditor {}
 
 impl SharedEditor {
@@ -212,6 +221,7 @@ impl SharedEditor {
             language,
             colors,
             drop_at: None,
+            on_link: false,
             stops: Stops::default(),
             offered: Offered::default(),
             builtin: None,
@@ -236,6 +246,19 @@ impl SharedEditor {
 
     pub fn text(&self) -> String {
         self.doc.text()
+    }
+
+    /// The line under the mouse if it includes a file.
+    fn link_at(&self, place: Point<Pixels>, cx: &App) -> Option<String> {
+        let (offset, _) = self.state.read(cx).index_for_mouse_position(place);
+        let text = self.text();
+        let offset = offset.min(text.len());
+        let start = text[..offset].rfind('\n').map_or(0, |it| it + 1);
+        let end = text[offset..]
+            .find('\n')
+            .map_or(text.len(), |it| offset + it);
+        let line = &text[start..end];
+        ream_creators::included(line).map(|_| line.to_owned())
     }
 
     #[cfg(test)]
@@ -1106,7 +1129,15 @@ impl Render for SharedEditor {
             .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
                 let is_dragging = event.pressed_button.is_some();
                 this.point((!is_dragging).then_some(event.position), cx);
+                let on_link = !is_dragging
+                    && event.modifiers.secondary(cx)
+                    && this.link_at(event.position, cx).is_some();
+                if on_link != this.on_link {
+                    this.on_link = on_link;
+                    cx.notify();
+                }
             }))
+            .when(self.on_link, |it| it.cursor_pointer())
             .on_hover(cx.listener(|this, is_over: &bool, _, cx| {
                 if !is_over {
                     this.point(None, cx);
@@ -1118,6 +1149,14 @@ impl Render for SharedEditor {
                 this.stop_pointing(cx);
                 if event.button == MouseButton::Right {
                     this.prepare_menu(event.position, cx);
+                }
+                if event.button == MouseButton::Left
+                    && event.modifiers.secondary(cx)
+                    && let Some(line) = this.link_at(event.position, cx)
+                {
+                    cx.stop_propagation();
+                    this.on_link = false;
+                    cx.emit(Followed(line));
                 }
             }))
             .on_drag_move(

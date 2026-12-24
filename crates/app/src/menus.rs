@@ -26,6 +26,8 @@ pub struct MenuState {
     pub autosave: bool,
     pub dim_pages: bool,
     pub appearance: Appearance,
+    /// The folders under *Open Recent*, the last one first.
+    pub recent: Vec<std::path::PathBuf>,
     /// The menus are built again in another language.
     pub language: Option<&'static str>,
 }
@@ -58,6 +60,7 @@ fn menus(state: &MenuState) -> Vec<Menu> {
         MenuItem::action(tr!("New from Template…"), ws::NewFromTemplate),
         MenuItem::action(tr!("Open File…"), ws::OpenFile),
         MenuItem::action(tr!("Open Folder…"), ws::OpenFolder),
+        MenuItem::submenu(Menu::new(tr!("Open Recent")).items(open_recent(state))),
         line(),
         document(MenuItem::action(tr!("Save"), ws::Save)),
         document(MenuItem::action(tr!("Save As…"), ws::SaveAs)),
@@ -254,6 +257,33 @@ impl Command {
         let is_ours = name.starts_with("ream::") || name.starts_with("editor::");
         is_ours || self.action.partial_eq(&ShowCompletions)
     }
+}
+
+fn open_recent(state: &MenuState) -> Vec<MenuItem> {
+    let mut items: Vec<_> = state
+        .recent
+        .iter()
+        .map(|folder| {
+            MenuItem::action(
+                ws::recent::label_of(folder),
+                ws::recent::OpenRecent {
+                    folder: folder.clone(),
+                },
+            )
+        })
+        .collect();
+    if items.is_empty() {
+        items.push(
+            MenuItem::action(tr!("No Recent Folders"), ws::recent::ClearRecent).disabled(true),
+        );
+    } else {
+        items.push(MenuItem::separator());
+        items.push(MenuItem::action(
+            tr!("Clear Recent"),
+            ws::recent::ClearRecent,
+        ));
+    }
+    items
 }
 
 /// Everything in the menus, and what has only keys.

@@ -100,6 +100,28 @@ impl Workspace {
         })
     }
 
+    /// Opens the file that a line of `document` includes: in its creator
+    /// if Ream made it, otherwise in a tab.
+    pub(super) fn follow_include(
+        &mut self,
+        document: &Entity<Document>,
+        line: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(file) = self.included_file(document.read(cx), line, cx) else {
+            return;
+        };
+        if kind_of_created(&file).is_some() {
+            return self.edit_created(file, window, cx);
+        }
+        if !file.is_file() {
+            self.status = tr!("{file} is not there", file = file.display()).into();
+            return cx.notify();
+        }
+        self.open_path(&file, window, cx);
+    }
+
     /// What can be edited again at `caret` of `document`.
     pub(super) fn editable_at(
         &self,

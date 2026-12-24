@@ -238,7 +238,7 @@ impl Workspace {
         if let Some(known) = known {
             let mut vault = Vault::open(&known.state)?;
             vault.add_key(invitation.key)?;
-            self.open_folder(known.folder, window, cx);
+            self.change_folder(known.folder, window, cx, |_, _, _| {});
             self.status = tr!("You have the new key of this project.").into();
             return Ok(());
         }
@@ -271,7 +271,7 @@ impl Workspace {
             nearby: false,
         };
         remember(project, cx);
-        self.open_folder(folder, window, cx);
+        self.change_folder(folder, window, cx, |_, _, _| {});
         Ok(())
     }
 

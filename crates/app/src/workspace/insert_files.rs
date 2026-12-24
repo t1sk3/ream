@@ -280,7 +280,7 @@ impl Workspace {
     ) {
         for path in files.paths() {
             if path.is_dir() {
-                self.open_folder(path.clone(), window, cx);
+                self.change_folder(path.clone(), window, cx, |_, _, _| {});
             } else {
                 self.open_path(path, window, cx);
             }
