@@ -189,7 +189,7 @@ impl Workspace {
         };
         let store = NodeStore::new(&code, vault.project(), key.access(), reach())?;
         vault.save()?;
-        self.sealed = None;
+        self.sharing.sealed = None;
         self.status = tr!("Putting the project on your server…").into();
         cx.spawn(async move |this, cx| {
             let created = cx.background_spawn(async move { store.create(&code, owner) });
@@ -277,7 +277,7 @@ impl Workspace {
 
     /// Goes on with the open folder if it is shared through a folder.
     pub(super) fn open_sealed(&mut self, cx: &mut Context<Self>) {
-        self.sealed = None;
+        self.sharing.sealed = None;
         let projects = &cx.global::<Settings>().sealed;
         let project = projects
             .iter()
@@ -310,7 +310,7 @@ impl Workspace {
             loop {
                 let people = this.update(cx, |this, cx| {
                     this.sync_sealed(cx);
-                    this.sealed.as_ref().map_or(0, |it| it.people)
+                    this.sharing.sealed.as_ref().map_or(0, |it| it.people)
                 });
                 let Ok(people) = people else { break };
                 let pause = match (is_server, people) {
@@ -323,7 +323,7 @@ impl Workspace {
         });
         let wants_nearby = project.nearby;
         Self::mark_shared(&project.folder, cx);
-        self.sealed = Some(Sealed {
+        self.sharing.sealed = Some(Sealed {
             project,
             store,
             is_rotation_sure: false,
@@ -349,7 +349,7 @@ impl Workspace {
     /// Looks for others who have the project open, if it is shared through a
     /// folder and the vault is here.
     fn start_nearby(&mut self, cx: &mut Context<Self>) {
-        let Some(sealed) = &mut self.sealed else {
+        let Some(sealed) = &mut self.sharing.sealed else {
             return;
         };
         let (Some(mailbox), Some(vault)) = (&sealed.project.mailbox, &sealed.vault) else {
@@ -366,6 +366,7 @@ impl Workspace {
             while let Some(event) = events.next().await {
                 let is_gone = this.update(cx, |this, cx| {
                     let Some(sealed) = this
+                        .sharing
                         .sealed
                         .as_mut()
                         .filter(|it| it.project.folder == folder)
@@ -442,7 +443,9 @@ impl Workspace {
 
     /// Tells the others who have the project open where our caret is.
     fn send_folder_caret(&mut self, cx: &mut Context<Self>) {
-        let Some(sealed) = &self.sealed else { return };
+        let Some(sealed) = &self.sharing.sealed else {
+            return;
+        };
         let Some(talk) = sealed.talk.clone() else {
             return;
         };
@@ -463,7 +466,7 @@ impl Workspace {
     /// Shows where the others are, in the files that are open. `again` when
     /// a caret moved; otherwise only for files that opened since.
     fn show_folder_carets(&mut self, again: bool, cx: &mut Context<Self>) {
-        let Some(sealed) = &mut self.sealed else {
+        let Some(sealed) = &mut self.sharing.sealed else {
             return;
         };
         let Some(talk) = sealed.talk.clone() else {
@@ -471,6 +474,7 @@ impl Workspace {
         };
         let folder = sealed.project.folder.clone();
         let open: Vec<_> = self
+            .tabs
             .documents
             .iter()
             .filter_map(|it| it.document.read(cx).path().map(Path::to_path_buf))
@@ -480,7 +484,7 @@ impl Workspace {
         }
         sealed.with_carets.clone_from(&open);
         let carets = talk.read(cx).carets.clone();
-        for open in &self.documents {
+        for open in &self.tabs.documents {
             let document = open.document.read(cx);
             let Some(path) = document.path().and_then(|it| it.strip_prefix(&folder).ok()) else {
                 continue;
@@ -520,7 +524,7 @@ impl Workspace {
 
     /// Turns connecting to others who have it open on or off, for this project.
     pub(super) fn set_nearby(&mut self, on: bool, cx: &mut Context<Self>) {
-        let Some(sealed) = &mut self.sealed else {
+        let Some(sealed) = &mut self.sharing.sealed else {
             return;
         };
         sealed.project.nearby = on;
@@ -535,7 +539,7 @@ impl Workspace {
 
     /// Exchanges what is saved with the others.
     pub(super) fn sync_sealed(&mut self, cx: &mut Context<Self>) {
-        let Some(sealed) = &mut self.sealed else {
+        let Some(sealed) = &mut self.sharing.sealed else {
             return;
         };
         let Some(mut vault) = sealed.vault.take() else {
@@ -569,7 +573,7 @@ impl Workspace {
     }
 
     fn synced(&mut self, vault: Vault, result: Result<Synced>, cx: &mut Context<Self>) {
-        let Some(sealed) = &mut self.sealed else {
+        let Some(sealed) = &mut self.sharing.sealed else {
             return;
         };
         // Another folder may be open by now.
@@ -594,7 +598,7 @@ impl Workspace {
             }
             Err(error) => sealed.state = State::Failed(format!("{error:#}")),
         }
-        let Some(sealed) = &mut self.sealed else {
+        let Some(sealed) = &mut self.sharing.sealed else {
             return;
         };
         if std::mem::take(&mut sealed.again) {
@@ -608,6 +612,7 @@ impl Workspace {
             return;
         };
         let documents: Vec<_> = self
+            .tabs
             .documents
             .iter()
             .map(|it| it.document.clone())
@@ -630,13 +635,13 @@ impl Workspace {
     }
 
     pub(super) fn is_sealed(&self) -> bool {
-        self.sealed.is_some()
+        self.sharing.sealed.is_some()
     }
 
     /// A new key for everyone who gets the new invite. The others keep what
     /// they have, but see nothing new.
     pub(super) fn rotate_key(&mut self, cx: &mut Context<Self>) -> Result<()> {
-        let sealed = self.sealed.as_mut().context("not sealed")?;
+        let sealed = self.sharing.sealed.as_mut().context("not sealed")?;
         let mut vault = sealed
             .vault
             .take()
@@ -662,7 +667,7 @@ impl Workspace {
             };
             let (vault, result) = cx.background_spawn(work).await;
             this.update(cx, |this, cx| {
-                let Some(sealed) = &mut this.sealed else {
+                let Some(sealed) = &mut this.sharing.sealed else {
                     return;
                 };
                 let rotated = result.is_ok();
@@ -681,7 +686,7 @@ impl Workspace {
                         tr!("The key is new. Send the new invite to everyone who should stay.")
                             .into();
                 }
-                let Some(sealed) = &mut this.sealed else {
+                let Some(sealed) = &mut this.sharing.sealed else {
                     return;
                 };
                 sealed.vault = Some(vault);
@@ -695,7 +700,7 @@ impl Workspace {
 
     /// In the status bar.
     pub(super) fn render_sealed(&self, cx: &mut Context<Self>) -> Option<Button> {
-        let sealed = self.sealed.as_ref()?;
+        let sealed = self.sharing.sealed.as_ref()?;
         let (label, tooltip) = match &sealed.state {
             State::Syncing => (
                 tr!("Syncing…"),
@@ -835,7 +840,7 @@ impl SharingPanel {
         let note = |text: &str| div().text_sm().text_color(muted).child(text.to_string());
         let part = div().flex().flex_col().gap_2();
         let workspace = self.workspace.read(cx);
-        if let Some(sealed) = &workspace.sealed {
+        if let Some(sealed) = &workspace.sharing.sealed {
             let invite = sealed.invite.clone();
             return part
                 .child(note(if sealed.project.server.is_some() {
@@ -920,7 +925,9 @@ impl SharingPanel {
                                 ))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.workspace.update(cx, |it, cx| {
-                                        let Some(sealed) = &mut it.sealed else { return };
+                                        let Some(sealed) = &mut it.sharing.sealed else {
+                                            return;
+                                        };
                                         if !std::mem::replace(&mut sealed.is_rotation_sure, true) {
                                             return cx.notify();
                                         }
@@ -945,7 +952,7 @@ impl SharingPanel {
                                                 .sealed
                                                 .retain(|it| Some(&it.folder) != folder.as_ref());
                                         });
-                                        it.sealed = None;
+                                        it.sharing.sealed = None;
                                         it.status = tr!(
                                             "This copy is not shared any more. It stays as it is."
                                         )

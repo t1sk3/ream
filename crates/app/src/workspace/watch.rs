@@ -124,6 +124,7 @@ impl Workspace {
         let mut outside = false;
         for path in &changes.paths {
             let open = self
+                .tabs
                 .documents
                 .iter()
                 .find(|it| it.document.read(cx).path() == Some(path.as_path()));

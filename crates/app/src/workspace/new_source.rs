@@ -587,6 +587,7 @@ impl Workspace {
             return self.import_source(entry, window, cx);
         };
         let open = self
+            .tabs
             .documents
             .iter()
             .find(|it| it.document.read(cx).path() == Some(path.as_path()))

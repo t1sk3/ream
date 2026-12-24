@@ -281,10 +281,10 @@ impl Render for SessionChat {
 
 impl Workspace {
     pub(super) fn toggle_session_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.session.is_none() {
+        if self.sharing.session.is_none() {
             return self.toggle_folder_chat(window, cx);
         }
-        let Some(open) = &mut self.session else {
+        let Some(open) = &mut self.sharing.session else {
             return;
         };
         open.chat_is_shown = !open.chat_is_shown;
@@ -300,7 +300,7 @@ impl Workspace {
 
     /// With others who have a project open that is shared through a folder.
     fn toggle_folder_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(sealed) = &mut self.sealed else {
+        let Some(sealed) = &mut self.sharing.sealed else {
             return;
         };
         let Some(talk) = sealed.talk.clone() else {
@@ -321,7 +321,7 @@ impl Workspace {
 
     /// The chat that is shown beside the text, if any.
     pub(super) fn shown_talk(&self) -> Option<Entity<SessionChat>> {
-        match (&self.session, &self.sealed) {
+        match (&self.sharing.session, &self.sharing.sealed) {
             (Some(open), _) => open.chat_is_shown.then(|| open.chat.clone()),
             (None, Some(sealed)) => sealed.chat.clone().filter(|_| sealed.chat_is_shown),
             _ => None,
@@ -332,7 +332,7 @@ impl Workspace {
     pub(super) fn render_session_chat_button(&self, cx: &mut Context<Self>) -> Option<Button> {
         use gpui_kit::component::{Selectable as _, button::ButtonVariants as _};
 
-        let (unseen, is_shown) = match (&self.session, &self.sealed) {
+        let (unseen, is_shown) = match (&self.sharing.session, &self.sharing.sealed) {
             (Some(open), _) => {
                 if open.session.read(cx).stage() != &Stage::Live {
                     return None;

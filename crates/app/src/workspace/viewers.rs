@@ -76,17 +76,17 @@ impl Workspace {
     /// The tab that is shown, with those of documents first.
     pub(super) fn active_tab(&self) -> usize {
         match self.viewers.shown {
-            Some(index) => self.documents.len() + index,
-            None => self.active,
+            Some(index) => self.tabs.documents.len() + index,
+            None => self.tabs.active,
         }
     }
 
     pub(super) fn tab_count(&self) -> usize {
-        self.documents.len() + self.viewers.all.len()
+        self.tabs.documents.len() + self.viewers.all.len()
     }
 
     pub(super) fn activate_tab(&mut self, tab: usize, window: &mut Window, cx: &mut Context<Self>) {
-        match tab.checked_sub(self.documents.len()) {
+        match tab.checked_sub(self.tabs.documents.len()) {
             Some(index) => self.show_viewer(index, window, cx),
             None => self.activate(tab, window, cx),
         }
@@ -109,7 +109,7 @@ impl Workspace {
                 // The one next to it, or else the last document.
                 match self.viewers.all.len().checked_sub(1) {
                     Some(last) => self.show_viewer(index.min(last), window, cx),
-                    None => self.activate(self.active, window, cx),
+                    None => self.activate(self.tabs.active, window, cx),
                 }
             }
             _ => {}

@@ -43,7 +43,7 @@ impl Workspace {
 
     /// What versions see is what is on disk.
     fn save_all(&mut self, cx: &mut Context<Self>) {
-        for open in &self.documents {
+        for open in &self.tabs.documents {
             open.document.update(cx, |document, cx| {
                 if document.is_dirty()
                     && document.path().is_some()

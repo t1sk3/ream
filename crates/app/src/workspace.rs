@@ -112,7 +112,6 @@ use files::Naming;
 use fonts_offer::FontDownloads;
 use git_panel::GitPanel;
 use outline::Outline;
-use sharing::OpenSession;
 use viewers::Viewers;
 
 gpui_kit::actions!(
@@ -195,6 +194,13 @@ gpui_kit::actions!(
 const WELCOME: &str =
     "= Welcome to Ream\n\nEdit this text and watch the page change: $e^(i pi) + 1 = 0$\n";
 
+/// The open documents, in the order of their tabs, and the one shown.
+#[derive(Default)]
+struct Tabs {
+    documents: Vec<OpenDocument>,
+    active: usize,
+}
+
 struct OpenDocument {
     document: Entity<Document>,
     autosave: Task<()>,
@@ -215,8 +221,7 @@ pub struct Workspace {
     outline: Entity<Outline>,
     /// Of files that others include.
     main_files: main_files::MainFiles,
-    documents: Vec<OpenDocument>,
-    active: usize,
+    tabs: Tabs,
     viewers: Viewers,
     /// Downloads of fonts by name, and why they failed.
     fonts: FontDownloads,
@@ -227,14 +232,9 @@ pub struct Workspace {
     chats: Option<Entity<Chats>>,
     chat_is_shown: bool,
     git: Option<Entity<GitPanel>>,
-    session: Option<OpenSession>,
+    /// How the project is shared with others.
+    sharing: sharing::Sharing,
     comments: ProjectComments,
-    /// Why the last session ended.
-    session_problem: Option<SharedString>,
-    /// Shared through a folder.
-    sealed: Option<mailbox::Sealed>,
-    /// Goes back to a server later.
-    returning: Option<server::Return>,
     title: SharedString,
     status: SharedString,
     /// What was copied into the project while saving a creator's file.
@@ -315,8 +315,7 @@ impl Workspace {
             files: cx.new(|cx| TreeState::new(cx)),
             outline: Outline::new(cx),
             main_files: main_files::MainFiles::default(),
-            documents: Vec::new(),
-            active: 0,
+            tabs: Tabs::default(),
             viewers: Viewers::default(),
             fonts: FontDownloads::default(),
             previews: previews::Previews::default(),
@@ -324,11 +323,8 @@ impl Workspace {
             chats: None,
             chat_is_shown: false,
             git: None,
-            session: None,
+            sharing: sharing::Sharing::default(),
             comments: ProjectComments::default(),
-            session_problem: None,
-            returning: None,
-            sealed: None,
             title: "".into(),
             status: "".into(),
             copied: None,
@@ -369,7 +365,7 @@ impl Workspace {
         if self.shown_viewer().is_some() {
             return None;
         }
-        Some(&self.documents.get(self.active)?.document)
+        Some(&self.tabs.documents.get(self.tabs.active)?.document)
     }
 
     fn add(&mut self, document: Entity<Document>, window: &mut Window, cx: &mut Context<Self>) {
@@ -408,6 +404,7 @@ impl Workspace {
         ];
         if document.read(cx).path().is_none() {
             let taken: Vec<_> = self
+                .tabs
                 .documents
                 .iter()
                 .map(|it| it.document.read(cx))
@@ -420,12 +417,12 @@ impl Workspace {
         self.attach_language_server(&document, cx);
         self.mark_comments(&document, cx);
         editable::attach(&cx.entity(), &document, cx);
-        self.documents.push(OpenDocument {
+        self.tabs.documents.push(OpenDocument {
             document,
             autosave: Task::ready(()),
             _subscriptions: subscriptions,
         });
-        self.activate(self.documents.len() - 1, window, cx);
+        self.activate(self.tabs.documents.len() - 1, window, cx);
     }
 
     fn attach_language_server(&mut self, document: &Entity<Document>, cx: &mut Context<Self>) {
@@ -449,6 +446,7 @@ impl Workspace {
 
     fn attach_language_servers(&mut self, cx: &mut Context<Self>) {
         let documents: Vec<_> = self
+            .tabs
             .documents
             .iter()
             .map(|it| it.document.clone())
@@ -762,7 +760,11 @@ impl Workspace {
         cx.spawn_in(window, async move |this, cx| {
             saving.await;
             this.update_in(cx, |this, window, cx| {
-                let index = this.documents.iter().position(|it| it.document == document);
+                let index = this
+                    .tabs
+                    .documents
+                    .iter()
+                    .position(|it| it.document == document);
                 // It stays open if saving did not work.
                 if let Some(index) = index.filter(|_| !document.read(cx).is_dirty()) {
                     this.close_tab(index, window, cx);
@@ -853,7 +855,7 @@ impl Workspace {
     }
 
     fn activate(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        self.active = index;
+        self.tabs.active = index;
         self.refresh_outline(cx);
         self.hide_viewer();
         if let Some(document) = self.active_document().cloned() {
@@ -884,7 +886,7 @@ impl Workspace {
 
     fn open_path(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let path = path.canonicalize().unwrap_or(path.to_path_buf());
-        let mut documents = self.documents.iter();
+        let mut documents = self.tabs.documents.iter();
         let is_open = documents.any(|it| it.document.read(cx).path() == Some(&path));
         // Tables that are still empty have nothing to show.
         let has_content = || std::fs::metadata(&path).is_ok_and(|it| it.is_file() && it.len() > 0);
@@ -899,6 +901,7 @@ impl Workspace {
     fn open_as_text(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
         let open = self
+            .tabs
             .documents
             .iter()
             .position(|it| it.document.read(cx).path() == Some(&path));
@@ -939,7 +942,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         // Documents that are not saved yet have no file to open.
-        let untitled = self.documents.iter().position(|it| {
+        let untitled = self.tabs.documents.iter().position(|it| {
             let document = it.document.read(cx);
             document.path().is_none() && document.place() == path
         });
@@ -971,7 +974,7 @@ impl Workspace {
     }
 
     fn close_untouched_welcome(&mut self, cx: &App) {
-        self.documents.retain(|it| {
+        self.tabs.documents.retain(|it| {
             let document = it.document.read(cx);
             document.path().is_some() || document.is_dirty()
         });
@@ -980,7 +983,7 @@ impl Workspace {
     fn open_folder(&mut self, folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         // A session belongs to one folder, and so does a shared folder.
         self.end_session(cx);
-        self.sealed = None;
+        self.sharing.sealed = None;
         self.show_folder(folder, window, cx);
         self.keep_daily_version(cx);
         self.open_sealed(cx);
@@ -990,7 +993,7 @@ impl Workspace {
     fn show_folder(&mut self, folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let folder = folder.canonicalize().unwrap_or(folder);
         self.close_untouched_welcome(cx);
-        self.active = 0;
+        self.tabs.active = 0;
         recent::remember(&folder, cx);
         self.folder = Some(folder.clone());
         // What was allowed for another shared project is not for this one.
@@ -1056,7 +1059,7 @@ impl Workspace {
     fn look_for_outside_changes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.scan_folder(cx);
         self.load_comments(cx);
-        for open in &self.documents {
+        for open in &self.tabs.documents {
             open.document
                 .update(cx, |document, cx| document.reload(window, cx));
         }
@@ -1101,8 +1104,8 @@ impl Workspace {
 
     /// Shows the previews of other main files if necessary.
     fn use_main_files(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        for index in 0..self.documents.len() {
-            let document = self.documents[index].document.clone();
+        for index in 0..self.tabs.documents.len() {
+            let document = self.tabs.documents[index].document.clone();
             self.ensure_preview_of(&document, window, cx);
         }
         self.drop_unused_previews(cx);
@@ -1131,7 +1134,7 @@ impl Workspace {
                 None => settings.main_files.remove(&folder),
             };
         });
-        self.reactivate(self.active, window, cx);
+        self.reactivate(self.tabs.active, window, cx);
     }
 
     /// Creates and builds the preview if it does not exist yet.
@@ -1202,6 +1205,7 @@ impl Workspace {
 
     fn rebuild(&self, preview: &Entity<Preview>, cx: &mut Context<Self>) {
         let open = self
+            .tabs
             .documents
             .iter()
             .map(|it| {
@@ -1239,7 +1243,10 @@ impl Workspace {
     /// a connection. A copy in the folder for joined projects counts as
     /// shared, as nothing else may tell where it came from.
     pub(super) fn is_shared(&self, cx: &App) -> bool {
-        if self.session.is_some() || self.sealed.is_some() || self.returning.is_some() {
+        if self.sharing.session.is_some()
+            || self.sharing.sealed.is_some()
+            || self.sharing.returning.is_some()
+        {
             return true;
         }
         self.folder
@@ -1273,6 +1280,7 @@ impl Workspace {
     ) {
         let mut seen = Vec::new();
         let documents: Vec<_> = self
+            .tabs
             .documents
             .iter()
             .map(|it| it.document.clone())
@@ -1307,6 +1315,7 @@ impl Workspace {
 
     fn drop_unused_previews(&mut self, cx: &App) {
         let used: Vec<_> = self
+            .tabs
             .documents
             .iter()
             .filter_map(|it| self.main_file_of(it.document.read(cx), cx))
@@ -1315,7 +1324,7 @@ impl Workspace {
     }
 
     fn mark_problems(&self, preview: &Entity<Preview>, cx: &mut Context<Self>) {
-        for open in &self.documents {
+        for open in &self.tabs.documents {
             if self.preview_of(&open.document, cx).as_ref() != Some(preview) {
                 continue;
             }
@@ -1400,7 +1409,7 @@ impl Workspace {
                 };
                 // Two tabs with one file would overwrite each other.
                 let is_open = this.update(cx, |this, cx| {
-                    let is_open = this.documents.iter().any(|it| {
+                    let is_open = this.tabs.documents.iter().any(|it| {
                         it.document != document && it.document.read(cx).path() == Some(&path)
                     });
                     if is_open {
@@ -1457,7 +1466,11 @@ impl Workspace {
                         // A first file, saved with no folder open: its folder
                         // becomes the project, with this file in front.
                         this.open_folder(folder, window, cx);
-                        let index = this.documents.iter().position(|it| it.document == document);
+                        let index = this
+                            .tabs
+                            .documents
+                            .iter()
+                            .position(|it| it.document == document);
                         if let Some(index) = index {
                             this.activate(index, window, cx);
                         }
@@ -1579,6 +1592,7 @@ impl Workspace {
             return;
         }
         let Some(open) = self
+            .tabs
             .documents
             .iter_mut()
             .find(|it| &it.document == document)
@@ -1624,7 +1638,7 @@ impl Workspace {
 
     /// Others see changes at once, so a session does not wait for saving.
     fn saves_by_itself(&self, cx: &App) -> bool {
-        match &self.session {
+        match &self.sharing.session {
             // Files that are being merged must not change.
             Some(open) => open.session.read(cx).is_complete(),
             None => self.is_sealed() || cx.global::<Settings>().autosave,
@@ -1633,6 +1647,7 @@ impl Workspace {
 
     fn schedule_autosaves(&mut self, cx: &mut Context<Self>) {
         let documents: Vec<_> = self
+            .tabs
             .documents
             .iter()
             .map(|it| it.document.clone())
@@ -1811,7 +1826,7 @@ impl Workspace {
     }
 
     fn close_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(document) = self.documents.get(index).map(|it| it.document.clone()) else {
+        let Some(document) = self.tabs.documents.get(index).map(|it| it.document.clone()) else {
             return;
         };
         let settled = self.settle_changes(vec![document.clone()], window, cx);
@@ -1821,21 +1836,27 @@ impl Workspace {
             }
             this.update_in(cx, |this, window, cx| {
                 // Other tabs may have moved while the question was open.
-                let Some(index) = this.documents.iter().position(|it| it.document == document)
+                let Some(index) = this
+                    .tabs
+                    .documents
+                    .iter()
+                    .position(|it| it.document == document)
                 else {
                     return;
                 };
-                this.documents.remove(index);
+                this.tabs.documents.remove(index);
                 let path = document.read(cx).path().map(Path::to_path_buf);
                 for server in this.servers.values().flatten() {
                     if let Some(path) = &path {
                         server.close(path);
                     }
                 }
-                let active = if index < this.active {
-                    this.active - 1
+                let active = if index < this.tabs.active {
+                    this.tabs.active - 1
                 } else {
-                    this.active.min(this.documents.len().saturating_sub(1))
+                    this.tabs
+                        .active
+                        .min(this.tabs.documents.len().saturating_sub(1))
                 };
                 this.reactivate(active, window, cx);
             })
@@ -1848,6 +1869,7 @@ impl Workspace {
     /// afterwards if the user agrees.
     fn may_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let documents: Vec<_> = self
+            .tabs
             .documents
             .iter()
             .map(|it| it.document.clone())
@@ -2162,8 +2184,12 @@ impl Workspace {
             has_log: preview.is_some_and(|it| it.log.is_some()),
             has_folder: self.folder.is_some(),
             shows_chat: self.chat_is_shown,
-            has_session: self.session.is_some(),
-            shows_session_chat: self.session.as_ref().is_some_and(|it| it.chat_is_shown),
+            has_session: self.sharing.session.is_some(),
+            shows_session_chat: self
+                .sharing
+                .session
+                .as_ref()
+                .is_some_and(|it| it.chat_is_shown),
             shows_comments: self.comments.panel.is_some(),
             shows_git: self.git.is_some(),
             shows_log: self.show_log,
@@ -2187,7 +2213,7 @@ impl Workspace {
 
     fn render_tabs(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let this = cx.weak_entity();
-        let tabs = self.documents.iter().enumerate().map(|(index, open)| {
+        let tabs = self.tabs.documents.iter().enumerate().map(|(index, open)| {
             let document = open.document.read(cx);
             let title = document.title();
             let label = if document.is_dirty() {
@@ -2304,7 +2330,7 @@ impl Workspace {
                 Button::new("sharing")
                     .ghost()
                     .small()
-                    .selected(self.session.is_some())
+                    .selected(self.sharing.session.is_some())
                     .icon(Icon::new(IconName::Users))
                     .tooltip(tr!("Work together"))
                     .accessibility_label(tr!("Work together"))
@@ -2570,7 +2596,7 @@ impl Render for Workspace {
             self.title = title;
         }
         self.update_menus(window, cx);
-        if self.main_files.take_changed() && !self.documents.is_empty() {
+        if self.main_files.take_changed() && !self.tabs.documents.is_empty() {
             // Not while drawing.
             cx.defer_in(window, |this, window, cx| this.use_main_files(window, cx));
         }
@@ -2748,7 +2774,7 @@ impl Workspace {
             .folder
             .clone()
             .map(|folder| self.render_files_pane(folder, cx));
-        let has_outline = !self.documents.is_empty() && !cx.global::<Settings>().hide_outline;
+        let has_outline = !self.tabs.documents.is_empty() && !cx.global::<Settings>().hide_outline;
         let part = |pane, content: AnyElement| self.panes.wrap(pane, content).size_full();
         let outline = self.panes.wrap(Pane::Outline, self.outline.clone());
         let outline = outline.size_full();
@@ -2983,7 +3009,7 @@ impl Workspace {
         }))
         .on_action(after_menu(cx, |this, _: &CloseTab, window, cx| {
             if !this.close_shown_viewer(window, cx) {
-                this.close_tab(this.active, window, cx);
+                this.close_tab(this.tabs.active, window, cx);
             }
         }))
         .on_action(after_menu(cx, |this, _: &Quit, window, cx| {

@@ -96,7 +96,8 @@ impl Fixture {
 
     fn tabs(&self, cx: &mut TestAppContext) -> Vec<String> {
         self.workspace.read_with(cx, |this, cx| {
-            this.documents
+            this.tabs
+                .documents
                 .iter()
                 .map(|it| it.document.read(cx).title().to_string())
                 .collect()
@@ -123,7 +124,7 @@ fn opening_a_file_twice_reuses_its_tab(cx: &mut TestAppContext) {
     assert_eq!(fixture.tabs(cx), ["a.txt", "b.txt"]);
     fixture
         .workspace
-        .read_with(cx, |this, _| assert_eq!(this.active, 0));
+        .read_with(cx, |this, _| assert_eq!(this.tabs.active, 0));
 }
 
 #[gpui_kit::test]
@@ -174,7 +175,7 @@ fn changes_by_other_programs_are_not_lost(cx: &mut TestAppContext) {
         this.look_for_outside_changes(window, cx)
     });
     fixture.workspace.read_with(cx, |this, cx| {
-        let document = this.documents[0].document.read(cx);
+        let document = this.tabs.documents[0].document.read(cx);
         assert_eq!(document.text(cx), "one\ntwo\nthree");
         assert!(!document.is_dirty());
     });
@@ -317,7 +318,7 @@ fn find_opens_in_the_editor(cx: &mut TestAppContext) {
     fixture.open("a.txt", cx);
     fixture.press(key!("f"), cx);
     fixture.workspace.read_with(cx, |this, cx| {
-        let editor = this.documents[0].document.read(cx).editor.clone();
+        let editor = this.tabs.documents[0].document.read(cx).editor.clone();
         assert!(editor.read(cx).is_searching(cx));
     });
 }
@@ -339,7 +340,7 @@ fn files_opened_after_a_build_show_their_errors(cx: &mut TestAppContext) {
     fixture.finish_build(cx);
     fixture.open("part.typ", cx);
     fixture.workspace.read_with(cx, |this, cx| {
-        let editor = this.documents[1].document.read(cx).editor.clone();
+        let editor = this.tabs.documents[1].document.read(cx).editor.clone();
         assert_eq!(editor.read(cx).marks(cx), 1);
     });
 }
@@ -369,7 +370,7 @@ fn jumping_to_a_place_opens_its_file(cx: &mut TestAppContext) {
         };
         fixture.update(cx, |this, window, cx| {
             this.open_place(&path, &place, window, cx);
-            let editor = this.documents[1].document.read(cx).editor.clone();
+            let editor = this.tabs.documents[1].document.read(cx).editor.clone();
             assert_eq!(editor.read(cx).caret(cx), caret);
         });
     }
@@ -512,7 +513,7 @@ fn untitled_files_are_separate(cx: &mut TestAppContext) {
     this.finish_build(cx);
     this.update(cx, |it, _, cx| {
         let titles: Vec<_> = it
-            .documents
+            .tabs.documents
             .iter()
             .map(|it| it.document.read(cx).title())
             .collect();
@@ -759,7 +760,7 @@ fn a_joined_project_is_opened(cx: &mut TestAppContext) {
     });
     fixture
         .workspace
-        .read_with(cx, |this, _| assert!(this.session.is_none()));
+        .read_with(cx, |this, _| assert!(this.sharing.session.is_none()));
     assert!(root.join("main.txt").exists());
     // It came from others, so it stays a shared project, but the folder
     // that was open before is still the user's own.
@@ -851,7 +852,7 @@ fn the_host_hands_the_session_over(cx: &mut TestAppContext) {
     cx.run_until_parked();
     fixture
         .workspace
-        .read_with(cx, |this, _| assert!(this.session.is_some()));
+        .read_with(cx, |this, _| assert!(this.sharing.session.is_some()));
     deliver(&fixture, &session, elsewhere, cx);
     cx.executor().advance_clock(Duration::from_secs(3));
     cx.run_until_parked();
@@ -1106,9 +1107,9 @@ fn people_in_a_session_can_talk(cx: &mut TestAppContext) {
     let expected = remark(1, "Guest", "hi\nthere");
     let sent = session.update(cx, |it, _| it.sent());
     assert_eq!(sent, [Message::Remark(expected.clone())]);
-    let chat = fixture
-        .workspace
-        .read_with(cx, |this, _| this.session.as_ref().unwrap().chat.clone());
+    let chat = fixture.workspace.read_with(cx, |this, _| {
+        this.sharing.session.as_ref().unwrap().chat.clone()
+    });
     chat.read_with(cx, |it, cx| assert_eq!(it.unseen(cx), 1));
 
     fixture.update(cx, |this, window, cx| this.toggle_session_chat(window, cx));
@@ -2362,7 +2363,7 @@ fn a_project_on_a_server_is_found_again(cx: &mut TestAppContext) {
     };
     end("The connection was lost", cx);
     fixture.update(cx, |this, _, cx| {
-        assert!(this.session.is_none());
+        assert!(this.sharing.session.is_none());
         assert!(this.render_returning(cx).is_some());
     });
     fixture.update(cx, |this, window, cx| {
@@ -2388,7 +2389,13 @@ fn a_project_is_shared_through_a_folder(cx: &mut TestAppContext) {
     cx.run_until_parked();
     let invite = fixture.update(cx, |this, _, cx| {
         assert!(this.saves_by_itself(cx));
-        this.sealed.as_ref().unwrap().invite.clone().unwrap()
+        this.sharing
+            .sealed
+            .as_ref()
+            .unwrap()
+            .invite
+            .clone()
+            .unwrap()
     });
 
     // Someone else, with the invite and the same folder.
@@ -2493,10 +2500,10 @@ fn a_sealed_project_on_a_server(cx: &mut TestAppContext) {
         }
         panic!("no {what}");
     };
-    let is_idle = |this: &Workspace| this.sealed.as_ref().is_some_and(|it| it.is_idle());
+    let is_idle = |this: &Workspace| this.sharing.sealed.as_ref().is_some_and(|it| it.is_idle());
     wait(cx, "sealed project", &is_idle);
     let invite = fixture.update(cx, |this, _, _| {
-        this.sealed.as_ref().unwrap().invite.clone()
+        this.sharing.sealed.as_ref().unwrap().invite.clone()
     });
     let invitation = Invitation::parse(invite.as_deref().unwrap()).unwrap();
     assert!(invitation.server.is_some());
@@ -2528,11 +2535,11 @@ fn a_sealed_project_on_a_server(cx: &mut TestAppContext) {
     // A new key shuts them out.
     fixture.update(cx, |this, _, cx| this.rotate_key(cx).unwrap());
     wait(cx, "new key", &|this| {
-        is_idle(this) && this.sealed.as_ref().unwrap().invite != invite
+        is_idle(this) && this.sharing.sealed.as_ref().unwrap().invite != invite
     });
     assert!(store.changes().is_err());
     let new = fixture.update(cx, |this, _, _| {
-        this.sealed.as_ref().unwrap().invite.clone()
+        this.sharing.sealed.as_ref().unwrap().invite.clone()
     });
     let new = Invitation::parse(&new.unwrap()).unwrap();
     let store = NodeStore::new(
@@ -2692,7 +2699,13 @@ fn changes_go_straight_to_those_who_have_it_open(cx: &mut TestAppContext) {
     cx.run_until_parked();
     let invite = fixture.update(cx, |this, _, cx| {
         this.set_nearby(true, cx);
-        this.sealed.as_ref().unwrap().invite.clone().unwrap()
+        this.sharing
+            .sealed
+            .as_ref()
+            .unwrap()
+            .invite
+            .clone()
+            .unwrap()
     });
     cx.update(|cx| {
         let sealed = &cx.global::<Settings>().sealed;
@@ -2746,7 +2759,9 @@ fn changes_go_straight_to_those_who_have_it_open(cx: &mut TestAppContext) {
         while let Ok(event) = events.try_recv() {
             met |= matches!(event, NearbyEvent::People(1));
         }
-        let people = fixture.update(cx, |this, _, _| this.sealed.as_ref().unwrap().people);
+        let people = fixture.update(cx, |this, _, _| {
+            this.sharing.sealed.as_ref().unwrap().people
+        });
         if met && people == 1 {
             break;
         }
@@ -2784,7 +2799,7 @@ fn changes_go_straight_to_those_who_have_it_open(cx: &mut TestAppContext) {
         cx.executor().advance_clock(Duration::from_millis(300));
         cx.run_until_parked();
         theirs = fixture.update(cx, |this, _, cx| {
-            let talk = this.sealed.as_ref()?.talk.clone()?;
+            let talk = this.sharing.sealed.as_ref()?.talk.clone()?;
             let talk = talk.read(cx);
             let editor = this.active_document()?.read(cx).editor.clone();
             let peers = editor
@@ -2897,7 +2912,10 @@ fn changes_by_other_programs_are_built(cx: &mut TestAppContext) {
     });
     fixture.finish_build(cx);
     fixture.update(cx, |this, _, cx| {
-        assert_eq!(this.documents[0].document.read(cx).text(cx), "Just text");
+        assert_eq!(
+            this.tabs.documents[0].document.read(cx).text(cx),
+            "Just text"
+        );
     });
     assert_eq!(problems(cx), 0);
 }
@@ -3064,7 +3082,7 @@ fn projects_from_others_stay_shared(cx: &mut TestAppContext) {
         session.update(cx, |it, cx| it.deliver(event, window, cx));
     });
     cx.run_until_parked();
-    fixture.update(cx, |this, _, _| assert!(this.session.is_none()));
+    fixture.update(cx, |this, _, _| assert!(this.sharing.session.is_none()));
     assert_eq!(shared(cx), (true, Trust::default()));
 
     // Opened again, it is shared, and what was allowed before is not.
@@ -3144,7 +3162,7 @@ fn copies_on_a_server_and_in_shared_folders_are_shared(cx: &mut TestAppContext) 
     cx.run_until_parked();
     assert!(is_shared(cx));
     fixture.update(cx, |this, _, cx| {
-        this.sealed = None;
+        this.sharing.sealed = None;
         Settings::update(cx, |it| it.sealed.clear());
     });
     assert!(is_shared(cx));

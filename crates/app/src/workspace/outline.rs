@@ -134,8 +134,9 @@ impl Workspace {
     /// Reads the headings again, a moment later.
     pub(super) fn refresh_outline(&self, cx: &mut Context<Self>) {
         let document = self
+            .tabs
             .documents
-            .get(self.active)
+            .get(self.tabs.active)
             .map(|it| it.document.clone());
         self.outline
             .update(cx, |outline, cx| outline.attach(document.as_ref(), cx));
@@ -149,7 +150,7 @@ impl Workspace {
         let file = document.read(cx).place();
         let language = language_of(&file);
         // Unsaved text counts.
-        let open = self.documents.iter().map(|it| it.document.read(cx));
+        let open = self.tabs.documents.iter().map(|it| it.document.read(cx));
         let open = open.filter(|it| language_of(&it.place()) == language);
         let open: HashMap<_, _> = open.map(|it| (it.place(), it.text(cx))).collect();
         let text = document.read(cx).text(cx);
