@@ -3879,9 +3879,6 @@ msgstr[0] "{n} kopregel"
 msgstr[1] "{n} kopregels"
 
 #: crates/app/src/workspace/table_creator.rs
-msgid "Import CSV…"
-msgstr "CSV importeren…"
-
 #: crates/app/src/workspace/table_creator.rs
 #, ream-format
 msgid "Linked to {file}"
@@ -5067,3 +5064,48 @@ msgstr "De server heeft Ream {theirs}, dat niet kan werken met deze Ream {mine}.
 
 msgid "The server has an older version of Ream, which cannot work with this Ream {mine}. The server needs Ream {mine}."
 msgstr "De server heeft een oudere versie van Ream, die niet kan werken met deze Ream {mine}. De server heeft Ream {mine} nodig."
+
+msgid "It cannot be read"
+msgstr "Het kan niet gelezen worden"
+
+msgid "“{cell}” is not a cell such as B3"
+msgstr "“{cell}” is geen cel zoals B3"
+
+msgid "It has no sheet “{sheet}”"
+msgstr "Het heeft geen blad “{sheet}”"
+
+msgid "It is larger than {size} MB, too large to read"
+msgstr "Het is groter dan {size} MB, te groot om te lezen"
+
+msgid "Unpacked it would be larger than {size} MB, too large to read"
+msgstr "Uitgepakt zou het groter zijn dan {size} MB, te groot om te lezen"
+
+msgid "Sheet"
+msgstr "Blad"
+
+msgid "Decimal comma"
+msgstr "Decimale komma"
+
+msgid "Decimal point"
+msgstr "Decimale punt"
+
+msgid "How numbers are written in the table. With a comma, the CSV file that Ream writes separates its cells with semicolons."
+msgstr "Hoe getallen in de tabel geschreven worden. Met een komma scheidt het CSV-bestand dat Ream schrijft de cellen met puntkomma's."
+
+msgid "Cells"
+msgstr "Cellen"
+
+msgid "Values only: a formula shows the value that was saved last. Number formats, merged cells and colours are not taken over. Ream writes the cells to a CSV file in the project and never changes the spreadsheet."
+msgstr "Alleen waarden: een formule toont de waarde die het laatst is opgeslagen. Getalnotaties, samengevoegde cellen en kleuren worden niet overgenomen. Ream schrijft de cellen naar een CSV-bestand in het project en verandert het rekenblad nooit."
+
+msgid "Nothing imported: it has no sheets"
+msgstr "Niets geïmporteerd: het heeft geen bladen"
+
+msgid "Cannot read the spreadsheet: {error}"
+msgstr "Kan het rekenblad niet lezen: {error}"
+
+msgid "All, or such as A1:D20"
+msgstr "Alle, of zoals A1:D20"
+
+msgid "Import CSV or spreadsheet…"
+msgstr "CSV of rekenblad importeren…"

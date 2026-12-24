@@ -18,7 +18,7 @@ New to Ream, Typst or LaTeX? **[Your first document](first-document.md)**: from 
 - [Diagrams](diagrams.md): a flowchart with the mouse and the keyboard, and changing it later
 - [Plots and equations](plots-and-equations.md): a formula and a CSV file in one plot; an equation with a matrix and steps lined up at =
 - [Figures](figures.md): pictures side by side with their own captions, cropping, and arrows and text on a picture
-- [Tables and graphs from Stata and Excel](stata-and-excel.md): `esttab`, `graph export` and CSV files that stay up to date, in LaTeX and Typst; semicolons and decimal commas
+- [Tables and graphs from Stata and Excel](stata-and-excel.md): `esttab`, `graph export`, sheets of Excel and LibreOffice, and CSV files that stay up to date, in LaTeX and Typst; semicolons and decimal commas
 
 ## LaTeX
 

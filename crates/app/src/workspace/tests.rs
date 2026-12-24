@@ -4214,3 +4214,73 @@ fn files_from_outside_the_project_are_copied_into_it(cx: &mut TestAppContext) {
         .unwrap();
     assert!(!fixture.folder.path().join("data/speed-2.csv").exists());
 }
+
+/// A table from a sheet of Excel or LibreOffice reads a CSV file that Ream
+/// writes from it, and follows when the spreadsheet is saved again; in
+/// LaTeX, where Ream writes the cells, and in Typst, which reads the file.
+#[gpui_kit::test]
+fn tables_from_spreadsheets_follow_them(cx: &mut TestAppContext) {
+    use ream_creators::table::{FromSheet, Table};
+
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../docs/how-to/examples/stata-and-excel/data");
+    let changed = Path::new(env!("CARGO_MANIFEST_DIR")).join("test-data");
+    let main = "\\documentclass{article}\n\\begin{document}\n\\end{document}\n";
+    let fixture = Fixture::new(&[("main.tex", main), ("main.typ", "= Results\n")], cx);
+    for (ending, document, table_file) in [
+        ("xlsx", "main.tex", "created/tables/survey.tex"),
+        ("ods", "main.typ", "created/tables/survey.typ"),
+    ] {
+        fixture.open(document, cx);
+        let workbook = fixture.folder.path().join(format!("survey.{ending}"));
+        fs::copy(examples.join(format!("survey.{ending}")), &workbook).unwrap();
+        let mut table = Table::new(0, 0);
+        table.caption = "Survey".into();
+        table.label = "tab:survey".into();
+        table.sheet = Some(FromSheet {
+            workbook: workbook.to_string_lossy().into_owned(),
+            sheet: "Results".into(),
+            range: "A1:D3".into(),
+            decimal_comma: true,
+        });
+        fixture
+            .update(cx, |this, window, cx| this.save_table(&table, window, cx))
+            .unwrap();
+        let csv = format!(
+            "data/survey-Results{}.csv",
+            if ending == "ods" { "-2" } else { "" }
+        );
+        assert_eq!(
+            fixture.disk(&csv),
+            "Region;Mean;Count;Total\nLiège;0,62;120;74,4\nGent;0,585;80;46,8\n",
+            "{ending}"
+        );
+        let text = fixture.disk(table_file);
+        let saved = ream_creators::open(&text)
+            .unwrap()
+            .model::<Table>()
+            .unwrap();
+        let from = saved.sheet.unwrap();
+        assert_eq!(from.workbook, format!("../../survey.{ending}"));
+        assert_eq!(saved.source, format!("../../{csv}"));
+        assert_eq!(saved.delimiter, ";");
+
+        // Saved again in Excel or LibreOffice, with Gent's mean changed.
+        fs::copy(changed.join(format!("survey-changed.{ending}")), &workbook).unwrap();
+        fixture.update(cx, |this, _, cx| {
+            this.follow_linked_tables(std::slice::from_ref(&workbook), cx)
+        });
+        assert!(fixture.disk(&csv).contains("Gent;0,7;80;56"), "{ending}");
+        let text = fixture.disk(table_file);
+        if ending == "xlsx" {
+            assert!(text.contains("Gent & 0,7 & 80 & 56"), "{text}");
+        } else {
+            assert!(text.contains("delimiter: \";\""), "{text}");
+        }
+        // The spreadsheet itself is never written.
+        assert_eq!(
+            fs::read(&workbook).unwrap(),
+            fs::read(changed.join(format!("survey-changed.{ending}"))).unwrap()
+        );
+    }
+}

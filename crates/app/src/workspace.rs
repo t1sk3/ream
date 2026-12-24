@@ -235,6 +235,8 @@ pub struct Workspace {
     status: SharedString,
     /// What was copied into the project while saving a creator's file.
     copied: Option<SharedString>,
+    /// Tries again to follow a spreadsheet that could not be read.
+    follow_later: Option<Task<()>>,
     /// What the caret is on that a creator can edit again.
     here: editable::HereCache,
     show_log: bool,
@@ -326,6 +328,7 @@ impl Workspace {
             title: "".into(),
             status: "".into(),
             copied: None,
+            follow_later: None,
             here: None,
             show_log: false,
             menu_bar: AppMenuBar::new(cx),

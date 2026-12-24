@@ -33,7 +33,7 @@ use ream_creators::{
     diagram::Diagram,
     imports,
     plot::Plot,
-    table::{Align, Fill, Lines, Place, Span, Table},
+    table::{Align, Fill, FromSheet, Lines, Place, Span, Table},
 };
 use ream_typeset::{pdf::render_pages, typst::Compiler};
 
@@ -101,6 +101,9 @@ pub(super) struct TableCreator {
     delimiter: String,
     /// The imported file, if it is not UTF-8, which Typst needs.
     not_utf8: Option<PathBuf>,
+    /// The spreadsheet that the cells come from, through a CSV file. Then
+    /// [`Self::linked`] is the spreadsheet.
+    sheet: Option<SheetChoice>,
     /// The code as it will be written, in the document's language.
     code: SharedString,
     /// The cell with the caret, which merging and colours are for.
@@ -161,6 +164,7 @@ impl TableCreator {
             linked: (!table.source.is_empty()).then(|| PathBuf::from(&table.source)),
             delimiter: table.delimiter.clone(),
             not_utf8: None,
+            sheet: None,
             code: SharedString::default(),
             current: None,
             notes,
@@ -174,19 +178,32 @@ impl TableCreator {
             previewing: None,
             subscriptions,
         };
+        if let Some(from) = &table.sheet {
+            let workbook = PathBuf::from(&from.workbook);
+            creator.sheet = Some(SheetChoice::new(
+                &workbook,
+                from,
+                (!table.source.is_empty()).then(|| PathBuf::from(&table.source)),
+                window,
+                cx,
+            ));
+            creator.linked = Some(workbook);
+        }
         // A linked table starts from what its file holds now.
-        let fresh = creator
-            .linked
-            .as_ref()
-            .and_then(|it| read_cells(it).ok())
-            .filter(|it| !it.0.is_empty())
-            .map(|(rows, delimiter)| {
-                creator.delimiter = delimiter;
-                rows
-            });
-        creator.not_utf8 = creator
-            .linked
-            .clone()
+        let fresh = match &creator.sheet {
+            Some(sheet) => sheet.read(cx).ok(),
+            None => creator
+                .linked
+                .as_ref()
+                .and_then(|it| read_cells(it).ok())
+                .map(|(rows, delimiter)| {
+                    creator.delimiter = delimiter;
+                    rows
+                }),
+        };
+        let fresh = fresh.filter(|it| !it.is_empty());
+        creator.not_utf8 = (creator.linked.clone())
+            .filter(|_| creator.sheet.is_none())
             .filter(|it| fs::read(it).is_ok_and(|bytes| !crate::table::decode(&bytes).1));
         let rows = fresh.as_ref().unwrap_or(&table.rows);
         let columns = rows
@@ -252,13 +269,20 @@ impl TableCreator {
             notes: self.notes.read(cx).value().trim().to_owned(),
             long: self.long,
             // Absolute here; saving makes it relative to the table's file.
-            source: (self.linked.as_ref())
-                .map_or(String::new(), |it| it.to_string_lossy().into_owned()),
-            delimiter: if self.linked.is_some() {
-                self.delimiter.clone()
-            } else {
-                String::new()
+            // For a spreadsheet, saving writes the CSV file and sets it.
+            source: match &self.sheet {
+                Some(sheet) => (sheet.csv.as_ref())
+                    .map_or(String::new(), |it| it.to_string_lossy().into_owned()),
+                None => (self.linked.as_ref())
+                    .map_or(String::new(), |it| it.to_string_lossy().into_owned()),
             },
+            delimiter: match &self.sheet {
+                Some(sheet) if sheet.decimal_comma => ";".into(),
+                Some(_) => String::new(),
+                None if self.linked.is_some() => self.delimiter.clone(),
+                None => String::new(),
+            },
+            sheet: self.sheet.as_ref().map(|it| it.model(cx)),
         }
     }
 
@@ -648,6 +672,13 @@ impl TableCreator {
             let Some(file) = files.into_iter().next() else {
                 return;
             };
+            if crate::workbook::is_workbook(&file) {
+                this.update_in(cx, |this, window, cx| {
+                    this.import_workbook(file, window, cx)
+                })
+                .ok();
+                return;
+            }
             let read = fs::read(&file)
                 .map_err(anyhow::Error::from)
                 .and_then(|it| crate::table::Table::read(&it));
@@ -655,6 +686,7 @@ impl TableCreator {
                 Ok(table) => {
                     let rows = table.cells();
                     this.not_utf8 = (!table.is_utf8()).then(|| file.clone());
+                    this.sheet = None;
                     this.linked = None;
                     this.delimiter = delimiter_name(table.delimiter());
                     this.resize(1, 1, window, cx);
@@ -682,6 +714,75 @@ impl TableCreator {
         .detach();
     }
 
+    /// Which sheet, which cells, and the decimal sign, for a table from a
+    /// spreadsheet; and what is not taken over.
+    fn sheet_panel(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let sheet = self.sheet.as_ref()?;
+        let mut sheets = div()
+            .flex()
+            .items_center()
+            .flex_wrap()
+            .gap_1()
+            .child(tr!("Sheet"));
+        for (index, name) in sheet.sheets.iter().enumerate() {
+            let chosen = *name == sheet.sheet;
+            let name = name.clone();
+            sheets = sheets.child(
+                Button::new(("sheet", index))
+                    .small()
+                    .outline()
+                    .label(name.clone())
+                    .selected(chosen)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        if let Some(sheet) = &mut this.sheet {
+                            sheet.sheet = name.clone();
+                        }
+                        this.read_sheet(window, cx);
+                    })),
+            );
+        }
+        let decimal = button(
+            "decimal-sign",
+            if sheet.decimal_comma {
+                tr!("Decimal comma")
+            } else {
+                tr!("Decimal point")
+            },
+            true,
+            cx,
+            |this, window, cx| {
+                if let Some(sheet) = &mut this.sheet {
+                    sheet.decimal_comma = !sheet.decimal_comma;
+                }
+                this.read_sheet(window, cx);
+            },
+        )
+        .tooltip(tr!(
+            "How numbers are written in the table. With a comma, the CSV file that Ream writes separates its cells with semicolons."
+        ));
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .text_sm()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .flex_wrap()
+                        .gap_2()
+                        .child(sheets)
+                        .child(tr!("Cells"))
+                        .child(div().w(px(140.)).child(Input::new(&sheet.cells).small()))
+                        .child(decimal),
+                )
+                .child(div().text_color(cx.theme().muted_foreground).child(tr!(
+                    "Values only: a formula shows the value that was saved last. Number formats, merged cells and colours are not taken over. Ream writes the cells to a CSV file in the project and never changes the spreadsheet."
+                ))),
+        )
+    }
+
     fn convert_to_utf8(&mut self, cx: &mut Context<Self>) {
         let Some(file) = self.not_utf8.take() else {
             return;
@@ -697,6 +798,65 @@ impl TableCreator {
             self.not_utf8 = Some(file);
         }
         cx.notify();
+    }
+
+    /// Links the table to the first sheet of a spreadsheet.
+    fn import_workbook(&mut self, file: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let sheets = match crate::workbook::sheets(&file) {
+            Ok(sheets) if !sheets.is_empty() => sheets,
+            Ok(_) => {
+                self.problem = Some(tr!("Nothing imported: it has no sheets").into());
+                return cx.notify();
+            }
+            Err(error) => {
+                self.problem = Some(
+                    tr!(
+                        "Nothing imported: {error}",
+                        error = crate::problem::explain(&error)
+                    )
+                    .into(),
+                );
+                return cx.notify();
+            }
+        };
+        let from = FromSheet {
+            workbook: file.to_string_lossy().into_owned(),
+            sheet: sheets[0].clone(),
+            range: String::new(),
+            // As numbers are written in the language of Ream.
+            decimal_comma: ream_i18n::decimal(0.5, 1).contains(','),
+        };
+        let mut sheet = SheetChoice::new(&file, &from, None, window, cx);
+        sheet.sheets = sheets;
+        self.not_utf8 = None;
+        self.linked = Some(file);
+        self.sheet = Some(sheet);
+        self.read_sheet(window, cx);
+    }
+
+    /// Fills the grid from the chosen cells of the spreadsheet.
+    fn read_sheet(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(sheet) = &self.sheet else {
+            return;
+        };
+        match sheet.read(cx) {
+            Ok(rows) => {
+                self.problem = None;
+                self.resize(1, 1, window, cx);
+                self.cells[0][0].update(cx, |it, cx| it.set_value("", window, cx));
+                self.fill(0, 0, &rows, window, cx);
+            }
+            Err(error) => {
+                self.problem = Some(
+                    tr!(
+                        "Cannot read the spreadsheet: {error}",
+                        error = crate::problem::explain(&error)
+                    )
+                    .into(),
+                );
+            }
+        }
+        self.refresh(cx);
     }
 
     /// Follows the table with the preview, once typing pauses.
@@ -718,6 +878,10 @@ impl TableCreator {
         let mut table = self.table(cx);
         if let Some(linked) = &self.linked {
             // As it will read, but the preview cannot reach the file.
+            let linked = match &self.sheet {
+                Some(sheet) => sheet.csv_name(),
+                None => linked.clone(),
+            };
             table.source = linked
                 .file_name()
                 .map_or(String::new(), |it| it.to_string_lossy().into_owned());
@@ -746,6 +910,18 @@ impl TableCreator {
     }
 }
 
+/// A spreadsheet could not be read, perhaps because it is being saved.
+#[derive(Debug)]
+struct WorkbookBusy(anyhow::Error, PathBuf);
+
+impl std::fmt::Display for WorkbookBusy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:#}", self.0)
+    }
+}
+
+impl std::error::Error for WorkbookBusy {}
+
 enum Followed {
     NotLinked,
     Written,
@@ -766,9 +942,26 @@ fn follow_linked(file: &Path, changed: &[PathBuf]) -> Result<Followed> {
     if table.source.is_empty() {
         return Ok(Followed::NotLinked);
     }
-    let source = file.parent().unwrap_or(Path::new("")).join(&table.source);
+    let folder = file.parent().unwrap_or(Path::new(""));
+    let source = folder.join(&table.source);
     let source = source.canonicalize().unwrap_or(source);
-    if !changed.contains(&source) {
+    let mut is_changed = changed.contains(&source);
+    if let Some(from) = &table.sheet {
+        let workbook = folder.join(&from.workbook);
+        let workbook = workbook.canonicalize().unwrap_or(workbook);
+        if changed.contains(&workbook) {
+            // Typst reads the CSV file, also when the table's own file was
+            // changed by hand.
+            let rows =
+                read_sheet(from, &workbook).map_err(|error| WorkbookBusy(error, workbook))?;
+            let text = crate::workbook::to_csv(&rows, from.decimal_comma)?;
+            if fs::read_to_string(&source).ok().as_deref() != Some(text.as_str()) {
+                fs::write(&source, text)?;
+            }
+            is_changed = true;
+        }
+    }
+    if !is_changed {
         return Ok(Followed::NotLinked);
     }
     if opened.is_changed_by_hand {
@@ -783,6 +976,90 @@ fn follow_linked(file: &Path, changed: &[PathBuf]) -> Result<Followed> {
     let written = ream_creators::write(&table, opened.language, "../packages.typ")?;
     fs::write(file, written.text)?;
     Ok(Followed::Written)
+}
+
+/// Which sheet and cells of a spreadsheet a table shows, as chosen.
+struct SheetChoice {
+    workbook: PathBuf,
+    sheets: Vec<String>,
+    sheet: String,
+    /// Such as `A1:D20`.
+    cells: Entity<InputState>,
+    decimal_comma: bool,
+    /// The CSV file that it was written to before, if it was.
+    csv: Option<PathBuf>,
+    _changes: Subscription,
+}
+
+impl SheetChoice {
+    fn new(
+        workbook: &Path,
+        from: &FromSheet,
+        csv: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<TableCreator>,
+    ) -> Self {
+        let cells = text_input(&from.range, tr!("All, or such as A1:D20"), window, cx);
+        let changes = cx.subscribe_in(&cells, window, |this, _, event: &InputEvent, window, cx| {
+            if let InputEvent::Change = event {
+                this.read_sheet(window, cx);
+            }
+        });
+        let sheets = crate::workbook::sheets(workbook).unwrap_or_else(|_| vec![from.sheet.clone()]);
+        Self {
+            workbook: workbook.to_path_buf(),
+            sheets,
+            sheet: from.sheet.clone(),
+            cells,
+            decimal_comma: from.decimal_comma,
+            csv,
+            _changes: changes,
+        }
+    }
+
+    fn model(&self, cx: &App) -> FromSheet {
+        FromSheet {
+            workbook: self.workbook.to_string_lossy().into_owned(),
+            sheet: self.sheet.clone(),
+            range: self.cells.read(cx).value().trim().to_owned(),
+            decimal_comma: self.decimal_comma,
+        }
+    }
+
+    fn read(&self, cx: &App) -> Result<Vec<Vec<String>>> {
+        read_sheet(&self.model(cx), &self.workbook)
+    }
+
+    /// The CSV file it is written to, or will be.
+    fn csv_name(&self) -> PathBuf {
+        self.csv
+            .clone()
+            .unwrap_or_else(|| PathBuf::from(csv_name(&self.workbook, &self.sheet)))
+    }
+}
+
+/// The cells of `from`, whose spreadsheet is at `workbook`.
+pub(super) fn read_sheet(from: &FromSheet, workbook: &Path) -> Result<Vec<Vec<String>>> {
+    let cells = crate::workbook::Cells::parse(&from.range)?;
+    crate::workbook::read(workbook, &from.sheet, cells, from.decimal_comma)
+}
+
+/// `survey-Results.csv` for the sheet `Results` of `survey.xlsx`.
+pub(super) fn csv_name(workbook: &Path, sheet: &str) -> String {
+    let stem = workbook
+        .file_stem()
+        .map_or("sheet".into(), |it| it.to_string_lossy());
+    let sheet: String = sheet
+        .chars()
+        .map(|it| {
+            if it.is_alphanumeric() || "-_".contains(it) {
+                it
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    format!("{stem}-{sheet}.csv")
 }
 
 /// The cells of a CSV or TSV file, and what separates them.
@@ -809,6 +1086,15 @@ pub(super) fn linked_from(table: &Table, file: &Path) -> Table {
         let folder = file.parent().unwrap_or(Path::new(""));
         let folder = folder.canonicalize().unwrap_or(folder.to_path_buf());
         table.source = relative(&folder, &source);
+    }
+    if let Some(from) = &mut table.sheet
+        && Path::new(&from.workbook).is_absolute()
+    {
+        let workbook = PathBuf::from(&from.workbook);
+        let workbook = workbook.canonicalize().unwrap_or(workbook);
+        let folder = file.parent().unwrap_or(Path::new(""));
+        let folder = folder.canonicalize().unwrap_or(folder.to_path_buf());
+        from.workbook = relative(&folder, &workbook);
     }
     table
 }
@@ -900,6 +1186,7 @@ impl Render for TableCreator {
                     .clone()
                     .map(|it| div().text_sm().text_color(danger).child(it)),
             )
+            .children(self.sheet_panel(cx))
             .children(self.not_utf8.as_ref().map(|file| {
                 let name = file
                     .file_name()
@@ -1077,11 +1364,14 @@ impl Workspace {
             return Ok(());
         }
         let mut table = opened.model::<Table>()?;
-        if let Some(file) = &file
-            && !table.source.is_empty()
-        {
+        if let Some(file) = &file {
             let folder = file.parent().unwrap_or(Path::new(""));
-            table.source = folder.join(&table.source).to_string_lossy().into_owned();
+            if !table.source.is_empty() {
+                table.source = folder.join(&table.source).to_string_lossy().into_owned();
+            }
+            if let Some(from) = &mut table.sheet {
+                from.workbook = folder.join(&from.workbook).to_string_lossy().into_owned();
+            }
         }
         self.open_table_creator(&table, language, file, window, cx);
         Ok(())
@@ -1162,13 +1452,25 @@ impl Workspace {
     /// files again, with the cells that it holds now. Tables changed by
     /// hand are left as they are, and the status says so.
     pub(super) fn follow_linked_tables(&mut self, changed: &[PathBuf], cx: &mut Context<Self>) {
+        self.follow_linked_tables_again(changed, 0, cx);
+    }
+
+    /// As [`Self::follow_linked_tables`]; a spreadsheet that cannot be read,
+    /// as while Excel saves or locks it, is tried again a few times.
+    fn follow_linked_tables_again(
+        &mut self,
+        changed: &[PathBuf],
+        attempt: u32,
+        cx: &mut Context<Self>,
+    ) {
         let is_data = |it: &&PathBuf| {
-            it.extension().is_some_and(|it| {
-                matches!(
-                    it.to_string_lossy().to_ascii_lowercase().as_str(),
-                    "csv" | "tsv"
-                )
-            })
+            crate::workbook::is_workbook(it)
+                || it.extension().is_some_and(|it| {
+                    matches!(
+                        it.to_string_lossy().to_ascii_lowercase().as_str(),
+                        "csv" | "tsv"
+                    )
+                })
         };
         let changed: Vec<_> = changed
             .iter()
@@ -1178,6 +1480,7 @@ impl Workspace {
         let Some(folder) = self.folder.clone().filter(|_| !changed.is_empty()) else {
             return;
         };
+        let mut busy = Vec::new();
         for file in super::unneeded::created_files(&folder) {
             match follow_linked(&file, &changed) {
                 Ok(Followed::Written | Followed::NotLinked) => {}
@@ -1190,10 +1493,26 @@ impl Workspace {
                     cx.notify();
                 }
                 Err(error) => {
+                    if let Some(WorkbookBusy(_, workbook)) = error.downcast_ref()
+                        && attempt < 5
+                    {
+                        busy.push(workbook.clone());
+                        continue;
+                    }
                     self.status = crate::problem::explain(&error).into();
                     cx.notify();
                 }
             }
+        }
+        if !busy.is_empty() {
+            busy.dedup();
+            self.follow_later = Some(cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(Duration::from_secs(2)).await;
+                this.update(cx, |this, cx| {
+                    this.follow_linked_tables_again(&busy, attempt + 1, cx)
+                })
+                .ok();
+            }));
         }
     }
 
@@ -1208,9 +1527,45 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Result<()> {
         let mut table = table.clone();
+        self.write_sheet_csv(&mut table)?;
         self.bring_in(std::iter::once(&mut table.source), DATA)?;
         let table = linked_from(&table, file);
         self.save_created_again(&table, file, is_sure, window, cx)
+    }
+
+    /// For a table from a spreadsheet: writes its cells to the CSV file
+    /// that the table reads, a new one in `data` of the project if it has
+    /// none yet, and points the table at it. Paths are absolute here.
+    fn write_sheet_csv(&mut self, table: &mut Table) -> Result<()> {
+        let Some(from) = &table.sheet else {
+            return Ok(());
+        };
+        let workbook = PathBuf::from(&from.workbook);
+        let rows = read_sheet(from, &workbook)?;
+        let csv = if table.source.is_empty() {
+            let folder = match &self.folder {
+                Some(project) => project.join(DATA),
+                None => workbook.parent().unwrap_or(Path::new("")).to_path_buf(),
+            };
+            fs::create_dir_all(&folder)?;
+            let name = csv_name(&workbook, &from.sheet);
+            let (stem, _) = name.rsplit_once('.').unwrap_or((&name, ""));
+            free_name(&folder, stem, "csv")
+        } else {
+            PathBuf::from(&table.source)
+        };
+        let text = crate::workbook::to_csv(&rows, from.decimal_comma)?;
+        if fs::read_to_string(&csv).ok().as_deref() != Some(text.as_str()) {
+            fs::write(&csv, text)?;
+        }
+        table.source = csv.to_string_lossy().into_owned();
+        table.delimiter = if from.decimal_comma {
+            ";".into()
+        } else {
+            String::new()
+        };
+        table.rows = rows;
+        Ok(())
     }
 
     /// Writes the table to a file of its own, includes it where the caret
@@ -1223,6 +1578,7 @@ impl Workspace {
     ) -> Result<()> {
         let name = name_of(table);
         let mut table = table.clone();
+        self.write_sheet_csv(&mut table)?;
         self.bring_in(std::iter::once(&mut table.source), DATA)?;
         self.save_created(FOLDER, &name, &table, linked_from, window, cx)
             .map(|_| ())
@@ -1468,7 +1824,7 @@ impl TableCreator {
                     .child(icon_button(
                 "import",
                 IconName::FileUp,
-                tr!("Import CSV…"),
+                tr!("Import CSV or spreadsheet…"),
                 true,
                 cx,
                 |this, window, cx| this.import(window, cx),
@@ -1480,6 +1836,7 @@ impl TableCreator {
                 it.child(
                     icon_button("unlink", IconName::Unlink, tr!("Linked to {file}", file = name), true, cx, |this, _, cx| {
                         this.linked = None;
+                        this.sheet = None;
                         this.refresh(cx);
                     })
                     .selected(true)

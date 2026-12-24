@@ -86,6 +86,26 @@ pub struct Table {
     /// as the semicolon of spreadsheets with a decimal comma.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub delimiter: String,
+    /// The spreadsheet that [`Self::source`] is made from. Ream writes the
+    /// CSV file again when it changes; the spreadsheet itself is only read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sheet: Option<FromSheet>,
+}
+
+/// Where in a spreadsheet of Excel or LibreOffice the cells are.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FromSheet {
+    /// Relative to the folder of the table's own file, as
+    /// [`Table::source`].
+    pub workbook: String,
+    pub sheet: String,
+    /// Such as `A1:D20`; empty for all cells that have something.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub range: String,
+    /// Numbers are written with a decimal comma, and the cells separated
+    /// by semicolons.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub decimal_comma: bool,
 }
 
 fn one() -> usize {
@@ -122,6 +142,7 @@ impl Table {
             long: false,
             source: String::new(),
             delimiter: String::new(),
+            sheet: None,
         }
     }
 

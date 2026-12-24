@@ -44,7 +44,7 @@ Ream is for students who write a paper or a thesis and cannot pay for services s
 
 Tables, diagrams, plots and figures have their own editors. Ream writes the LaTeX or Typst code for you, adds the packages it needs, and opens it again in the same editor when you want to change it.
 
-- **Tables:** merge, colour and line up cells, or import a CSV file that stays linked.
+- **Tables:** merge, colour and line up cells, or import a CSV file or a sheet of Excel or LibreOffice that stays linked.
 - **Diagrams:** flowcharts, trees and mind maps on an endless canvas.
 - **Plots:** from a formula or your data, with the marks and lines you choose.
 - **Equations, figures and sources:** build equations from buttons. Put pictures side by side, crop them, and draw arrows and text on them. Paste a DOI, ISBN or arXiv number to add a source to your bibliography and cite it.

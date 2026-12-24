@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 anyhow.workspace = true
 base64.workspace = true
+calamine.workspace = true
 csv.workspace = true
 dirs.workspace = true
 encoding_rs.workspace = true
@@ -37,6 +38,7 @@ tempfile.workspace = true
 tree-sitter-latex.workspace = true
 tree-sitter-typst.workspace = true
 url.workspace = true
+zip.workspace = true
 
 [build-dependencies]
 embed-resource.workspace = true
