@@ -160,7 +160,7 @@ fn number(value: f32) -> String {
 
 /// `path`, relative to `folder`, as a path from where `folder` is; `..`
 /// is taken away where it can be.
-fn join(folder: &str, path: &str) -> String {
+pub(crate) fn join(folder: &str, path: &str) -> String {
     let path = path.replace('\\', "/");
     // A full path, as long as its document has no place of its own yet.
     if path.starts_with('/') || path.get(1..3) == Some(":/") {
