@@ -74,7 +74,7 @@ impl Tool {
     }
 
     /// The name of the file with the program for this kind of computer.
-    fn asset_name(self, version: &Version, os: &str, arch: &str) -> Option<String> {
+    pub(crate) fn asset_name(self, version: &Version, os: &str, arch: &str) -> Option<String> {
         if self == Self::Typst {
             let (system, ending) = match os {
                 "linux" => ("unknown-linux-musl", "tar.xz"),

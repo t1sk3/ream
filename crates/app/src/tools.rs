@@ -236,6 +236,24 @@ impl Tools {
         );
     }
 
+    /// Installs a newer Node for Ream's own when a security release came
+    /// out after it; does nothing without one.
+    pub fn follow_node(&mut self, cx: &mut Context<Self>) {
+        let has_own = (self.toolbox.as_ref()).is_some_and(|it| it.downloaded(Tool::Node).is_some());
+        if !has_own || self.is_downloading(Tool::Node) {
+            return;
+        }
+        self.run(
+            Item::Tool(Tool::Node),
+            // Offline, nothing is said: the next start asks again.
+            |toolbox, progress| match toolbox.node_security_update() {
+                Ok(Some(release)) => toolbox.install_release(&release, progress).map(drop),
+                _ => Ok(()),
+            },
+            cx,
+        );
+    }
+
     pub fn is_downloading(&self, tool: Tool) -> bool {
         self.downloads.contains_key(&Item::Tool(tool))
     }

@@ -624,7 +624,8 @@ impl Preferences {
                 "Asks GitHub at each start whether a newer Ream is out, and says so in the status \
              bar. GitHub sees a question from your computer, as with any web page, and \
              nothing about your projects. Ream from your system's packages is updated with \
-             them instead."
+             them instead. Ream's own Node, if it has one, asks nodejs.org for security \
+             releases the same way."
             ))]),
         )
     }

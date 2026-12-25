@@ -187,7 +187,7 @@ If a document asks for a font that you do not have, the message has a button tha
 
 ### AI chat
 
-Open a folder, then the robot button at the top right. "Get agents…" there, or "AI Agents…" in the Tools menu, installs agents such as Claude, Devin and Codex from the [public registry](https://agentclientprotocol.com) of the protocol. Some need Node, a few Python; Ream downloads its own Node or uv, which installs those in Python, if you have none. Agents on your `PATH` are listed as well. Each agent uses its own login. Add others in the settings file:
+Open a folder, then the robot button at the top right. "Get agents…" there, or "AI Agents…" in the Tools menu, installs agents such as Claude, Devin and Codex from the [public registry](https://agentclientprotocol.com) of the protocol. Some need Node, a few Python; Ream downloads its own Node or uv, which installs those in Python, if you have none, and keeps its Node up with Node's security releases. Agents on your `PATH` are listed as well. Each agent uses its own login. Add others in the settings file:
 
 ```json
 "agents": [{ "name": "My agent", "program": "/path/to/agent", "arguments": ["--acp"] }]
