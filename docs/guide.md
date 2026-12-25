@@ -122,7 +122,7 @@ The buttons above the file tree create files and folders; right-click an entry t
 
 Settings are in `ream/settings.json` in your configuration folder (`~/.config` on Linux).
 
-Ream completes common commands, and the labels, sources and files of your project, by itself. Better completion and help on hover come from [tinymist](https://github.com/Myriad-Dreamin/tinymist) (Typst) and [texlab](https://github.com/latex-lsp/texlab) (LaTeX). Download them under "Programs…" in the Tools menu, along with [Tectonic](https://tectonic-typesetting.github.io), which builds LaTeX if you have no LaTeX installed, and the Biber that Tectonic needs for `biblatex` (not for Linux on ARM; on Windows on ARM, Tectonic and Biber are the programs for x86-64, which Windows runs through its emulation; Fedora, RHEL and Arch Linux also need their package `libxcrypt-compat`). Ream also finds them on your `PATH`.
+Ream completes common commands, and the labels, sources and files of your project, by itself. Better completion and help on hover come from [tinymist](https://github.com/Myriad-Dreamin/tinymist) (Typst) and [texlab](https://github.com/latex-lsp/texlab) (LaTeX). Download them under "Programs…" in the Tools menu, along with [Tectonic](https://tectonic-typesetting.github.io), which builds LaTeX if you have no LaTeX installed, and the Biber that Tectonic needs for `biblatex` (not for Linux on ARM; on Windows on ARM, Tectonic and Biber are the programs for x86-64, which Windows runs through its emulation; Fedora, RHEL and Arch Linux also need their package `libxcrypt-compat`). Node and uv are there too, for AI agents that need them. Ream also finds them on your `PATH`.
 
 "Look for updates" there finds newer versions. "Versions for This Project…" in the Tools menu binds a project to certain versions of Typst, Tectonic and the two helpers. They are kept in `ream.toml` in the project's folder, so that everyone who works on it gets the same result:
 
@@ -187,7 +187,7 @@ If a document asks for a font that you do not have, the message has a button tha
 
 ### AI chat
 
-Open a folder, then the robot button at the top right. "Get agents…" there, or "AI Agents…" in the Tools menu, installs agents such as Claude, Devin and Codex from the [public registry](https://agentclientprotocol.com) of the protocol. Some need Node; Ream downloads its own copy if you have none, and keeps it up with Node's security releases. Agents on your `PATH` are listed as well. Each agent uses its own login. Add others in the settings file:
+Open a folder, then the robot button at the top right. "Get agents…" there, or "AI Agents…" in the Tools menu, installs agents such as Claude, Devin and Codex from the [public registry](https://agentclientprotocol.com) of the protocol. Some need Node, a few Python; Ream downloads its own Node or uv, which installs those in Python, if you have none, and keeps its Node up with Node's security releases. Agents on your `PATH` are listed as well. Each agent uses its own login. Add others in the settings file:
 
 ```json
 "agents": [{ "name": "My agent", "program": "/path/to/agent", "arguments": ["--acp"] }]

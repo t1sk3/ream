@@ -60,6 +60,7 @@ impl Tool {
             Self::Tectonic => Some("tectonic-typesetting/tectonic"),
             Self::Tinymist => Some("Myriad-Dreamin/tinymist"),
             Self::Texlab => Some("latex-lsp/texlab"),
+            Self::Uv => Some("astral-sh/uv"),
             Self::Biber | Self::Node => None,
         }
     }
@@ -67,6 +68,7 @@ impl Tool {
     fn tag_start(self) -> &'static str {
         match self {
             Self::Tectonic => "tectonic@",
+            Self::Uv => "",
             _ => "v",
         }
     }
