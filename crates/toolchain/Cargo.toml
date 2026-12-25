@@ -13,6 +13,7 @@ base64.workspace = true
 bzip2.workspace = true
 flate2.workspace = true
 lzma-rust2.workspace = true
+minisign-verify.workspace = true
 ring.workspace = true
 rustls.workspace = true
 semver.workspace = true

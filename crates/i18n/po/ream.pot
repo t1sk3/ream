@@ -1098,7 +1098,7 @@ msgstr ""
 msgid "Stop using it"
 msgstr ""
 
-#: crates/app/src/spelling.rs crates/app/src/workspace/fonts_offer.rs
+#: crates/app/src/spelling.rs crates/app/src/workspace.rs crates/app/src/workspace/fonts_offer.rs
 msgid "Downloading…"
 msgstr ""
 
@@ -4564,6 +4564,27 @@ msgstr ""
 
 #: crates/app/src/workspace.rs
 msgid "Not this version"
+msgstr ""
+
+#: crates/app/src/workspace.rs
+msgid "Update and Restart"
+msgstr ""
+
+#: crates/app/src/workspace.rs
+msgid "Downloads it, checks that it was signed by Ream, and puts it in place"
+msgstr ""
+
+#: crates/app/src/workspace.rs
+msgid "Restart Now"
+msgstr ""
+
+#: crates/app/src/workspace.rs
+msgid "The new version starts when Ream quits"
+msgstr ""
+
+#: crates/app/src/workspace.rs
+#, ream-format
+msgid "Not updated: {error}"
 msgstr ""
 
 #: crates/app/src/workspace.rs

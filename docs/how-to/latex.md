@@ -5,7 +5,7 @@ Typst is built into Ream and needs nothing else. LaTeX needs a TeX distribution,
 ## Which one
 
 - **The LaTeX you already have.** TeX Live, MacTeX or MiKTeX on your `PATH` is found and used, with `latexmk`.
-- **Tectonic**, which Ream offers to download when it finds no LaTeX. It is small and fetches the packages a document needs while it builds, so the first build of a document needs the internet and takes longer. For `biblatex` it also needs Biber, which *Tools → Programs…* downloads too (not for Linux or Windows on ARM; Fedora, RHEL and Arch Linux also need their package `libxcrypt-compat`).
+- **Tectonic**, which Ream offers to download when it finds no LaTeX. It is small and fetches the packages a document needs while it builds, so the first build of a document needs the internet and takes longer. For `biblatex` it also needs Biber, which *Tools → Programs…* downloads too (not for Linux on ARM; on Windows on ARM both are the programs for x86-64, which Windows runs through its emulation; Fedora, RHEL and Arch Linux also need their package `libxcrypt-compat`).
 - **TeX Live inside Ream**, under *Tools → Programs…*, in three sizes from 250 MB to 1.8 GB. It needs no administrator rights and stays in Ream's own folder. A missing package then gets an *Install the package* button at its error. On Linux it needs Perl.
 
 For a thesis with many packages, the large TeX Live is the least trouble. For an occasional document, Tectonic is enough.

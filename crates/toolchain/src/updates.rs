@@ -17,6 +17,17 @@ pub struct Newer {
     pub version: Version,
     /// Its page on GitHub, with what changed and the files.
     pub page: String,
+    /// Its files, to update with.
+    pub assets: Vec<Asset>,
+}
+
+/// A file of a release.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Asset {
+    pub name: String,
+    #[serde(rename = "browser_download_url")]
+    pub url: String,
+    pub size: u64,
 }
 
 #[derive(Deserialize)]
@@ -27,6 +38,8 @@ struct Published {
     draft: bool,
     #[serde(default)]
     prerelease: bool,
+    #[serde(default)]
+    assets: Vec<Asset>,
 }
 
 /// Asks GitHub for the newest release.
@@ -64,6 +77,7 @@ fn read(text: &str, current: &str) -> Result<Option<Newer>> {
     Ok(newer.then_some(Newer {
         version,
         page: published.html_url,
+        assets: published.assets,
     }))
 }
 
@@ -97,6 +111,7 @@ mod tests {
         let newer = read(&release("v1.2.0"), "1.1.3").unwrap().unwrap();
         assert_eq!(newer.version, Version::new(1, 2, 0));
         assert!(newer.page.ends_with("/tag/v1.2.0"));
+        assert!(newer.assets.is_empty());
         assert_eq!(read(&release("v1.1.3"), "1.1.3").unwrap(), None);
         assert_eq!(read(&release("v1.0.0"), "1.1.3").unwrap(), None);
         assert_eq!(read(&release("nightly"), "1.1.3").unwrap(), None);

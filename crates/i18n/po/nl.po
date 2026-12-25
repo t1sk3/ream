@@ -5457,3 +5457,18 @@ msgstr "LaTeX bouwt in een zandbak van het systeem, die deze versie van het syst
 
 msgid "This system has no sandbox for LaTeX builds that Ream can use, so only the rules of TeX itself keep a document in its project."
 msgstr "Dit systeem heeft geen zandbak voor LaTeX die Ream kan gebruiken, dus alleen de regels van TeX zelf houden een document in zijn project."
+
+msgid "Update and Restart"
+msgstr "Bijwerken en herstarten"
+
+msgid "Downloads it, checks that it was signed by Ream, and puts it in place"
+msgstr "Downloadt het, controleert of Ream het ondertekend heeft, en zet het op zijn plaats"
+
+msgid "Restart Now"
+msgstr "Nu herstarten"
+
+msgid "The new version starts when Ream quits"
+msgstr "De nieuwe versie start wanneer Ream stopt"
+
+msgid "Not updated: {error}"
+msgstr "Niet bijgewerkt: {error}"
