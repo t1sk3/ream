@@ -3115,6 +3115,7 @@ fn programs_are_allowed_by_the_settings_for_own_projects(cx: &mut TestAppContext
         trust(cx),
         Trust {
             lualatex: true,
+            reads_home: true,
             ..Trust::default()
         }
     );
@@ -3132,6 +3133,7 @@ fn programs_are_allowed_by_the_settings_for_own_projects(cx: &mut TestAppContext
             latexmkrc: true,
             // LuaLaTeX goes on working in the user's own projects.
             lualatex: true,
+            reads_home: true,
         }
     );
     // Settings inside the project change nothing.
@@ -3162,6 +3164,7 @@ fn projects_from_others_stay_shared(cx: &mut TestAppContext) {
             false,
             Trust {
                 lualatex: true,
+                reads_home: true,
                 ..Trust::default()
             }
         )

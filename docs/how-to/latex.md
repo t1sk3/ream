@@ -20,6 +20,8 @@ Ream starts with pdfLaTeX and switches by itself when the log says that the docu
 
 LuaLaTeX lets a document read and write any of your files while it builds, also without shell escape, and Tectonic lets it write them. Ream allows both in your own projects, including ones you downloaded, and not in shared projects: there the build stops with "LuaLaTeX is not allowed for this project" or "Tectonic is not allowed for this project". A shared project builds with an installed LaTeX, such as TeX Live, unless it asks for a version of Tectonic. If you trust everyone who can change the project, allow it under *Settings → Running programs*. To be safe with downloaded projects, turn it off for your own projects there too.
 
+On Linux and macOS a sandbox of the system keeps every LaTeX build from writing outside the project and TeX's own folders, and in shared projects from reading the rest of your home folder. With Linux 6.7 or newer, or macOS, LuaLaTeX and Tectonic then build shared projects without being allowed (with Linux 6.2 to 6.6, only Tectonic). The top of *Settings → Running programs* says what your computer has. A document of your own that writes a file outside its project, which is rare, cannot do so any more; with shell escape or a `latexmkrc` allowed, there is no sandbox.
+
 ## Common problems
 
 - **"File `something.sty` not found"**: a package is missing. With TeX Live in Ream, use the button at the message. With your own TeX Live, install it with `tlmgr install something` or the package manager of your system. Tectonic fetches it by itself if it is online.
