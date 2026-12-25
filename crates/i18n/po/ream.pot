@@ -1436,6 +1436,10 @@ msgid "uses Node"
 msgstr ""
 
 #: crates/app/src/tools.rs
+msgid "uses Python, through uv"
+msgstr ""
+
+#: crates/app/src/tools.rs
 msgid "its maker publishes no checksum"
 msgstr ""
 
@@ -5532,6 +5536,10 @@ msgstr ""
 
 #: crates/toolchain/src/lib.rs
 msgid "Runs some of the AI agents"
+msgstr ""
+
+#: crates/toolchain/src/lib.rs
+msgid "Installs the AI agents that are made in Python"
 msgstr ""
 
 #: crates/toolchain/src/lookup.rs

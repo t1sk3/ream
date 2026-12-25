@@ -48,6 +48,8 @@ enum Source {
     },
     /// A package for Node, with its version.
     Npm(String),
+    /// A package for Python, with its version, that uv installs.
+    Uv(String),
 }
 
 impl Offer {
@@ -59,6 +61,11 @@ impl Offer {
 
     pub fn needs_node(&self) -> bool {
         matches!(self.source, Source::Npm(_))
+    }
+
+    /// Whether uv installs it, with a Python of its own if needed.
+    pub fn needs_uv(&self) -> bool {
+        matches!(self.source, Source::Uv(_))
     }
 }
 
@@ -121,6 +128,7 @@ fn parse_offer(agent: &Value, platform: &str) -> Option<Offer> {
     let distribution = &agent["distribution"];
     let archive = &distribution["binary"][platform];
     let npm = &distribution["npx"];
+    let uv = &distribution["uvx"];
     let (from, source) = if archive.is_object() {
         let url = archive["archive"].as_str()?;
         if !url.starts_with("https://") {
@@ -132,6 +140,17 @@ fn parse_offer(agent: &Value, platform: &str) -> Option<Offer> {
             sha256: archive["sha256"].as_str().map(str::to_lowercase),
         };
         (archive, source)
+    } else if let Some(package) = uv["package"].as_str() {
+        // A name with a version, such as `a==1.2` or `a@1.2`; never an
+        // option, a path or an address.
+        let is_plain = package.starts_with(|it: char| it.is_ascii_alphanumeric())
+            && package
+                .chars()
+                .all(|it| it.is_ascii_alphanumeric() || "._+-=@".contains(it));
+        if !is_plain {
+            return None;
+        }
+        (uv, Source::Uv(package.to_string()))
     } else {
         let package = npm["package"].as_str()?;
         // Must not be taken for an option, a folder or an address.
@@ -305,6 +324,29 @@ impl Toolbox {
                 npm_install(&node, package, &files, progress)?;
                 find_script(package, &files)?
             }
+            Source::Uv(package) => {
+                let uv = match self.find(Tool::Uv) {
+                    Some(uv) => uv,
+                    None => self.install(Tool::Uv, progress)?,
+                };
+                progress.reset();
+                let places = UvPlaces {
+                    // Not in the folder of the version, as uv's environments
+                    // know their own place; hidden, so that updates keep it.
+                    tools: parent.join(".uv"),
+                    python: self.agents_folder().join(".python"),
+                    bin: files.join("bin"),
+                };
+                uv_install(&uv, package, &places, progress)?;
+                let program =
+                    Path::new("bin").join(format!("{}{}", uv_command(package), consts::EXE_SUFFIX));
+                ensure!(
+                    files.join(&program).is_file(),
+                    "the package has no program called {}",
+                    uv_command(package)
+                );
+                (program, false)
+            }
         };
         ensure!(!progress.is_cancelled(), "cancelled");
         let target = parent.join(&offer.version);
@@ -411,6 +453,57 @@ fn hidden(program: &Path) -> Command {
         command
     };
     command
+}
+
+/// Where uv puts an agent: its environment, the Python it may download,
+/// and the program that starts it.
+struct UvPlaces {
+    tools: PathBuf,
+    python: PathBuf,
+    bin: PathBuf,
+}
+
+/// The program of a package, which uvx starts: its name without the
+/// version.
+fn uv_command(package: &str) -> &str {
+    let end = package
+        .find(['=', '@', '<', '>', '~', '!'])
+        .unwrap_or(package.len());
+    &package[..end]
+}
+
+fn uv_install(uv: &Path, package: &str, places: &UvPlaces, progress: &Progress) -> Result<()> {
+    let mut output = tempfile::tempfile()?;
+    let mut process = hidden(uv)
+        .args(["tool", "install", "--force", "--quiet", "--", package])
+        .env("UV_TOOL_DIR", &places.tools)
+        .env("UV_TOOL_BIN_DIR", &places.bin)
+        .env("UV_PYTHON_INSTALL_DIR", &places.python)
+        .env("UV_NO_MODIFY_PATH", "1")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(output.try_clone()?)
+        .spawn()
+        .context("starting uv")?;
+    let status = loop {
+        if let Some(status) = process.try_wait()? {
+            break status;
+        }
+        if progress.is_cancelled() {
+            process.kill().ok();
+            process.wait().ok();
+            bail!("cancelled");
+        }
+        thread::sleep(Duration::from_millis(100));
+    };
+    if !status.success() {
+        let mut text = String::new();
+        output.rewind()?;
+        output.read_to_string(&mut text).ok();
+        let reason = text.lines().rfind(|it| !it.trim().is_empty());
+        bail!("uv failed: {}", reason.unwrap_or("it did not say why"));
+    }
+    Ok(())
 }
 
 fn npm_install(node: &Node, package: &str, files: &Path, progress: &Progress) -> Result<()> {
@@ -525,7 +618,19 @@ mod tests {
         .unwrap();
         assert!(found.needs_node() && found.is_checked());
         assert_eq!(found.environment["A"], "1");
-        assert_eq!(offer(agent(json!({ "uvx": { "package": "a" } }))), None);
+        let uv = offer(agent(
+            json!({ "uvx": { "package": "fast-agent-acp==0.10.66", "args": ["-x"] } }),
+        ))
+        .unwrap();
+        assert!(uv.needs_uv() && !uv.needs_node());
+        assert_eq!(uv.arguments, ["-x"]);
+        for strange in ["-e", "../a", "https://a", "a b", "a;b"] {
+            assert_eq!(
+                offer(agent(json!({ "uvx": { "package": strange } }))),
+                None,
+                "{strange}"
+            );
+        }
     }
 
     #[test]
@@ -606,5 +711,46 @@ mod tests {
         assert!(toolbox.remove_agent("..").is_err());
         toolbox.remove_agent("a").unwrap();
         assert_eq!(toolbox.agents(), []);
+    }
+}
+
+#[cfg(test)]
+mod uv_tests {
+    use super::*;
+
+    #[test]
+    fn the_program_of_a_package_is_its_name() {
+        assert_eq!(uv_command("fast-agent-acp==0.10.66"), "fast-agent-acp");
+        assert_eq!(uv_command("minion-code@0.1.44"), "minion-code");
+        assert_eq!(uv_command("plain"), "plain");
+    }
+}
+
+#[cfg(test)]
+mod uv_download_tests {
+    use super::*;
+
+    /// Installs an agent made in Python from the real registry, with a uv
+    /// that Ream downloads. Large: uv, Python and the packages.
+    #[test]
+    #[ignore = "downloads uv, Python and an agent"]
+    fn an_agent_in_python_installs_and_has_its_program() {
+        let offer = offers()
+            .unwrap()
+            .into_iter()
+            .find(Offer::needs_uv)
+            .expect("an agent that uv installs");
+        let root = tempfile::tempdir().unwrap();
+        let toolbox = Toolbox::new(root.path().to_path_buf());
+        toolbox.install_agent(&offer, &Progress::default()).unwrap();
+        let description = root
+            .path()
+            .join("agents")
+            .join(&offer.id)
+            .join("agent.json");
+        let installed: InstalledAgent =
+            serde_json::from_slice(&fs::read(description).unwrap()).unwrap();
+        let launch = toolbox.launch(&installed).unwrap();
+        assert!(launch.program.is_file(), "{}", launch.program.display());
     }
 }

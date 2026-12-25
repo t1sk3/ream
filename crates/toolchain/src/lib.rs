@@ -49,16 +49,19 @@ pub enum Tool {
     Tinymist,
     Texlab,
     Node,
+    /// Installs agents that are made in Python.
+    Uv,
 }
 
 impl Tool {
     /// Those that everyone may want to download.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Tinymist,
         Self::Texlab,
         Self::Tectonic,
         Self::Biber,
         Self::Node,
+        Self::Uv,
     ];
 
     /// The name of its program.
@@ -70,6 +73,7 @@ impl Tool {
             Self::Tinymist => "tinymist",
             Self::Texlab => "texlab",
             Self::Node => "node",
+            Self::Uv => "uv",
         }
     }
 
@@ -85,6 +89,7 @@ impl Tool {
             Self::Tinymist => "0.15.14",
             Self::Texlab => "5.26.0",
             Self::Node => "26.15.1",
+            Self::Uv => "0.14.0",
         }
     }
 
@@ -96,6 +101,7 @@ impl Tool {
             Self::Tinymist => tr!("Completion and help for Typst"),
             Self::Texlab => tr!("Completion and help for LaTeX"),
             Self::Node => tr!("Runs some of the AI agents"),
+            Self::Uv => tr!("Installs the AI agents that are made in Python"),
         }
     }
 
