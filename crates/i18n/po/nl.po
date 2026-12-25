@@ -5443,13 +5443,12 @@ msgstr "{folder} is er niet meer"
 msgid "{file} is not there"
 msgstr "{file} bestaat niet"
 
-<<<<<<< HEAD
 msgid "Installs the AI agents that are made in Python"
 msgstr "Installeert de AI-agents die in Python gemaakt zijn"
 
 msgid "uses Python, through uv"
 msgstr "gebruikt Python, via uv"
-=======
+
 msgid "Sandbox"
 msgstr "Zandbak"
 
@@ -5479,4 +5478,3 @@ msgstr "De nieuwe versie start wanneer Ream stopt"
 
 msgid "Not updated: {error}"
 msgstr "Niet bijgewerkt: {error}"
->>>>>>> rustex/master
