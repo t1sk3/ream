@@ -2,15 +2,15 @@ use std::{
     collections::HashMap,
     path::{Path, PathBuf},
     rc::Rc,
-    sync::Arc,
+    sync::{Arc, Mutex},
     time::Duration,
 };
 
 use crate::access::Reachable as _;
 use gpui_kit::{
     AnyElement, App, AppContext as _, Context, Decorations, Entity, ExternalPaths, FocusHandle,
-    Focusable as _, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
-    PathPromptOptions, PromptButton, PromptLevel, Render, Role, SharedString,
+    Focusable as _, Global, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent,
+    ParentElement as _, PathPromptOptions, PromptButton, PromptLevel, Render, Role, SharedString,
     StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
     assets::IconName,
     base::actions::Confirm,
@@ -32,7 +32,11 @@ use gpui_kit::{
 use panes::{Pane, Panes};
 use ream_language::{Builtin, Server, structure};
 use ream_project::{Entry, TextFile, Unsaved, scan};
-use ream_toolchain::{Tool, Versions, updates};
+use ream_toolchain::{
+    Tool, Versions,
+    self_update::{self, Installation, Then},
+    updates,
+};
 use ream_typeset::{
     Place, Problem,
     latex::{Trust, missing_file, needs_biber, root_comment},
@@ -258,6 +262,10 @@ pub struct Workspace {
     pub crash: Option<crate::crash::Report>,
     /// A newer Ream that is out.
     newer: Option<ream_toolchain::updates::Newer>,
+    /// How far updating to it is.
+    updating: Option<Updating>,
+    /// Ream can put the newer version in place itself.
+    updates_itself: bool,
     scanning: Task<()>,
     /// Changes other programs make in the folder.
     watch: Option<watch::Watch>,
@@ -341,6 +349,8 @@ impl Workspace {
             restored: None,
             crash: None,
             newer: None,
+            updating: None,
+            updates_itself: false,
             scanning: Task::ready(()),
             watch: None,
             asking: false,
@@ -642,6 +652,7 @@ impl Workspace {
             return;
         }
         let skipped = settings.skipped_version.clone();
+        self.updates_itself = Installation::current().updates_itself();
         let asking = cx.background_spawn(async { updates::newer_than(env!("CARGO_PKG_VERSION")) });
         cx.spawn(async move |this, cx| {
             // Not worth bothering anyone about when offline.
@@ -668,6 +679,35 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Downloads the newer Ream, checks its signature and puts it in place.
+    fn update_ream(&mut self, cx: &mut Context<Self>) {
+        let Some(newer) = self.newer.clone() else {
+            return;
+        };
+        self.updating = Some(Updating::Downloading);
+        cx.notify();
+        let installing = cx.background_spawn(async move {
+            let installation = Installation::current();
+            let checked = self_update::download(&newer, &installation)?;
+            self_update::install(checked)
+        });
+        cx.spawn(async move |this, cx| {
+            let result = installing.await;
+            this.update(cx, |this, cx| {
+                this.updating = Some(match result {
+                    Ok(then) => {
+                        cx.set_global(RestartWith(Mutex::new(Some(then))));
+                        Updating::Ready
+                    }
+                    Err(error) => Updating::Failed(format!("{error:#}").into()),
+                });
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     fn render_update_offer(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
         let newer = self.newer.as_ref()?;
         let page = newer.page.clone();
@@ -686,7 +726,58 @@ impl Workspace {
             .icon(IconName::Close)
             .tooltip(tr!("Not this version"))
             .on_click(cx.listener(|this, _, _, cx| this.skip_update(cx)));
-        Some(div().flex().items_center().child(open).child(hide))
+        let update = match &self.updating {
+            None if self.updates_itself => Some(
+                Button::new("update-ream")
+                    .ghost()
+                    .xsmall()
+                    .label(tr!("Update and Restart"))
+                    .tooltip(tr!(
+                        "Downloads it, checks that it was signed by Ream, and puts it in place"
+                    ))
+                    .on_click(cx.listener(|this, _, _, cx| this.update_ream(cx)))
+                    .into_any_element(),
+            ),
+            None => None,
+            Some(Updating::Downloading) => Some(
+                div()
+                    .text_xs()
+                    .child(tr!("Downloading…"))
+                    .into_any_element(),
+            ),
+            Some(Updating::Ready) => Some(
+                Button::new("restart-ream")
+                    .ghost()
+                    .xsmall()
+                    .label(tr!("Restart Now"))
+                    .tooltip(tr!("The new version starts when Ream quits"))
+                    .on_click(|_, _, cx| {
+                        for window in cx.windows() {
+                            window
+                                .update(cx, |_, window, cx| {
+                                    window.dispatch_action(Box::new(Quit), cx)
+                                })
+                                .ok();
+                        }
+                    })
+                    .into_any_element(),
+            ),
+            Some(Updating::Failed(error)) => Some(
+                div()
+                    .text_xs()
+                    .child(tr!("Not updated: {error}", error = error))
+                    .into_any_element(),
+            ),
+        };
+        let is_busy = self.updating.is_some();
+        Some(
+            div()
+                .flex()
+                .items_center()
+                .child(open)
+                .children(update)
+                .when(!is_busy, |it| it.child(hide)),
+        )
     }
 
     fn render_crash_offer(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
@@ -3343,3 +3434,17 @@ fn is_from_others(path: &Path, cx: &App) -> bool {
             .ancestors()
             .any(|it| ream_collab::was_in_session(&crate::session::store(), it))
 }
+
+/// How far updating Ream is.
+#[derive(Debug, Clone)]
+enum Updating {
+    Downloading,
+    /// In place; it starts when Ream quits.
+    Ready,
+    Failed(SharedString),
+}
+
+/// What starts the new version once Ream has quit.
+pub struct RestartWith(pub Mutex<Option<Then>>);
+
+impl Global for RestartWith {}

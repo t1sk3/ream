@@ -30,7 +30,11 @@ On Windows, run `Ream-…-windows-x86_64-setup.exe`, or on a computer with an AR
 
 ### Updates
 
-Ream asks GitHub at each start whether a newer version is out and says so in the status bar; "Updates" in the settings turns that off. Download the new version from the [releases](https://github.com/t1sk3/ream/releases) and install it as before: the AppImage, the tarball, the `.rpm`, the `.deb` or the `PKGBUILD` again, the same way as the first time. Ream does not replace itself yet.
+Ream asks GitHub at each start whether a newer version is out and says so in the status bar; "Updates" in the settings turns that off.
+
+Installed from the AppImage, the tarball, the disk image on macOS or the installer on Windows, Ream can update itself: click "Update and Restart" beside the notice. It downloads the new version, checks that it was signed with Ream's key, and puts it in place; "Restart Now" then closes Ream, asking about unsaved changes, and starts the new version. On Windows the installer of the new version runs without questions after Ream has closed, and starts it. A file whose signature does not match is refused with "Not updated" and the reason, and nothing changes. The AppImage and the tarball must be in a folder you can write to, such as your home folder; a tarball in `/usr/local` is updated by hand. Versions before 0.10.0 cannot update themselves.
+
+The `.rpm`, the `.deb` and the `PKGBUILD` are updated by downloading the new version from the [releases](https://github.com/t1sk3/ream/releases) and installing it as before.
 
 There is no package repository for Ream, so the system's package manager does not hear of new versions; Ream's own notice is what tells you, also for the `.rpm` and the `.deb`. Before 0.8.1, Ream from these packages did not ask GitHub at all.
 

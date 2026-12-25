@@ -364,6 +364,27 @@ jobs:
           path: dist
           merge-multiple: true
       - run: packaging/arch/fill.sh dist aur && cp aur/PKGBUILD dist/
+      # Each file gets a minisign signature, which Ream checks before it
+      # updates itself. The trusted comment names the file, so that one
+      # cannot pass for another. Without the secret, the release is not
+      # signed, and Ream only says that it is out.
+      - name: Sign
+        env:
+          MINISIGN_KEY: ${{ secrets.MINISIGN_KEY }}
+        run: |
+          if [ -z "$MINISIGN_KEY" ]; then
+            echo "::warning::No MINISIGN_KEY: the release is not signed, and Ream cannot update itself to it"
+            exit 0
+          fi
+          sudo apt-get update && sudo apt-get install -y minisign
+          key=$(mktemp)
+          printf '%s\n' "$MINISIGN_KEY" > "$key"
+          cd dist
+          for file in *; do
+            minisign -S -s "$key" -m "$file" -t "file:$file" -c "signature from the release of Ream"
+          done
+          rm -f "$key"
+          minisign -V -P RWTXxCvxg3zQ5ZlADOKI9hgWzhM4m5tzRI1Y9u0m8RsKO4thWsozVL8e -m PKGBUILD
       - name: Draft release
         env:
           GH_TOKEN: ${{ github.token }}

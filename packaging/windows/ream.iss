@@ -70,3 +70,12 @@ Root: HKA; Subkey: "Software\Classes\.typ"; ValueType: string; ValueName: ""; Va
 
 [Run]
 Filename: "{app}\ream.exe"; Description: "{cm:LaunchProgram,Ream}"; Flags: nowait postinstall skipifsilent
+; Ream runs the installer of a new version silently with /update=1, and is
+; started again after it.
+Filename: "{app}\ream.exe"; Flags: nowait runasoriginaluser; Check: IsUpdate
+
+[Code]
+function IsUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:update|0}') = '1';
+end;
