@@ -26,11 +26,15 @@ The server, `ream-node`, is a package of its own as `.rpm` and `.deb`, and comes
 
 On macOS, open `Ream-….dmg` and drag Ream to Applications. It is not signed with a paid certificate, so the first time, open it from Applications with a right click and "Open". `.tex`, `.typ` and folders can then be opened with Ream from the Finder.
 
-On Windows, run `Ream-…-setup.exe`. It installs for your account without administrator rights, unless you choose all users, and can make Ream the program that opens `.typ` files and offer it for `.tex` files. Windows warns about an unknown publisher first: choose "More info", then "Run anyway".
+On Windows, run `Ream-…-windows-x86_64-setup.exe`, or on a computer with an ARM processor, such as a Surface Pro X or a Copilot+ PC, `Ream-…-windows-aarch64-setup.exe`. It installs for your account without administrator rights, unless you choose all users, and can make Ream the program that opens `.typ` files and offer it for `.tex` files. Windows warns about an unknown publisher first: choose "More info", then "Run anyway".
 
 ### Updates
 
-Ream asks GitHub at each start whether a newer version is out and says so in the status bar; "Updates" in the settings turns that off. Download the new version from the [releases](https://github.com/t1sk3/ream/releases) and install it as before: the AppImage, the tarball, the `.rpm`, the `.deb` or the `PKGBUILD` again, the same way as the first time. Ream does not replace itself yet.
+Ream asks GitHub at each start whether a newer version is out and says so in the status bar; "Updates" in the settings turns that off.
+
+Installed from the AppImage, the tarball, the disk image on macOS or the installer on Windows, Ream can update itself: click "Update and Restart" beside the notice. It downloads the new version, checks that it was signed with Ream's key, and puts it in place; "Restart Now" then closes Ream, asking about unsaved changes, and starts the new version. On Windows the installer of the new version runs without questions after Ream has closed, and starts it. A file whose signature does not match is refused with "Not updated" and the reason, and nothing changes. The AppImage and the tarball must be in a folder you can write to, such as your home folder; a tarball in `/usr/local` is updated by hand. Versions before 0.10.0 cannot update themselves.
+
+The `.rpm`, the `.deb` and the `PKGBUILD` are updated by downloading the new version from the [releases](https://github.com/t1sk3/ream/releases) and installing it as before.
 
 There is no package repository for Ream, so the system's package manager does not hear of new versions; Ream's own notice is what tells you, also for the `.rpm` and the `.deb`. Before 0.8.1, Ream from these packages did not ask GitHub at all.
 
@@ -118,7 +122,7 @@ The buttons above the file tree create files and folders; right-click an entry t
 
 Settings are in `ream/settings.json` in your configuration folder (`~/.config` on Linux).
 
-Ream completes common commands, and the labels, sources and files of your project, by itself. Better completion and help on hover come from [tinymist](https://github.com/Myriad-Dreamin/tinymist) (Typst) and [texlab](https://github.com/latex-lsp/texlab) (LaTeX). Download them under "Programs…" in the Tools menu, along with [Tectonic](https://tectonic-typesetting.github.io), which builds LaTeX if you have no LaTeX installed, and the Biber that Tectonic needs for `biblatex` (not for Linux or Windows on ARM; Fedora, RHEL and Arch Linux also need their package `libxcrypt-compat`). Node and uv are there too, for AI agents that need them. Ream also finds them on your `PATH`.
+Ream completes common commands, and the labels, sources and files of your project, by itself. Better completion and help on hover come from [tinymist](https://github.com/Myriad-Dreamin/tinymist) (Typst) and [texlab](https://github.com/latex-lsp/texlab) (LaTeX). Download them under "Programs…" in the Tools menu, along with [Tectonic](https://tectonic-typesetting.github.io), which builds LaTeX if you have no LaTeX installed, and the Biber that Tectonic needs for `biblatex` (not for Linux on ARM; on Windows on ARM, Tectonic and Biber are the programs for x86-64, which Windows runs through its emulation; Fedora, RHEL and Arch Linux also need their package `libxcrypt-compat`). Node and uv are there too, for AI agents that need them. Ream also finds them on your `PATH`.
 
 "Look for updates" there finds newer versions. "Versions for This Project…" in the Tools menu binds a project to certain versions of Typst, Tectonic and the two helpers. They are kept in `ream.toml` in the project's folder, so that everyone who works on it gets the same result:
 
@@ -139,7 +143,7 @@ Open a folder and choose "Work Together…" in the Tools menu, or the button wit
 
 When someone asks to join, you can also let them in only to view. They see everything and can chat, but change nothing; you can change this during the session. "Follow" takes you wherever someone goes, until you type, click or scroll in the text yourself. "Chat" in the status bar is for writing to everyone in the session; it is not saved. Everyone in a session needs the same version of Ream; if the versions differ, both are told which version is needed.
 
-Others can change a shared project, so its LaTeX documents cannot run programs, use the project's `latexmkrc` or build with LuaLaTeX or Tectonic, which can write any of your files; an installed LaTeX, such as TeX Live, still builds them, unless the project asks for a version of Tectonic. A project stays shared after the session, also without a connection, and so do projects on a server or in a shared folder. To allow one of these for a project whose people you trust, use *Settings → Running programs*; they are off again the next time, unless you choose "Keep for this project". Projects that you downloaded count as your own, where LuaLaTeX and Tectonic are allowed unless you turn them off there.
+Others can change a shared project, so its LaTeX documents cannot run programs, use the project's `latexmkrc` or build with LuaLaTeX or Tectonic, which can write any of your files; an installed LaTeX, such as TeX Live, still builds them, unless the project asks for a version of Tectonic. A project stays shared after the session, also without a connection, and so do projects on a server or in a shared folder. To allow one of these for a project whose people you trust, use *Settings → Running programs*; they are off again the next time, unless you choose "Keep for this project". Projects that you downloaded count as your own, where LuaLaTeX and Tectonic are allowed unless you turn them off there. On Linux and macOS, LaTeX builds also run in a sandbox of the system, which keeps them from writing outside the project and TeX's own folders, and in shared projects from reading your home folder; where it is strong enough, LuaLaTeX and Tectonic build shared projects without being allowed. *Settings → Running programs* says whether your computer has it; see [security](security.md).
 
 Select some text, right-click it and choose *Comment…* to comment on it, also without a session. The comment appears when the mouse is on the text, and the Comments panel lists all of them. Comments are kept in the project, in `.ream/comments.json`. In a session everyone sees them at once, and people who only view can comment as well. On your own server and through a shared folder they travel with the changes.
 
@@ -281,7 +285,7 @@ CSV and TSV files open as a table; "Edit as text" opens them in the editor. Inse
 
 **It says it cannot find a font.** The interface needs at least one common font, such as DejaVu Sans; the packages bring it. For a document, Ream offers to download fonts that are free and missing, into the project's folder `fonts`.
 
-**LaTeX documents with `biblatex` fail.** Biber, which Tectonic needs for them, is not made for Linux and Windows on ARM. On Fedora, RHEL and Arch Linux it also needs the package `libxcrypt-compat`.
+**LaTeX documents with `biblatex` fail.** Biber, which Tectonic needs for them, is not made for Linux on ARM. On Fedora, RHEL and Arch Linux it also needs the package `libxcrypt-compat`.
 
 **macOS or Windows refuse to open Ream.** It is not signed with a paid certificate: see [macOS and Windows](#macos-and-windows).
 

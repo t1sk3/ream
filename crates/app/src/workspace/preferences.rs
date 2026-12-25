@@ -16,6 +16,8 @@ use gpui_kit::{
     px,
 };
 
+use ream_typeset::sandbox::Strength;
+
 use super::Workspace;
 use crate::{
     menus::{Command, MenuState, commands},
@@ -544,7 +546,32 @@ impl Preferences {
                 },
             )
         };
+        let sandbox = match ream_typeset::sandbox::strength(false) {
+            Strength::Full => tr!(
+                "LaTeX builds run in a sandbox of the system: they write only into the project \
+                 and TeX's own folders, and in shared projects they read nothing of your home \
+                 folder but the project, TeX and fonts, and cannot use the network. So LuaLaTeX \
+                 and Tectonic build shared projects without being allowed. Not with shell \
+                 escape or a latexmkrc allowed, whose programs may need more."
+            ),
+            Strength::Files => tr!(
+                "LaTeX builds run in a sandbox of the system: they write only into the project \
+                 and TeX's own folders, and in shared projects they read nothing of your home \
+                 folder but the project, TeX and fonts. So Tectonic builds shared projects \
+                 without being allowed. LuaLaTeX still needs it: only Linux 6.7 or newer keeps \
+                 it off the network. Not with shell escape or a latexmkrc allowed."
+            ),
+            Strength::Partial => tr!(
+                "LaTeX builds run in a sandbox of the system, which this version of the system \
+                 makes only partly safe: Linux 6.7 or newer keeps them in fully."
+            ),
+            Strength::None => tr!(
+                "This system has no sandbox for LaTeX builds that Ream can use, so only the rules \
+                 of TeX itself keep a document in its project."
+            ),
+        };
         SettingPage::new(tr!("Running programs"))
+            .group(SettingGroup::new().title(tr!("Sandbox")).description(sandbox))
             .group(
                 SettingGroup::new()
                     .title(tr!("Your own projects"))

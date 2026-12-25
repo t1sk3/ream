@@ -2721,8 +2721,15 @@ fn a_newer_version_is_offered_until_skipped(cx: &mut TestAppContext) {
         this.newer = Some(Newer {
             version: "9.1.0".parse().unwrap(),
             page: "https://github.com/t1sk3/ream/releases/tag/v9.1.0".into(),
+            assets: Vec::new(),
         });
         assert!(this.render_update_offer(cx).is_some());
+        // Where Ream updates itself, and while it does.
+        this.updates_itself = true;
+        assert!(this.render_update_offer(cx).is_some());
+        this.updating = Some(Updating::Failed("the release is not signed".into()));
+        assert!(this.render_update_offer(cx).is_some());
+        this.updating = None;
         this.skip_update(cx);
         assert!(this.render_update_offer(cx).is_none());
         assert_eq!(cx.global::<Settings>().skipped_version, "9.1.0");
@@ -3108,6 +3115,7 @@ fn programs_are_allowed_by_the_settings_for_own_projects(cx: &mut TestAppContext
         trust(cx),
         Trust {
             lualatex: true,
+            reads_home: true,
             ..Trust::default()
         }
     );
@@ -3125,6 +3133,7 @@ fn programs_are_allowed_by_the_settings_for_own_projects(cx: &mut TestAppContext
             latexmkrc: true,
             // LuaLaTeX goes on working in the user's own projects.
             lualatex: true,
+            reads_home: true,
         }
     );
     // Settings inside the project change nothing.
@@ -3155,6 +3164,7 @@ fn projects_from_others_stay_shared(cx: &mut TestAppContext) {
             false,
             Trust {
                 lualatex: true,
+                reads_home: true,
                 ..Trust::default()
             }
         )

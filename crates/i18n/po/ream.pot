@@ -1098,7 +1098,7 @@ msgstr ""
 msgid "Stop using it"
 msgstr ""
 
-#: crates/app/src/spelling.rs crates/app/src/workspace/fonts_offer.rs
+#: crates/app/src/spelling.rs crates/app/src/workspace.rs crates/app/src/workspace/fonts_offer.rs
 msgid "Downloading…"
 msgstr ""
 
@@ -3678,7 +3678,27 @@ msgid "LuaLaTeX and Tectonic let a document write any of your files while it bui
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
+msgid "LaTeX builds run in a sandbox of the system: they write only into the project and TeX's own folders, and in shared projects they read nothing of your home folder but the project, TeX and fonts, and cannot use the network. So LuaLaTeX and Tectonic build shared projects without being allowed. Not with shell escape or a latexmkrc allowed, whose programs may need more."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "LaTeX builds run in a sandbox of the system: they write only into the project and TeX's own folders, and in shared projects they read nothing of your home folder but the project, TeX and fonts. So Tectonic builds shared projects without being allowed. LuaLaTeX still needs it: only Linux 6.7 or newer keeps it off the network. Not with shell escape or a latexmkrc allowed."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "LaTeX builds run in a sandbox of the system, which this version of the system makes only partly safe: Linux 6.7 or newer keeps them in fully."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "This system has no sandbox for LaTeX builds that Ream can use, so only the rules of TeX itself keep a document in its project."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
 msgid "Running programs"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Sandbox"
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
@@ -4548,6 +4568,27 @@ msgstr ""
 
 #: crates/app/src/workspace.rs
 msgid "Not this version"
+msgstr ""
+
+#: crates/app/src/workspace.rs
+msgid "Update and Restart"
+msgstr ""
+
+#: crates/app/src/workspace.rs
+msgid "Downloads it, checks that it was signed by Ream, and puts it in place"
+msgstr ""
+
+#: crates/app/src/workspace.rs
+msgid "Restart Now"
+msgstr ""
+
+#: crates/app/src/workspace.rs
+msgid "The new version starts when Ream quits"
+msgstr ""
+
+#: crates/app/src/workspace.rs
+#, ream-format
+msgid "Not updated: {error}"
 msgstr ""
 
 #: crates/app/src/workspace.rs
