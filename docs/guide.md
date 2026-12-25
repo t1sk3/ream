@@ -26,7 +26,7 @@ The server, `ream-node`, is a package of its own as `.rpm` and `.deb`, and comes
 
 On macOS, open `Ream-….dmg` and drag Ream to Applications. It is not signed with a paid certificate, so the first time, open it from Applications with a right click and "Open". `.tex`, `.typ` and folders can then be opened with Ream from the Finder.
 
-On Windows, run `Ream-…-setup.exe`. It installs for your account without administrator rights, unless you choose all users, and can make Ream the program that opens `.typ` files and offer it for `.tex` files. Windows warns about an unknown publisher first: choose "More info", then "Run anyway".
+On Windows, run `Ream-…-windows-x86_64-setup.exe`, or on a computer with an ARM processor, such as a Surface Pro X or a Copilot+ PC, `Ream-…-windows-aarch64-setup.exe`. It installs for your account without administrator rights, unless you choose all users, and can make Ream the program that opens `.typ` files and offer it for `.tex` files. Windows warns about an unknown publisher first: choose "More info", then "Run anyway".
 
 ### Updates
 
@@ -122,7 +122,7 @@ The buttons above the file tree create files and folders; right-click an entry t
 
 Settings are in `ream/settings.json` in your configuration folder (`~/.config` on Linux).
 
-Ream completes common commands, and the labels, sources and files of your project, by itself. Better completion and help on hover come from [tinymist](https://github.com/Myriad-Dreamin/tinymist) (Typst) and [texlab](https://github.com/latex-lsp/texlab) (LaTeX). Download them under "Programs…" in the Tools menu, along with [Tectonic](https://tectonic-typesetting.github.io), which builds LaTeX if you have no LaTeX installed, and the Biber that Tectonic needs for `biblatex` (not for Linux or Windows on ARM; Fedora, RHEL and Arch Linux also need their package `libxcrypt-compat`). Ream also finds them on your `PATH`.
+Ream completes common commands, and the labels, sources and files of your project, by itself. Better completion and help on hover come from [tinymist](https://github.com/Myriad-Dreamin/tinymist) (Typst) and [texlab](https://github.com/latex-lsp/texlab) (LaTeX). Download them under "Programs…" in the Tools menu, along with [Tectonic](https://tectonic-typesetting.github.io), which builds LaTeX if you have no LaTeX installed, and the Biber that Tectonic needs for `biblatex` (not for Linux on ARM; on Windows on ARM, Tectonic and Biber are the programs for x86-64, which Windows runs through its emulation; Fedora, RHEL and Arch Linux also need their package `libxcrypt-compat`). Ream also finds them on your `PATH`.
 
 "Look for updates" there finds newer versions. "Versions for This Project…" in the Tools menu binds a project to certain versions of Typst, Tectonic and the two helpers. They are kept in `ream.toml` in the project's folder, so that everyone who works on it gets the same result:
 
@@ -285,7 +285,7 @@ CSV and TSV files open as a table; "Edit as text" opens them in the editor. Inse
 
 **It says it cannot find a font.** The interface needs at least one common font, such as DejaVu Sans; the packages bring it. For a document, Ream offers to download fonts that are free and missing, into the project's folder `fonts`.
 
-**LaTeX documents with `biblatex` fail.** Biber, which Tectonic needs for them, is not made for Linux and Windows on ARM. On Fedora, RHEL and Arch Linux it also needs the package `libxcrypt-compat`.
+**LaTeX documents with `biblatex` fail.** Biber, which Tectonic needs for them, is not made for Linux on ARM. On Fedora, RHEL and Arch Linux it also needs the package `libxcrypt-compat`.
 
 **macOS or Windows refuse to open Ream.** It is not signed with a paid certificate: see [macOS and Windows](#macos-and-windows).
 
