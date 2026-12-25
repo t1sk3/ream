@@ -265,12 +265,23 @@ mod system {
         for path in kept {
             writeln!(profile, "(deny file-read-data (subpath {}))", quoted(path)?).ok()?;
         }
+        // `file-read-data` by name as well: a rule for one operation wins
+        // over a later one for all of them, such as TinyTeX in the home.
         for path in resolved(&places.read) {
-            writeln!(profile, "(allow file-read* (subpath {}))", quoted(&path)?).ok()?;
+            let path = quoted(&path)?;
+            writeln!(
+                profile,
+                "(allow file-read* file-read-data (subpath {path}))"
+            )
+            .ok()?;
         }
         for path in resolved(&places.write) {
             let path = quoted(&path)?;
-            writeln!(profile, "(allow file-read* file-write* (subpath {path}))").ok()?;
+            writeln!(
+                profile,
+                "(allow file-read* file-read-data file-write* (subpath {path}))"
+            )
+            .ok()?;
         }
         if !places.network {
             writeln!(profile, "(deny network-outbound (remote ip))").ok()?;
@@ -385,6 +396,24 @@ mod tests {
         // Programs of the system still run, and read what they need.
         let (ran, _) = shell("ls /usr > /dev/null", &places);
         assert!(ran);
+        // What may be read inside the home folder is read, such as TinyTeX.
+        let tex = inside.path().join("TinyTeX");
+        fs::create_dir_all(&tex).unwrap();
+        fs::write(tex.join("latexmk"), "script").unwrap();
+        let with_tex = Places {
+            read: vec![tex.clone()],
+            ..places.clone()
+        };
+        let (read, _) = shell(
+            &format!("cat '{}'", tex.join("latexmk").display()),
+            &with_tex,
+        );
+        assert!(read, "reading TeX in the home folder");
+        let (read, _) = shell(
+            &format!("cat '{}'", private.join("secret").display()),
+            &with_tex,
+        );
+        assert!(!read, "reading a private file beside TeX");
 
         // The user's own projects read the home folder, but still write
         // only into the project.
