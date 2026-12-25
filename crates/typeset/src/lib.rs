@@ -14,6 +14,7 @@ pub mod pdf;
 pub mod pictures;
 mod problem;
 mod process;
+pub mod sandbox;
 pub mod scratch;
 pub mod svg;
 mod synctex;

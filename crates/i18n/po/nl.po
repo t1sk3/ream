@@ -5442,3 +5442,33 @@ msgstr "{folder} is er niet meer"
 
 msgid "{file} is not there"
 msgstr "{file} bestaat niet"
+
+msgid "Sandbox"
+msgstr "Zandbak"
+
+msgid "LaTeX builds run in a sandbox of the system: they write only into the project and TeX's own folders, and in shared projects they read nothing of your home folder but the project, TeX and fonts, and cannot use the network. So LuaLaTeX and Tectonic build shared projects without being allowed. Not with shell escape or a latexmkrc allowed, whose programs may need more."
+msgstr "LaTeX bouwt in een zandbak van het systeem: het schrijft alleen in het project en in de eigen mappen van TeX, en in gedeelde projecten leest het niets uit je thuismap behalve het project, TeX en lettertypen, en kan het het netwerk niet gebruiken. Daarom bouwen LuaLaTeX en Tectonic gedeelde projecten zonder dat je ze toestaat. Niet als shell escape of een latexmkrc is toegestaan, want hun programma's hebben misschien meer nodig."
+
+msgid "LaTeX builds run in a sandbox of the system: they write only into the project and TeX's own folders, and in shared projects they read nothing of your home folder but the project, TeX and fonts. So Tectonic builds shared projects without being allowed. LuaLaTeX still needs it: only Linux 6.7 or newer keeps it off the network. Not with shell escape or a latexmkrc allowed."
+msgstr "LaTeX bouwt in een zandbak van het systeem: het schrijft alleen in het project en in de eigen mappen van TeX, en in gedeelde projecten leest het niets uit je thuismap behalve het project, TeX en lettertypen. Daarom bouwt Tectonic gedeelde projecten zonder dat je het toestaat. LuaLaTeX heeft de toestemming nog nodig: pas Linux 6.7 of nieuwer houdt het van het netwerk. Niet als shell escape of een latexmkrc is toegestaan."
+
+msgid "LaTeX builds run in a sandbox of the system, which this version of the system makes only partly safe: Linux 6.7 or newer keeps them in fully."
+msgstr "LaTeX bouwt in een zandbak van het systeem, die deze versie van het systeem maar voor een deel veilig maakt: Linux 6.7 of nieuwer houdt het helemaal binnen."
+
+msgid "This system has no sandbox for LaTeX builds that Ream can use, so only the rules of TeX itself keep a document in its project."
+msgstr "Dit systeem heeft geen zandbak voor LaTeX die Ream kan gebruiken, dus alleen de regels van TeX zelf houden een document in zijn project."
+
+msgid "Update and Restart"
+msgstr "Bijwerken en herstarten"
+
+msgid "Downloads it, checks that it was signed by Ream, and puts it in place"
+msgstr "Downloadt het, controleert of Ream het ondertekend heeft, en zet het op zijn plaats"
+
+msgid "Restart Now"
+msgstr "Nu herstarten"
+
+msgid "The new version starts when Ream quits"
+msgstr "De nieuwe versie start wanneer Ream stopt"
+
+msgid "Not updated: {error}"
+msgstr "Niet bijgewerkt: {error}"

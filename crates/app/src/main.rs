@@ -57,9 +57,9 @@ use crate::{
         AddComment, BuildNow, CloseTab, ExportPdf, FitPreview, Format, GoToHeading, GoToLine,
         InsertCitation, InsertEquation, InsertReference, InsertSymbol, InsertTable, NewDocument,
         NewFromTemplate, NextMistake, NextPart, NextProblem, NextTab, OpenFile, OpenFolder,
-        Present, PreviousPart, PreviousProblem, PreviousTab, Print, Quit, Rename, Save, SaveAs,
-        ShowCommands, ShowInPreview, ShowSettings, Start, ToggleAppearance, ToggleChat, ToggleGit,
-        Workspace, ZoomIn, ZoomOut,
+        Present, PreviousPart, PreviousProblem, PreviousTab, Print, Quit, Rename, RestartWith,
+        Save, SaveAs, ShowCommands, ShowInPreview, ShowSettings, Start, ToggleAppearance,
+        ToggleChat, ToggleGit, Workspace, ZoomIn, ZoomOut,
     },
 };
 
@@ -141,9 +141,16 @@ fn main() -> ExitCode {
         .detach();
         // Builds stop with Ream, and nothing of them stays behind; what an
         // earlier Ream left after a crash goes too.
-        cx.on_app_quit(|_| {
+        cx.on_app_quit(|cx| {
             ream_typeset::stop_all(Duration::from_secs(2));
             ream_typeset::scratch::remove_own();
+            // A new version that was put in place.
+            let then = cx
+                .try_global::<RestartWith>()
+                .and_then(|it| it.0.lock().ok()?.take());
+            if let Some(then) = then {
+                then.start().ok();
+            }
             async {}
         })
         .detach();

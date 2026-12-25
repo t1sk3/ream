@@ -264,9 +264,28 @@ jobs:
   build-windows:
     needs: changes
     if: needs.changes.outputs.packaging == 'true'
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            arch: x86_64
+          # GitHub has ARM computers for public repositories only.
+          - runner: ${{ github.event.repository.private && 'windows-latest' || 'windows-11-arm' }}
+            arch: ${{ github.event.repository.private && 'x86_64' || 'aarch64' }}
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
+      # The ARM computers come without Rust.
+      - name: Rust for ARM
+        if: matrix.arch == 'aarch64'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command rustup -ErrorAction SilentlyContinue)) {
+            Invoke-WebRequest https://static.rust-lang.org/rustup/dist/aarch64-pc-windows-msvc/rustup-init.exe -OutFile rustup-init.exe
+            .\rustup-init.exe -y --default-toolchain none --profile minimal
+            "$env:USERPROFILE\.cargo\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+          }
       - run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
@@ -278,7 +297,7 @@ jobs:
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
           $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"').Matches[0].Groups[1].Value
-          & $iscc "/DVersion=$version" packaging\windows\ream.iss
+          & $iscc "/DVersion=$version" "/DArch=${{ matrix.arch }}" packaging\windows\ream.iss
           if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: It installs without questions and starts
         shell: pwsh
@@ -288,10 +307,10 @@ jobs:
           # A program for windows shows no text in the console.
           $run = Start-Process "$env:LOCALAPPDATA\Programs\Ream\ream.exe" -ArgumentList '--version' -Wait -PassThru
           if ($run.ExitCode -ne 0) { exit 1 }
-          Compress-Archive -Path target\release\ream.exe, target\release\ream-node.exe -DestinationPath dist\ream-windows-x86_64.zip
+          Compress-Archive -Path target\release\ream.exe, target\release\ream-node.exe -DestinationPath dist\ream-windows-${{ matrix.arch }}.zip
       - uses: actions/upload-artifact@v7
         with:
-          name: ream-windows-x86_64
+          name: ream-windows-${{ matrix.arch }}
           path: dist/*
           retention-days: 14
           if-no-files-found: error
@@ -345,6 +364,27 @@ jobs:
           path: dist
           merge-multiple: true
       - run: packaging/arch/fill.sh dist aur && cp aur/PKGBUILD dist/
+      # Each file gets a minisign signature, which Ream checks before it
+      # updates itself. The trusted comment names the file, so that one
+      # cannot pass for another. Without the secret, the release is not
+      # signed, and Ream only says that it is out.
+      - name: Sign
+        env:
+          MINISIGN_KEY: ${{ secrets.MINISIGN_KEY }}
+        run: |
+          if [ -z "$MINISIGN_KEY" ]; then
+            echo "::warning::No MINISIGN_KEY: the release is not signed, and Ream cannot update itself to it"
+            exit 0
+          fi
+          sudo apt-get update && sudo apt-get install -y minisign
+          key=$(mktemp)
+          printf '%s\n' "$MINISIGN_KEY" > "$key"
+          cd dist
+          for file in *; do
+            minisign -S -s "$key" -m "$file" -t "file:$file" -c "signature from the release of Ream"
+          done
+          rm -f "$key"
+          minisign -V -P RWTXxCvxg3zQ5ZlADOKI9hgWzhM4m5tzRI1Y9u0m8RsKO4thWsozVL8e -m PKGBUILD
       - name: Draft release
         env:
           GH_TOKEN: ${{ github.token }}

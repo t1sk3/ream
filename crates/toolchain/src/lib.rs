@@ -11,6 +11,7 @@ pub mod git;
 pub mod languagetool;
 pub mod lookup;
 mod node;
+pub mod self_update;
 mod texlive;
 pub mod updates;
 mod versions;
@@ -113,9 +114,14 @@ impl Tool {
     }
 
     fn download(self, os: &str, arch: &str) -> Option<&'static Download> {
-        DOWNLOADS
-            .iter()
-            .find(|it| it.tool == self && it.os == os && it.arch == arch)
+        let find = |arch: &str| {
+            DOWNLOADS
+                .iter()
+                .find(|it| it.tool == self && it.os == os && it.arch == arch)
+        };
+        // Windows on ARM runs programs for x86-64 through emulation, such as
+        // Tectonic and Biber, which have no build of their own for it.
+        find(arch).or_else(|| (os == "windows" && arch == "aarch64").then(|| find("x86_64"))?)
     }
 
     /// Whether this version can be used where no project asks for a certain one.
@@ -606,15 +612,15 @@ mod tests {
                     _ => tool.version(),
                 };
                 assert!(download.url.contains(version), "{}", download.url);
-                // Not everything is built for ARM.
-                let is_missing = matches!(
-                    (tool, os),
-                    (Tool::Tectonic, "windows") | (Tool::Biber, "windows" | "linux")
-                );
-                assert_eq!(find("aarch64").is_none(), is_missing);
-                if let Some(download) = find("aarch64") {
+                // Not everything is built for ARM. Windows on ARM gets the
+                // program for x86-64 then.
+                let is_missing = matches!((tool, os), (Tool::Biber, "linux"));
+                assert_eq!(tool.download(os, "aarch64").is_none(), is_missing);
+                if let Some(download) = tool.download(os, "aarch64") {
                     assert!(download.url.contains(version), "{}", download.url);
                 }
+                let emulated = matches!((tool, os), (Tool::Tectonic | Tool::Biber, "windows"));
+                assert_eq!(find("aarch64").is_none(), emulated || is_missing);
             }
         }
     }
