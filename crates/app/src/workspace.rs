@@ -3155,6 +3155,7 @@ impl Workspace {
             .children(self.render_dictionary_offer(cx))
             .children(self.render_count(cx))
             .children(self.render_following(cx))
+            .children(self.render_faces(cx))
             .children(self.render_people(cx))
             .children(self.render_sealed(cx))
             .children(self.render_session_chat_button(cx))

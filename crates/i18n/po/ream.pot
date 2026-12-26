@@ -4019,6 +4019,16 @@ msgid "With {names}"
 msgstr ""
 
 #: crates/app/src/workspace/sharing.rs
+#, ream-format
+msgid "{name} is here"
+msgstr ""
+
+#: crates/app/src/workspace/sharing.rs
+#, ream-format
+msgid "{name} is in {file}. Click to go there."
+msgstr ""
+
+#: crates/app/src/workspace/sharing.rs
 msgid "Your name, as others see it"
 msgstr ""
 

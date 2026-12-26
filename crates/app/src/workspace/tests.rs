@@ -1094,6 +1094,61 @@ fn following_leads_to_the_caret_of_someone_else(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn circles_lead_to_the_others(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.txt", "one"), ("parts/b.txt", "one two")], cx);
+    fixture.open("a.txt", cx);
+    let session = share(&fixture, cx);
+    let about = |cx: &mut TestAppContext| {
+        session.read_with(cx, |it, _| {
+            let guest = it.people().iter().find(|it| it.id == 1).unwrap();
+            sharing::whereabouts(guest, it).to_string()
+        })
+    };
+    let here = |cx: &mut TestAppContext| {
+        fixture.workspace.read_with(cx, |this, cx| {
+            let document = this.active_document().unwrap().read(cx);
+            (document.title(), document.editor.read(cx).caret(cx).0)
+        })
+    };
+    let click = |cx: &mut TestAppContext| {
+        cx.update_window(fixture.window, |_, window, cx| {
+            window.render_frame(cx);
+            window.click(("face", 1u64), cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+    };
+    // Nobody knows where they are yet.
+    assert_eq!(about(cx), "Guest is here");
+    click(cx);
+    assert_eq!(here(cx), ("a.txt".into(), 0));
+
+    let caret = session.read_with(cx, |it, _| {
+        let project = it.project();
+        let path = project.root().join("parts").join("b.txt");
+        let file = project.id_of(&path).unwrap();
+        let anchor = project.text(file).unwrap().anchor(3).unwrap();
+        let place = ream_collab::Place {
+            file,
+            head: anchor.clone(),
+            anchor,
+        };
+        Caret {
+            person: 1,
+            place: Some(place),
+        }
+    });
+    deliver(&fixture, &session, Message::Caret(caret), cx);
+    let file = Path::new("parts").join("b.txt");
+    let expected = format!("Guest is in {}. Click to go there.", file.display());
+    assert_eq!(about(cx), expected);
+    click(cx);
+    assert_eq!(here(cx), ("b.txt".into(), 3));
+    let left = unreachable(&fixture, cx);
+    assert!(left.is_empty(), "{left:#?}");
+}
+
+#[gpui_kit::test]
 fn people_in_a_session_can_talk(cx: &mut TestAppContext) {
     let fixture = Fixture::new(&[("a.txt", "one")], cx);
     let session = share(&fixture, cx);
