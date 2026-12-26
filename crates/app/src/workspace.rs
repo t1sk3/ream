@@ -1787,7 +1787,15 @@ impl Workspace {
                 if !wanted || !state.is_dirty() || state.path().is_none() {
                     return;
                 }
-                if document.update(cx, |document, cx| document.conflicts_with_disk(cx)) {
+                if state.is_deleted() {
+                    let name = state.title();
+                    this.status = tr!(
+                        "Not saved: {name} was deleted. Save it to keep it.",
+                        name = name
+                    )
+                    .into();
+                    cx.notify();
+                } else if document.update(cx, |document, cx| document.conflicts_with_disk(cx)) {
                     let name = document.read(cx).title();
                     this.status = tr!(
                         "Not saved: another program changed {name}. Save it to decide.",

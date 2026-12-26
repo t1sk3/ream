@@ -268,6 +268,7 @@ impl Workspace {
             open.document.update(cx, |document, cx| {
                 if document.is_dirty()
                     && document.path().is_some()
+                    && !document.is_deleted()
                     && !document.conflicts_with_disk(cx)
                 {
                     // Otherwise it stays marked as unsaved.

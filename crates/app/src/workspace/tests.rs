@@ -449,6 +449,29 @@ fn deleting_keeps_documents_with_changes(cx: &mut TestAppContext) {
     assert_eq!(fixture.disk("b.txt"), "xb");
 }
 
+/// In a session everything is saved a second after typing. That must not
+/// bring back what someone deleted in that second.
+#[gpui_kit::test]
+fn saving_by_itself_does_not_bring_back_deleted_files(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.txt", "a"), ("b.txt", "b")], cx);
+    let folder = fixture.folder.path().canonicalize().unwrap();
+    fixture.open("b.txt", cx);
+    let session = share(&fixture, cx);
+    fixture.type_text("x", cx);
+    let id = session.read_with(cx, |it, _| it.project().id_of(&folder.join("b.txt")));
+    deliver(&fixture, &session, Message::Removed { id: id.unwrap() }, cx);
+    cx.executor().advance_clock(Duration::from_secs(5));
+    cx.run_until_parked();
+    fixture.update(cx, |this, _, cx| this.scan_folder(cx));
+    assert!(!folder.join("b.txt").exists());
+    let id = session.read_with(cx, |it, _| it.project().id_of(&folder.join("b.txt")));
+    assert_eq!(id, None);
+    // The text is still there, and saving it is up to the user.
+    assert_eq!(fixture.tabs(cx), ["b.txt"]);
+    fixture.press(key!("s"), cx);
+    assert_eq!(fixture.disk("b.txt"), "xb");
+}
+
 #[gpui_kit::test]
 fn preview_follows_its_pane(cx: &mut TestAppContext) {
     let text = "#for i in range(30) [Page #i #pagebreak(weak: true)]";

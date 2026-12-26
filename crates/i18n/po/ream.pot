@@ -4701,6 +4701,11 @@ msgstr ""
 
 #: crates/app/src/workspace.rs
 #, ream-format
+msgid "Not saved: {name} was deleted. Save it to keep it."
+msgstr ""
+
+#: crates/app/src/workspace.rs
+#, ream-format
 msgid "Not saved: another program changed {name}. Save it to decide."
 msgstr ""
 

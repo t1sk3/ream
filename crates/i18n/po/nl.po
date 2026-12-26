@@ -4143,6 +4143,11 @@ msgstr "Gebouwd. Ream doet dit ook zelf terwijl je typt."
 
 #: crates/app/src/workspace.rs
 #, ream-format
+msgid "Not saved: {name} was deleted. Save it to keep it."
+msgstr "Niet opgeslagen: {name} is verwijderd. Sla het op om het te houden."
+
+#: crates/app/src/workspace.rs
+#, ream-format
 msgid "Not saved: another program changed {name}. Save it to decide."
 msgstr "Niet opgeslagen: een ander programma heeft {name} gewijzigd. Sla het op om te kiezen."
 
