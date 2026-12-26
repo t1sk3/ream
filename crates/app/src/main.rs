@@ -148,14 +148,19 @@ fn main() -> ExitCode {
             let then = cx
                 .try_global::<RestartWith>()
                 .and_then(|it| it.0.lock().ok()?.take());
-            if let Some(then) = then {
-                then.start().ok();
+            if let Some(then) = then
+                && let Err(error) = then.start()
+            {
+                eprintln!("ream: cannot start the new version: {error}");
             }
             async {}
         })
         .detach();
-        cx.background_spawn(async { ream_typeset::scratch::clean_up() })
-            .detach();
+        cx.background_spawn(async {
+            ream_typeset::scratch::clean_up();
+            ream_toolchain::self_update::clean_up();
+        })
+        .detach();
         let options = WindowOptions {
             titlebar: Some(TitlebarOptions {
                 title: Some(tr!("Ream").into()),

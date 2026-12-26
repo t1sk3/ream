@@ -9,6 +9,7 @@ use std::{
     io::{self, Read as _},
     path::{Path, PathBuf},
     process::Command,
+    time::Duration,
 };
 
 use anyhow::{Context as _, Result, bail, ensure};
@@ -51,13 +52,24 @@ impl Installation {
             .and_then(fs::canonicalize)
             .unwrap_or_default();
         let appimage = env::var_os("APPIMAGE").map(PathBuf::from);
+        let mounted = env::var_os("APPDIR").and_then(|it| fs::canonicalize(it).ok());
         let program_files = env::var_os("ProgramFiles").map(PathBuf::from);
-        Self::of(&program, appimage, program_files.as_deref())
+        Self::of(&program, appimage.zip(mounted), program_files.as_deref())
     }
 
-    fn of(program: &Path, appimage: Option<PathBuf>, program_files: Option<&Path>) -> Self {
+    /// `appimage` is the path of an AppImage and where it is mounted. All that
+    /// it starts hears of it too, so a Ream that was started from the terminal
+    /// of another program must not take that program for itself.
+    fn of(
+        program: &Path,
+        appimage: Option<(PathBuf, PathBuf)>,
+        program_files: Option<&Path>,
+    ) -> Self {
         if cfg!(target_os = "linux") {
-            if let Some(appimage) = appimage.filter(|it| it.is_absolute()) {
+            if let Some((appimage, mounted)) = appimage
+                && appimage.is_absolute()
+                && program.starts_with(mounted)
+            {
                 return Self::AppImage(appimage);
             }
             // A tarball holds bin/ream and share/applications/ream.desktop;
@@ -130,6 +142,30 @@ impl Installation {
     }
 }
 
+/// How the folders of downloads start.
+const FOLDER: &str = ".ream-update-";
+
+/// Removes the installers of earlier updates. They could not be removed after
+/// starting them. One from the last hour may still be in use.
+pub fn clean_up() {
+    if cfg!(windows) {
+        remove_old(&env::temp_dir(), Duration::from_secs(60 * 60));
+    }
+}
+
+fn remove_old(folder: &Path, age: Duration) {
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        let is_ours = entry.file_name().to_string_lossy().starts_with(FOLDER);
+        let is_old = || {
+            let modified = entry.metadata().ok()?.modified().ok()?;
+            Some(modified.elapsed().ok()? >= age)
+        };
+        if is_ours && is_old() == Some(true) {
+            fs::remove_dir_all(entry.path()).ok();
+        }
+    }
+}
+
 /// Checks that `bytes` are the file `name`, signed with `key`.
 pub fn verify(bytes: &[u8], signature: &str, name: &str, key: &str) -> Result<()> {
     let key = PublicKey::from_base64(key).context("the key of Ream is broken")?;
@@ -147,7 +183,7 @@ pub fn verify(bytes: &[u8], signature: &str, name: &str, key: &str) -> Result<()
 pub struct Checked {
     path: PathBuf,
     installation: Installation,
-    _folder: tempfile::TempDir,
+    folder: tempfile::TempDir,
 }
 
 /// Downloads the file of `newer` for this installation and its signature,
@@ -163,7 +199,7 @@ pub fn download(newer: &Newer, installation: &Installation) -> Result<Checked> {
         .staging()
         .context("Ream cannot update itself here")?;
     let folder = tempfile::Builder::new()
-        .prefix(".ream-update-")
+        .prefix(FOLDER)
         .tempdir_in(&staging)
         .with_context(|| format!("cannot write into {}", staging.display()))?;
     let signature = String::from_utf8(fetch(&signature.url, 64 * 1024)?)?;
@@ -178,7 +214,7 @@ pub fn download(newer: &Newer, installation: &Installation) -> Result<Checked> {
     Ok(Checked {
         path,
         installation: installation.clone(),
-        _folder: folder,
+        folder,
     })
 }
 
@@ -242,6 +278,8 @@ pub fn install(checked: Checked) -> Result<Then> {
             } else {
                 "/CURRENTUSER"
             });
+            // It starts only after Ream has quit; clean_up removes it later.
+            let _ = checked.folder.keep();
             Ok(Then(command))
         }
         Installation::Other => bail!("Ream cannot update itself here"),
@@ -388,8 +426,21 @@ mod tests {
         if cfg!(target_os = "linux") {
             assert_eq!(found, Installation::Tarball(prefix.clone()));
             assert_eq!(
-                Installation::of(&program, Some(appimage.clone()), None),
-                Installation::AppImage(appimage)
+                Installation::of(
+                    Path::new("/tmp/.mount_Ream/usr/bin/ream"),
+                    Some((appimage.clone(), "/tmp/.mount_Ream".into())),
+                    None
+                ),
+                Installation::AppImage(appimage.clone())
+            );
+            // From the terminal of an editor that is an AppImage.
+            assert_eq!(
+                Installation::of(
+                    &program,
+                    Some((appimage, "/tmp/.mount_Editor".into())),
+                    None
+                ),
+                Installation::Tarball(prefix.clone())
             );
             // The .rpm and .deb.
             assert_eq!(
@@ -442,5 +493,113 @@ mod tests {
         assert_eq!(fs::read_to_string(prefix.join("bin/ream")).unwrap(), "new");
         assert_eq!(fs::read_to_string(prefix.join("bin/mine")).unwrap(), "mine");
         assert!(prefix.join("share/applications/ream.desktop").exists());
+    }
+
+    /// A release that is out, with the size of each file.
+    fn published(version: &str, installation: &Installation) -> Newer {
+        let version = Version::parse(version).unwrap();
+        let name = installation.file_name(&version).unwrap();
+        let asset = |name: String| {
+            let url = format!("https://github.com/t1sk3/ream/releases/download/v{version}/{name}");
+            let size = crate::open_url(&url).unwrap().0.unwrap();
+            Asset { name, url, size }
+        };
+        let assets = vec![asset(name.clone()), asset(format!("{name}.minisig"))];
+        Newer {
+            page: String::new(),
+            version,
+            assets,
+        }
+    }
+
+    #[test]
+    fn the_installer_is_there_after_quitting() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("setup.exe");
+        fs::write(&path, "installer").unwrap();
+        let checked = Checked {
+            path,
+            installation: Installation::Windows {
+                folder: PathBuf::new(),
+                all_users: false,
+            },
+            folder,
+        };
+        let then = install(checked).unwrap();
+        let setup = Path::new(then.0.get_program());
+        assert_eq!(fs::read_to_string(setup).unwrap(), "installer");
+        fs::remove_dir_all(setup.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn only_old_downloads_are_removed() {
+        let folder = tempfile::tempdir().unwrap();
+        let ours = folder.path().join(format!("{FOLDER}a"));
+        let other = folder.path().join("other");
+        fs::create_dir(&ours).unwrap();
+        fs::create_dir(&other).unwrap();
+        remove_old(folder.path(), Duration::from_secs(60 * 60));
+        assert!(ours.exists());
+        remove_old(folder.path(), Duration::ZERO);
+        assert!(!ours.exists());
+        assert!(other.exists());
+    }
+
+    /// Installs a published version over something old, from GitHub. On
+    /// Windows this really installs Ream for the current user.
+    #[test]
+    #[ignore = "downloads a release, and installs it on Windows"]
+    fn installs_a_published_release() {
+        const VERSION: &str = "0.10.0";
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        let update = |installation: &Installation| {
+            install(download(&published(VERSION, installation), installation).unwrap()).unwrap()
+        };
+        let says_its_version = |program: &Path| {
+            let output = Command::new(program).arg("--version").output().unwrap();
+            let said = String::from_utf8_lossy(&output.stdout).into_owned();
+            assert!(said.contains(VERSION), "{program:?}: {said}");
+        };
+        if cfg!(target_os = "linux") {
+            let prefix = root.join("local");
+            fs::create_dir_all(prefix.join("bin")).unwrap();
+            fs::write(prefix.join("bin/ream"), "old").unwrap();
+            update(&Installation::Tarball(prefix.clone()));
+            says_its_version(&prefix.join("bin/ream"));
+            let appimage = root.join("Ream.AppImage");
+            fs::write(&appimage, "old").unwrap();
+            update(&Installation::AppImage(appimage.clone()));
+            // Without FUSE, as on GitHub, it unpacks itself.
+            let output = Command::new(&appimage)
+                .args(["--appimage-extract-and-run", "--version"])
+                .output()
+                .unwrap();
+            assert!(String::from_utf8_lossy(&output.stdout).contains(VERSION));
+        }
+        if cfg!(target_os = "macos") {
+            let app = root.join("Ream.app");
+            fs::create_dir_all(app.join("Contents/MacOS")).unwrap();
+            fs::write(app.join("Contents/MacOS/ream"), "old").unwrap();
+            update(&Installation::MacApp(app.clone()));
+            says_its_version(&app.join("Contents/MacOS/ream"));
+        }
+        if cfg!(windows) {
+            let then = update(&Installation::Windows {
+                folder: PathBuf::new(),
+                all_users: false,
+            });
+            let mut command = then.0;
+            assert!(command.status().unwrap().success());
+            let programs = PathBuf::from(env::var_os("LOCALAPPDATA").unwrap());
+            let program = programs.join("Programs/Ream/ream.exe");
+            assert!(program.is_file());
+        }
+        // Nothing of the download stays beside it.
+        let left = fs::read_dir(root).unwrap().flatten();
+        let left: Vec<_> = left
+            .filter(|it| it.file_name().to_string_lossy().starts_with(FOLDER))
+            .collect();
+        assert!(left.is_empty(), "{left:?}");
     }
 }
