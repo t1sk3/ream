@@ -615,18 +615,23 @@ impl Preferences {
     }
 
     fn updates_page() -> SettingPage {
-        SettingPage::new(tr!("Updates")).group(
-            SettingGroup::new().items([SettingItem::new(
-                tr!("Look for new versions"),
-                switch(|it| &mut it.no_updates, true, |_| {}),
-            )
-            .description(tr!(
-                "Asks GitHub at each start whether a newer Ream is out, and says so in the status \
+        let about = tr!(
+            "Asks GitHub at each start whether a newer Ream is out, and says so in the status \
              bar. GitHub sees a question from your computer, as with any web page, and \
              nothing about your projects. Ream from your system's packages is updated with \
              them instead. Ream's own Node, if it has one, asks nodejs.org for security \
              releases the same way."
-            ))]),
+        );
+        let look = SettingItem::new(
+            tr!("Look for new versions"),
+            switch(|it| &mut it.no_updates, true, |_| {}),
+        );
+        // A description without a title is not shown.
+        let version = tr!("This is Ream {version}.", version = super::about::VERSION);
+        SettingPage::new(tr!("Updates")).group(
+            SettingGroup::new()
+                .title(version)
+                .item(look.description(about)),
         )
     }
 

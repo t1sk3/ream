@@ -406,6 +406,10 @@ msgstr "Ream"
 msgid "no data folder"
 msgstr "geen gegevensmap"
 
+#: crates/app/src/menus.rs crates/app/src/workspace/about.rs
+msgid "About Ream"
+msgstr "Over Ream"
+
 #: crates/app/src/menus.rs
 msgid "Settings…"
 msgstr "Instellingen…"
@@ -3357,6 +3361,11 @@ msgstr "Houdt de drie hierboven zoals ze zijn voor het open project in latere se
 #: crates/app/src/workspace/preferences.rs
 msgid "Updates"
 msgstr "Updates"
+
+#: crates/app/src/workspace/preferences.rs
+#, ream-format
+msgid "This is Ream {version}."
+msgstr "Dit is Ream {version}."
 
 #: crates/app/src/workspace/preferences.rs
 msgid "Look for new versions"
