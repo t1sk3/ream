@@ -4638,3 +4638,36 @@ fn a_document_that_is_not_slides_asks_before_it_is_presented(cx: &mut TestAppCon
     assert!(!cx.has_pending_prompt());
     assert_eq!(cx.windows().len(), before + 1);
 }
+
+#[gpui_kit::test]
+fn restarting_after_an_update_closes_ream(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.txt", "a")], cx);
+    fixture.open("a.txt", cx);
+    let windows = cx.windows().len();
+    fixture.update(cx, |this, _, cx| {
+        this.newer = Some(ream_toolchain::updates::Newer {
+            version: "99.0.0".parse().unwrap(),
+            page: String::new(),
+            assets: Vec::new(),
+        });
+        this.updating = Some(Updating::Ready);
+        cx.notify();
+    });
+    let restart = |cx: &mut TestAppContext| {
+        cx.update_window(fixture.window, |_, window, cx| {
+            window.render_frame(cx);
+            window.click("restart-ream", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+    };
+    // It asks about unsaved changes first.
+    fixture.type_text("x", cx);
+    restart(cx);
+    cx.simulate_prompt_answer("Cancel");
+    cx.run_until_parked();
+    assert_eq!(cx.windows().len(), windows);
+    fixture.press(key!("s"), cx);
+    restart(cx);
+    assert_eq!(cx.windows().len(), windows - 1);
+}
