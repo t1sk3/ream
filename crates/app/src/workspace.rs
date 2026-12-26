@@ -61,6 +61,7 @@ use crate::{
     viewer::Kind,
 };
 
+mod about;
 mod agent;
 pub use agent::ChatFocus;
 mod comment_popup;
@@ -165,6 +166,7 @@ gpui_kit::actions!(
         ShowHistory,
         ShowGuide,
         ReportProblem,
+        ShowAbout,
         ExportBackup,
         ToggleSessionChat,
         ToggleComments,
@@ -668,7 +670,7 @@ impl Workspace {
         }
         let skipped = settings.skipped_version.clone();
         self.updates_itself = Installation::current().updates_itself();
-        let asking = cx.background_spawn(async { updates::newer_than(env!("CARGO_PKG_VERSION")) });
+        let asking = cx.background_spawn(async { updates::newer_than(about::VERSION) });
         cx.spawn(async move |this, cx| {
             // Not worth bothering anyone about when offline.
             let Ok(Some(newer)) = asking.await else {
@@ -3280,6 +3282,9 @@ impl Workspace {
         }))
         .on_action(|_: &ShowGuide, _, cx| cx.open_url(GUIDE))
         .on_action(|_: &ReportProblem, _, cx| cx.open_url(ISSUES))
+        .on_action(after_menu(cx, |_, _: &ShowAbout, window, cx| {
+            about::open_about(window, cx);
+        }))
         .on_action(cx.listener(|this, _: &ExportBackup, window, cx| {
             this.export_backup(window, cx);
         }))

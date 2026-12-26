@@ -4825,3 +4825,16 @@ fn restarting_after_an_update_closes_ream(cx: &mut TestAppContext) {
     restart(cx);
     assert_eq!(cx.windows().len(), windows - 1);
 }
+
+#[gpui_kit::test]
+fn ream_says_which_version_it_is(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("main.typ", "Hello")], cx);
+    cx.dispatch_action(fixture.window, ShowAbout);
+    cx.run_until_parked();
+    let is_open = cx
+        .update_window(fixture.window, |_, window, cx| window.has_active_dialog(cx))
+        .unwrap();
+    assert!(is_open);
+    let start = format!("Ream {} on ", env!("CARGO_PKG_VERSION"));
+    assert!(about::details().starts_with(&start));
+}

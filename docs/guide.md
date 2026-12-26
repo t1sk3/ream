@@ -30,7 +30,7 @@ On Windows, run `Ream-…-windows-x86_64-setup.exe`, or on a computer with an AR
 
 ### Updates
 
-Ream asks GitHub at each start whether a newer version is out and says so in the status bar; "Updates" in the settings turns that off.
+Ream asks GitHub at each start whether a newer version is out and says so in the status bar; "Updates" in the settings turns that off. The version you have is at the top of that page, and under *Help → About Ream*, or *Ream → About Ream* on macOS.
 
 Installed from the AppImage, the tarball, the disk image on macOS or the installer on Windows, Ream can update itself: click "Update and Restart" beside the notice. It downloads the new version, checks that it was signed with Ream's key, and puts it in place; "Restart Now" then closes Ream, asking about unsaved changes, and starts the new version. On Windows the installer of the new version runs without questions after Ream has closed, and starts it. A file whose signature does not match is refused with "Not updated" and the reason, and nothing changes. The AppImage and the tarball must be in a folder you can write to, such as your home folder; a tarball in `/usr/local` is updated by hand. Versions before 0.10.0, and on Windows before 0.10.1, cannot update themselves: install a newer one by hand. In 0.10.0 and 0.10.1 "Restart Now" does nothing: close Ream yourself, and the new version starts.
 
@@ -302,4 +302,4 @@ CSV and TSV files open as a table; "Edit as text" opens them in the editor. Inse
 
 Projects keep what belongs to them in their own folder `.ream`, such as comments and the versions of the history.
 
-**Still stuck?** *Help → Report a Problem…* opens a new issue on GitHub.
+**Still stuck?** *Help → Report a Problem…* opens a new issue on GitHub. Say which version you have: *Copy* in *About Ream* copies it with the name of your system.

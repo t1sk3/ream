@@ -50,6 +50,8 @@ fn menus(state: &MenuState) -> Vec<Menu> {
     if cfg!(target_os = "macos") {
         // The first menu always has the name of the program.
         menus.push(Menu::new("Ream").items([
+            MenuItem::action(tr!("About Ream"), ws::ShowAbout),
+            line(),
             MenuItem::action(tr!("Settings…"), ws::ShowSettings),
             line(),
             MenuItem::action(tr!("Quit Ream"), ws::Quit),
@@ -84,6 +86,13 @@ fn menus(state: &MenuState) -> Vec<Menu> {
             MenuItem::action(tr!("Settings…"), ws::ShowSettings),
             MenuItem::action(tr!("Quit"), ws::Quit),
         ]);
+    }
+    let mut help = vec![
+        MenuItem::action(tr!("User Guide"), ws::ShowGuide),
+        MenuItem::action(tr!("Report a Problem…"), ws::ReportProblem),
+    ];
+    if !cfg!(target_os = "macos") {
+        help.extend([line(), MenuItem::action(tr!("About Ream"), ws::ShowAbout)]);
     }
     menus.extend([
         Menu::new(tr!("File")).items(file),
@@ -235,10 +244,7 @@ fn menus(state: &MenuState) -> Vec<Menu> {
                 .disabled(!state.has_folder),
             MenuItem::action(tr!("AI Agents…"), ws::ShowAgents),
         ]),
-        Menu::new(tr!("Help")).items([
-            MenuItem::action(tr!("User Guide"), ws::ShowGuide),
-            MenuItem::action(tr!("Report a Problem…"), ws::ReportProblem),
-        ]),
+        Menu::new(tr!("Help")).items(help),
     ]);
     menus
 }
