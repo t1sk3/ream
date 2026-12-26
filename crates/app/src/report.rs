@@ -35,7 +35,6 @@ use crate::{
     settings::{Appearance, Settings},
     themes,
 };
-#[allow(unused_imports, reason = "for the window that shows a report")]
 pub use programs::look_up_versions;
 
 /// How many messages of Ream are remembered.
@@ -150,13 +149,12 @@ fn count(entries: &[Entry], endings: &mut BTreeMap<&'static str, usize>) {
     }
 }
 
-/// All details, for a window that shows them before the user sends them.
+/// All details, for the window that shows them before the user sends them.
 /// Works anywhere, also while the workspace is being updated.
 ///
 /// The first time, it asks programs for their versions, which can take
 /// seconds. Run [`look_up_versions`] in the background before, and this
 /// returns at once.
-#[allow(dead_code, reason = "for the window that shows a report")]
 pub fn details(cx: &App) -> String {
     let mut text = String::new();
     describe_ream(&mut text);
@@ -172,7 +170,6 @@ pub fn details(cx: &App) -> String {
 
 /// What the last crash said. It can quote a document, so it is no part of
 /// the details, and only goes along if the user chooses that.
-#[allow(dead_code, reason = "for the window that shows a report")]
 pub fn crash_message() -> Option<String> {
     crash::last(&crash::folder()?)?.message()
 }

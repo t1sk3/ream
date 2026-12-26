@@ -1,6 +1,5 @@
 //! Reports of errors that ended Ream. They stay on this computer: the next
-//! start offers to report one, and the user sends it from the browser, where
-//! they see what it says.
+//! start offers to report one, in the window of *Report a Problem…*.
 
 use std::{
     backtrace::Backtrace,
@@ -23,10 +22,6 @@ const CRATES: &[&str] = &[
     "toolchain",
     "typeset",
 ];
-/// Where people report problems.
-const ISSUES: &str = "https://github.com/t1sk3/ream/issues/new";
-/// Browsers and GitHub refuse longer addresses.
-const MAX_BODY: usize = 5000;
 /// How many functions of a crash go into the details of a report.
 const FRAMES: usize = 30;
 /// Older reports are let go.
@@ -216,7 +211,6 @@ impl Report {
     }
 
     /// Only what it said when it went wrong.
-    #[allow(dead_code, reason = "for the window that shows a report")]
     pub fn message(&self) -> Option<String> {
         Some(self.parts()?.0.trim().to_string())
     }
@@ -253,37 +247,6 @@ impl Report {
         }
         Some(outline)
     }
-
-    /// A new issue on GitHub that holds the report, for the user to look
-    /// over and send.
-    pub fn issue_url(&self) -> String {
-        let mut body = String::from(tr!(
-            "What were you doing when it happened?\n\n\n\nThe report of Ream:\n\n```\n"
-        ));
-        let room = MAX_BODY.saturating_sub(body.len() + 8);
-        let mut text: &str = &self.text;
-        if text.len() > room {
-            let mut end = room;
-            while !text.is_char_boundary(end) {
-                end -= 1;
-            }
-            text = &text[..end];
-        }
-        body.push_str(text.trim_end());
-        body.push_str("\n```\n");
-        let title = self
-            .text
-            .lines()
-            .nth(2)
-            .unwrap_or(tr!("Ream closed"))
-            .trim();
-        let title: String = title.chars().take(80).collect();
-        let mut url = url::Url::parse(ISSUES).expect("a valid address");
-        url.query_pairs_mut()
-            .append_pair("title", &format!("Crash: {title}"))
-            .append_pair("body", &body);
-        url.into()
-    }
 }
 
 #[cfg(test)]
@@ -310,10 +273,7 @@ mod tests {
 
         let report = left_behind(folder.path()).unwrap();
         assert_eq!(report.text, text);
-        let url = url::Url::parse(&report.issue_url()).unwrap();
-        let pairs: Vec<_> = url.query_pairs().collect();
-        assert_eq!(pairs[0].1, "Crash: cannot open ~/thesis/a.typ");
-        assert!(pairs[1].1.contains("src/main.rs:1:2"));
+        assert_eq!(report.message().unwrap(), "cannot open ~/thesis/a.typ");
         report.looked_at();
         assert_eq!(left_behind(folder.path()).unwrap().text, "old");
     }
@@ -337,15 +297,5 @@ mod tests {
              13: gpui::run at gpui-0.3.0/src/app.rs:5:6\n14: start"
         ));
         assert_eq!(report.message().unwrap(), message);
-    }
-
-    #[test]
-    fn long_reports_are_cut() {
-        let text = "é".repeat(MAX_BODY * 2);
-        let report = Report {
-            path: PathBuf::new(),
-            text,
-        };
-        assert!(report.issue_url().len() < MAX_BODY * 4);
     }
 }

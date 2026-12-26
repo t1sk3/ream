@@ -362,7 +362,7 @@ msgstr "Herstellen"
 msgid "Close"
 msgstr "Sluiten"
 
-#: crates/app/src/crash.rs
+#: crates/app/src/workspace/report_window.rs
 msgid ""
 "What were you doing when it happened?\n"
 "\n"
@@ -373,7 +373,7 @@ msgid ""
 "```\n"
 msgstr "Wat deed je toen het gebeurde?\n\n\n\nHet rapport van Ream:\n\n```\n"
 
-#: crates/app/src/crash.rs
+#: crates/app/src/workspace/report_window.rs
 msgid "Ream closed"
 msgstr "Ream is gesloten"
 
@@ -4057,8 +4057,8 @@ msgid "Ream ran into an error last time. Report it…"
 msgstr "Ream liep de vorige keer tegen een fout aan. Meld het…"
 
 #: crates/app/src/workspace.rs
-msgid "Opens a new issue on GitHub with the report, for you to read over and send"
-msgstr "Opent een nieuw issue op GitHub met het rapport, om na te lezen en te versturen"
+msgid "Shows the report, for you to read over before it goes to GitHub"
+msgstr "Toont het rapport, om na te lezen voordat het naar GitHub gaat"
 
 #: crates/app/src/workspace.rs
 msgid "Do not report it"
@@ -5516,3 +5516,47 @@ msgstr "Er is geen latexmk in deze map, dus Ream zoekt ergens anders. Geef het h
 
 msgid "Folder with the LaTeX programs"
 msgstr "Map met de LaTeX-programma's"
+
+#: crates/app/src/workspace/report_window.rs
+msgid "What went wrong, and what were you doing?\n\n\n\nAbout this Ream:\n\n```\n"
+msgstr "Wat ging er mis, en wat deed je toen?\n\n\n\nOver deze Ream:\n\n```\n"
+
+#: crates/app/src/workspace/report_window.rs
+msgid "The issue will be public: anyone can read it. Ream sends nothing itself. Your browser opens with the issue filled in, and you send it from there."
+msgstr "Het issue wordt openbaar: iedereen kan het lezen. Ream verstuurt zelf niets. Je browser opent met het issue al ingevuld, en je verstuurt het vanaf daar."
+
+#: crates/app/src/workspace/report_window.rs
+msgid "Add details that help to solve this"
+msgstr "Gegevens toevoegen die helpen dit op te lossen"
+
+#: crates/app/src/workspace/report_window.rs
+msgid "Nobody can see your computer from GitHub, so these often save questions back and forth. Nothing personal is gathered."
+msgstr "Niemand kan vanaf GitHub je computer zien, dus dit bespaart vaak vragen over en weer. Er wordt niets persoonlijks verzameld."
+
+#: crates/app/src/workspace/report_window.rs
+msgid "Add the message of the last crash, which can quote your document"
+msgstr "De melding van de laatste crash toevoegen, die uit je document kan citeren"
+
+#: crates/app/src/workspace/report_window.rs
+msgid "This goes along. You can change or shorten it."
+msgstr "Dit gaat mee. Je kunt het aanpassen of inkorten."
+
+#: crates/app/src/workspace/report_window.rs
+msgid "This is too long for the address of a new issue, so only the beginning is filled in. Copy takes all of it, to paste over the text of the issue."
+msgstr "Dit is te lang voor het adres van een nieuw issue, dus alleen het begin wordt ingevuld. Kopiëren neemt alles mee, om over de tekst van het issue te plakken."
+
+#: crates/app/src/workspace/report_window.rs
+msgid "Open on GitHub"
+msgstr "Openen op GitHub"
+
+#: crates/app/src/workspace/report_window.rs
+msgid "Report a Problem"
+msgstr "Een probleem melden"
+
+#: crates/app/src/workspace/report_window.rs
+msgid "Copied"
+msgstr "Gekopieerd"
+
+#: crates/app/src/workspace/report_window.rs
+msgid "Looking up the versions of programs…"
+msgstr "De versies van programma's worden opgezocht…"

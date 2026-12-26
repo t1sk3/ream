@@ -44,7 +44,6 @@ struct Program {
 
 /// Asks the programs for their versions, and remembers what they say. Can
 /// take seconds, so not for the thread that draws.
-#[allow(dead_code, reason = "for the window that shows a report")]
 pub fn look_up_versions() {
     // As saved, because the settings in use belong to the thread that draws.
     let settings = Settings::default_path().and_then(|it| Settings::peek(&it).ok());

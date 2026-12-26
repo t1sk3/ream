@@ -282,7 +282,7 @@ CSV and TSV files open as a table; "Edit as text" opens them in the editor. Inse
 
 ## When something does not work
 
-**Ream closed by itself.** It keeps what you had not saved and offers it back at the next start. It also writes a report of the error, and offers in the status bar to open it as an issue on GitHub. You see the report there before you send it, and nothing is sent without you. The reports stay on your computer, in the folder for Ream's data (below).
+**Ream closed by itself.** It keeps what you had not saved and offers it back at the next start. It also writes a report of the error, and offers in the status bar to show it, to [report it](#reporting-a-problem). Nothing is sent without you. The reports stay on your computer, in the folder for Ream's data (below).
 
 **The window stays empty or does not open on Linux.** Ream draws with Vulkan, or with OpenGL where there is no Vulkan. Without a graphics card, or in a virtual machine, it needs the software drivers of Mesa: `mesa-vulkan-drivers` or `mesa-libEGL` on Fedora and RHEL, `mesa-vulkan-drivers` or `libegl-mesa0` on Debian and Ubuntu, `vulkan-swrast` or `mesa` on Arch. The packages of Ream recommend them.
 
@@ -302,4 +302,31 @@ CSV and TSV files open as a table; "Edit as text" opens them in the editor. Inse
 
 Projects keep what belongs to them in their own folder `.ream`, such as comments and the versions of the history.
 
-**Still stuck?** *Help → Report a Problem…* opens a new issue on GitHub. Details of your computer often save questions back and forth: run `ream --report` in a terminal and paste what it prints. It also works when Ream does not start. On macOS that is `/Applications/Ream.app/Contents/MacOS/ream --report`, on Windows, in the Command Prompt, `"%LOCALAPPDATA%\Programs\Ream\ream.exe" --report | more`, and with the AppImage or tarball the path of its file with `--report` behind it. It says which programs Ream finds, such as LaTeX, and nothing personal; [what is in a report](security.md#what-is-in-a-report) lists all of it. Ream sends it nowhere itself. In the terminal, Ream may find other programs than when you start it from the desktop, as the two can have a different `PATH`. If you cannot run it, say at least which version you have: *Copy* in *About Ream* copies it with the name of your system.
+**Still stuck?** Report it, as below.
+
+### Reporting a problem
+
+*Help → Report a Problem…*, or "Ream ran into an error last time. Report it…" in the status bar after a crash, opens a window that shows what goes into a new issue on GitHub. The issue is public: anyone can read it. Ream sends nothing itself. "Open on GitHub" opens your browser with the issue filled in, and you send it from there.
+
+"Add details that help to solve this" is ticked. Nobody can see your computer from GitHub, so the details often save questions back and forth. The text below is exactly what goes along, and you can change or shorten it. Untick the box to leave the details out; from the menu, the issue then opens empty.
+
+The details hold:
+
+- the version of Ream and how it was installed; the system and its version, on Linux also the kernel and whether the desktop uses Wayland or X11; the kind of processor;
+- the language, the theme, and the size and scale of the screen and the window;
+- whether `latexmk`, `pdflatex`, `xelatex`, `lualatex`, `biber`, `git`, `tectonic`, `tinymist`, `texlab`, `node` and `uv` are found, their versions, and where;
+- the folders of the `PATH`, on macOS with those that Ream adds, and which of them are missing;
+- whether you filled in *Folder with the LaTeX programs*, and whether `latexmk` is in it, but not what you filled in;
+- which of the AI agents that Ream knows are installed, and how many you added yourself;
+- how far the sandbox keeps LaTeX builds in, what LaTeX may do in your own and in shared projects, and whether saving by itself, Vim keys, spelling, grammar, LanguageTool and looking for updates are on;
+- the kind of project, LaTeX or Typst, with the number and types of its files, and the kind of session, without who is in it;
+- Ream's last messages, without what was filled in;
+- of the last crash: the version of Ream, how long ago it was, the place in Ream's code and the functions that led there.
+
+They never hold the text of documents; the names of files, folders, projects or people; your user name or home folder; invites, keys, or addresses of relays and servers; remarks; commit messages; or what LaTeX, AI agents and other programs print, except the numbers of their versions.
+
+The message of a crash can quote your document, so it goes only if you tick "Add the message of the last crash, which can quote your document". After a crash, where it happened goes along even without the details.
+
+An address holds only so much. For a longer report the window says so, and only the beginning is filled in: "Copy" puts all of it on the clipboard, to paste over the text of the issue.
+
+`ream --report` prints the details in a terminal, to paste into an issue yourself, also when Ream does not start. On macOS that is `/Applications/Ream.app/Contents/MacOS/ream --report`, on Windows, in the Command Prompt, `"%LOCALAPPDATA%\Programs\Ream\ream.exe" --report | more`, and with the AppImage or tarball the path of its file with `--report` behind it. Without a window, it leaves out the theme, the screen, the project, sharing and Ream's messages; [what is in a report](security.md#what-is-in-a-report) says more. In the terminal, Ream may find other programs than when you start it from the desktop, as the two can have a different `PATH`. If you cannot run it, say at least which version you have: *Copy* in *About Ream* copies it with the name of your system.
