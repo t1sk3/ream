@@ -19,6 +19,7 @@ mod preview;
 mod print;
 mod problem;
 mod prompt;
+mod report;
 mod session;
 mod settings;
 mod shared_editor;
@@ -78,12 +79,17 @@ fn main() -> ExitCode {
             println!("ream {}", env!("CARGO_PKG_VERSION"));
             return ExitCode::SUCCESS;
         }
+        Some("--report") => {
+            print!("{}", report::without_window());
+            return ExitCode::SUCCESS;
+        }
         Some("--help" | "-h") => {
             println!(
                 "Ream {}, an editor for LaTeX and Typst\n\n\
                  Usage: ream [FILE OR FOLDER]\n\n\
                  Opens the file or folder, or the start page without one.\n\n\
-                 Options:\n  -h, --help     Show this\n  -V, --version  Show the version",
+                 Options:\n  -h, --help     Show this\n  -V, --version  Show the version\n      \
+                 --report   Show the details that help to solve a problem",
                 env!("CARGO_PKG_VERSION")
             );
             return ExitCode::SUCCESS;
