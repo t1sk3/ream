@@ -3101,6 +3101,26 @@ impl Workspace {
 
     /// The bar at the bottom: the mood, what is going on, and what Ream
     /// offers.
+    /// What the status bar says: the latest news of the window, or else of
+    /// the preview.
+    fn status_text(&self, preview: Option<&Entity<Preview>>, cx: &App) -> SharedString {
+        let preview = preview.map(|it| it.read(cx));
+        // "Saved" does not hide that the build of that save still runs.
+        let is_building = self.status == tr!("Saved")
+            && preview.is_some_and(|it| it.is_busy && !it.status.is_empty());
+        if let (true, Some(count)) = (self.status.is_empty(), self.restored) {
+            tr!(
+                "Ream closed unexpectedly. Restored unsaved changes: {count}",
+                count = count
+            )
+            .into()
+        } else if self.status.is_empty() || is_building {
+            preview.map_or_else(Default::default, |it| it.status.clone())
+        } else {
+            self.status.clone()
+        }
+    }
+
     fn render_status_bar(
         &self,
         preview: Option<&Entity<Preview>>,
@@ -3118,17 +3138,7 @@ impl Workspace {
                     cx.notify();
                 }))
         });
-        let status = if let (true, Some(count)) = (self.status.is_empty(), self.restored) {
-            tr!(
-                "Ream closed unexpectedly. Restored unsaved changes: {count}",
-                count = count
-            )
-            .into()
-        } else if self.status.is_empty() {
-            preview.map_or_else(Default::default, |it| it.read(cx).status.clone())
-        } else {
-            self.status.clone()
-        };
+        let status = self.status_text(preview, cx);
         let mood = self.mood(cx);
         let zoom = preview.map(|it| render_zoom(it, cx));
         let border = cx.theme().border;

@@ -359,6 +359,24 @@ fn the_preview_is_exported_as_pdf(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn saved_does_not_hide_a_running_build(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.typ", "Hello")], cx);
+    fixture.open("a.typ", cx);
+    fixture.finish_build(cx);
+    fixture.update(cx, |this, _, cx| {
+        let preview = this.active_preview(cx).unwrap();
+        this.status = "Saved".into();
+        preview.update(cx, |preview, _| {
+            preview.status = "Building…".into();
+            preview.is_busy = true;
+        });
+        assert_eq!(this.status_text(Some(&preview), cx).as_ref(), "Building…");
+        preview.update(cx, |preview, _| preview.is_busy = false);
+        assert_eq!(this.status_text(Some(&preview), cx).as_ref(), "Saved");
+    });
+}
+
+#[gpui_kit::test]
 fn jumping_to_a_place_opens_its_file(cx: &mut TestAppContext) {
     let fixture = Fixture::new(&[("a.txt", "a"), ("b.txt", "one\ntwo\nthree")], cx);
     fixture.open("a.txt", cx);
