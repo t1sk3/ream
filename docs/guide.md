@@ -91,7 +91,7 @@ Settings are under *File → Settings…*, or Ctrl+, (*Ream → Settings…* on 
 | Ctrl+Alt+M | Comment on the selected text |
 | Ctrl+N | New file |
 | Ctrl+Shift+S | Save as |
-| Ctrl+Shift+B | Build now |
+| Ctrl+Shift+B | Build now, also when nothing changed |
 | Ctrl+F, Ctrl+H | Find, replace |
 | Ctrl+W, Ctrl+Q | Close the tab, quit |
 | Ctrl+Shift+A | Show or hide the AI chat |

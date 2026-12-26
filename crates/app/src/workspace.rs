@@ -1746,9 +1746,11 @@ impl Workspace {
         let Some(document) = self.active_document().cloned() else {
             return;
         };
-        let is_live = self
-            .active_preview(cx)
-            .is_some_and(|it| it.read(cx).is_live());
+        let preview = self.active_preview(cx);
+        if let Some(preview) = &preview {
+            preview.read(cx).must_run();
+        }
+        let is_live = preview.is_some_and(|it| it.read(cx).is_live());
         if document.read(cx).is_dirty() && !is_live {
             self.save(document, window, cx).detach();
         } else {

@@ -501,6 +501,13 @@ impl Preview {
         self.pages.len()
     }
 
+    /// Makes the next build run LaTeX even if no file changed.
+    pub fn must_run(&self) {
+        if let Compiler::Latex(builder) = &self.compiler {
+            builder.must_run();
+        }
+    }
+
     /// Compiles in the background with the unsaved text of `open` files. A
     /// newer build replaces an older one, whose result is dropped.
     pub fn refresh(&mut self, open: Vec<(PathBuf, String)>, trust: Trust, cx: &mut Context<Self>) {
