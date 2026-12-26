@@ -483,6 +483,12 @@ impl Preview {
         });
     }
 
+    /// The page with the mark of the last jump, from 0.
+    #[cfg(test)]
+    pub fn marker_page(&self) -> Option<usize> {
+        self.marker.as_ref().map(|it| it.page)
+    }
+
     /// Resolves after the build that runs or is about to start. Fails if the
     /// preview is closed before.
     pub fn next_build(&mut self) -> oneshot::Receiver<()> {

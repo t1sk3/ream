@@ -2,7 +2,8 @@ use std::fs;
 
 use gpui_kit::component::WindowExt;
 use gpui_kit::{
-    AnyWindowHandle, TestAppContext, VisualTestContext, base::Root, size, test::TestWindowExt as _,
+    AnyWindowHandle, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, PlatformInput,
+    TestAppContext, VisualTestContext, base::Root, size, test::TestWindowExt as _,
 };
 
 use super::*;
@@ -1561,6 +1562,81 @@ fn included_files_open_on_a_click(cx: &mut TestAppContext) {
     let (path, status) = follow("\\include{gone}", cx);
     assert!(path.unwrap().ends_with("main.tex"));
     assert!(status.contains("gone.tex"), "{status}");
+}
+
+/// Presses the left button on a line of the open document, from 1.
+fn click_line(fixture: &Fixture, line: usize, with_ctrl: bool, cx: &mut TestAppContext) {
+    let editor = fixture.workspace.read_with(cx, |this, cx| {
+        this.active_document().unwrap().read(cx).editor.clone()
+    });
+    cx.update_window(fixture.window, |_, window, cx| {
+        window.render_frame(cx);
+        let modifiers = if with_ctrl {
+            Modifiers::secondary_key(cx)
+        } else {
+            Modifiers::none()
+        };
+        let position = editor.read(cx).position_of_line(line, cx);
+        for event in [
+            PlatformInput::MouseDown(MouseDownEvent {
+                button: MouseButton::Left,
+                position,
+                modifiers,
+                click_count: 1,
+                ..Default::default()
+            }),
+            PlatformInput::MouseUp(MouseUpEvent {
+                button: MouseButton::Left,
+                position,
+                modifiers,
+                click_count: 1,
+            }),
+        ] {
+            window.dispatch_event(event, cx);
+        }
+    })
+    .unwrap();
+    cx.run_until_parked();
+}
+
+#[gpui_kit::test]
+fn a_click_with_ctrl_shows_the_place_in_the_preview(cx: &mut TestAppContext) {
+    let main = "= First\n#pagebreak()\n#include \"part.typ\"\n= Last";
+    let files = [
+        ("main.typ", main),
+        ("part.typ", "Inner\n#pagebreak()\nDeep"),
+    ];
+    let fixture = Fixture::new(&files, cx);
+    fixture.open("main.typ", cx);
+    fixture.finish_build(cx);
+    let marked = |cx: &mut TestAppContext| {
+        fixture.update(cx, |this, _, cx| {
+            let preview = this.active_preview(cx).unwrap();
+            preview.read(cx).marker_page()
+        })
+    };
+    let title = |cx: &mut TestAppContext| {
+        fixture.update(cx, |this, _, cx| {
+            this.active_document().unwrap().read(cx).title().to_string()
+        })
+    };
+    click_line(&fixture, 4, false, cx);
+    assert_eq!(marked(cx), None);
+    click_line(&fixture, 4, true, cx);
+    assert_eq!(marked(cx), Some(2));
+    // The caret goes along.
+    let caret = fixture.update(cx, |this, _, cx| {
+        let document = this.active_document().unwrap().read(cx);
+        document.editor.read(cx).caret(cx).1
+    });
+    assert_eq!(caret, 4);
+    // A line that includes a file still opens it, and from there the same
+    // preview shows the place.
+    click_line(&fixture, 3, true, cx);
+    assert_eq!(title(cx), "part.typ");
+    fixture.finish_build(cx);
+    click_line(&fixture, 1, true, cx);
+    assert_eq!(marked(cx), Some(1));
 }
 
 #[gpui_kit::test]
