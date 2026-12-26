@@ -272,7 +272,7 @@ msgstr ""
 msgid "Cancel"
 msgstr ""
 
-#: crates/app/src/component_texts.rs crates/app/src/menus.rs
+#: crates/app/src/component_texts.rs crates/app/src/menus.rs crates/app/src/workspace/about.rs
 msgid "Copy"
 msgstr ""
 
@@ -360,7 +360,7 @@ msgstr ""
 msgid "Restore"
 msgstr ""
 
-#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace/history.rs
+#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace/about.rs crates/app/src/workspace/history.rs
 msgid "Close"
 msgstr ""
 
@@ -406,6 +406,10 @@ msgstr ""
 
 #: crates/app/src/main.rs
 msgid "no data folder"
+msgstr ""
+
+#: crates/app/src/menus.rs crates/app/src/workspace/about.rs
+msgid "About Ream"
 msgstr ""
 
 #: crates/app/src/menus.rs
@@ -482,6 +486,14 @@ msgstr ""
 
 #: crates/app/src/menus.rs
 msgid "Quit"
+msgstr ""
+
+#: crates/app/src/menus.rs
+msgid "User Guide"
+msgstr ""
+
+#: crates/app/src/menus.rs
+msgid "Report a Problem…"
 msgstr ""
 
 #: crates/app/src/menus.rs
@@ -762,14 +774,6 @@ msgstr ""
 
 #: crates/app/src/menus.rs
 msgid "Help"
-msgstr ""
-
-#: crates/app/src/menus.rs
-msgid "User Guide"
-msgstr ""
-
-#: crates/app/src/menus.rs
-msgid "Report a Problem…"
 msgstr ""
 
 #: crates/app/src/menus.rs
@@ -3726,7 +3730,7 @@ msgid "Keeps the three above as they are for the open project in later sessions.
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
-msgid "Updates"
+msgid "Asks GitHub at each start whether a newer Ream is out, and says so in the status bar. GitHub sees a question from your computer, as with any web page, and nothing about your projects. Ream from your system's packages is updated with them instead. Ream's own Node, if it has one, asks nodejs.org for security releases the same way."
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
@@ -3734,7 +3738,12 @@ msgid "Look for new versions"
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
-msgid "Asks GitHub at each start whether a newer Ream is out, and says so in the status bar. GitHub sees a question from your computer, as with any web page, and nothing about your projects. Ream from your system's packages is updated with them instead. Ream's own Node, if it has one, asks nodejs.org for security releases the same way."
+#, ream-format
+msgid "This is Ream {version}."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Updates"
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
