@@ -758,15 +758,7 @@ impl Workspace {
                     .xsmall()
                     .label(tr!("Restart Now"))
                     .tooltip(tr!("The new version starts when Ream quits"))
-                    .on_click(|_, _, cx| {
-                        for window in cx.windows() {
-                            window
-                                .update(cx, |_, window, cx| {
-                                    window.dispatch_action(Box::new(Quit), cx)
-                                })
-                                .ok();
-                        }
-                    })
+                    .on_click(|_, _, cx| quit_all(cx))
                     .into_any_element(),
             ),
             Some(Updating::Failed(error)) => Some(
@@ -2731,6 +2723,20 @@ fn after_menu<A: Clone + 'static>(
                 .ok();
         });
     }
+}
+
+/// Asks every window to quit. Only after the current event: the window that it
+/// is for cannot be reached before.
+fn quit_all(cx: &mut App) {
+    cx.defer(|cx| {
+        for window in cx.windows() {
+            window
+                .update(cx, |_, window, cx| {
+                    window.dispatch_action(Box::new(Quit), cx)
+                })
+                .ok();
+        }
+    });
 }
 
 fn toggle_dim_pages(window: &mut Window, cx: &mut App) {
