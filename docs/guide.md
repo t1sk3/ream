@@ -302,4 +302,4 @@ CSV and TSV files open as a table; "Edit as text" opens them in the editor. Inse
 
 Projects keep what belongs to them in their own folder `.ream`, such as comments and the versions of the history.
 
-**Still stuck?** *Help → Report a Problem…* opens a new issue on GitHub.
+**Still stuck?** *Help → Report a Problem…* opens a new issue on GitHub. Details of your computer often save questions back and forth: run `ream --report` in a terminal and paste what it prints. It also works when Ream does not start. On macOS that is `/Applications/Ream.app/Contents/MacOS/ream --report`, on Windows, in the Command Prompt, `"%LOCALAPPDATA%\Programs\Ream\ream.exe" --report | more`, and with the AppImage or tarball the path of its file with `--report` behind it. It says which programs Ream finds, such as LaTeX, and nothing personal; [what is in a report](security.md#what-is-in-a-report) lists all of it. Ream sends it nowhere itself. In the terminal, Ream may find other programs than when you start it from the desktop, as the two can have a different `PATH`.

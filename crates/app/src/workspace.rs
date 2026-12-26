@@ -52,6 +52,7 @@ use crate::{
     menus::{MenuState, set_menus},
     player::Mode,
     preview::{OpenSource, Preview, can_compile},
+    report,
     settings::{
         Appearance, NewDocuments, Settings, apply_appearance, set_appearance, toggle_appearance,
     },
@@ -1206,9 +1207,11 @@ impl Workspace {
             return;
         };
         self.scanning = cx.spawn(async move |this, cx| {
+            let root = folder.clone();
             let work = async move { (scan(&folder), structure::main_files(&folder)) };
             let (entries, main_files) = cx.background_spawn(work).await;
             this.update(cx, |this, cx| {
+                report::note_files(&root, &entries, cx);
                 if this.main_files.update(main_files) {
                     cx.notify();
                 }
@@ -2805,6 +2808,8 @@ impl Render for Workspace {
             self.title = title;
         }
         self.update_menus(window, cx);
+        let sharing = self.sharing.for_report(cx);
+        report::note_window(self.folder.as_deref(), sharing, window, cx);
         if self.main_files.take_changed() && !self.tabs.documents.is_empty() {
             // Not while drawing.
             cx.defer_in(window, |this, window, cx| this.use_main_files(window, cx));
@@ -3129,6 +3134,7 @@ impl Workspace {
         } else {
             self.status.clone()
         };
+        report::note_message(&status, cx);
         let mood = self.mood(cx);
         let zoom = preview.map(|it| render_zoom(it, cx));
         let border = cx.theme().border;

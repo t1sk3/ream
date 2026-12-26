@@ -66,7 +66,7 @@ enum Item {
 }
 
 /// Agents that come first in the list, because many people look for them.
-const POPULAR: &[&str] = &[
+pub const POPULAR: &[&str] = &[
     "claude-acp",
     "devin",
     "codex-acp",

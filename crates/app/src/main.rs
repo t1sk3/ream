@@ -96,7 +96,7 @@ fn main() -> ExitCode {
         }
         _ => {}
     }
-    let crashes = dirs::data_local_dir().map(|it| it.join("ream").join("crashes"));
+    let crashes = crash::folder();
     let crashed = crashes.as_deref().and_then(crash::left_behind);
     if let Some(folder) = crashes {
         crash::watch(folder);
@@ -245,6 +245,7 @@ fn init(settings: Settings, cx: &mut App) {
     gpui_kit::init(cx);
     languages::register();
     settings::init(settings, cx);
+    report::init(cx);
     cx.set_global(Backups::default());
     Spelling::init(None, cx);
     Tools::init(None, cx);

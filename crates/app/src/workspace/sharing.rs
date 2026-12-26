@@ -22,6 +22,7 @@ use super::{
     session_chat::{SessionChat, Talk},
 };
 use crate::{
+    report,
     session::{Door, Session, SessionEvent, Stage, color_of, default_folder},
     settings::Settings,
     shared_editor::SharedEditor,
@@ -40,6 +41,31 @@ pub(super) struct Sharing {
     pub(super) sealed: Option<super::mailbox::Sealed>,
     /// Goes back to a server later.
     pub(super) returning: Option<super::server::Return>,
+}
+
+impl Sharing {
+    /// The way of sharing, without who or where.
+    pub(super) fn for_report(&self, cx: &App) -> Option<report::Sharing> {
+        if let Some(open) = &self.session {
+            let session = open.session.read(cx);
+            return Some(if session.is_on_server() {
+                report::Sharing::OnServer
+            } else if session.is_host() {
+                report::Sharing::Host
+            } else {
+                report::Sharing::Guest
+            });
+        }
+        if let Some(sealed) = &self.sealed {
+            return Some(if sealed.is_on_server() {
+                report::Sharing::SealedServer
+            } else {
+                report::Sharing::SealedFolder
+            });
+        }
+        let is_away = self.returning.is_some();
+        is_away.then_some(report::Sharing::ServerAway)
+    }
 }
 
 pub(super) struct OpenSession {
