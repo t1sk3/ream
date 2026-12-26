@@ -1369,6 +1369,13 @@ impl Session {
         this
     }
 
+    /// Everyone in it has this name.
+    pub fn name_all(&mut self, name: &str) {
+        for person in &mut self.people {
+            person.name = name.into();
+        }
+    }
+
     /// A guest without a network.
     pub fn offline_guest(folder: &Path) -> Self {
         let mut this = Self::new(Line::Closed(Vec::new()), folder.to_path_buf());

@@ -4913,6 +4913,65 @@ fn restarting_after_an_update_closes_ream(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_report_has_none_of_the_users_names(cx: &mut TestAppContext) {
+    // Recognizable wherever it turns up.
+    let name = "zebrafinch";
+    let main = format!("{name}/{name}.tex");
+    let source = format!("\\title{{{name}}} {name}");
+    let odd = format!("notes.{name}");
+    let files = [
+        (main.as_str(), source.as_str()),
+        ("zebrafinch.bib", "@book{zebrafinch, title = {zebrafinch}}"),
+        (odd.as_str(), name),
+    ];
+    let fixture = Fixture::with_settings(Settings::full_of(name), &files, cx);
+    fixture.open(&main, cx);
+    fixture.update(cx, |this, window, cx| {
+        let root = this.folder.clone().unwrap();
+        let session = cx.new(|_| {
+            let mut session = Session::offline(&root, &[]);
+            session.name_all(name);
+            session
+        });
+        this.use_session(session, window, cx);
+    });
+    let known: SharedString = tr!("Added to {file}", file = name).into();
+    for status in [known, format!("{name} went wrong").into()] {
+        fixture.update(cx, |this, _, cx| {
+            this.status = status;
+            cx.notify();
+        });
+        cx.update_window(fixture.window, |_, window, cx| window.render_frame(cx))
+            .unwrap();
+    }
+
+    // Also while the workspace itself is in use.
+    let report = fixture.update(cx, |_, _, cx| report::details(cx));
+    assert!(!report.to_lowercase().contains(name), "{report}");
+    let folder = fixture.folder.path().file_name().unwrap();
+    assert!(!report.contains(folder.to_str().unwrap()), "{report}");
+    if let Some(home) = dirs::home_dir().filter(|it| it.components().count() > 2) {
+        assert!(!report.contains(home.to_str().unwrap()), "{report}");
+    }
+    for expected in [
+        concat!("Ream ", env!("CARGO_PKG_VERSION"), " ("),
+        "Theme: another one, light chosen",
+        "saving by itself on",
+        "Allowed in own projects: shell escape, latexmkrc\n",
+        "Agents that the user added: 1",
+        "Project: LaTeX, files: 3 (1 .bib, 1 .tex, 1 other)",
+        "Sharing: host of a live session",
+        "- Added to {file}\n- (another message)",
+        "Screen: ",
+        "Programs:\n",
+        "PATH: ",
+        "Folder for LaTeX: chosen, latexmk is not in it\n",
+    ] {
+        assert!(report.contains(expected), "{expected} is not in\n{report}");
+    }
+}
+
+#[gpui_kit::test]
 fn ream_says_which_version_it_is(cx: &mut TestAppContext) {
     let fixture = Fixture::new(&[("main.typ", "Hello")], cx);
     cx.dispatch_action(fixture.window, ShowAbout);

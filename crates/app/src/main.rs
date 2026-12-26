@@ -19,6 +19,7 @@ mod preview;
 mod print;
 mod problem;
 mod prompt;
+mod report;
 mod session;
 mod settings;
 mod shared_editor;
@@ -73,9 +74,15 @@ fn main() -> ExitCode {
             }
         };
     }
+    // Before anything starts a thread, and before a report says what is found.
+    ream_toolchain::path::complete();
     match env::args_os().nth(1).as_ref().and_then(|it| it.to_str()) {
         Some("--version" | "-V") => {
             println!("ream {}", env!("CARGO_PKG_VERSION"));
+            return ExitCode::SUCCESS;
+        }
+        Some("--report") => {
+            print!("{}", report::without_window());
             return ExitCode::SUCCESS;
         }
         Some("--help" | "-h") => {
@@ -83,16 +90,15 @@ fn main() -> ExitCode {
                 "Ream {}, an editor for LaTeX and Typst\n\n\
                  Usage: ream [FILE OR FOLDER]\n\n\
                  Opens the file or folder, or the start page without one.\n\n\
-                 Options:\n  -h, --help     Show this\n  -V, --version  Show the version",
+                 Options:\n  -h, --help     Show this\n  -V, --version  Show the version\n      \
+                 --report   Show the details that help to solve a problem",
                 env!("CARGO_PKG_VERSION")
             );
             return ExitCode::SUCCESS;
         }
         _ => {}
     }
-    // Before anything starts a thread.
-    ream_toolchain::path::complete();
-    let crashes = dirs::data_local_dir().map(|it| it.join("ream").join("crashes"));
+    let crashes = crash::folder();
     let crashed = crashes.as_deref().and_then(crash::left_behind);
     if let Some(folder) = crashes {
         crash::watch(folder);
@@ -241,6 +247,7 @@ fn init(settings: Settings, cx: &mut App) {
     gpui_kit::init(cx);
     languages::register();
     settings::init(settings, cx);
+    report::init(cx);
     cx.set_global(Backups::default());
     Spelling::init(None, cx);
     Tools::init(None, cx);

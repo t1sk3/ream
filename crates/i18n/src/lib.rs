@@ -5,6 +5,7 @@
 //! which are built into the program. `docs/translating.md` explains how to
 //! write one.
 
+mod kinds;
 mod plural;
 mod po;
 
@@ -14,6 +15,7 @@ use std::{
     sync::{Mutex, RwLock},
 };
 
+pub use kinds::kind_of;
 pub use po::Catalog;
 
 // `LANGUAGES`: the code of each language and its `.po` file.

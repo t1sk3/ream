@@ -63,6 +63,27 @@ The server, or a folder that a sync service such as Nextcloud, Syncthing or Drop
 
 Ream updates itself only with files that are signed with its own key: a [minisign](https://jedisct1.github.io/minisign/) key of Ed25519, whose public half is part of Ream (`PUBLIC_KEY` in `crates/toolchain/src/self_update.rs`) and whose secret half is a secret of the repository, used only by the job that drafts a release. Each file of a release has a `.minisig` beside it, whose trusted comment names the file, version included, so that an older or another file cannot pass for the one asked for. Ream downloads only from the releases of `t1sk3/ream` on GitHub, checks the size and the signature before anything is written in place, and leaves everything as it was when either does not match. This takes the place of the paid certificates of macOS and Windows, which Ream does not have: those systems still warn about an unknown publisher the first time, and the signature only protects updates. Whoever gets the secret key, or the GitHub account that runs the releases, can sign a version that every Ream installs when asked; Ream never updates without being asked.
 
+## What is in a report
+
+`ream --report` prints the details that help to solve a problem, to add to an issue on GitHub, which everyone can read. Ream sends them nowhere: you see the text and decide what to do with it. It is a list of what may go in, not of what is left out, so something new in Ream, such as a setting, is not in a report until someone adds it.
+
+**In it:**
+
+- the version of Ream and how it was installed; the system, its version, on Linux also the kernel and whether the desktop uses Wayland or X11; the kind of processor;
+- the language of Ream;
+- whether `latexmk`, `pdflatex`, `xelatex`, `lualatex`, `biber`, `git`, `tectonic`, `tinymist`, `texlab`, `node` and `uv` are found, their versions, and where;
+- the folders of the `PATH`, on macOS with those that Ream adds, and which of them are missing;
+- whether you filled in *Folder with the LaTeX programs*, and whether `latexmk` is in it, but not what you filled in;
+- which of the AI agents that Ream knows are installed, with the version of those that Ream downloaded, and how many you added yourself;
+- how far the sandbox keeps LaTeX builds in, what LaTeX may do in your own and in shared projects, and whether saving by itself, the keys of Vim, spelling, grammar, LanguageTool and looking for updates are on;
+- of the last crash: the version of Ream, how long ago it was, the place in Ream's code and the list of functions that led there.
+
+**Never in it:** text of documents; names of files, folders, projects and people; your user name and home folder; invites, keys, and addresses of relays and servers; remarks; commit messages; what LaTeX, agents and other programs print, except the numbers of their versions.
+
+Folders, Linux distributions, themes and agents go in by name only if Ream has that name in a list of its own, such as `/usr/bin` or `~/.cargo/bin`. Of all others, a report says only that they are there: "2 more in the home folder". The message of a crash can quote a document, so the details leave it out. The issue that Ream offers to open after a crash is older than this list and does hold that message; you see it in the browser before you send it.
+
+To ask programs for their versions, Ream starts them in an empty folder, where no project can take part.
+
 ## For anyone who wants to look closer
 
 None of this has had an independent review yet, and the sealed-project protocol is the part that most needs one.
@@ -72,3 +93,4 @@ None of this has had an independent review yet, and the sealed-project protocol 
 - Merging: `random_changes_end_the_same` in `vault/tests.rs` and the tests in `project.rs` run random series of changes between several copies.
 - The server, `crates/node`: which requests need which secret, and what an attacker with only the server's address can do.
 - Updates: `self_update.rs` in `crates/toolchain`, how a file is checked and put in place.
+- Reports: `report.rs` and `report/` in `crates/app/src`, and whether something that is not in the list above can get in.

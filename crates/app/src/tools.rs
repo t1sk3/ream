@@ -74,7 +74,7 @@ enum Item {
 }
 
 /// Agents that come first in the list, because many people look for them.
-const POPULAR: &[&str] = &[
+pub const POPULAR: &[&str] = &[
     "claude-acp",
     "devin",
     "codex-acp",
@@ -541,7 +541,7 @@ impl Tools {
 
 /// The folder that the user typed, if it is a whole path. `~` is the home
 /// folder, as in a terminal. A relative one could lead into the project.
-fn latex_folder(typed: &str) -> Option<PathBuf> {
+pub fn latex_folder(typed: &str) -> Option<PathBuf> {
     let typed = Path::new(typed.trim());
     let folder = match typed.strip_prefix("~") {
         Ok(rest) => dirs::home_dir()?.join(rest),

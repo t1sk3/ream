@@ -181,6 +181,16 @@ impl Settings {
         settings
     }
 
+    /// What the file says, without touching it if it is damaged. The usual
+    /// settings if there is none.
+    pub fn peek(path: &Path) -> io::Result<Self> {
+        match fs::read(path) {
+            Ok(text) => Ok(serde_json::from_slice(&text)?),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(error) => Err(error),
+        }
+    }
+
     fn read(path: &Path) -> Self {
         let text = match fs::read(path) {
             Ok(text) => text,
@@ -392,6 +402,82 @@ pub fn toggle_appearance(window: &mut Window, cx: &mut App) {
         Appearance::Dark
     };
     set_appearance(next, window, cx);
+}
+
+#[cfg(test)]
+impl Settings {
+    /// Has `name` in every text, for a test that none of them gets out.
+    /// Names each field, so that a new one has to be added here too.
+    pub fn full_of(name: &str) -> Self {
+        let text = || name.to_string();
+        let place = || PathBuf::from(format!("/home/{name}/{name}"));
+        let friend = serde_json::json!({
+            "key": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+            "name": name,
+            "relay": format!("https://{name}.example"),
+        });
+        let sealed = serde_json::json!({
+            "folder": place(),
+            "mailbox": place(),
+            "server": name,
+            "state": place(),
+        });
+        let agent = serde_json::json!({
+            "name": name,
+            "program": place(),
+            "arguments": [name],
+            "environment": { name: name },
+        });
+        Self {
+            language: String::new(),
+            appearance: Appearance::Light,
+            light_theme: text(),
+            dark_theme: text(),
+            text_size: Some(14.),
+            interface_size: Some(17.),
+            font: text(),
+            shortcuts: BTreeMap::from([(text(), text())]),
+            no_updates: true,
+            skipped_version: text(),
+            dim_pages: true,
+            vim: false,
+            autosave: true,
+            new_documents: NewDocuments::Latex,
+            own_shell_escape: true,
+            own_latexmkrc: true,
+            no_own_lualatex: true,
+            shared_shell_escape: false,
+            shared_latexmkrc: false,
+            shared_lualatex: true,
+            trusted_shared: BTreeSet::from([place()]),
+            kept_trust: BTreeMap::from([(place(), [true; 3])]),
+            latex_folder: format!("/home/{name}/{name}"),
+            from_others: BTreeSet::from([place()]),
+            hide_outline: false,
+            no_spelling: false,
+            no_grammar: true,
+            spelling: text(),
+            words: BTreeSet::from([text()]),
+            // Not asked in a test: there is no such address.
+            languagetool: format!("http://{name}.invalid"),
+            accepted: BTreeSet::from([text()]),
+            no_server_offer: true,
+            recent_folders: vec![place()],
+            main_files: BTreeMap::from([(place(), place())]),
+            accept_edits: BTreeSet::from([place()]),
+            name: text(),
+            relay: format!("https://{name}.example"),
+            friends: vec![serde_json::from_value(friend).unwrap()],
+            server: text(),
+            server_projects: vec![ServerProject {
+                invite: text(),
+                folder: place(),
+            }],
+            sealed: vec![serde_json::from_value(sealed).unwrap()],
+            agents: vec![serde_json::from_value(agent).unwrap()],
+            path: None,
+        }
+    }
 }
 
 #[cfg(test)]

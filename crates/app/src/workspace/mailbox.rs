@@ -78,6 +78,10 @@ pub struct SealedProject {
 type SharedStore = Arc<dyn Store + Send + Sync>;
 
 impl SealedProject {
+    pub(super) fn is_on_server(&self) -> bool {
+        self.server.is_some()
+    }
+
     fn store(&self, access: Secret) -> Result<SharedStore> {
         if let Some(server) = &self.server {
             return Ok(Arc::new(NodeStore::new(
@@ -124,6 +128,12 @@ pub(super) struct Sealed {
     /// The open files that show the carets of others.
     with_carets: Vec<PathBuf>,
     _timer: Task<()>,
+}
+
+impl Sealed {
+    pub(super) fn is_on_server(&self) -> bool {
+        self.project.is_on_server()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

@@ -95,6 +95,11 @@ impl Catalog {
         forms.get(self.rule.form(n)).map(String::as_str)
     }
 
+    /// All forms of what has `english` as its English singular.
+    pub(crate) fn forms(&self, english: &str) -> Option<&Vec<String>> {
+        self.texts.get(english)
+    }
+
     pub fn len(&self) -> usize {
         self.texts.len()
     }
@@ -102,6 +107,36 @@ impl Catalog {
     pub fn is_empty(&self) -> bool {
         self.texts.is_empty()
     }
+}
+
+/// The English texts of a template: the singular of each, and its plural if
+/// it has one.
+pub(crate) fn english(template: &str) -> Vec<Vec<String>> {
+    let mut texts: Vec<Vec<String>> = Vec::new();
+    let mut is_english = false;
+    for line in template.lines().map(str::trim) {
+        let text = if let Some(rest) = line.strip_prefix("msgid ") {
+            texts.push(vec![String::new()]);
+            rest
+        } else if let Some(rest) = line.strip_prefix("msgid_plural ") {
+            if let Some(forms) = texts.last_mut() {
+                forms.push(String::new());
+            }
+            rest
+        } else if is_english && line.starts_with('"') {
+            line
+        } else {
+            is_english = false;
+            continue;
+        };
+        is_english = true;
+        if let Some(form) = texts.last_mut().and_then(|it| it.last_mut()) {
+            form.push_str(&unquote(text));
+        }
+    }
+    // The first entry is about the file itself.
+    texts.retain(|it| !it[0].is_empty());
+    texts
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
