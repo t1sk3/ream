@@ -7,7 +7,7 @@ use std::{
     time::Duration,
 };
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Result, anyhow};
 use gpui_kit::{
     App, AppContext as _, Context, Entity, EventEmitter, Global, InteractiveElement as _,
     IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _,
@@ -23,9 +23,13 @@ use gpui_kit::{
 use ream_agents::Command;
 use ream_toolchain::{
     InstalledAgent, Offer, PROJECT_FILE, Progress, Release, Scheme, TexLive, Tool, Toolbox,
-    Version, Versions, offers, on_path, with_path,
+    Version, Versions, offers, on_path,
+    path::{program_in, searched_folders},
+    with_path,
 };
 use ream_typeset::latex::Engine;
+
+use crate::settings::Settings;
 
 /// A program was installed or removed.
 pub struct ToolsChanged;
@@ -37,6 +41,10 @@ pub struct Tools {
     /// `None` if there is no place for downloads.
     toolbox: Option<Toolbox>,
     has_latexmk: bool,
+    /// The folder that the settings name for the LaTeX programs, whatever is
+    /// in it, and whether `latexmk` is.
+    latex_folder: Option<PathBuf>,
+    has_chosen_latex: bool,
     /// The one that Ream installed.
     texlive: Option<TexLive>,
     found: HashMap<Tool, PathBuf>,
@@ -84,10 +92,13 @@ impl Global for SharedTools {}
 
 impl Tools {
     pub fn init(folder: Option<PathBuf>, cx: &mut App) {
+        let latex_folder = latex_folder(&cx.global::<Settings>().latex_folder);
         let tools = cx.new(|_| {
             let mut this = Self {
                 toolbox: folder.map(Toolbox::new),
                 has_latexmk: false,
+                latex_folder,
+                has_chosen_latex: false,
                 texlive: None,
                 found: HashMap::new(),
                 versions: HashMap::new(),
@@ -111,6 +122,7 @@ impl Tools {
 
     fn look(&mut self) {
         self.has_latexmk = on_path("latexmk").is_some();
+        self.look_for_chosen_latex();
         self.texlive = self.toolbox.as_ref().and_then(Toolbox::texlive);
         self.agents = self
             .toolbox
@@ -143,11 +155,39 @@ impl Tools {
         self.found.get(&tool).map(PathBuf::as_path)
     }
 
+    /// Uses the LaTeX programs in the folder that the user typed, before any
+    /// others. Empty for none.
+    pub fn use_latex_folder(&mut self, typed: &str, cx: &mut Context<Self>) {
+        let old = self.chosen_latex().map(Path::to_path_buf);
+        self.latex_folder = latex_folder(typed);
+        self.look_for_chosen_latex();
+        // Not for each letter of a folder that is still being typed.
+        if self.chosen_latex() != old.as_deref() {
+            cx.emit(ToolsChanged);
+        }
+        cx.notify();
+    }
+
+    fn look_for_chosen_latex(&mut self) {
+        let folder = self.latex_folder.as_deref();
+        self.has_chosen_latex = folder.is_some_and(|it| program_in(it, "latexmk").is_some());
+    }
+
+    /// The folder from the settings, if LaTeX is there.
+    pub fn chosen_latex(&self) -> Option<&Path> {
+        self.latex_folder
+            .as_deref()
+            .filter(|_| self.has_chosen_latex)
+    }
+
     /// An installed LaTeX comes first, because it has all its packages at hand.
     /// But if a project asks for a version of Tectonic, it means Tectonic.
     pub fn latex_engine(&self, versions: &Versions) -> Result<Engine> {
         if let Some(version) = versions.get(Tool::Tectonic) {
             return Ok(self.tectonic(self.version(Tool::Tectonic, version)?));
+        }
+        if let Some(programs) = self.chosen_latex() {
+            return Ok(Engine::Latexmk(Some(programs.to_path_buf())));
         }
         if let Some(texlive) = &self.texlive {
             // Someone chose to install it, even if the system has another.
@@ -157,7 +197,10 @@ impl Tools {
             return Ok(Engine::Latexmk(None));
         }
         let tectonic = self.path(Tool::Tectonic);
-        let tectonic = tectonic.context("LaTeX is not installed")?;
+        let tectonic = tectonic.ok_or_else(|| {
+            let chosen = self.latex_folder.iter().cloned();
+            anyhow!(no_latex(chosen.chain(searched_folders())))
+        })?;
         Ok(self.tectonic(tectonic.to_path_buf()))
     }
 
@@ -314,12 +357,18 @@ impl Tools {
 
     /// Whether Ream can install packages for the LaTeX it uses.
     pub fn has_packages(&self) -> bool {
-        self.texlive.is_some()
+        self.texlive.is_some() && self.chosen_latex().is_none()
+    }
+
+    /// Whether a complete LaTeX is used, so that Tectonic is not needed.
+    fn has_latex(&self) -> bool {
+        self.has_latexmk || self.texlive.is_some() || self.chosen_latex().is_some()
     }
 
     /// The `PATH` for programs that work with LaTeX, if it has to change.
-    pub fn path_with_texlive(&self) -> Option<OsString> {
-        Some(with_path(&self.texlive.as_ref()?.programs))
+    pub fn path_with_latex(&self) -> Option<OsString> {
+        let own = self.texlive.as_ref().map(|it| it.programs.as_path());
+        Some(with_path(self.chosen_latex().or(own)?))
     }
 
     /// Its package manager does one thing at a time.
@@ -490,6 +539,27 @@ impl Tools {
     }
 }
 
+/// The folder that the user typed, if it is a whole path. `~` is the home
+/// folder, as in a terminal. A relative one could lead into the project.
+fn latex_folder(typed: &str) -> Option<PathBuf> {
+    let typed = Path::new(typed.trim());
+    let folder = match typed.strip_prefix("~") {
+        Ok(rest) => dirs::home_dir()?.join(rest),
+        Err(_) => typed.to_path_buf(),
+    };
+    folder.is_absolute().then_some(folder)
+}
+
+/// Says that there is no LaTeX, and where Ream looked for it.
+fn no_latex(folders: impl Iterator<Item = PathBuf>) -> String {
+    let folders: Vec<_> = folders.map(|it| it.display().to_string()).collect();
+    tr!(
+        "LaTeX was not found. If you have it, name its folder in Settings → Running programs. \
+         Ream looked for latexmk in: {folders}",
+        folders = folders.join(", ")
+    )
+}
+
 fn megabytes(bytes: u64) -> u64 {
     bytes.div_ceil(1_000_000)
 }
@@ -604,7 +674,7 @@ impl ToolList {
             (tr!("Not available for this computer").into(), None)
         };
         let muted = cx.theme().muted_foreground;
-        let is_spare = tool == Tool::Tectonic && (tools.has_latexmk || tools.texlive.is_some());
+        let is_spare = tool == Tool::Tectonic && tools.has_latex();
         div()
             .flex()
             .items_center()
@@ -814,10 +884,13 @@ impl ToolList {
         let muted = cx.theme().muted_foreground;
         let is_busy = tools.is_changing_texlive();
         let installed = tools.texlive.as_ref().map(|it| it.scheme);
-        let hint = match (installed, tools.has_latexmk) {
-            (Some(_), _) => tr!("Builds your LaTeX documents. Missing packages can be added."),
-            (None, true) => tr!("Not needed: your installed LaTeX is used"),
-            (None, false) => tr!("The complete LaTeX. Stays inside Ream, without special rights"),
+        let is_other_used = tools.chosen_latex().is_some() || tools.has_latexmk;
+        let hint = match (installed, is_other_used) {
+            (Some(_), _) if tools.chosen_latex().is_none() => {
+                tr!("Builds your LaTeX documents. Missing packages can be added.")
+            }
+            (_, true) => tr!("Not needed: your installed LaTeX is used"),
+            (_, false) => tr!("The complete LaTeX. Stays inside Ream, without special rights"),
         };
         let rows = Scheme::ALL.map(|scheme| {
             let (download, disk) = scheme.megabytes();
@@ -1186,5 +1259,30 @@ mod tests {
                 hello.agent_capabilities
             );
         }
+    }
+
+    #[test]
+    fn the_folder_for_latex_is_a_whole_path() {
+        let whole = std::env::temp_dir();
+        let typed = format!(" {} ", whole.display());
+        assert_eq!(latex_folder(&typed), Some(whole));
+        assert_eq!(latex_folder(""), None);
+        assert_eq!(latex_folder("texlive/bin"), None);
+        let home = dirs::home_dir().unwrap();
+        assert_eq!(
+            latex_folder("~/texlive/bin"),
+            Some(home.join("texlive/bin"))
+        );
+    }
+
+    #[test]
+    fn without_latex_the_folders_are_listed() {
+        let folders = ["/usr/bin", "/Library/TeX/texbin"].map(PathBuf::from);
+        let message = no_latex(folders.into_iter());
+        assert!(message.starts_with("LaTeX was not found."), "{message}");
+        assert!(
+            message.ends_with(": /usr/bin, /Library/TeX/texbin"),
+            "{message}"
+        );
     }
 }

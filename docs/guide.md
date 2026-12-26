@@ -48,7 +48,7 @@ Ream starts with its logo, a button for a new document and the projects you open
 
 When another program changes a file of the project, such as another editor, a script that draws a figure, or Stata writing a table or a PDF graph, Ream builds again by itself, and open files show the change unless you have edited them here too.
 
-To build LaTeX, Ream uses the LaTeX installed on your computer, or else offers to download Tectonic, which fetches the packages a document needs while building. Under *Tools → Programs…* you can also download the language servers that give better completion.
+To build LaTeX, Ream uses the LaTeX installed on your computer, or else offers to download Tectonic, which fetches the packages a document needs while building. If Ream does not find your LaTeX, name its folder under *Settings → Running programs*; see [getting LaTeX to build](how-to/latex.md#latex-in-another-folder). Under *Tools → Programs…* you can also download the language servers that give better completion.
 
 Settings are under *File → Settings…*, or Ctrl+, (*Ream → Settings…* on macOS). *View → All Commands…* lists every command with its keys, and you can give commands keys of your own.
 
@@ -134,7 +134,7 @@ typst = "0.14.2"
 
 Ream offers to download what is missing. Another Typst than the built-in one updates the preview when you save instead of while you type, and cannot jump between text and page.
 
-The same place offers the complete [TeX Live](https://tug.org/texlive/) in three sizes, from 250 MB to 1.8 GB to download. It stays in Ream's own folder, needs no administrator rights, and can be extended or removed there. Once installed, Ream uses it instead of other LaTeX installations, and an error about a missing package gets a button that installs the package. On Linux it needs Perl.
+The same place offers the complete [TeX Live](https://tug.org/texlive/) in three sizes, from 250 MB to 1.8 GB to download. It stays in Ream's own folder, needs no administrator rights, and can be extended or removed there. Once installed, Ream uses it instead of other LaTeX installations, except one whose folder you name in the settings, and an error about a missing package gets a button that installs the package. On Linux it needs Perl.
 
 Typst packages are downloaded when a document imports them, into the same folder that the `typst` command uses.
 

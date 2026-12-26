@@ -90,6 +90,8 @@ fn main() -> ExitCode {
         }
         _ => {}
     }
+    // Before anything starts a thread.
+    ream_toolchain::path::complete();
     let crashes = dirs::data_local_dir().map(|it| it.join("ream").join("crashes"));
     let crashed = crashes.as_deref().and_then(crash::left_behind);
     if let Some(folder) = crashes {

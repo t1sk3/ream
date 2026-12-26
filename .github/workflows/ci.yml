@@ -56,7 +56,7 @@ jobs:
           else
             echo "packaging=$(has '(^|/)Cargo\.(toml|lock)$|^rust-toolchain\.toml$|^packaging/|^scripts/linux-build-tools\.sh$|^\.github/')" >> "$GITHUB_OUTPUT"
           fi
-          echo "latex=$(has '^crates/(typeset|creators|language)/|^\.github/')" >> "$GITHUB_OUTPUT"
+          echo "latex=$(has '^crates/(typeset|creators|language)/|^crates/toolchain/src/path\.rs$|^\.github/')" >> "$GITHUB_OUTPUT"
 
   test:
     strategy:
@@ -126,6 +126,23 @@ jobs:
       - run: cargo test --workspace --locked --test latex -- --ignored --skip uses_fonts_of_the_project
         env:
           openout_any: a
+
+  # A Mac with BasicTeX, the small MacTeX, and Ream opened from the Dock,
+  # which gets a PATH without LaTeX. TinyTeX above is on the PATH.
+  latex-from-dock:
+    needs: changes
+    if: needs.changes.outputs.latex == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: brew install --cask basictex
+      - run: sudo /Library/TeX/texbin/tlmgr update --self
+      - run: sudo /Library/TeX/texbin/tlmgr install latexmk
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+      - run: cargo test -p ream-typeset --locked --test dock -- --ignored
 
   # Programs to try out, attached to the run. They are not signed.
   build-linux:
@@ -336,7 +353,7 @@ jobs:
   # under another name, so the protection cannot wait for each of them.
   all-passed:
     if: always()
-    needs: [changes, test, latex, build-linux, package-deb, try-linux, build-macos, build-windows, container-node]
+    needs: [changes, test, latex, latex-from-dock, build-linux, package-deb, try-linux, build-macos, build-windows, container-node]
     runs-on: ubuntu-latest
     steps:
       - name: Every job passed or was not needed

@@ -1271,6 +1271,11 @@ msgstr ""
 
 #: crates/app/src/tools.rs
 #, ream-format
+msgid "LaTeX was not found. If you have it, name its folder in Settings → Running programs. Ream looked for latexmk in: {folders}"
+msgstr ""
+
+#: crates/app/src/tools.rs
+#, ream-format
 msgid "{done} of {total} packages"
 msgstr ""
 
@@ -3727,6 +3732,22 @@ msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
 msgid "Keeps the three above as they are for the open project in later sessions."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "The folder with latexmk and pdflatex, such as /usr/local/texlive/2026/bin/…. It is used before any other LaTeX. Leave it empty to let Ream look for one."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Ream uses the LaTeX in this folder."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "There is no latexmk in this folder, so Ream looks elsewhere. Give the whole path of the folder with the programs themselves."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Folder with the LaTeX programs"
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs

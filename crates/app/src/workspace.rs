@@ -3161,10 +3161,20 @@ impl Workspace {
                     .tooltip(move |window, cx| Tooltip::new(mood.describe()).build(window, cx)),
             )
             .child(
-                LiveRegion::new("status", status)
+                div()
+                    .id("status-text")
                     .flex_1()
                     .min_w_0()
-                    .truncate(),
+                    // There is often no room for all of it, such as the
+                    // folders where LaTeX was looked for.
+                    .when(!status.is_empty(), |it| {
+                        let status = status.clone();
+                        it.tooltip(move |window, cx| {
+                            let tooltip = Tooltip::new(status.clone());
+                            tooltip.max_w(px(560.)).build(window, cx)
+                        })
+                    })
+                    .child(LiveRegion::new("status", status).truncate()),
             )
             .children(self.render_edit_here(cx))
             .children(self.render_crash_offer(cx))
