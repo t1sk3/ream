@@ -4900,12 +4900,12 @@ msgid "Open a file to start writing."
 msgstr ""
 
 #: crates/app/src/workspace.rs
-msgid "Log"
+#, ream-format
+msgid "Ream closed unexpectedly. Restored unsaved changes: {count}"
 msgstr ""
 
 #: crates/app/src/workspace.rs
-#, ream-format
-msgid "Ream closed unexpectedly. Restored unsaved changes: {count}"
+msgid "Log"
 msgstr ""
 
 #: crates/app/src/workspace.rs
