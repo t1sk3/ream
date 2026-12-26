@@ -30,7 +30,7 @@ On Windows, run `Ream-…-windows-x86_64-setup.exe`, or on a computer with an AR
 
 ### Updates
 
-Ream asks GitHub at each start whether a newer version is out and says so in the status bar; "Updates" in the settings turns that off.
+Ream asks GitHub at each start whether a newer version is out and says so in the status bar; "Updates" in the settings turns that off. The version you have is at the top of that page, and under *Help → About Ream*, or *Ream → About Ream* on macOS.
 
 Installed from the AppImage, the tarball, the disk image on macOS or the installer on Windows, Ream can update itself: click "Update and Restart" beside the notice. It downloads the new version, checks that it was signed with Ream's key, and puts it in place; "Restart Now" then closes Ream, asking about unsaved changes, and starts the new version. On Windows the installer of the new version runs without questions after Ream has closed, and starts it. A file whose signature does not match is refused with "Not updated" and the reason, and nothing changes. The AppImage and the tarball must be in a folder you can write to, such as your home folder; a tarball in `/usr/local` is updated by hand. Versions before 0.10.0, and on Windows before 0.10.1, cannot update themselves: install a newer one by hand. In 0.10.0 and 0.10.1 "Restart Now" does nothing: close Ream yourself, and the new version starts.
 
@@ -48,7 +48,7 @@ Ream starts with its logo, a button for a new document and the projects you open
 
 When another program changes a file of the project, such as another editor, a script that draws a figure, or Stata writing a table or a PDF graph, Ream builds again by itself, and open files show the change unless you have edited them here too.
 
-To build LaTeX, Ream uses the LaTeX installed on your computer, or else offers to download Tectonic, which fetches the packages a document needs while building. Under *Tools → Programs…* you can also download the language servers that give better completion.
+To build LaTeX, Ream uses the LaTeX installed on your computer, or else offers to download Tectonic, which fetches the packages a document needs while building. If Ream does not find your LaTeX, name its folder under *Settings → Running programs*; see [getting LaTeX to build](how-to/latex.md#latex-in-another-folder). Under *Tools → Programs…* you can also download the language servers that give better completion.
 
 Settings are under *File → Settings…*, or Ctrl+, (*Ream → Settings…* on macOS). *View → All Commands…* lists every command with its keys, and you can give commands keys of your own.
 
@@ -134,7 +134,7 @@ typst = "0.14.2"
 
 Ream offers to download what is missing. Another Typst than the built-in one updates the preview when you save instead of while you type, and cannot jump between text and page.
 
-The same place offers the complete [TeX Live](https://tug.org/texlive/) in three sizes, from 250 MB to 1.8 GB to download. It stays in Ream's own folder, needs no administrator rights, and can be extended or removed there. Once installed, Ream uses it instead of other LaTeX installations, and an error about a missing package gets a button that installs the package. On Linux it needs Perl.
+The same place offers the complete [TeX Live](https://tug.org/texlive/) in three sizes, from 250 MB to 1.8 GB to download. It stays in Ream's own folder, needs no administrator rights, and can be extended or removed there. Once installed, Ream uses it instead of other LaTeX installations, except one whose folder you name in the settings, and an error about a missing package gets a button that installs the package. On Linux it needs Perl.
 
 Typst packages are downloaded when a document imports them, into the same folder that the `typst` command uses.
 
@@ -302,4 +302,4 @@ CSV and TSV files open as a table; "Edit as text" opens them in the editor. Inse
 
 Projects keep what belongs to them in their own folder `.ream`, such as comments and the versions of the history.
 
-**Still stuck?** *Help → Report a Problem…* opens a new issue on GitHub. Details of your computer often save questions back and forth: run `ream --report` in a terminal and paste what it prints. It also works when Ream does not start. On macOS that is `/Applications/Ream.app/Contents/MacOS/ream --report`, on Windows, in the Command Prompt, `"%LOCALAPPDATA%\Programs\Ream\ream.exe" --report | more`, and with the AppImage or tarball the path of its file with `--report` behind it. It says which programs Ream finds, such as LaTeX, and nothing personal; [what is in a report](security.md#what-is-in-a-report) lists all of it. Ream sends it nowhere itself. In the terminal, Ream may find other programs than when you start it from the desktop, as the two can have a different `PATH`.
+**Still stuck?** *Help → Report a Problem…* opens a new issue on GitHub. Details of your computer often save questions back and forth: run `ream --report` in a terminal and paste what it prints. It also works when Ream does not start. On macOS that is `/Applications/Ream.app/Contents/MacOS/ream --report`, on Windows, in the Command Prompt, `"%LOCALAPPDATA%\Programs\Ream\ream.exe" --report | more`, and with the AppImage or tarball the path of its file with `--report` behind it. It says which programs Ream finds, such as LaTeX, and nothing personal; [what is in a report](security.md#what-is-in-a-report) lists all of it. Ream sends it nowhere itself. In the terminal, Ream may find other programs than when you start it from the desktop, as the two can have a different `PATH`. If you cannot run it, say at least which version you have: *Copy* in *About Ream* copies it with the name of your system.

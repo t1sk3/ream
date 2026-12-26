@@ -6,6 +6,7 @@ use gpui_kit::{
     component::{
         ActiveTheme as _, Selectable as _, Sizable as _, ThemeMode, WindowExt as _,
         button::{Button, ButtonVariants as _},
+        label::Label,
         setting::{
             NumberFieldOptions, SettingField, SettingGroup, SettingItem, SettingPage,
             Settings as SettingsView,
@@ -28,6 +29,7 @@ use crate::{
     shortcuts,
     spelling::{self, Spelling},
     themes,
+    tools::Tools,
 };
 
 pub(super) struct Preferences {
@@ -162,6 +164,9 @@ impl Preferences {
             let keys = event.keystroke.clone();
             this.update(cx, |this, cx| this.press(&keys, cx)).ok();
         });
+        // Whether LaTeX is in the folder that is typed.
+        cx.observe(&Tools::shared(cx), |_, _, cx| cx.notify())
+            .detach();
         let mut fonts = cx.text_system().all_font_names();
         fonts.retain(|it| is_for_code(it));
         fonts.sort();
@@ -487,7 +492,7 @@ impl Preferences {
     /// and Tectonic let it write the user's files, so they are off unless the
     /// user allows them, apart for shared projects. LuaLaTeX and Tectonic are
     /// on for the user's own projects, as they were before.
-    fn programs_page(&self) -> SettingPage {
+    fn programs_page(&self, cx: &App) -> SettingPage {
         let rebuild = {
             let workspace = self.workspace.clone();
             move |cx: &mut App| {
@@ -571,7 +576,18 @@ impl Preferences {
             ),
         };
         SettingPage::new(tr!("Running programs"))
-            .group(SettingGroup::new().title(tr!("Sandbox")).description(sandbox))
+            .group(
+                // A group shows only with an item, so the text is one.
+                SettingGroup::new().title(tr!("Sandbox")).item(
+                    SettingItem::render(move |_, _, cx| {
+                        Label::new(sandbox)
+                            .text_sm()
+                            .text_color(cx.theme().muted_foreground)
+                    })
+                    .keywords([tr!("Sandbox"), sandbox]),
+                ),
+            )
+            .group(Self::latex_group(cx))
             .group(
                 SettingGroup::new()
                     .title(tr!("Your own projects"))
@@ -614,19 +630,51 @@ impl Preferences {
             )
     }
 
+    /// Where the LaTeX programs are, for those that Ream does not find.
+    fn latex_group(cx: &App) -> SettingGroup {
+        let typed = !cx.global::<Settings>().latex_folder.trim().is_empty();
+        let is_there = Tools::shared(cx).read(cx).chosen_latex().is_some();
+        let about = match (typed, is_there) {
+            (false, _) => tr!(
+                "The folder with latexmk and pdflatex, such as /usr/local/texlive/2026/bin/…. \
+                 It is used before any other LaTeX. Leave it empty to let Ream look for one."
+            ),
+            (true, true) => tr!("Ream uses the LaTeX in this folder."),
+            (true, false) => tr!(
+                "There is no latexmk in this folder, so Ream looks elsewhere. Give the whole \
+                 path of the folder with the programs themselves."
+            ),
+        };
+        let field = SettingField::<SharedString>::input(
+            |cx| cx.global::<Settings>().latex_folder.clone().into(),
+            |value, cx| {
+                Settings::update(cx, |it| it.latex_folder = value.to_string());
+                Tools::shared(cx).update(cx, |it, cx| it.use_latex_folder(&value, cx));
+            },
+        );
+        SettingGroup::new()
+            .title("LaTeX")
+            .item(SettingItem::new(tr!("Folder with the LaTeX programs"), field).description(about))
+    }
+
     fn updates_page() -> SettingPage {
-        SettingPage::new(tr!("Updates")).group(
-            SettingGroup::new().items([SettingItem::new(
-                tr!("Look for new versions"),
-                switch(|it| &mut it.no_updates, true, |_| {}),
-            )
-            .description(tr!(
-                "Asks GitHub at each start whether a newer Ream is out, and says so in the status \
+        let about = tr!(
+            "Asks GitHub at each start whether a newer Ream is out, and says so in the status \
              bar. GitHub sees a question from your computer, as with any web page, and \
              nothing about your projects. Ream from your system's packages is updated with \
              them instead. Ream's own Node, if it has one, asks nodejs.org for security \
              releases the same way."
-            ))]),
+        );
+        let look = SettingItem::new(
+            tr!("Look for new versions"),
+            switch(|it| &mut it.no_updates, true, |_| {}),
+        );
+        // A description without a title is not shown.
+        let version = tr!("This is Ream {version}.", version = super::about::VERSION);
+        SettingPage::new(tr!("Updates")).group(
+            SettingGroup::new()
+                .title(version)
+                .item(look.description(about)),
         )
     }
 
@@ -691,7 +739,7 @@ impl Render for Preferences {
                         self.writing_page(),
                         shortcuts,
                         Self::sharing_page(),
-                        self.programs_page(),
+                        self.programs_page(cx),
                         Self::updates_page(),
                     ]),
             )
@@ -700,6 +748,10 @@ impl Render for Preferences {
 
 #[cfg(test)]
 impl Preferences {
+    pub(super) fn programs(&self, cx: &App) -> SettingPage {
+        self.programs_page(cx)
+    }
+
     pub(super) fn record(&mut self, name: &'static str) {
         self.recording = Some(name);
     }

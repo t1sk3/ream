@@ -72,7 +72,8 @@ Ream updates itself only with files that are signed with its own key: a [minisig
 - the version of Ream and how it was installed; the system, its version, on Linux also the kernel and whether the desktop uses Wayland or X11; the kind of processor;
 - the language of Ream;
 - whether `latexmk`, `pdflatex`, `xelatex`, `lualatex`, `biber`, `git`, `tectonic`, `tinymist`, `texlab`, `node` and `uv` are found, their versions, and where;
-- the folders of the `PATH`, and which of them are missing;
+- the folders of the `PATH`, on macOS with those that Ream adds, and which of them are missing;
+- whether you filled in *Folder with the LaTeX programs*, and whether `latexmk` is in it, but not what you filled in;
 - which of the AI agents that Ream knows are installed, with the version of those that Ream downloaded, and how many you added yourself;
 - how far the sandbox keeps LaTeX builds in, what LaTeX may do in your own and in shared projects, and whether saving by itself, the keys of Vim, spelling, grammar, LanguageTool and looking for updates are on;
 - of the last crash: the version of Ream, how long ago it was, the place in Ream's code and the list of functions that led there.

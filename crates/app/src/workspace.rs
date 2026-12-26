@@ -62,6 +62,7 @@ use crate::{
     viewer::Kind,
 };
 
+mod about;
 mod agent;
 pub use agent::ChatFocus;
 mod comment_popup;
@@ -166,6 +167,7 @@ gpui_kit::actions!(
         ShowHistory,
         ShowGuide,
         ReportProblem,
+        ShowAbout,
         ExportBackup,
         ToggleSessionChat,
         ToggleComments,
@@ -669,7 +671,7 @@ impl Workspace {
         }
         let skipped = settings.skipped_version.clone();
         self.updates_itself = Installation::current().updates_itself();
-        let asking = cx.background_spawn(async { updates::newer_than(env!("CARGO_PKG_VERSION")) });
+        let asking = cx.background_spawn(async { updates::newer_than(about::VERSION) });
         cx.spawn(async move |this, cx| {
             // Not worth bothering anyone about when offline.
             let Ok(Some(newer)) = asking.await else {
@@ -3106,6 +3108,26 @@ impl Workspace {
 
     /// The bar at the bottom: the mood, what is going on, and what Ream
     /// offers.
+    /// What the status bar says: the latest news of the window, or else of
+    /// the preview.
+    fn status_text(&self, preview: Option<&Entity<Preview>>, cx: &App) -> SharedString {
+        let preview = preview.map(|it| it.read(cx));
+        // "Saved" does not hide that the build of that save still runs.
+        let is_building = self.status == tr!("Saved")
+            && preview.is_some_and(|it| it.is_busy && !it.status.is_empty());
+        if let (true, Some(count)) = (self.status.is_empty(), self.restored) {
+            tr!(
+                "Ream closed unexpectedly. Restored unsaved changes: {count}",
+                count = count
+            )
+            .into()
+        } else if self.status.is_empty() || is_building {
+            preview.map_or_else(Default::default, |it| it.status.clone())
+        } else {
+            self.status.clone()
+        }
+    }
+
     fn render_status_bar(
         &self,
         preview: Option<&Entity<Preview>>,
@@ -3123,17 +3145,7 @@ impl Workspace {
                     cx.notify();
                 }))
         });
-        let status = if let (true, Some(count)) = (self.status.is_empty(), self.restored) {
-            tr!(
-                "Ream closed unexpectedly. Restored unsaved changes: {count}",
-                count = count
-            )
-            .into()
-        } else if self.status.is_empty() {
-            preview.map_or_else(Default::default, |it| it.read(cx).status.clone())
-        } else {
-            self.status.clone()
-        };
+        let status = self.status_text(preview, cx);
         report::note_message(&status, cx);
         let mood = self.mood(cx);
         let zoom = preview.map(|it| render_zoom(it, cx));
@@ -3155,10 +3167,20 @@ impl Workspace {
                     .tooltip(move |window, cx| Tooltip::new(mood.describe()).build(window, cx)),
             )
             .child(
-                LiveRegion::new("status", status)
+                div()
+                    .id("status-text")
                     .flex_1()
                     .min_w_0()
-                    .truncate(),
+                    // There is often no room for all of it, such as the
+                    // folders where LaTeX was looked for.
+                    .when(!status.is_empty(), |it| {
+                        let status = status.clone();
+                        it.tooltip(move |window, cx| {
+                            let tooltip = Tooltip::new(status.clone());
+                            tooltip.max_w(px(560.)).build(window, cx)
+                        })
+                    })
+                    .child(LiveRegion::new("status", status).truncate()),
             )
             .children(self.render_edit_here(cx))
             .children(self.render_crash_offer(cx))
@@ -3286,6 +3308,9 @@ impl Workspace {
         }))
         .on_action(|_: &ShowGuide, _, cx| cx.open_url(GUIDE))
         .on_action(|_: &ReportProblem, _, cx| cx.open_url(ISSUES))
+        .on_action(after_menu(cx, |_, _: &ShowAbout, window, cx| {
+            about::open_about(window, cx);
+        }))
         .on_action(cx.listener(|this, _: &ExportBackup, window, cx| {
             this.export_backup(window, cx);
         }))

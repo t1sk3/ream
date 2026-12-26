@@ -85,6 +85,9 @@ pub struct Settings {
     /// latexmkrc, and LuaLaTeX with Tectonic. Another shared project never
     /// gets them.
     pub kept_trust: BTreeMap<PathBuf, [bool; 3]>,
+    /// The folder with the LaTeX programs, as the user typed it. Empty for
+    /// the first one that is found.
+    pub latex_folder: String,
     /// Project folders that others could change: shared by the user or
     /// joined, in a session, on a server or through a folder. They stay
     /// shared projects after that, also without a connection.
@@ -448,6 +451,7 @@ impl Settings {
             shared_lualatex: true,
             trusted_shared: BTreeSet::from([place()]),
             kept_trust: BTreeMap::from([(place(), [true; 3])]),
+            latex_folder: format!("/home/{name}/{name}"),
             from_others: BTreeSet::from([place()]),
             hide_outline: false,
             no_spelling: false,

@@ -24,6 +24,7 @@ cargo run -- path/to/project                                    # opens a folder
 cargo test --workspace
 scripts/check-ignoring-case.sh                                  # sharing, on a disk like those of macOS and Windows
 cargo test --workspace --test latex -- --ignored                 # needs latexmk
+cargo test -p ream-typeset --test dock -- --ignored              # macOS, needs MacTeX or BasicTeX
 cargo test --workspace --test download -- --ignored              # downloads 120 MB
 cargo test -p ream-collab --test session -- --ignored           # needs internet
 cargo test -p ream downloaded_agents -- --ignored              # downloads real agents and says hello

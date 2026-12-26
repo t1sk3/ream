@@ -74,6 +74,8 @@ fn main() -> ExitCode {
             }
         };
     }
+    // Before anything starts a thread, and before a report says what is found.
+    ream_toolchain::path::complete();
     match env::args_os().nth(1).as_ref().and_then(|it| it.to_str()) {
         Some("--version" | "-V") => {
             println!("ream {}", env!("CARGO_PKG_VERSION"));

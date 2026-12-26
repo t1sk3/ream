@@ -161,8 +161,8 @@ pub fn details(cx: &App) -> String {
     let mut text = String::new();
     describe_ream(&mut text);
     describe_looks(&mut text, cx);
-    programs::describe(&mut text);
     let settings = cx.global::<Settings>();
+    programs::describe(&mut text, &settings.latex_folder);
     describe_settings(&mut text, settings);
     programs::describe_own_agents(&mut text, settings);
     describe_project(&mut text, &cx.global::<Seen>().0.borrow());
@@ -188,12 +188,12 @@ pub fn without_window() -> String {
             let language = Some(settings.language.as_str()).filter(|it| !it.is_empty());
             ream_i18n::set_language(language);
             describe_language(&mut text, &settings);
-            programs::describe(&mut text);
+            programs::describe(&mut text, &settings.latex_folder);
             describe_settings(&mut text, &settings);
             programs::describe_own_agents(&mut text, &settings);
         }
         _ => {
-            programs::describe(&mut text);
+            programs::describe(&mut text, "");
             text.push_str("Settings: the file cannot be read\n");
         }
     }

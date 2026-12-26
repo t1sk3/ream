@@ -14,11 +14,14 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use ream_toolchain::{Tool, Toolbox, Version, hidden, on_path, with_path};
+use ream_toolchain::{Tool, Toolbox, Version, hidden, on_path, path::program_in, with_path};
 use regex::Regex;
 
 use super::computer::{Place, search_path};
-use crate::{settings::Settings, tools::POPULAR};
+use crate::{
+    settings::Settings,
+    tools::{POPULAR, latex_folder},
+};
 
 /// A program that says nothing for this long does not say its version.
 const PATIENCE: Duration = Duration::from_secs(8);
@@ -43,7 +46,11 @@ struct Program {
 /// take seconds, so not for the thread that draws.
 #[allow(dead_code, reason = "for the window that shows a report")]
 pub fn look_up_versions() {
-    versions(&find(toolbox().as_ref()), toolbox().as_ref());
+    // As saved, because the settings in use belong to the thread that draws.
+    let settings = Settings::default_path().and_then(|it| Settings::peek(&it).ok());
+    let latex = settings.and_then(|it| chosen_latex(&it.latex_folder));
+    let toolbox = toolbox();
+    versions(&find(toolbox.as_ref(), latex.as_deref()), toolbox.as_ref());
     super::computer::system();
 }
 
@@ -52,15 +59,23 @@ fn toolbox() -> Option<Toolbox> {
     Some(Toolbox::new(data.join("ream").join("tools")))
 }
 
-fn find(toolbox: Option<&Toolbox>) -> Vec<Program> {
+/// The folder from the settings, if LaTeX is there: only then it is used.
+fn chosen_latex(typed: &str) -> Option<PathBuf> {
+    latex_folder(typed).filter(|it| program_in(it, "latexmk").is_some())
+}
+
+/// Finds them in the same order as a build does: first in the folder `latex`
+/// that the user chose, and else in the TeX Live that Ream installed.
+fn find(toolbox: Option<&Toolbox>, latex: Option<&Path>) -> Vec<Program> {
     let mut programs = Vec::new();
     let texlive = toolbox.and_then(Toolbox::texlive);
+    let texlive = texlive.filter(|_| latex.is_none());
     for name in TEX {
-        let file = format!("{name}{}", std::env::consts::EXE_SUFFIX);
-        let ours = texlive.as_ref().map(|it| it.programs.join(file));
-        let ours = ours.filter(|it| it.is_file());
+        let ours = texlive.as_ref();
+        let ours = ours.and_then(|it| program_in(&it.programs, name));
         let is_ours = ours.is_some();
-        if let Some(path) = ours.or_else(|| on_path(name)) {
+        let chosen = latex.and_then(|it| program_in(it, name));
+        if let Some(path) = chosen.or(ours).or_else(|| on_path(name)) {
             programs.push(Program {
                 name,
                 path,
@@ -204,9 +219,11 @@ fn version_in(name: &str, said: &str) -> Option<String> {
     })
 }
 
-pub fn describe(text: &mut String) {
+/// `typed` is the folder for LaTeX in the settings. It never goes in itself.
+pub fn describe(text: &mut String, typed: &str) {
     let toolbox = toolbox();
-    let programs = find(toolbox.as_ref());
+    let latex = chosen_latex(typed);
+    let programs = find(toolbox.as_ref(), latex.as_deref());
     let versions = versions(&programs, toolbox.as_ref());
     text.push_str("Programs:\n");
     for (program, version) in programs.iter().zip(versions) {
@@ -235,6 +252,10 @@ pub fn describe(text: &mut String) {
         writeln!(text, "- not found: {}", missing.join(", ")).ok();
     }
     writeln!(text, "PATH: {}", search_path()).ok();
+    if !typed.trim().is_empty() {
+        let is_there = if latex.is_some() { "is" } else { "is not" };
+        writeln!(text, "Folder for LaTeX: chosen, latexmk {is_there} in it").ok();
+    }
     describe_agents(text, toolbox.as_ref());
 }
 
@@ -305,6 +326,21 @@ mod tests {
             "0.15.14"
         );
         assert_eq!(version("git", "zebra at /home/zebra"), "");
+    }
+
+    #[test]
+    fn the_chosen_latex_comes_first() {
+        let folder = tempfile::tempdir().unwrap();
+        let typed = folder.path().to_str().unwrap();
+        assert_eq!(chosen_latex(typed), None);
+        let file = format!("latexmk{}", std::env::consts::EXE_SUFFIX);
+        let latexmk = folder.path().join(file);
+        fs::write(&latexmk, "").unwrap();
+        let latex = chosen_latex(typed);
+        assert_eq!(latex.as_deref(), Some(folder.path()));
+        let programs = find(None, latex.as_deref());
+        let found = programs.iter().find(|it| it.name == "latexmk").unwrap();
+        assert_eq!(found.path, latexmk);
     }
 
     #[cfg(unix)]

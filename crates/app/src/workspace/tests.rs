@@ -359,6 +359,24 @@ fn the_preview_is_exported_as_pdf(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn saved_does_not_hide_a_running_build(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.typ", "Hello")], cx);
+    fixture.open("a.typ", cx);
+    fixture.finish_build(cx);
+    fixture.update(cx, |this, _, cx| {
+        let preview = this.active_preview(cx).unwrap();
+        this.status = "Saved".into();
+        preview.update(cx, |preview, _| {
+            preview.status = "Building…".into();
+            preview.is_busy = true;
+        });
+        assert_eq!(this.status_text(Some(&preview), cx).as_ref(), "Building…");
+        preview.update(cx, |preview, _| preview.is_busy = false);
+        assert_eq!(this.status_text(Some(&preview), cx).as_ref(), "Saved");
+    });
+}
+
+#[gpui_kit::test]
 fn jumping_to_a_place_opens_its_file(cx: &mut TestAppContext) {
     let fixture = Fixture::new(&[("a.txt", "a"), ("b.txt", "one\ntwo\nthree")], cx);
     fixture.open("a.txt", cx);
@@ -2492,6 +2510,74 @@ fn everything_has_a_name_and_can_be_reached(cx: &mut TestAppContext) {
     found.sort();
     found.dedup();
     assert!(found.is_empty(), "{found:#?}");
+}
+
+/// Only one page of the settings.
+struct ProgramsPage(Entity<preferences::Preferences>);
+
+impl gpui_kit::Render for ProgramsPage {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl gpui_kit::IntoElement {
+        let page = self.0.read(cx).programs(cx);
+        gpui_kit::component::setting::Settings::new("programs").page(page)
+    }
+}
+
+#[gpui_kit::test]
+fn the_settings_say_whether_there_is_a_sandbox(cx: &mut TestAppContext) {
+    let mut fixture = Fixture::new(&[("a.txt", "one")], cx);
+    let preferences = fixture.update(cx, |_, _, cx| {
+        preferences::Preferences::for_test(cx.weak_entity(), cx)
+    });
+    let window = cx.add_window(|window, cx| {
+        let page = cx.new(|_| ProgramsPage(preferences));
+        Root::new(page, window, cx)
+    });
+    fixture.window = window.into();
+    let texts: Vec<_> = nodes(&fixture, cx)
+        .iter()
+        .filter_map(|it| Some(it["aria"]["value"].as_str()?.to_string()))
+        .collect();
+    let says = |text: &str| texts.iter().any(|it| it.contains(text));
+    assert!(
+        says("LaTeX builds run in a sandbox") || says("This system has no sandbox"),
+        "{texts:?}"
+    );
+    assert!(says("Folder with the LaTeX programs"), "{texts:?}");
+}
+
+#[gpui_kit::test]
+fn latex_comes_from_the_chosen_folder(cx: &mut TestAppContext) {
+    use ream_toolchain::Versions;
+    use ream_typeset::latex::Engine;
+
+    let latex = tempfile::tempdir().unwrap();
+    let mut settings = Settings::default();
+    settings.latex_folder = latex.path().display().to_string();
+    let _fixture = Fixture::with_settings(settings, &[("a.txt", "one")], cx);
+    let tools = cx.update(|cx| Tools::shared(cx));
+    let is_used = |cx: &mut TestAppContext| {
+        let wanted = Engine::Latexmk(Some(latex.path().to_path_buf()));
+        tools.read_with(cx, |it, _| {
+            it.latex_engine(&Versions::default())
+                .is_ok_and(|it| it == wanted)
+        })
+    };
+    let choose = |typed: &str, cx: &mut TestAppContext| {
+        tools.update(cx, |it, cx| it.use_latex_folder(typed, cx));
+    };
+    // Without latexmk, another LaTeX is better than none.
+    assert!(!is_used(cx));
+    let latexmk = format!("latexmk{}", std::env::consts::EXE_SUFFIX);
+    fs::write(latex.path().join(latexmk), "").unwrap();
+    let typed = format!(" {} ", latex.path().display());
+    choose(&typed, cx);
+    assert!(is_used(cx));
+    // texlab asks the same LaTeX for its packages.
+    let path = tools.read_with(cx, |it, _| it.path_with_latex()).unwrap();
+    let first = std::env::split_paths(&path).next();
+    assert_eq!(first.as_deref(), Some(latex.path()));
+    choose("", cx);
+    assert!(!is_used(cx));
 }
 
 #[gpui_kit::test]
@@ -4879,7 +4965,21 @@ fn a_report_has_none_of_the_users_names(cx: &mut TestAppContext) {
         "Screen: ",
         "Programs:\n",
         "PATH: ",
+        "Folder for LaTeX: chosen, latexmk is not in it\n",
     ] {
         assert!(report.contains(expected), "{expected} is not in\n{report}");
     }
+}
+
+#[gpui_kit::test]
+fn ream_says_which_version_it_is(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("main.typ", "Hello")], cx);
+    cx.dispatch_action(fixture.window, ShowAbout);
+    cx.run_until_parked();
+    let is_open = cx
+        .update_window(fixture.window, |_, window, cx| window.has_active_dialog(cx))
+        .unwrap();
+    assert!(is_open);
+    let start = format!("Ream {} on ", env!("CARGO_PKG_VERSION"));
+    assert!(about::details().starts_with(&start));
 }

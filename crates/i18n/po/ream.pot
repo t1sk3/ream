@@ -272,7 +272,7 @@ msgstr ""
 msgid "Cancel"
 msgstr ""
 
-#: crates/app/src/component_texts.rs crates/app/src/menus.rs
+#: crates/app/src/component_texts.rs crates/app/src/menus.rs crates/app/src/workspace/about.rs
 msgid "Copy"
 msgstr ""
 
@@ -360,7 +360,7 @@ msgstr ""
 msgid "Restore"
 msgstr ""
 
-#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace/history.rs
+#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace/about.rs crates/app/src/workspace/history.rs
 msgid "Close"
 msgstr ""
 
@@ -406,6 +406,10 @@ msgstr ""
 
 #: crates/app/src/main.rs
 msgid "no data folder"
+msgstr ""
+
+#: crates/app/src/menus.rs crates/app/src/workspace/about.rs
+msgid "About Ream"
 msgstr ""
 
 #: crates/app/src/menus.rs
@@ -482,6 +486,14 @@ msgstr ""
 
 #: crates/app/src/menus.rs
 msgid "Quit"
+msgstr ""
+
+#: crates/app/src/menus.rs
+msgid "User Guide"
+msgstr ""
+
+#: crates/app/src/menus.rs
+msgid "Report a Problem…"
 msgstr ""
 
 #: crates/app/src/menus.rs
@@ -762,14 +774,6 @@ msgstr ""
 
 #: crates/app/src/menus.rs
 msgid "Help"
-msgstr ""
-
-#: crates/app/src/menus.rs
-msgid "User Guide"
-msgstr ""
-
-#: crates/app/src/menus.rs
-msgid "Report a Problem…"
 msgstr ""
 
 #: crates/app/src/menus.rs
@@ -1263,6 +1267,11 @@ msgstr ""
 #: crates/app/src/tools.rs
 #, ream-format
 msgid "Not installed: {error}"
+msgstr ""
+
+#: crates/app/src/tools.rs
+#, ream-format
+msgid "LaTeX was not found. If you have it, name its folder in Settings → Running programs. Ream looked for latexmk in: {folders}"
 msgstr ""
 
 #: crates/app/src/tools.rs
@@ -3726,7 +3735,23 @@ msgid "Keeps the three above as they are for the open project in later sessions.
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
-msgid "Updates"
+msgid "The folder with latexmk and pdflatex, such as /usr/local/texlive/2026/bin/…. It is used before any other LaTeX. Leave it empty to let Ream look for one."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Ream uses the LaTeX in this folder."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "There is no latexmk in this folder, so Ream looks elsewhere. Give the whole path of the folder with the programs themselves."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Folder with the LaTeX programs"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Asks GitHub at each start whether a newer Ream is out, and says so in the status bar. GitHub sees a question from your computer, as with any web page, and nothing about your projects. Ream from your system's packages is updated with them instead. Ream's own Node, if it has one, asks nodejs.org for security releases the same way."
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
@@ -3734,7 +3759,12 @@ msgid "Look for new versions"
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
-msgid "Asks GitHub at each start whether a newer Ream is out, and says so in the status bar. GitHub sees a question from your computer, as with any web page, and nothing about your projects. Ream from your system's packages is updated with them instead. Ream's own Node, if it has one, asks nodejs.org for security releases the same way."
+#, ream-format
+msgid "This is Ream {version}."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Updates"
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
@@ -4870,12 +4900,12 @@ msgid "Open a file to start writing."
 msgstr ""
 
 #: crates/app/src/workspace.rs
-msgid "Log"
+#, ream-format
+msgid "Ream closed unexpectedly. Restored unsaved changes: {count}"
 msgstr ""
 
 #: crates/app/src/workspace.rs
-#, ream-format
-msgid "Ream closed unexpectedly. Restored unsaved changes: {count}"
+msgid "Log"
 msgstr ""
 
 #: crates/app/src/workspace.rs

@@ -406,6 +406,10 @@ msgstr "Ream"
 msgid "no data folder"
 msgstr "geen gegevensmap"
 
+#: crates/app/src/menus.rs crates/app/src/workspace/about.rs
+msgid "About Ream"
+msgstr "Over Ream"
+
 #: crates/app/src/menus.rs
 msgid "Settings…"
 msgstr "Instellingen…"
@@ -3359,6 +3363,11 @@ msgid "Updates"
 msgstr "Updates"
 
 #: crates/app/src/workspace/preferences.rs
+#, ream-format
+msgid "This is Ream {version}."
+msgstr "Dit is Ream {version}."
+
+#: crates/app/src/workspace/preferences.rs
 msgid "Look for new versions"
 msgstr "Zoeken naar nieuwe versies"
 
@@ -5491,3 +5500,19 @@ msgstr "De nieuwe versie start wanneer Ream stopt"
 
 msgid "Not updated: {error}"
 msgstr "Niet bijgewerkt: {error}"
+
+#, ream-format
+msgid "LaTeX was not found. If you have it, name its folder in Settings → Running programs. Ream looked for latexmk in: {folders}"
+msgstr "LaTeX is niet gevonden. Heb je het wel, geef dan de map op in Instellingen → Programma's. Ream zocht latexmk in: {folders}"
+
+msgid "The folder with latexmk and pdflatex, such as /usr/local/texlive/2026/bin/…. It is used before any other LaTeX. Leave it empty to let Ream look for one."
+msgstr "De map met latexmk en pdflatex, zoals /usr/local/texlive/2026/bin/…. Deze gaat voor elke andere LaTeX. Laat dit leeg om Ream te laten zoeken."
+
+msgid "Ream uses the LaTeX in this folder."
+msgstr "Ream gebruikt de LaTeX in deze map."
+
+msgid "There is no latexmk in this folder, so Ream looks elsewhere. Give the whole path of the folder with the programs themselves."
+msgstr "Er is geen latexmk in deze map, dus Ream zoekt ergens anders. Geef het hele pad van de map waar de programma's zelf in staan."
+
+msgid "Folder with the LaTeX programs"
+msgstr "Map met de LaTeX-programma's"
