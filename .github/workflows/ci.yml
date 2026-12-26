@@ -82,6 +82,8 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked --no-fail-fast
+      # Ream updates itself to a version that is out, as each system does it.
+      - run: cargo test -p ream-toolchain --locked --lib -- --ignored installs_a_published_release
 
   # LaTeX builds on every system, with a small TeX Live (TinyTeX). The tests
   # that need fonts of the project are left out; they need a font file.

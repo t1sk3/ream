@@ -10,7 +10,7 @@ use std::{
         atomic::{AtomicU64, Ordering},
     },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use anyhow::{Context as _, Result, bail, ensure};
@@ -42,6 +42,8 @@ const MAX_WAITING: usize = 16;
 /// Messages to one member that are not sent yet. Whoever falls behind this far
 /// is disconnected, so that memory stays bounded.
 const MAX_QUEUE: usize = 20_000;
+/// How long to wait for the port that old invites name.
+const PORT_PATIENCE: Duration = Duration::from_secs(3);
 
 /// Reads the address of a relay as people write it.
 pub fn relay_address(text: &str) -> Result<RelayUrl> {
@@ -440,12 +442,25 @@ pub(crate) async fn bind_for(
     if accepts && me.is_lasting() {
         // Old invites then work again without a relay that knows where we are.
         let port = port_of(me.key.public());
-        let optional = BindOpts::default().set_is_required(false);
-        let fixed = builder()
-            .bind_addr((Ipv4Addr::UNSPECIFIED, port))?
-            .bind_addr_with_opts((Ipv6Addr::UNSPECIFIED, port), optional)?;
-        if let Ok(endpoint) = fixed.bind().await {
-            return Ok(endpoint);
+        let start = Instant::now();
+        loop {
+            let optional = BindOpts::default().set_is_required(false);
+            let fixed = builder()
+                .bind_addr((Ipv4Addr::UNSPECIFIED, port))?
+                .bind_addr_with_opts((Ipv6Addr::UNSPECIFIED, port), optional)?;
+            match fixed.bind().await {
+                Ok(endpoint) => return Ok(endpoint),
+                // The session before this one may still have it for a moment.
+                Err(_) if start.elapsed() < PORT_PATIENCE => {
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }
+                Err(error) => {
+                    eprintln!(
+                        "Port {port} is taken, so old invites may need a relay to work: {error:#}"
+                    );
+                    break;
+                }
+            }
         }
     }
     let endpoint = builder().bind().await;
@@ -844,6 +859,42 @@ mod tests {
                 .is_ok()
         );
         accepting.abort();
+    }
+
+    #[tokio::test]
+    async fn the_port_of_old_invites_is_waited_for() {
+        let folder = tempfile::tempdir().unwrap();
+        let me = Identity::take(Some(&folder.path().join("identity")))
+            .await
+            .unwrap();
+        let port = port_of(me.key.public());
+        let ports = |endpoint: &Endpoint| {
+            let sockets = endpoint.bound_sockets();
+            sockets.iter().map(|it| it.port()).collect::<Vec<_>>()
+        };
+        // Whoever had it before is a moment late.
+        let taken = std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port)).unwrap();
+        let leaving = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            drop(taken);
+        });
+        let endpoint = bind(Reach::LocalNetwork, &me, true).await.unwrap();
+        assert!(ports(&endpoint).contains(&port));
+        leaving.await.unwrap();
+        endpoint.close().await;
+        drop(endpoint);
+        // Someone who keeps it does not prevent the session.
+        let mut taken = std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port));
+        for _ in 0..20 {
+            if taken.is_ok() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            taken = std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port));
+        }
+        let _taken = taken.unwrap();
+        let endpoint = bind(Reach::LocalNetwork, &me, true).await.unwrap();
+        assert!(!ports(&endpoint).contains(&port));
     }
 
     #[test]
