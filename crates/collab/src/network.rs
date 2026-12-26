@@ -3,7 +3,7 @@
 
 use std::{
     collections::{HashMap, HashSet},
-    net::{Ipv4Addr, Ipv6Addr},
+    net::{Ipv4Addr, Ipv6Addr, UdpSocket},
     path::PathBuf,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
@@ -42,7 +42,7 @@ const MAX_WAITING: usize = 16;
 /// Messages to one member that are not sent yet. Whoever falls behind this far
 /// is disconnected, so that memory stays bounded.
 const MAX_QUEUE: usize = 20_000;
-/// How long to wait for the port that old invites name.
+/// How long to wait in all for the ports that old invites name.
 const PORT_PATIENCE: Duration = Duration::from_secs(3);
 
 /// Reads the address of a relay as people write it.
@@ -441,36 +441,42 @@ pub(crate) async fn bind_for(
     };
     if accepts && me.is_lasting() {
         // Old invites then work again without a relay that knows where we are.
-        let port = port_of(me.key.public());
         let start = Instant::now();
-        loop {
-            let optional = BindOpts::default().set_is_required(false);
-            let fixed = builder()
-                .bind_addr((Ipv4Addr::UNSPECIFIED, port))?
-                .bind_addr_with_opts((Ipv6Addr::UNSPECIFIED, port), optional)?;
-            match fixed.bind().await {
-                Ok(endpoint) => return Ok(endpoint),
-                // The session before this one may still have it for a moment.
-                Err(_) if start.elapsed() < PORT_PATIENCE => {
-                    tokio::time::sleep(Duration::from_millis(100)).await;
+        for port in ports_of(me.key.public()) {
+            loop {
+                let optional = BindOpts::default().set_is_required(false);
+                let fixed = builder()
+                    .bind_addr((Ipv4Addr::UNSPECIFIED, port))?
+                    .bind_addr_with_opts((Ipv6Addr::UNSPECIFIED, port), optional)?;
+                if let Ok(endpoint) = fixed.bind().await {
+                    return Ok(endpoint);
                 }
-                Err(error) => {
-                    eprintln!(
-                        "Port {port} is taken, so old invites may need a relay to work: {error:#}"
-                    );
+                // The session before this one may still have it for a moment.
+                if is_forbidden(port) || start.elapsed() >= PORT_PATIENCE {
                     break;
                 }
+                tokio::time::sleep(Duration::from_millis(100)).await;
             }
         }
+        eprintln!("The usual ports are taken, so old invites may need a relay to work");
     }
     let endpoint = builder().bind().await;
     endpoint.context("cannot use the network")
 }
 
-/// One of those that no known service has, always the same for a key.
-fn port_of(key: PersonKey) -> u16 {
+/// Some of those that no known service has, always the same for a key and
+/// tried in this order, so that a session after a restart has the same port
+/// again also where the first one cannot be used.
+fn ports_of(key: PersonKey) -> [u16; 4] {
     let bytes = key.as_bytes();
-    0xc000 | u16::from_le_bytes([bytes[0], bytes[1]])
+    [0, 2, 4, 6].map(|it| 0xc000 | u16::from_le_bytes([bytes[it], bytes[it + 1]]))
+}
+
+/// Whether the system keeps the port for itself, as Windows does with whole
+/// blocks of them. Waiting does not help then.
+fn is_forbidden(port: u16) -> bool {
+    UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port))
+        .is_err_and(|it| it.kind() == std::io::ErrorKind::PermissionDenied)
 }
 
 async fn serve(
@@ -867,13 +873,13 @@ mod tests {
         let me = Identity::take(Some(&folder.path().join("identity")))
             .await
             .unwrap();
-        let port = port_of(me.key.public());
+        let [port, second, ..] = ports_of(me.key.public());
         let ports = |endpoint: &Endpoint| {
             let sockets = endpoint.bound_sockets();
             sockets.iter().map(|it| it.port()).collect::<Vec<_>>()
         };
         // Whoever had it before is a moment late.
-        let taken = std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port)).unwrap();
+        let taken = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port)).unwrap();
         let leaving = tokio::spawn(async move {
             tokio::time::sleep(Duration::from_millis(500)).await;
             drop(taken);
@@ -883,18 +889,21 @@ mod tests {
         leaving.await.unwrap();
         endpoint.close().await;
         drop(endpoint);
-        // Someone who keeps it does not prevent the session.
-        let mut taken = std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port));
+        // If someone keeps it, the next one is as good, and the same each time.
+        let mut taken = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port));
         for _ in 0..20 {
             if taken.is_ok() {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
-            taken = std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port));
+            taken = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port));
         }
         let _taken = taken.unwrap();
-        let endpoint = bind(Reach::LocalNetwork, &me, true).await.unwrap();
-        assert!(!ports(&endpoint).contains(&port));
+        for _ in 0..2 {
+            let endpoint = bind(Reach::LocalNetwork, &me, true).await.unwrap();
+            assert!(ports(&endpoint).contains(&second));
+            endpoint.close().await;
+        }
     }
 
     #[test]
