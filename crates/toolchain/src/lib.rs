@@ -11,6 +11,7 @@ pub mod git;
 pub mod languagetool;
 pub mod lookup;
 mod node;
+pub mod path;
 pub mod self_update;
 mod texlive;
 pub mod updates;
@@ -18,7 +19,7 @@ mod versions;
 pub mod zotero;
 
 use std::{
-    env::{self, consts},
+    env::consts,
     ffi::OsStr,
     fs::{self, File},
     io::{self, Read, Seek as _, Write},
@@ -37,6 +38,7 @@ use ureq::tls::{RootCerts, TlsConfig};
 
 pub use agents::{InstalledAgent, Launch, Offer, offers};
 use downloads::{DOWNLOADS, Download};
+pub use path::on_path;
 pub use semver::Version;
 pub use texlive::{Scheme, TexLive, with_path};
 pub use versions::{PROJECT_FILE, Release, Versions};
@@ -503,20 +505,6 @@ pub fn hidden(program: impl AsRef<OsStr>) -> Command {
         command
     };
     command
-}
-
-/// Finds an installed program by its name without an ending.
-pub fn on_path(name: &str) -> Option<PathBuf> {
-    let name = format!("{name}{}", consts::EXE_SUFFIX);
-    // Where Homebrew puts programs. Those started from the Dock do not know it.
-    let more = ["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from);
-    let more = more.into_iter().filter(|_| cfg!(target_os = "macos"));
-    env::split_paths(&env::var_os("PATH")?)
-        .chain(more)
-        // A relative entry could start a program from the project.
-        .filter(|folder| folder.is_absolute())
-        .map(|folder| folder.join(&name))
-        .find(|program| program.is_file())
 }
 
 #[cfg(test)]

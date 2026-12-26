@@ -4,11 +4,17 @@ Typst is built into Ream and needs nothing else. LaTeX needs a TeX distribution,
 
 ## Which one
 
-- **The LaTeX you already have.** TeX Live, MacTeX or MiKTeX on your `PATH` is found and used, with `latexmk`.
+- **The LaTeX you already have.** TeX Live, MacTeX or MiKTeX on your `PATH` is found and used, with `latexmk`. On macOS, Ream also looks where MacTeX, BasicTeX, TeX Live and Homebrew put their programs, as apps opened from the Dock do not know the `PATH` of your terminal. BasicTeX comes without `latexmk`; add it with `sudo tlmgr install latexmk`. If your LaTeX is somewhere else, see [LaTeX in another folder](#latex-in-another-folder).
 - **Tectonic**, which Ream offers to download when it finds no LaTeX. It is small and fetches the packages a document needs while it builds, so the first build of a document needs the internet and takes longer. For `biblatex` it also needs Biber, which *Tools → Programs…* downloads too (not for Linux on ARM; on Windows on ARM both are the programs for x86-64, which Windows runs through its emulation; Fedora, RHEL and Arch Linux also need their package `libxcrypt-compat`).
 - **TeX Live inside Ream**, under *Tools → Programs…*, in three sizes from 250 MB to 1.8 GB. It needs no administrator rights and stays in Ream's own folder. A missing package then gets an *Install the package* button at its error. On Linux it needs Perl.
 
 For a thesis with many packages, the large TeX Live is the least trouble. For an occasional document, Tectonic is enough.
+
+## LaTeX in another folder
+
+If Ream does not find your LaTeX, or you have several and want a certain one, open *Settings → Running programs* and fill in *Folder with the LaTeX programs*. Give the whole path of the folder that has `latexmk` and `pdflatex` in it, such as `/usr/local/texlive/2026/bin/x86_64-linux`; `~` works for your home folder. In a terminal, `which latexmk` shows it, or `where latexmk` on Windows.
+
+The text under the setting says whether `latexmk` is there. If it is, Ream uses this LaTeX before any other, also before a TeX Live that Ream installed. If it is not, Ream looks elsewhere as before. A project that asks for a version of Tectonic still gets Tectonic. Ream cannot install packages into a LaTeX that you chose here; use its own package manager.
 
 ## Choosing pdfLaTeX, XeLaTeX or LuaLaTeX
 
@@ -24,6 +30,7 @@ On Linux and macOS a sandbox of the system keeps every LaTeX build from writing 
 
 ## Common problems
 
+- **"LaTeX was not found"**: the message in the status bar lists the folders where Ream looked for `latexmk`; point at it with the mouse to read all of it. If you have LaTeX, see [LaTeX in another folder](#latex-in-another-folder). If you do not, choose *Get LaTeX…* beside the message.
 - **"File `something.sty` not found"**: a package is missing. With TeX Live in Ream, use the button at the message. With your own TeX Live, install it with `tlmgr install something` or the package manager of your system. Tectonic fetches it by itself if it is online.
 - **A font is missing**: the message has a button that downloads a free font, or one with the same widths, into the project's `fonts` folder. Font files in that folder work for everyone in the project.
 - **The bibliography stays empty**: `biblatex` needs Biber; `natbib` and `\bibliography` need BibTeX. With Tectonic, download Biber under *Tools → Programs…*.

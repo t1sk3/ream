@@ -2494,6 +2494,74 @@ fn everything_has_a_name_and_can_be_reached(cx: &mut TestAppContext) {
     assert!(found.is_empty(), "{found:#?}");
 }
 
+/// Only one page of the settings.
+struct ProgramsPage(Entity<preferences::Preferences>);
+
+impl gpui_kit::Render for ProgramsPage {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl gpui_kit::IntoElement {
+        let page = self.0.read(cx).programs(cx);
+        gpui_kit::component::setting::Settings::new("programs").page(page)
+    }
+}
+
+#[gpui_kit::test]
+fn the_settings_say_whether_there_is_a_sandbox(cx: &mut TestAppContext) {
+    let mut fixture = Fixture::new(&[("a.txt", "one")], cx);
+    let preferences = fixture.update(cx, |_, _, cx| {
+        preferences::Preferences::for_test(cx.weak_entity(), cx)
+    });
+    let window = cx.add_window(|window, cx| {
+        let page = cx.new(|_| ProgramsPage(preferences));
+        Root::new(page, window, cx)
+    });
+    fixture.window = window.into();
+    let texts: Vec<_> = nodes(&fixture, cx)
+        .iter()
+        .filter_map(|it| Some(it["aria"]["value"].as_str()?.to_string()))
+        .collect();
+    let says = |text: &str| texts.iter().any(|it| it.contains(text));
+    assert!(
+        says("LaTeX builds run in a sandbox") || says("This system has no sandbox"),
+        "{texts:?}"
+    );
+    assert!(says("Folder with the LaTeX programs"), "{texts:?}");
+}
+
+#[gpui_kit::test]
+fn latex_comes_from_the_chosen_folder(cx: &mut TestAppContext) {
+    use ream_toolchain::Versions;
+    use ream_typeset::latex::Engine;
+
+    let latex = tempfile::tempdir().unwrap();
+    let mut settings = Settings::default();
+    settings.latex_folder = latex.path().display().to_string();
+    let _fixture = Fixture::with_settings(settings, &[("a.txt", "one")], cx);
+    let tools = cx.update(|cx| Tools::shared(cx));
+    let is_used = |cx: &mut TestAppContext| {
+        let wanted = Engine::Latexmk(Some(latex.path().to_path_buf()));
+        tools.read_with(cx, |it, _| {
+            it.latex_engine(&Versions::default())
+                .is_ok_and(|it| it == wanted)
+        })
+    };
+    let choose = |typed: &str, cx: &mut TestAppContext| {
+        tools.update(cx, |it, cx| it.use_latex_folder(typed, cx));
+    };
+    // Without latexmk, another LaTeX is better than none.
+    assert!(!is_used(cx));
+    let latexmk = format!("latexmk{}", std::env::consts::EXE_SUFFIX);
+    fs::write(latex.path().join(latexmk), "").unwrap();
+    let typed = format!(" {} ", latex.path().display());
+    choose(&typed, cx);
+    assert!(is_used(cx));
+    // texlab asks the same LaTeX for its packages.
+    let path = tools.read_with(cx, |it, _| it.path_with_latex()).unwrap();
+    let first = std::env::split_paths(&path).next();
+    assert_eq!(first.as_deref(), Some(latex.path()));
+    choose("", cx);
+    assert!(!is_used(cx));
+}
+
 #[gpui_kit::test]
 fn the_keyboard_goes_around_the_window(cx: &mut TestAppContext) {
     let files = [("a.typ", "= One\n"), ("b.typ", "= Two\n")];

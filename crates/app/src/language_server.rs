@@ -24,7 +24,7 @@ pub fn start(language: &str, root: &Path, versions: &Versions, cx: &App) -> Opti
     let tools = Tools::shared(cx);
     let tools = tools.read(cx);
     // texlab asks LaTeX which packages there are.
-    let path = tools.path_with_texlive();
+    let path = tools.path_with_latex();
     let wanted = versions.get(tool);
     let wanted = wanted.and_then(|it| tools.version(tool, it).ok());
     let program = wanted.or_else(|| tools.path(tool).map(Path::to_path_buf))?;
