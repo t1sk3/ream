@@ -353,7 +353,7 @@ jobs:
   # under another name, so the protection cannot wait for each of them.
   all-passed:
     if: always()
-    needs: [changes, test, latex, build-linux, package-deb, try-linux, build-macos, build-windows, container-node]
+    needs: [changes, test, latex, latex-from-dock, build-linux, package-deb, try-linux, build-macos, build-windows, container-node]
     runs-on: ubuntu-latest
     steps:
       - name: Every job passed or was not needed
