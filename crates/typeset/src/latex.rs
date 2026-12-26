@@ -561,11 +561,11 @@ fn tex_places(programs: Option<&Path>) -> Places {
     let ask = |vars: &str| -> Vec<PathBuf> {
         let mut command = match programs {
             Some(programs) => {
-                let mut command = Command::new(programs.join("kpsewhich"));
+                let mut command = ream_toolchain::hidden(programs.join("kpsewhich"));
                 command.env("PATH", ream_toolchain::with_path(programs));
                 command
             }
-            None => Command::new("kpsewhich"),
+            None => ream_toolchain::hidden("kpsewhich"),
         };
         let output = command
             .arg(format!("-expand-var={vars}"))
