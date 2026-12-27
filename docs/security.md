@@ -65,7 +65,7 @@ Ream updates itself only with files that are signed with its own key: a [minisig
 
 ## What is in a report
 
-`ream --report` prints the details that help to solve a problem, to add to an issue on GitHub, which everyone can read. Ream sends them nowhere: you see the text and decide what to do with it. It is a list of what may go in, not of what is left out, so something new in Ream, such as a setting, is not in a report until someone adds it.
+*Help → Report a Problem…*, and the offer after a crash, show the details that help to solve a problem before your browser opens a new issue on GitHub, which everyone can read. `ream --report` prints them in a terminal. Ream sends them nowhere: you see the text and decide what to do with it. It is a list of what may go in, not of what is left out, so something new in Ream, such as a setting, is not in a report until someone adds it.
 
 **In it:**
 
@@ -78,9 +78,15 @@ Ream updates itself only with files that are signed with its own key: a [minisig
 - how far the sandbox keeps LaTeX builds in, what LaTeX may do in your own and in shared projects, and whether saving by itself, the keys of Vim, spelling, grammar, LanguageTool and looking for updates are on;
 - of the last crash: the version of Ream, how long ago it was, the place in Ream's code and the list of functions that led there.
 
+The window also has these, which `ream --report` leaves out:
+
+- the theme, and the size and scale of the screen and the window;
+- whether the project is LaTeX or Typst, how many files it has and of which types, and the kind of session, without who is in it;
+- Ream's last messages, without what was filled in.
+
 **Never in it:** text of documents; names of files, folders, projects and people; your user name and home folder; invites, keys, and addresses of relays and servers; remarks; commit messages; what LaTeX, agents and other programs print, except the numbers of their versions.
 
-Folders, Linux distributions, themes and agents go in by name only if Ream has that name in a list of its own, such as `/usr/bin` or `~/.cargo/bin`. Of all others, a report says only that they are there: "2 more in the home folder". The message of a crash can quote a document, so the details leave it out. The issue that Ream offers to open after a crash is older than this list and does hold that message; you see it in the browser before you send it.
+Folders, Linux distributions, themes and agents go in by name only if Ream has that name in a list of its own, such as `/usr/bin` or `~/.cargo/bin`. Of all others, a report says only that they are there: "2 more in the home folder". The message of a crash can quote a document, so the details leave it out. The window adds it only if you tick "Add the message of the last crash, which can quote your document", which is off at first; it then also names the issue of a crash. After a crash, where it happened goes along even if you leave out the details.
 
 To ask programs for their versions, Ream starts them in an empty folder, where no project can take part.
 
