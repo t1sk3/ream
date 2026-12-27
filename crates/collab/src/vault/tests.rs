@@ -5,15 +5,15 @@ use tempfile::TempDir;
 use super::*;
 
 /// People who exchange changes through one folder.
-struct Mailbox {
-    store: TempDir,
-    folders: Vec<TempDir>,
-    states: TempDir,
-    vaults: Vec<Vault>,
+pub(super) struct Mailbox {
+    pub(super) store: TempDir,
+    pub(super) folders: Vec<TempDir>,
+    pub(super) states: TempDir,
+    pub(super) vaults: Vec<Vault>,
 }
 
 impl Mailbox {
-    fn new(people: usize, files: &[(&str, &[u8])]) -> Self {
+    pub(super) fn new(people: usize, files: &[(&str, &[u8])]) -> Self {
         let store = tempfile::tempdir().unwrap();
         let states = tempfile::tempdir().unwrap();
         let folders: Vec<_> = (0..people).map(|_| tempfile::tempdir().unwrap()).collect();
@@ -42,9 +42,13 @@ impl Mailbox {
         }
     }
 
-    fn sync(&mut self, who: usize) -> Synced {
+    pub(super) fn sync(&mut self, who: usize) -> Synced {
         let store = FolderStore::new(self.store.path());
-        let synced = self.vaults[who].sync(&store).unwrap();
+        self.sync_with(who, &store).unwrap()
+    }
+
+    pub(super) fn sync_with(&mut self, who: usize, store: &dyn Store) -> Result<Synced> {
+        let synced = self.vaults[who].sync(store)?;
         // As the editor does.
         if !synced.comments.is_empty() {
             let root = self.folders[who].path();
@@ -52,11 +56,18 @@ impl Mailbox {
             comments.merge(synced.comments.clone());
             comments.save(root).unwrap();
         }
-        synced
+        Ok(synced)
+    }
+
+    /// Starts Ream again for one of them.
+    pub(super) fn restart(&mut self, who: usize) {
+        let state = self.states.path().join(format!("{who}"));
+        self.vaults[who] = Vault::open(&state).unwrap();
+        self.vaults[who].discard = |path| fs::remove_file(path);
     }
 
     /// Until nothing changes any more.
-    fn sync_all(&mut self) {
+    pub(super) fn sync_all(&mut self) {
         for _ in 0..3 {
             for who in 0..self.vaults.len() {
                 self.sync(who);
@@ -64,17 +75,17 @@ impl Mailbox {
         }
     }
 
-    fn path(&self, who: usize, name: &str) -> PathBuf {
+    pub(super) fn path(&self, who: usize, name: &str) -> PathBuf {
         self.folders[who].path().join(name)
     }
 
-    fn write(&self, who: usize, name: &str, content: &str) {
+    pub(super) fn write(&self, who: usize, name: &str, content: &str) {
         let place = self.path(who, name);
         fs::create_dir_all(place.parent().unwrap()).unwrap();
         fs::write(place, content).unwrap();
     }
 
-    fn files(&self, who: usize) -> BTreeMap<String, String> {
+    pub(super) fn files(&self, who: usize) -> BTreeMap<String, String> {
         let root = self.folders[who].path();
         let mut files = BTreeMap::new();
         let mut folders = vec![root.to_path_buf()];
@@ -93,7 +104,7 @@ impl Mailbox {
         files
     }
 
-    fn all_same(&self) -> BTreeMap<String, String> {
+    pub(super) fn all_same(&self) -> BTreeMap<String, String> {
         let first = self.files(0);
         for who in 1..self.vaults.len() {
             assert_eq!(self.files(who), first, "copy {who}");
@@ -102,7 +113,7 @@ impl Mailbox {
     }
 }
 
-fn map(files: &[(&str, &str)]) -> BTreeMap<String, String> {
+pub(super) fn map(files: &[(&str, &str)]) -> BTreeMap<String, String> {
     files
         .iter()
         .map(|(a, b)| (a.to_string(), b.to_string()))
