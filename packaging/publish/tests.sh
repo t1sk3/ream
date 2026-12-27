@@ -90,7 +90,7 @@ EOF
     }
     asked() { grep -c "$1" "$work/asked" || true; }
     there=repos/microsoft/winget-pkgs
-    offer | grep -q "not in winget yet" || fail "a first version was offered"
+    grep -q "not in winget yet" <<<"$(offer)" || fail "a first version was offered"
     MISSING=500 refuses "a GitHub that is down" "HTTP 500" offer
     answer "$there/contents/manifests/t/t1sk3/Ream" "[]"
     answer user someone
@@ -105,10 +105,10 @@ EOF
     same "the file" "$(jq -r '.variables.input.fileChanges.additions[] | .path, (.contents | @base64d)' "$work/commit" | xargs)" \
         "manifests/t/t1sk3/Ream/0.11.1/t1sk3.Ream.yaml a: 1"
     answer "$there/pulls?state=all&head=someone:ream-0.11.1" "https://example.com/1"
-    offer | grep -q "offered before" || fail "a version was offered twice"
+    grep -q "offered before" <<<"$(offer)" || fail "a version was offered twice"
     same "no second pull request" "$(asked 'pulls -f title')" 0
     answer "$there/contents/manifests/t/t1sk3/Ream/0.11.1" "[]"
-    offer | grep -q "has 0.11.1 already" || fail "a version that is there was offered"
+    grep -q "has 0.11.1 already" <<<"$(offer)" || fail "a version that is there was offered"
     echo "Offering to winget is right"
 
     say() {
