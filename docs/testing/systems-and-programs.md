@@ -9,7 +9,7 @@ Each check needs something of its own. Do those that you have the things for, an
   2. Open a file in which some lines end as on Windows and others as on Linux. Change one line, save, and look at the changes with Git.
 
   **Good when** the first opens and builds, and Git shows only the line that you changed. Make both files yourself.
-  **Known:** [#178](https://github.com/t1sk3/ream/issues/178) (files that are not UTF-8), [#180](https://github.com/t1sk3/ream/issues/180) (line endings)
+  **Known:** [#178](https://github.com/t1sk3/ream/issues/178) (files that are not UTF-8)
 - [ ] **SYS-02 · Two windows, one settings file** *(only Linux, Windows)*
   1. With Ream open, open a `.typ` file from the file manager, so that a second Ream starts.
   2. Change the theme in the first one, then another setting in the second one. Quit both, and start Ream.
