@@ -156,4 +156,4 @@ jobs:
         run: |
           Get-Process | Where-Object { $_.Name -match 'ream|winget|install|setup' } | Format-Table Id, Name, MainWindowTitle, StartTime
           Get-ChildItem "$env:LOCALAPPDATA\Packages\Microsoft.DesktopAppInstaller_*\LocalState\DiagOutputDir", "$env:TEMP\WinGet" -Recurse -Filter *.log -ErrorAction SilentlyContinue |
-            Sort-Object LastWriteTime | Select-Object -Last 3 | ForEach-Object { "== $_"; Get-Content $_ -Tail 60 }
+            Sort-Object LastWriteTime | Select-Object -Last 3 | ForEach-Object { "== $_"; Get-Content $_ -Tail 25 }

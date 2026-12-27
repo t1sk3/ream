@@ -22,7 +22,8 @@ function Is($version) {
     if ($there[0].DisplayVersion -ne $version) { throw "expected $version, found $($there[0].DisplayVersion)" }
     $run = Start-Process (Join-Path $there[0].InstallLocation 'ream.exe') -ArgumentList '--version' -Wait -PassThru
     if ($run.ExitCode -ne 0) { throw 'Ream does not start' }
-    Ask-Winget list --name Ream --exact --accept-source-agreements
+    # Windows lists it with its version in the name.
+    Ask-Winget list --name Ream --accept-source-agreements
     if ($said -notmatch [regex]::Escape($version)) { throw "winget does not see $version" }
     Write-Host "Ream $version is there"
 }
