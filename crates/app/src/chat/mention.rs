@@ -10,6 +10,7 @@ use gpui_kit::{
 };
 
 use super::Chat;
+use crate::access::Reachable as _;
 
 /// More would not fit above the input.
 const SHOWN: usize = 8;
@@ -129,7 +130,7 @@ impl Chat {
                         .text_color(cx.theme().muted_foreground)
                         .child(folder.unwrap_or_default()),
                 )
-                .on_click(cx.listener(move |this, _, window, cx| {
+                .on_press(cx.listener(move |this, _, window, cx| {
                     this.pick(Some(index), window, cx);
                 }))
         });
