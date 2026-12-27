@@ -63,6 +63,7 @@ use crate::{
 };
 
 mod about;
+mod again;
 mod agent;
 pub use agent::ChatFocus;
 mod comment_popup;
@@ -1160,7 +1161,7 @@ impl Workspace {
         self.show_folder(folder, window, cx);
         self.keep_daily_version(cx);
         self.open_sealed(cx);
-        self.return_to_server(window, cx);
+        self.go_on_sharing(window, cx);
     }
 
     fn show_folder(&mut self, folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
@@ -3193,6 +3194,7 @@ impl Workspace {
             .children(self.render_following(cx))
             .children(self.render_faces(cx))
             .children(self.render_people(cx))
+            .children(self.render_stop(cx))
             .children(self.render_sealed(cx))
             .children(self.render_session_chat_button(cx))
             .children(log_button)

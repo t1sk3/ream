@@ -23,7 +23,7 @@ use super::{
 };
 use crate::{
     report,
-    session::{Door, Session, SessionEvent, Stage, color_of, default_folder},
+    session::{Door, Session, SessionEvent, Setup, Stage, color_of, default_folder, store},
     settings::Settings,
     shared_editor::SharedEditor,
 };
@@ -31,16 +31,29 @@ use crate::{
 /// How the project is shared with others: live, through a folder, or
 /// through a server that it goes back to later. At most one of them is
 /// in use at a time, as a rule.
-#[derive(Default)]
 pub(super) struct Sharing {
+    /// Where Ream remembers sessions.
+    pub(super) store: PathBuf,
     /// Live, with others online at the same time.
     pub(super) session: Option<OpenSession>,
     /// Why the last session ended.
     pub(super) problem: Option<SharedString>,
     /// Shared through a folder.
     pub(super) sealed: Option<super::mailbox::Sealed>,
-    /// Goes back to a server later.
-    pub(super) returning: Option<super::server::Return>,
+    /// Goes on by itself later.
+    pub(super) returning: Option<super::again::Return>,
+}
+
+impl Default for Sharing {
+    fn default() -> Self {
+        Self {
+            store: store(),
+            session: None,
+            problem: None,
+            sealed: None,
+            returning: None,
+        }
+    }
 }
 
 impl Sharing {
@@ -63,7 +76,8 @@ impl Sharing {
                 report::Sharing::SealedFolder
             });
         }
-        let is_away = self.returning.is_some();
+        let returning = self.returning.as_ref();
+        let is_away = returning.is_some_and(|it| it.way == super::again::Way::Server);
         is_away.then_some(report::Sharing::ServerAway)
     }
 }
@@ -84,6 +98,31 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<()> {
+        let relay = cx.global::<Settings>().relay.clone();
+        let reach = if relay.is_empty() {
+            Reach::Internet
+        } else {
+            Reach::Relay(relay_address(&relay)?)
+        };
+        self.share_with(self.setup(name, false), reach, window, cx)
+    }
+
+    /// `is_again` if the user did not ask for it just now.
+    pub(super) fn setup(&self, name: &str, is_again: bool) -> Setup {
+        Setup {
+            name: name.to_string(),
+            store: self.sharing.store.clone(),
+            is_again,
+        }
+    }
+
+    pub(super) fn share_with(
+        &mut self,
+        setup: Setup,
+        reach: Reach,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
         let folder = self.folder.clone();
         let folder = folder.ok_or_else(|| anyhow::anyhow!(tr!("Open a folder first")))?;
         let open = self
@@ -98,15 +137,10 @@ impl Workspace {
             .map(|(path, snapshot)| Ok((path, snapshot?)))
             .collect::<Result<Vec<_>>>()?;
         let main = self.chosen_main_file(cx).cloned();
-        let relay = cx.global::<Settings>().relay.clone();
-        let reach = if relay.is_empty() {
-            Reach::Internet
-        } else {
-            Reach::Relay(relay_address(&relay)?)
-        };
         let mut problem = None;
         let session = cx.new(|cx| {
-            let session = Session::share(&folder, main.as_deref(), name, reach, &open, window, cx);
+            let main = main.as_deref();
+            let session = Session::share(&folder, main, setup, reach, &open, window, cx);
             session.unwrap_or_else(|error| {
                 problem = Some(error);
                 Session::nowhere()
@@ -129,8 +163,9 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Result<()> {
         let mut problem = None;
+        let setup = self.setup(name, false);
         let session = cx.new(|cx| {
-            let session = Session::join(door, name, default_folder(), window, cx);
+            let session = Session::join(door, setup, default_folder(), window, cx);
             session.unwrap_or_else(|error| {
                 problem = Some(error);
                 Session::nowhere()
@@ -235,6 +270,7 @@ impl Workspace {
             SessionEvent::Comments { from, comments } => {
                 self.receive_comments(*from, comments.clone(), cx);
             }
+            SessionEvent::Shared { is_again } => self.is_open_to_others(*is_again),
             SessionEvent::Kept(kept) => self.go_to_server(kept, window, cx),
             SessionEvent::MoveTo(invite) => self.move_session(invite.clone(), window, cx),
             SessionEvent::Ended(reason) => {
@@ -320,7 +356,9 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Stops sharing or leaves. Everyone keeps their copy.
+    /// Closes the session, such as when another folder is opened. The project
+    /// goes on by itself next time, unless [`Self::stop_sharing`] ends that.
+    /// Everyone keeps their copy.
     pub(super) fn end_session(&mut self, cx: &mut Context<Self>) {
         self.sharing.returning = None;
         self.save_shared(cx);
@@ -952,6 +990,7 @@ impl SharingPanel {
             .children(people)
             .children(guests::render_away(session, cx))
             .children(guests::render_choice(session, cx))
+            .children(guests::render_again(session, cx))
             .children(
                 problem.map(|problem| div().text_sm().text_color(cx.theme().danger).child(problem)),
             )
@@ -963,7 +1002,7 @@ impl SharingPanel {
                         tr!("Leave")
                     })
                     .on_click(move |_, _, cx| {
-                        workspace.update(cx, Workspace::end_session);
+                        workspace.update(cx, Workspace::stop_sharing);
                     }),
             )
             .children(self.render_removal(session, cx))

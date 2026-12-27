@@ -112,6 +112,8 @@ pub struct Settings {
     pub main_files: BTreeMap<PathBuf, PathBuf>,
     /// Project folders in which agents may edit without asking.
     pub accept_edits: BTreeSet<PathBuf>,
+    /// Do not share a project again when it is opened.
+    pub no_sharing_again: bool,
     /// What others in a shared project see.
     pub name: String,
     /// The relay for projects that the user shares, instead of public ones.
@@ -465,6 +467,7 @@ impl Settings {
             recent_folders: vec![place()],
             main_files: BTreeMap::from([(place(), place())]),
             accept_edits: BTreeSet::from([place()]),
+            no_sharing_again: false,
             name: text(),
             relay: format!("https://{name}.example"),
             friends: vec![serde_json::from_value(friend).unwrap()],

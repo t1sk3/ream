@@ -1007,6 +1007,10 @@ msgid "The server gave no useful answer"
 msgstr ""
 
 #: crates/app/src/session.rs
+msgid "Another project of yours is shared now, so this one is not"
+msgstr ""
+
+#: crates/app/src/session.rs
 msgid "Another session of yours is open. Friends and people with an earlier invite only find you in that one."
 msgstr ""
 
@@ -1631,6 +1635,35 @@ msgstr ""
 #: crates/app/src/workbook.rs
 #, ream-format
 msgid "Unpacked it would be larger than {size} MB, too large to read"
+msgstr ""
+
+#: crates/app/src/workspace/again.rs
+#, ream-format
+msgid "This project is not shared again: {error}"
+msgstr ""
+
+#: crates/app/src/workspace/again.rs
+msgid "This project is shared again, as last time. Stop sharing in the status bar ends that."
+msgstr ""
+
+#: crates/app/src/workspace/again.rs
+msgid "Server not reached"
+msgstr ""
+
+#: crates/app/src/workspace/again.rs
+msgid "Not shared at the moment"
+msgstr ""
+
+#: crates/app/src/workspace/again.rs
+msgid "Ream keeps trying. Click to try now."
+msgstr ""
+
+#: crates/app/src/workspace/again.rs crates/app/src/workspace/sharing.rs
+msgid "Stop sharing"
+msgstr ""
+
+#: crates/app/src/workspace/again.rs
+msgid "Nobody can join any more, until you share the project again"
 msgstr ""
 
 #: crates/app/src/workspace/agent.rs
@@ -2492,6 +2525,18 @@ msgstr ""
 
 #: crates/app/src/workspace/guests.rs
 msgid "Who can come back later"
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "Share this project again when I open it"
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "The settings turn this off for all projects."
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "Closing the project or Ream only pauses. Stop sharing ends it."
 msgstr ""
 
 #: crates/app/src/workspace/guests.rs
@@ -3813,6 +3858,14 @@ msgstr ""
 msgid "The address of your own relay, for projects that you share. Leave it empty to use public ones."
 msgstr ""
 
+#: crates/app/src/workspace/preferences.rs
+msgid "Share projects again when they are opened"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Only projects that you shared yourself and did not stop sharing. Each project can be left out under Work Together…"
+msgstr ""
+
 #: crates/app/src/workspace/printing.rs
 msgid "No printer is set up. Add one in the settings of your system."
 msgstr ""
@@ -3969,14 +4022,6 @@ msgstr ""
 
 #: crates/app/src/workspace/server.rs
 msgid "The server cannot be reached. You can go on, and what you change is merged later."
-msgstr ""
-
-#: crates/app/src/workspace/server.rs
-msgid "Server not reached"
-msgstr ""
-
-#: crates/app/src/workspace/server.rs
-msgid "Ream keeps trying. Click to try now."
 msgstr ""
 
 #: crates/app/src/workspace/server.rs
@@ -4255,10 +4300,6 @@ msgstr ""
 
 #: crates/app/src/workspace/sharing.rs
 msgid "Let in"
-msgstr ""
-
-#: crates/app/src/workspace/sharing.rs
-msgid "Stop sharing"
 msgstr ""
 
 #: crates/app/src/workspace/sharing.rs

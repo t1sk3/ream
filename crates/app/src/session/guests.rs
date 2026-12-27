@@ -2,27 +2,72 @@
 //! decided is written down first and done after that, so that it also holds
 //! if Ream stops in between.
 
+use std::path::{Path, PathBuf};
+
 use anyhow::{Context as _, Result};
 use gpui_kit::{Context, SharedString};
 use ream_collab::{
-    Guestbook, Host, Known, Message, Peer, Person, PersonKey, Returning, Role, Verdict, new_secret,
+    Guestbook, Host, Known, Message, Peer, Person, PersonKey, Reach, Returning, Role, Verdict,
+    new_secret,
 };
 
-use super::{HOST, Line, Session, friend_keys, store};
+use super::{HOST, Line, Session, friend_keys};
 
 /// Where the guestbooks of the user's shared projects are.
-fn guestbooks() -> std::path::PathBuf {
-    store().with_file_name("hosting")
+fn guestbooks(store: &Path) -> PathBuf {
+    store.with_file_name("hosting")
+}
+
+/// How to share the project in `root` again, if the user did not stop it.
+pub fn shared_before(store: &Path, root: &Path) -> Option<Reach> {
+    Guestbook::shared_before(&guestbooks(store), root)
+}
+
+/// For a project that now has another host, or none: sealed ones have none.
+pub fn stop_sharing(store: &Path, root: &Path) {
+    if let Err(error) = Guestbook::stop_in(&guestbooks(store), root) {
+        eprintln!("ream: cannot write down that sharing ended: {error:#}");
+    }
 }
 
 impl Session {
     /// Goes on with those who were let in before. The project has to be ours
     /// already, so that no other session has the same guestbook.
-    pub(super) fn open_guestbook(&mut self, root: &std::path::Path) -> Result<()> {
-        let book = Guestbook::open(&guestbooks(), root)?;
+    pub(super) fn open_guestbook(&mut self, store: &Path, root: &Path) -> Result<()> {
+        let book = Guestbook::open(&guestbooks(store), root)?;
         self.note(book.save());
         self.book = Some(book);
         Ok(())
+    }
+
+    /// Others can join. From now on, opening the project shares it again.
+    pub(super) fn remember_sharing(&mut self) {
+        // A server is about to have the project. Without our usual key, the
+        // others would not find us next time.
+        if let Some(reach) = self.reach.clone()
+            && self.handover.is_none()
+            && !self.is_anonymous
+        {
+            self.write_down(|book| book.start(&reach));
+        }
+    }
+
+    /// Opening the project does not share it again. Returns what went wrong.
+    pub fn stop_for_good(&mut self) -> Option<SharedString> {
+        let result = self.book.as_mut()?.stop();
+        let is_wrong = result.is_err();
+        self.note(result);
+        self.problem.clone().filter(|_| is_wrong)
+    }
+
+    /// Whether opening the project shares it again.
+    pub fn is_shared_again(&self) -> bool {
+        self.book.as_ref().is_some_and(|it| !it.is_only_by_hand())
+    }
+
+    pub fn set_shared_again(&mut self, is_on: bool, cx: &mut Context<Self>) {
+        self.write_down(|book| book.set_only_by_hand(!is_on));
+        cx.notify();
     }
 
     /// Someone else goes on as the host, so nobody comes back to us.
