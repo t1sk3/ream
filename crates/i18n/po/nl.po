@@ -5560,3 +5560,11 @@ msgstr "Gekopieerd"
 #: crates/app/src/workspace/report_window.rs
 msgid "Looking up the versions of programs…"
 msgstr "De versies van programma's worden opgezocht…"
+
+#: crates/app/src/workspace/update_notice.rs
+msgid "Update it with your system"
+msgstr "Bijwerken met je systeem"
+
+#: crates/app/src/workspace/update_notice.rs
+msgid "It comes with the updates of your system. Click to copy the command for a terminal: {command}"
+msgstr "Het komt met de updates van je systeem. Klik om de opdracht voor een terminal te kopiëren: {command}"

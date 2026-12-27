@@ -2964,6 +2964,10 @@ fn a_newer_version_is_offered_until_skipped(cx: &mut TestAppContext) {
             assets: Vec::new(),
         });
         assert!(this.render_update_offer(cx).is_some());
+        // Where the system updates it.
+        this.updated_by = Some(ream_toolchain::repository::PackageManager::Dnf);
+        assert!(this.render_update_offer(cx).is_some());
+        this.updated_by = None;
         // Where Ream updates itself, and while it does.
         this.updates_itself = true;
         assert!(this.render_update_offer(cx).is_some());

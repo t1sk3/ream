@@ -34,6 +34,7 @@ use ream_language::{Builtin, Server, structure};
 use ream_project::{Entry, TextFile, Unsaved, scan};
 use ream_toolchain::{
     Tool, Versions,
+    repository::PackageManager,
     self_update::{self, Installation, Then},
     updates,
 };
@@ -114,6 +115,7 @@ mod slide_creator;
 mod start;
 mod table_creator;
 mod unneeded;
+mod update_notice;
 mod viewers;
 
 use comments::ProjectComments;
@@ -270,6 +272,8 @@ pub struct Workspace {
     updating: Option<Updating>,
     /// Ream can put the newer version in place itself.
     updates_itself: bool,
+    /// The package manager that brings the newer version instead.
+    updated_by: Option<PackageManager>,
     scanning: Task<()>,
     /// Changes other programs make in the folder.
     watch: Option<watch::Watch>,
@@ -355,6 +359,7 @@ impl Workspace {
             newer: None,
             updating: None,
             updates_itself: false,
+            updated_by: None,
             scanning: Task::ready(()),
             watch: None,
             asking: false,
@@ -672,6 +677,7 @@ impl Workspace {
         }
         let skipped = settings.skipped_version.clone();
         self.updates_itself = Installation::current().updates_itself();
+        self.updated_by = PackageManager::of(&program);
         let asking = cx.background_spawn(async { updates::newer_than(about::VERSION) });
         cx.spawn(async move |this, cx| {
             // Not worth bothering anyone about when offline.
@@ -757,7 +763,9 @@ impl Workspace {
                     .on_click(cx.listener(|this, _, _, cx| this.update_ream(cx)))
                     .into_any_element(),
             ),
-            None => None,
+            None => self
+                .updated_by
+                .map(|it| update_notice::with_the_system(it).into_any_element()),
             Some(Updating::Downloading) => Some(
                 div()
                     .text_xs()
