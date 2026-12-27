@@ -1,6 +1,7 @@
 # Installs Ream with winget from manifests on this computer, and checks that
 # winget and Ream's own update do not get in each other's way:
-#   try-windows.ps1 OLDER NEWER, two folders from winget.sh
+#   try-windows.ps1 OLDER NEWER SETUP
+# with two folders from winget.sh, and the installer of the newer version.
 # For a computer that may be changed, such as those of CI.
 param([string]$Older, [string]$Newer, [string]$Setup)
 $ErrorActionPreference = 'Stop'
@@ -48,7 +49,9 @@ Winget uninstall --product-code $code
 if ($result -ne 0) { throw 'not uninstalled' }
 Winget install --manifest $Older @agree
 Is $old
-Start-Process $Setup -ArgumentList '/SILENT', '/SUPPRESSMSGBOXES', '/NOCANCEL', '/update=1', '/CURRENTUSER' -Wait
+# Not with -Wait, which would also wait for the Ream that it starts.
+$update = Start-Process $Setup -ArgumentList '/SILENT', '/SUPPRESSMSGBOXES', '/NOCANCEL', '/update=1', '/CURRENTUSER' -PassThru
+$update.WaitForExit()
 Get-Process ream -ErrorAction SilentlyContinue | Stop-Process -Force
 Is $new
 # winget knows, and neither installs it again nor goes back.
