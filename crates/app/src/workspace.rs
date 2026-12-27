@@ -427,9 +427,10 @@ impl Workspace {
             }),
             cx.subscribe(&editor, {
                 let document = document.downgrade();
-                move |this, _, &Located(offset, line), cx| {
+                move |this, _, located: &Located, cx| {
                     if let Some(document) = document.upgrade() {
-                        this.show_place_in_preview(&document, (offset, line), cx);
+                        let is_quiet = located.is_double;
+                        this.show_place_in_preview(&document, located.place, is_quiet, cx);
                     }
                 }
             }),
@@ -1077,22 +1078,29 @@ impl Workspace {
             return;
         };
         let caret = document.read(cx).editor.read(cx).caret(cx);
-        self.show_place_in_preview(&document, caret, cx);
+        self.show_place_in_preview(&document, caret, false, cx);
     }
 
     /// `place` is an offset in the text of `document`, and its line from 1.
+    /// With `is_quiet`, nothing is said if it is not in the preview.
     fn show_place_in_preview(
         &mut self,
         document: &Entity<Document>,
         place: (usize, usize),
+        is_quiet: bool,
         cx: &mut Context<Self>,
     ) {
         let Some(preview) = self.preview_of(document, cx) else {
             return;
         };
         let path = document.read(cx).place();
-        self.status = "".into();
-        preview.update(cx, |preview, cx| preview.show_text_at(path, place, cx));
+        if !is_quiet {
+            // Makes room for what the preview says.
+            self.status = "".into();
+        }
+        preview.update(cx, |preview, cx| {
+            preview.show_text_at(path, place, is_quiet, cx);
+        });
     }
 
     fn close_untouched_welcome(&mut self, cx: &App) {
