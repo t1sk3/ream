@@ -151,3 +151,64 @@ fn typst_packages_are_downloaded() {
     let output = compile("#import \"@preview/cetz:99.0.0\"");
     assert_eq!(output.problems[0].place.clone().unwrap().line, 1);
 }
+
+fn paragraphs(pdf: Vec<u8>, page: usize) -> Vec<String> {
+    let document = ream_typeset::pdf::Document::open(std::sync::Arc::new(pdf)).unwrap();
+    let paragraphs = document.paragraphs(page).unwrap();
+    let text = paragraphs.into_iter().map(|it| {
+        if it.is_formula {
+            format!("Formula: {}", it.text)
+        } else {
+            it.text
+        }
+    });
+    text.collect()
+}
+
+#[test]
+fn text_is_read_in_paragraphs_with_whole_words() {
+    let text = r#"#set page(width: 7cm, height: auto)
+#set text(lang: "en", hyphenate: true)
+#set par(justify: true)
+= The office
+Internationalization of characteristically incomprehensible representations necessitates hyphenation, efficiently.
+
+A naïve café, where $a^2 + b_i = c$ is in the text.
+$ x = (-b plus.minus sqrt(b^2 - 4 a c)) / (2 a) $
+The end.
+- First
+- Second
+#pagebreak()
+#rect()"#;
+    let pdf = compile(text).pdf.unwrap();
+    let read = paragraphs(pdf.clone(), 0);
+    assert_eq!(
+        read,
+        [
+            "The office",
+            "Internationalization of characteristically incomprehensible representations \
+             necessitates hyphenation, efficiently.",
+            "A naïve café, where a^2 + b_i = c is in the text.",
+            "Formula: x = −b ± √b^2 − 4ac 2a",
+            "The end.",
+            "• First",
+            "• Second",
+        ]
+    );
+    assert_eq!(paragraphs(pdf, 1), [""; 0]);
+}
+
+#[test]
+fn a_latex_pdf_is_read_in_paragraphs() {
+    let pdf = std::fs::read(fixtures().join("sample.pdf")).unwrap();
+    let read = paragraphs(pdf, 0);
+    let has = |text: &str| assert!(read.iter().any(|it| it == text), "{text}: {read:#?}");
+    has("Sample paper");
+    has("Ligatures fi ffl, accents é ü ø ł, dashes – —, and Small Caps.");
+    has("One 1.0 2.5");
+    let formulas: Vec<_> = read
+        .iter()
+        .filter(|it| it.starts_with("Formula: "))
+        .collect();
+    assert!(!formulas.is_empty(), "{read:#?}");
+}

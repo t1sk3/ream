@@ -16,6 +16,8 @@ use hayro::{
     vello_cpu::color::palette::css::WHITE,
 };
 
+pub use crate::spoken::Paragraph;
+
 /// hayro addresses pixels with `u16`; stay well below that and bound memory.
 const MAX_SIDE: f32 = 8192.0;
 
@@ -49,6 +51,17 @@ impl Document {
     /// The text of a page, line by line, as far as its fonts tell what their
     /// glyphs are. `page` counts from 0. `None` if it does not exist.
     pub fn text(&self, page: usize) -> Option<String> {
+        self.read(page).map(|reader| reader.lines())
+    }
+
+    /// The text of a page to read aloud. Empty if there is none on it, such as
+    /// on a scan. `None` if the page does not exist.
+    pub fn paragraphs(&self, page: usize) -> Option<Vec<Paragraph>> {
+        self.read(page)
+            .map(|reader| crate::spoken::paragraphs(&reader.pieces))
+    }
+
+    fn read(&self, page: usize) -> Option<TextReader> {
         let page = self.0.pages().get(page)?;
         let (width, height) = page.render_dimensions();
         let cache = InterpreterCache::new();
@@ -61,7 +74,7 @@ impl Document {
         );
         let mut reader = TextReader::default();
         interpret_page(page, &mut context, &mut reader);
-        Some(reader.lines())
+        Some(reader)
     }
 
     /// A page as an SVG file. `page` counts from 0.
@@ -113,12 +126,12 @@ fn render_one<'a>(page: &'a Page<'a>, cache: &RenderCache<'a>, scale: f32) -> Pa
 
 /// A glyph with its text, where it is on the page: from the left of its ink
 /// to the right, on a line at `y`, which grows downwards.
-struct Piece {
-    left: f64,
-    right: f64,
-    y: f64,
-    size: f64,
-    text: String,
+pub(crate) struct Piece {
+    pub left: f64,
+    pub right: f64,
+    pub y: f64,
+    pub size: f64,
+    pub text: String,
 }
 
 /// Collects the glyphs of a page and nothing else.
