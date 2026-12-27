@@ -54,7 +54,7 @@ jobs:
           if [ "$WANTS_PACKAGES" = true ]; then
             echo "packaging=true" >> "$GITHUB_OUTPUT"
           else
-            echo "packaging=$(has '(^|/)Cargo\.(toml|lock)$|^rust-toolchain\.toml$|^packaging/|^scripts/linux-build-tools\.sh$|^\.github/')" >> "$GITHUB_OUTPUT"
+            echo "packaging=$(has '(^|/)Cargo\.(toml|lock)$|^rust-toolchain\.toml$|^packaging/|^\.cargo/|^scripts/linux-build-tools\.sh$|^\.github/')" >> "$GITHUB_OUTPUT"
           fi
           echo "latex=$(has '^crates/(typeset|creators|language)/|^crates/toolchain/src/path\.rs$|^\.github/')" >> "$GITHUB_OUTPUT"
 
@@ -312,6 +312,14 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/master' }}
       - run: cargo build --release --locked -p ream -p ream-node
+      # A clean Windows has no Visual C++ runtime, so it is built in
+      # (.cargo/config.toml). The names of the DLLs a program needs are
+      # plain text in it.
+      - name: The programs need no Visual C++ runtime
+        shell: pwsh
+        run: |
+          $found = Select-String -Path target\release\ream.exe, target\release\ream-node.exe -Pattern '(vcruntime|msvcp)\d+\w*\.dll|api-ms-win-crt-'
+          if ($found) { $found | ForEach-Object { "$($_.Filename) needs $($_.Matches[0].Value)" }; exit 1 }
       - name: Installer
         shell: pwsh
         run: |
