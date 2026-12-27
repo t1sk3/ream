@@ -5,8 +5,8 @@ use gpui_kit::{
     App, AppContext as _, Bounds, ClipboardEntry, ContentMask, Context, DragMoveEvent, Entity,
     EventEmitter, ExternalPaths, FocusHandle, Focusable, Hsla, Image, InteractiveElement as _,
     IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement as _, Pixels, Point,
-    Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, TextAlign,
-    TextRun, Window,
+    Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task,
+    TextAlign, TextRun, Window,
     base::input::{
         Diagnostic, DiagnosticSeverity, Enter, Escape, IndentInline, InputEditsEvent,
         OutdentInline, Paste, Position, RangeDecoration, RangeDecorationCollection,
@@ -166,6 +166,8 @@ pub struct SharedEditor {
     vim: Vim,
     /// Edits by Vim whose editor events have not come back yet.
     by_vim: usize,
+    /// Until keys do what they can without the ones that could follow.
+    vim_wait: Option<Task<()>>,
     _keys: Subscription,
     _subscriptions: [Subscription; 3],
 }
@@ -240,6 +242,7 @@ impl SharedEditor {
             mistakes,
             vim: Vim::default(),
             by_vim: 0,
+            vim_wait: None,
             _keys: Self::listen_for_vim(window, cx),
             _subscriptions: subscriptions,
         };

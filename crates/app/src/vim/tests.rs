@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use super::*;
 
 /// Presses keys like in Vim's documentation, such as `ciwnew<esc>`. Text has
@@ -6,6 +8,7 @@ struct Desk {
     vim: Vim,
     text: String,
     selections: Vec<Selection>,
+    now: Instant,
     registers: Registers,
     commands: Vec<Command>,
 }
@@ -17,6 +20,7 @@ impl Desk {
             vim: Vim::default(),
             text: text.replacen('|', "", 1),
             selections: vec![(at..at, false)],
+            now: Instant::now(),
             registers: Registers::new(),
             commands: Vec::new(),
         }
@@ -28,6 +32,19 @@ impl Desk {
             selections: self.selections.clone(),
             page: 10,
             read_only,
+            now: self.now,
+        }
+    }
+
+    /// Nothing is pressed for longer than Ream waits.
+    fn wait(&mut self) {
+        self.now += Duration::from_secs(2);
+        if self.vim.waits().is_some() {
+            let mut registers = std::mem::take(&mut self.registers);
+            let mut vim = std::mem::take(&mut self.vim);
+            let outcome = vim.time_is_up(self.around(false), &mut registers);
+            (self.vim, self.registers) = (vim, registers);
+            self.follow(outcome);
         }
     }
 
@@ -46,6 +63,7 @@ impl Desk {
             selections: self.selections.clone(),
             page: 10,
             read_only,
+            now: self.now,
         };
         if let Some(it) = self.vim.press(key, around, &mut self.registers) {
             self.follow(it);
@@ -579,4 +597,139 @@ fn searches_take_patterns() {
     desk.keys(":s/a*b|a/xx/g<cr>");
     assert!(desk.vim.status().contains("takes too long"));
     assert_eq!(desk.text.len(), 400_000);
+}
+
+fn mapped(vimrc: &str, before: &str) -> Desk {
+    let mut desk = Desk::new(before);
+    let vimrc = Vimrc::parse(vimrc);
+    assert_eq!(vimrc.mistakes, []);
+    desk.vim.configure(&Rc::new(vimrc));
+    desk
+}
+
+#[test]
+fn keys_stand_for_others() {
+    let check = |vimrc: &str, before: &str, keys: &str, after: &str| {
+        let mut desk = mapped(vimrc, before);
+        assert_eq!(desk.keys(keys).shown(), after, "{vimrc}: {keys}");
+    };
+    check("nmap H $", "|abc", "H", "ab|c");
+    // Also after a count, and in the middle of a command only for motions.
+    check("nmap Q x", "|abcd", "2Q", "|cd");
+    check("map H $", "|abc", "dH", "|");
+    check("omap H $", "|abc", "dH", "|");
+    check("nmap w $", "|a b c", "dw", "|b c");
+    check("nmap x $", "|xax", "fx", "xa|x");
+    check("vmap x $", "|abc", "vxd", "|");
+    check("nmap a x", "|abc", "vad", "[a]bc");
+    // Once more only without `nore`.
+    check("nmap Q W\nnmap W x", "|ab", "Q", "|b");
+    check("nnoremap Q W\nnmap W x", "|a b", "Q", "a |b");
+    check("nnoremap x xx", "|abcd", "x", "|cd");
+    check("nmap x xl", "|abcd", "x", "b|cd");
+    check(
+        "let mapleader=\" \"\nnnoremap <leader>d :d<CR>",
+        "|a\nb",
+        " d",
+        "|b",
+    );
+    check("nmap <C-x> x\nnmap Q <Nop>", "|abc", "Q", "|abc");
+    // Into insert mode and back.
+    check("nmap Q ia<Esc>l", "|b", "Q", "a|b");
+    // Keys that turn out to be something else still work.
+    check("nmap dq x", "|ab cd", "dw", "|cd");
+    check("nmap dq x", "|ab cd", "dq", "|b cd");
+    check("nmap xyz $", "|abcd", "xyl", "|bcd");
+}
+
+#[test]
+fn mappings_wait_only_for_a_while() {
+    // Waiting leaves the caret where the mouse put it.
+    let mut desk = mapped("nmap xx $", "|abc");
+    desk.keys("l");
+    desk.selections = vec![(0..0, false)];
+    desk.keys("x");
+    assert_eq!(desk.shown(), "|abc");
+    let mut desk = mapped("nmap xx $\nnmap x l", "|abc");
+    desk.keys("x");
+    assert_eq!(desk.shown(), "|abc");
+    assert_eq!(desk.vim.status(), "NORMAL x");
+    desk.wait();
+    assert_eq!(desk.shown(), "a|bc");
+    assert_eq!(desk.vim.waits(), None);
+    let mut desk = mapped("nmap dq x", "|ab cd");
+    desk.keys("d");
+    desk.wait();
+    desk.keys("w");
+    assert_eq!(desk.shown(), "|cd");
+}
+
+#[test]
+fn mappings_in_insert_mode_delay_nothing() {
+    let mut desk = mapped("inoremap jk <Esc>\nimap ;a \u{3b1}", "|");
+    desk.keys("ij");
+    assert_eq!(desk.shown(), "j|");
+    desk.keys("k");
+    assert_eq!(desk.shown(), "|");
+    assert_eq!(desk.vim.mode(), Mode::Normal);
+    desk.keys("ix;ay");
+    assert_eq!(desk.shown(), "x\u{3b1}y|");
+    // Slowly, it is just text.
+    desk.keys("j");
+    desk.wait();
+    desk.keys("k");
+    assert_eq!(desk.shown(), "x\u{3b1}yjk|");
+    // The same change again, without the letters that went away.
+    let mut desk = mapped("inoremap jk <Esc>", "|a\nb");
+    desk.keys("ixjkj0.");
+    assert_eq!(desk.shown(), "xa\n|xb");
+    // And in a macro.
+    let mut desk = mapped("inoremap jk <Esc>", "|a\nb");
+    desk.keys("qqAxjkjq@q");
+    assert_eq!(desk.shown(), "ax\nb|x");
+    // Both keys have to be there.
+    let mut desk = mapped("inoremap jk <Esc>", "|a");
+    desk.keys("ij");
+    desk.type_in(0..1, "");
+    desk.keys("k");
+    assert_eq!(desk.shown(), "k|a");
+}
+
+#[test]
+fn mappings_cannot_hang() {
+    for vimrc in ["nmap a b\nnmap b a", "nmap a ab", "nmap a ba\nnmap b a"] {
+        let mut desk = mapped(vimrc, "|abc");
+        desk.keys("a");
+        assert!(!desk.vim.is_busy(), "{vimrc}");
+        assert!(desk.text.len() < 2 * MOST_TEXT, "{vimrc}");
+    }
+    let mut desk = mapped("nmap a b\nnmap b a", "|abc");
+    desk.keys("a");
+    assert!(desk.vim.status().contains("stands for itself"));
+    desk.keys("x");
+    assert_eq!(desk.shown(), "|bc");
+    let mut desk = mapped("nmap a ~ha", "|a");
+    desk.keys("a");
+    assert!(!desk.vim.is_busy());
+}
+
+#[test]
+fn options_change_what_keys_do() {
+    let mut desk = mapped("set noignorecase nowrapscan shiftwidth=4", "|a\nB\nb");
+    assert_eq!(desk.keys("/b<cr>").shown(), "a\nB\n|b");
+    assert_eq!(desk.keys("n").shown(), "a\nB\n|b");
+    assert!(desk.vim.status().contains("NORMAL"));
+    assert_eq!(desk.keys(">>").shown(), "a\nB\n    |b");
+    assert_eq!(desk.keys("<<").shown(), "a\nB\n|b");
+    let mut desk = mapped("set nosmartcase", "|a\nb");
+    assert_eq!(desk.keys("/B<cr>").shown(), "a\n|b");
+}
+
+#[test]
+fn a_mapping_can_record() {
+    let mut desk = mapped("nnoremap Q qa\nnnoremap S q", "|abcd");
+    desk.keys("Qx");
+    assert_eq!(desk.vim.status(), "NORMAL @a");
+    desk.keys("S@a");
+    assert_eq!(desk.shown(), "|cd");
 }
