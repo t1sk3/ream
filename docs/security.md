@@ -7,6 +7,7 @@
 Some easy checks still apply to everything that others send, so that a mistake or a broken copy cannot reach the rest of your computer:
 
 - File names stay inside the project: no `..`, no absolute paths, no hidden files or folders such as `.git`, and no names that Windows reserves.
+- When someone renames a folder, files in it that are not shared, such as hidden ones, go along on each computer, as they would if its owner renamed it. The others only hear the two names of the folder and which shared files moved, never what else is in it. Ream moves such files only if shared files really moved that way, only between two folders of the project, never through a link, and never over a file that is there. The last 100 renames are remembered with the project for people who were away, so someone who joins later can learn earlier names of its folders.
 - Nothing is written through a link, which could lead out of the project.
 - Files have a size limit, and so does every message.
 - Spreadsheets of Excel and LibreOffice are only read, never written, and only if they are at most 50 MB, and 400 MB once unpacked. Ream reads the values of their cells; it runs no macros and calculates no formulas.
