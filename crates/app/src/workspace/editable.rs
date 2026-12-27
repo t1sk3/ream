@@ -4,7 +4,6 @@
 //! them editable.
 
 use std::{
-    fs,
     ops::Range,
     path::{Path, PathBuf},
     rc::Rc,
@@ -131,7 +130,8 @@ impl Workspace {
         caret: usize,
         cx: &App,
     ) -> Option<Here> {
-        let caret = caret.min(text.len());
+        // While someone types, the caret may be a step ahead of the text.
+        let caret = text.floor_char_boundary(caret);
         for block in ream_creators::inline_blocks(text) {
             if block.contains(&caret)
                 && let Ok(opened) = ream_creators::open_inline(&text[block.clone()])

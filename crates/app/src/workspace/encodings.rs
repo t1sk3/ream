@@ -9,7 +9,7 @@ use std::{
 
 use anyhow::{Context as _, Result, bail};
 use gpui_kit::{
-    App, AppContext as _, Context, Entity, IntoElement, PromptButton, PromptLevel, Window,
+    App, Context, Entity, IntoElement, PromptButton, PromptLevel, Window,
     component::{
         Sizable as _,
         button::{Button, ButtonVariants as _},
