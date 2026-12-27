@@ -78,6 +78,12 @@ impl Session {
         self.with_window(cx, |_, window, cx| window.press(keys, cx));
     }
 
+    /// With time for each to do its work, as for a person.
+    fn keys(&self, keys: &str, cx: &mut TestAppContext) {
+        cx.simulate_keystrokes(self.window.into(), keys);
+        cx.run_until_parked();
+    }
+
     /// The collaborator edits, and the update arrives here.
     fn peer_edits(&mut self, edit: TextEdit, cx: &mut TestAppContext) {
         self.pull(cx);
@@ -329,6 +335,97 @@ fn vim_keys_edit_the_text(cx: &mut TestAppContext) {
     session.caret(0, cx);
     cx.simulate_input(session.window.into(), "x");
     assert_eq!(state(cx).0, "xone new \nnew ");
+}
+
+fn vim_session(text: &str, cx: &mut TestAppContext) -> Session {
+    let session = Session::start(text, cx);
+    cx.update(|cx| cx.global_mut::<crate::settings::Settings>().vim = true);
+    session.caret(0, cx);
+    session
+}
+
+#[gpui_kit::test]
+fn vim_undoes_long_commands_at_once(cx: &mut TestAppContext) {
+    let mut session = vim_session("a\nb\nc", cx);
+    // A macro, with typing and a command of the editor in it.
+    session.keys("q q shift-a", cx);
+    session.type_text("!?", cx);
+    session.keys("escape j q", cx);
+    session.expect("a!?\nb\nc", cx);
+    session.keys("2 @ q", cx);
+    session.expect("a!?\nb!?\nc!?", cx);
+    session.keys("u", cx);
+    session.expect("a!?\nb\nc", cx);
+    session.keys("ctrl-r", cx);
+    session.expect("a!?\nb!?\nc!?", cx);
+    session.keys("u u", cx);
+    session.expect("a\nb\nc", cx);
+
+    // Typing in a block.
+    session.keys("g g ctrl-v j shift-i", cx);
+    session.type_text("x", cx);
+    session.type_text("y", cx);
+    session.keys("escape", cx);
+    session.expect("xya\nxyb\nc", cx);
+    session.keys("u", cx);
+    session.expect("a\nb\nc", cx);
+    session.keys("g g ctrl-v j d", cx);
+    session.expect("\n\nc", cx);
+    session.keys("u", cx);
+    session.expect("a\nb\nc", cx);
+
+    // Writing over text.
+    session.keys("g g shift-r x y backspace z escape", cx);
+    session.expect("xz\nb\nc", cx);
+    session.keys("u", cx);
+    session.expect("a\nb\nc", cx);
+}
+
+#[gpui_kit::test]
+fn vim_macros_undo_and_go_on(cx: &mut TestAppContext) {
+    let mut session = vim_session("abcd", cx);
+    session.keys("q q x u l x q", cx);
+    session.expect("acd", cx);
+    session.keys("0 @ q", cx);
+    session.expect("ad", cx);
+}
+
+#[gpui_kit::test]
+fn vim_works_next_to_others(cx: &mut TestAppContext) {
+    let mut session = vim_session("one\ntwo\nthree", cx);
+    session.keys("j m a g g", cx);
+    session.peer_edits(TextEdit::new(0..0, "new\n"), cx);
+    session.keys("' a x", cx);
+    session.expect("new\none\nwo\nthree", cx);
+
+    // Someone changes the text while we write over it.
+    session.keys("shift-r a b", cx);
+    session.peer_edits(TextEdit::new(0..4, ""), cx);
+    session.keys("c escape", cx);
+    session.expect("one\nabc\nthree", cx);
+    // That makes it two steps, but no text of others is lost.
+    session.keys("u u", cx);
+    session.expect("one\nwo\nthree", cx);
+}
+
+#[gpui_kit::test]
+fn vim_changes_many_lines(cx: &mut TestAppContext) {
+    let mut session = vim_session(&"ab\n".repeat(3000), cx);
+    session.keys("ctrl-v shift-g x", cx);
+    session.expect(&"b\n".repeat(3000), cx);
+    session.keys("u", cx);
+    session.expect(&"ab\n".repeat(3000), cx);
+}
+
+#[gpui_kit::test]
+fn vim_keeps_a_copied_block_a_block(cx: &mut TestAppContext) {
+    let mut session = vim_session("ab\ncd", cx);
+    session.keys("ctrl-v j \" + y $ \" + p", cx);
+    session.expect("aba\ncdc", cx);
+    // From another program it is text.
+    cx.update(|cx| cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string("x\ny".into())));
+    session.keys("g g 0 \" + shift-p", cx);
+    session.expect("x\nyaba\ncdc", cx);
 }
 
 #[gpui_kit::test]

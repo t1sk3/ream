@@ -1487,8 +1487,21 @@ msgid "The compiler cannot read this format"
 msgstr "De compiler kan dit formaat niet lezen"
 
 #: crates/app/src/vim.rs
+msgid "The macro was stopped: it goes on for too long"
+msgstr "De macro is gestopt: hij gaat te lang door"
+
+#: crates/app/src/vim.rs
 msgid "You can only view this file"
 msgstr "Je kunt dit bestand alleen bekijken"
+
+#: crates/app/src/vim.rs
+msgid "There is no macro in this register"
+msgstr "In dit register staat geen macro"
+
+#: crates/app/src/vim.rs
+#, ream-format
+msgid "The mark {name} is not set"
+msgstr "De markering {name} is niet gezet"
 
 #: crates/app/src/vim.rs
 msgid "Nothing to paste"
@@ -1515,6 +1528,10 @@ msgstr[1] "{n} wijzigingen"
 #, ream-format
 msgid "Not a command here: {name}"
 msgstr "Hier geen opdracht: {name}"
+
+#: crates/app/src/vim.rs
+msgid "This pattern takes too long here"
+msgstr "Dit patroon duurt hier te lang"
 
 #: crates/app/src/vim.rs
 msgid "This is not a valid pattern"
