@@ -35,4 +35,6 @@ Any program that keeps an ordinary folder the same on every computer works. Ream
 
 - *"The project is not in this folder"*: the sync program has not brought it yet, or you chose another folder. Wait, then try again.
 - Changes arrive late: the sync program decides when it syncs. Check that it runs and is not paused.
+- *"Not synced"* in the status bar: hold the mouse on it to see why. If someone has a newer Ream whose changes yours cannot read, it says which version to install. What you save still reaches the others, and after the update you get what was waiting. Ream says this since 0.11; an older one says nothing.
+- *"Someone with Ream … has the project open too, but cannot connect"*: the two versions cannot connect straight to each other. The message says who needs which version. What you both save still goes through the folder.
 - Someone should no longer get changes: *Change the key…* makes a new invite. Send it to everyone except them.

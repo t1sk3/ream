@@ -210,7 +210,9 @@ async fn serve(
 ) -> Result<()> {
     let connection = timeout(Duration::from_secs(20), incoming).await??;
     if connection.alpn() == crate::version::ALPN {
-        return crate::version::answer(&connection).await.map(|_| ());
+        let theirs = crate::version::answer(&connection).await?;
+        eprintln!("{}", crate::version::tried_to_use_server(&theirs));
+        return Ok(());
     }
     // One question for each stream, as long as the other side wants.
     loop {
