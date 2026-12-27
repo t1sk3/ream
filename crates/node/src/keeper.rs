@@ -304,6 +304,10 @@ impl Work {
                 }
             }
             Event::Message { from, message } => self.receive(from, message)?,
+            Event::OtherVersion(theirs) => {
+                let what = ream_collab::version::tried_to_join(&theirs);
+                println!("{}: {what}", self.record.name);
+            }
             _ => {}
         }
         Ok(())

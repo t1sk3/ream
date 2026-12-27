@@ -16,6 +16,8 @@ use ream_collab::{
 };
 use ream_project::{Recovery, TextEdit};
 
+mod versions;
+
 struct Fixture {
     folder: tempfile::TempDir,
     window: AnyWindowHandle,

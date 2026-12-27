@@ -1,0 +1,5 @@
+# Build the Visual C++ runtime into the programs for Windows. A clean Windows
+# does not have it, and Ream then does not start: "VCRUNTIME140.dll was not
+# found".
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]
