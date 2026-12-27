@@ -459,8 +459,8 @@ impl Preferences {
                         tr!("Jump between text and preview"),
                         choice(
                             vec![
-                                ("double".into(), tr!("Double-click").into()),
                                 ("ctrl".into(), ctrl_click.into()),
+                                ("double".into(), tr!("Double-click").into()),
                                 ("none".into(), tr!("No click").into()),
                             ],
                             |it| match it.jump_click {
@@ -470,15 +470,15 @@ impl Preferences {
                             },
                             |it, value| {
                                 it.jump_click = match value.as_str() {
-                                    "ctrl" => JumpClick::Ctrl,
+                                    "double" => JumpClick::Double,
                                     "none" => JumpClick::None,
-                                    _ => JumpClick::Double,
+                                    _ => JumpClick::Ctrl,
                                 }
                             },
                         ),
                     )
                     .description(tr!(
-                        "The click that shows the text in the preview, and the other way round."
+                        "The click that shows the text in the preview, and the other way round. A double-click in the preview also goes to the text, unless you choose \"No click\"."
                     )),
                     SettingItem::new(
                         tr!("Show the outline"),

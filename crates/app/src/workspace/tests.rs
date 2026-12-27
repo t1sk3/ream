@@ -1754,7 +1754,7 @@ fn the_chosen_click_shows_the_place_in_the_preview(cx: &mut TestAppContext) {
     fixture.open("main.typ", cx);
     fixture.finish_build(cx);
     let (none, ctrl) = (Modifiers::none(), ctrl(cx));
-    assert_eq!(Settings::default().jump_click, JumpClick::Double);
+    assert_eq!(Settings::default().jump_click, JumpClick::Ctrl);
     for (choice, by_double, by_ctrl) in [
         (JumpClick::Double, Some(2), None),
         (JumpClick::Ctrl, None, Some(2)),
@@ -1788,6 +1788,7 @@ fn a_double_click_still_selects_the_word(cx: &mut TestAppContext) {
     for vim in [false, true] {
         let mut settings = Settings::default();
         settings.vim = vim;
+        settings.jump_click = JumpClick::Double;
         let fixture = Fixture::with_settings(settings, &[("main.typ", &line)], cx);
         fixture.open("main.typ", cx);
         fixture.finish_build(cx);
@@ -1811,6 +1812,7 @@ fn a_double_click_still_selects_the_word(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn line_numbers_do_not_lead_to_the_preview(cx: &mut TestAppContext) {
     let fixture = Fixture::new(&[("main.typ", "One")], cx);
+    cx.update(|cx| cx.global_mut::<Settings>().jump_click = JumpClick::Double);
     fixture.open("main.typ", cx);
     fixture.finish_build(cx);
     let place = fixture.update(cx, |this, _, cx| {
@@ -1870,7 +1872,8 @@ fn the_chosen_click_in_the_preview_leads_to_the_text(cx: &mut TestAppContext) {
     let (none, ctrl) = (Modifiers::none(), ctrl(cx));
     for (choice, by_double, by_ctrl) in [
         (JumpClick::Double, true, false),
-        (JumpClick::Ctrl, false, true),
+        // A double-click in the preview works as well.
+        (JumpClick::Ctrl, true, true),
         (JumpClick::None, false, false),
     ] {
         cx.update(|cx| cx.global_mut::<Settings>().jump_click = choice);
@@ -1902,6 +1905,7 @@ fn a_double_click_with_no_place_to_go_to_is_quiet(cx: &mut TestAppContext) {
         ("c.txt", "Hello"),
     ];
     let fixture = Fixture::new(&files, cx);
+    cx.update(|cx| cx.global_mut::<Settings>().jump_click = JumpClick::Double);
     let said = |cx: &mut TestAppContext| {
         fixture.update(cx, |this, _, cx| {
             let preview = this.active_preview(cx);
