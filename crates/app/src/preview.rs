@@ -24,7 +24,11 @@ use ream_typeset::{
     typst, typst_program,
 };
 
-use crate::{languages::language_of, settings::Settings, tools::Tools};
+use crate::{
+    languages::language_of,
+    settings::{JumpClick, Settings},
+    tools::Tools,
+};
 
 mod layout;
 
@@ -234,8 +238,12 @@ impl Preview {
         &mut self,
         file: PathBuf,
         (offset, line): (usize, usize),
+        is_quiet: bool,
         cx: &mut Context<Self>,
     ) {
+        // The task that would remove it ends here.
+        self.marker = None;
+        cx.notify();
         let compiler = self.compiler.clone();
         self.jump = cx.spawn(async move |this, cx| {
             let spot = cx.background_spawn(async move {
@@ -251,6 +259,7 @@ impl Preview {
             let spot = spot.await;
             this.update(cx, |this, cx| match spot {
                 Ok(Some(spot)) => this.show(spot, cx),
+                _ if is_quiet => {}
                 Ok(None) => this.report(tr!("This text is not in the preview"), cx),
                 Err(error) => this.report(
                     tr!(
@@ -264,8 +273,13 @@ impl Preview {
         });
     }
 
-    /// Goes where a point on a page leads: to its source or along its link.
-    fn follow(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
+    /// Goes where a point on a page leads: along its link, whichever click
+    /// this is, or to its source if it is the click for that.
+    fn follow(&mut self, position: Point<Pixels>, click: JumpClick, cx: &mut Context<Self>) {
+        let to_source = click == cx.global::<Settings>().jump_click;
+        let is_quiet = !to_source || click == JumpClick::Double;
+        self.marker = None;
+        cx.notify();
         let origin = self.scroll.bounds().origin + self.scroll.offset();
         let position = position - origin;
         let (page, (x, y)) = self.layout.locate((position.x.into(), position.y.into()));
@@ -284,11 +298,12 @@ impl Preview {
             });
             let target = target.await;
             this.update(cx, |this, cx| match target {
-                Ok(Some(Target::Source(place))) => cx.emit(OpenSource(place)),
+                Ok(Some(Target::Source(place))) if to_source => cx.emit(OpenSource(place)),
                 Ok(Some(Target::Spot(spot))) => this.show(spot, cx),
                 // A shared document must not start other programs.
                 Ok(Some(Target::Url(url))) if is_web_address(&url) => cx.open_url(&url),
                 Ok(_) => {}
+                Err(_) if is_quiet => {}
                 Err(error) => this.report(
                     tr!(
                         "Cannot jump: {error}",
@@ -487,6 +502,17 @@ impl Preview {
     #[cfg(test)]
     pub fn marker_page(&self) -> Option<usize> {
         self.marker.as_ref().map(|it| it.page)
+    }
+
+    /// Where the text that the last jump went to is in the window.
+    #[cfg(test)]
+    pub fn marker_position(&self) -> Option<Point<Pixels>> {
+        let spot = self.marker?;
+        let (x, y) = self.layout.position_of(spot.page, (spot.x, spot.y));
+        let origin = self.scroll.bounds().origin + self.scroll.offset();
+        // Inside the first letter, which stands on that point.
+        let inside = 3. * self.layout.zoom;
+        Some(origin + Point::new(px(x + inside), px(y - inside)))
     }
 
     /// Resolves after the build that runs or is about to start. Fails if the
@@ -733,8 +759,9 @@ impl Render for Preview {
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                        if event.click_count == 2 || event.modifiers.secondary(cx) {
-                            this.follow(event.position, cx);
+                        let click = JumpClick::of(event, cx);
+                        if click != JumpClick::None {
+                            this.follow(event.position, click, cx);
                         }
                     }),
                 )

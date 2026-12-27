@@ -23,8 +23,8 @@ use super::Workspace;
 use crate::{
     menus::{Command, MenuState, commands},
     settings::{
-        Appearance, INTERFACE_SIZE, INTERFACE_SIZES, NewDocuments, Settings, TEXT_SIZE, TEXT_SIZES,
-        apply_appearance,
+        Appearance, INTERFACE_SIZE, INTERFACE_SIZES, JumpClick, NewDocuments, Settings, TEXT_SIZE,
+        TEXT_SIZES, apply_appearance,
     },
     shortcuts::{self, Clash},
     spelling::{self, Spelling},
@@ -488,6 +488,11 @@ impl Preferences {
             })
         };
         let look_again = |cx: &mut App| Spelling::shared(cx).update(cx, |_, cx| cx.notify());
+        let ctrl_click = if cfg!(target_os = "macos") {
+            tr!("⌘+click")
+        } else {
+            tr!("Ctrl+click")
+        };
         SettingPage::new(tr!("Writing"))
             .group(
                 SettingGroup::new().title(tr!("Files")).items([
@@ -533,6 +538,31 @@ impl Preferences {
                     )
                     .description(tr!(
                         "Edit text as in Vim, with normal, insert and visual mode."
+                    )),
+                    SettingItem::new(
+                        tr!("Jump between text and preview"),
+                        choice(
+                            vec![
+                                ("double".into(), tr!("Double-click").into()),
+                                ("ctrl".into(), ctrl_click.into()),
+                                ("none".into(), tr!("No click").into()),
+                            ],
+                            |it| match it.jump_click {
+                                JumpClick::Double => "double".into(),
+                                JumpClick::Ctrl => "ctrl".into(),
+                                JumpClick::None => "none".into(),
+                            },
+                            |it, value| {
+                                it.jump_click = match value.as_str() {
+                                    "ctrl" => JumpClick::Ctrl,
+                                    "none" => JumpClick::None,
+                                    _ => JumpClick::Double,
+                                }
+                            },
+                        ),
+                    )
+                    .description(tr!(
+                        "The click that shows the text in the preview, and the other way round."
                     )),
                     SettingItem::new(
                         tr!("Show the outline"),
