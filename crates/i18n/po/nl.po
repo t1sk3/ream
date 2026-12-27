@@ -3288,6 +3288,30 @@ msgid "Edit text as in Vim, with normal, insert and visual mode."
 msgstr "Tekst bewerken zoals in Vim, met normale, invoeg- en visuele modus."
 
 #: crates/app/src/workspace/preferences.rs
+msgid "⌘+click"
+msgstr "⌘+klik"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Ctrl+click"
+msgstr "Ctrl+klik"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Jump between text and preview"
+msgstr "Springen tussen tekst en voorbeeld"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Double-click"
+msgstr "Dubbelklik"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "No click"
+msgstr "Geen klik"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "The click that shows the text in the preview, and the other way round."
+msgstr "De klik die de tekst in het voorbeeld toont, en andersom."
+
+#: crates/app/src/workspace/preferences.rs
 msgid "Show the outline"
 msgstr "Het overzicht tonen"
 

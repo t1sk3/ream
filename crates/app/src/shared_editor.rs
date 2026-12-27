@@ -16,7 +16,7 @@ use gpui_kit::{
     canvas,
     component::{
         ActiveTheme as _, Theme,
-        input::{Editor, EditorState, default_context_menu},
+        input::{Editor, EditorState, InputHitArea, default_context_menu},
     },
     div, fill, point,
     prelude::FluentBuilder as _,
@@ -32,6 +32,7 @@ use crate::vim::Vim;
 use crate::{
     language_server::{LanguageFeatures, Offered},
     languages::bibtex,
+    settings::{JumpClick, Settings},
     text_commands::{self, Change, Selection},
     workspace::{AddComment, EditIncluded, Editable, comment_color},
 };
@@ -85,8 +86,13 @@ pub struct Dropped(pub Vec<PathBuf>);
 /// line, which the workspace opens.
 pub struct Followed(pub String);
 
-/// Text was clicked to see it in the preview: its offset, and its line from 1.
-pub struct Located(pub usize, pub usize);
+/// Text was clicked to see it in the preview.
+pub struct Located {
+    /// Its offset, and its line from 1.
+    pub place: (usize, usize),
+    /// The click also selects a word, so it may not be meant to go anywhere.
+    pub is_double: bool,
+}
 
 /// A picture came from the clipboard.
 pub struct PastedPicture(pub Image);
@@ -253,6 +259,25 @@ impl SharedEditor {
 
     pub fn text(&self) -> String {
         self.doc.text()
+    }
+
+    /// Asks for the place in the preview, if this is the click for it.
+    fn locate(&self, event: &MouseDownEvent, cx: &mut Context<Self>) {
+        let click = JumpClick::of(event, cx);
+        let is_wanted = click != JumpClick::None && click == cx.global::<Settings>().jump_click;
+        // With these, a click adds carets or selects.
+        if !is_wanted || event.modifiers.alt || event.modifiers.shift {
+            return;
+        }
+        let hit = self.state.read(cx).hit_test(event.position);
+        // Not beside the text, such as on the line numbers.
+        if !hit.is_some_and(|it| matches!(it.area, InputHitArea::Text { .. })) {
+            return;
+        }
+        cx.emit(Located {
+            place: self.place_at(event.position, cx),
+            is_double: click == JumpClick::Double,
+        });
     }
 
     /// The offset under the mouse, and its line from 1.
@@ -1181,22 +1206,21 @@ impl Render for SharedEditor {
                 if event.button == MouseButton::Right {
                     this.prepare_menu(event.position, cx);
                 }
-                if event.button == MouseButton::Left && event.modifiers.secondary(cx) {
-                    if let Some(line) = this.link_at(event.position, cx) {
-                        cx.stop_propagation();
-                        this.on_link = false;
-                        cx.emit(Followed(line));
-                    } else if event.click_count == 1
-                        // With these, a click adds carets or selects.
-                        && !event.modifiers.alt
-                        && !event.modifiers.shift
-                    {
-                        // The editor still puts the caret there.
-                        let (offset, line) = this.place_at(event.position, cx);
-                        cx.emit(Located(offset, line));
-                    }
+                if event.button == MouseButton::Left
+                    && event.modifiers.secondary(cx)
+                    && let Some(line) = this.link_at(event.position, cx)
+                {
+                    cx.stop_propagation();
+                    this.on_link = false;
+                    cx.emit(Followed(line));
                 }
             }))
+            // After the editor, which puts the caret there or selects the
+            // word, and keeps clicks on its scrollbar to itself.
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, event: &MouseDownEvent, _, cx| this.locate(event, cx)),
+            )
             .on_drag_move(
                 cx.listener(|this, event: &DragMoveEvent<ExternalPaths>, _, cx| {
                     this.drag_over(event, cx);
