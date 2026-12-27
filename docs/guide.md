@@ -63,8 +63,9 @@ Settings are under *File → Settings…*, or Ctrl+, (*Ream → Settings…* on 
 | Ctrl+O, Ctrl+Shift+O | Open a file, open a folder |
 | Ctrl+S | Save; also builds LaTeX |
 | Ctrl+Shift+J | Show the text at the caret in the preview |
-| Ctrl+click in the text | Show that place in the preview, or open the file that the line includes |
+| Double-click in the text | Select the word, and show that place in the preview |
 | Double-click in the preview | Go to the source, or follow a link |
+| Ctrl+click on an `\include`, `\input` or `#include` line | Open that file |
 | Ctrl+Space | Show completions |
 | Tab, Shift+Tab | Take a suggestion, then go to the next or previous place to fill in |
 | Ctrl+/ | Make the selected lines comments, or text again |
@@ -121,7 +122,9 @@ Everything works without a mouse: F6 goes around the parts of the window, Tab to
 
 The outline below the files shows the headings of the whole document. In LaTeX, commands that the document defines itself count too: after `\newcommand{\mysection}[1]{\section{#1}\label{sec:#1}}`, `\mysection{Results}` is a heading with the label `sec:Results`, and after `\newcommand{\secref}[1]{Section~\ref{sec:#1}}`, `\secref{` suggests the labels that start with `sec:`. Renaming such a label (F2) changes these places as well.
 
-Parts of a document, such as chapters, show the preview of the main file that includes them, with `\include` or `\input` in LaTeX and `#include` in Typst. If Ream picks the wrong one, right-click the main file in the file tree and choose "Main file"; `% !TEX root = ../thesis.tex` at the top of a LaTeX part works too. Ctrl+click (⌘+click on macOS) on an `\include`, `\input` or `#include` line opens that file; the mouse pointer becomes a hand over such a line while you hold Ctrl. Anywhere else in the text, it shows that place in the preview, in LaTeX as it was last built. A table, diagram or other file that Ream made opens in its window.
+Parts of a document, such as chapters, show the preview of the main file that includes them, with `\include` or `\input` in LaTeX and `#include` in Typst. If Ream picks the wrong one, right-click the main file in the file tree and choose "Main file"; `% !TEX root = ../thesis.tex` at the top of a LaTeX part works too. Ctrl+click (⌘+click on macOS) on an `\include`, `\input` or `#include` line opens that file; the mouse pointer becomes a hand over such a line while you hold Ctrl. A table, diagram or other file that Ream made opens in its window.
+
+A double-click in the text also shows that place in the preview, in LaTeX as it was last built, and a double-click in the preview goes to the text. To use Ctrl+click (⌘+click on macOS) for both instead, or no click at all, change *Jump between text and preview* under *Settings → Writing*. Whatever you choose, Ctrl+click still opens included files, and both clicks still follow links in the preview of a Typst document. If a double-click has no place to go to, nothing happens; *Document → Show in Preview* (Ctrl+Shift+J) says why the place cannot be shown. Jumping does not work when the project asks for another version of Typst than the one in Ream.
 
 The buttons above the file tree create files and folders; right-click an entry to rename it or move it to the trash. Drag a file or folder onto another folder, or onto a file in it, to move it there; onto the empty space below the list, it moves to the top of the project. Open documents go along. The tree follows what other programs do in the folder as it happens, such as the PDF that a build makes, and the Git panel follows commits and branches made in a terminal.
 
