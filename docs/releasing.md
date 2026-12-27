@@ -114,6 +114,8 @@ winget validate --manifest winget-0.11.0
 winget install --manifest winget-0.11.0
 ```
 
+While installing, Windows may ask whether to run a file from an unknown publisher, because the installer is not signed with a paid certificate. People who install Ream with winget can get that question too.
+
 Fork [winget-pkgs](https://github.com/microsoft/winget-pkgs), put the three files in `manifests/t/t1sk3/Ream/0.11.0/` in a new branch, and open a pull request with the title `New package: t1sk3.Ream version 0.11.0`. Tick its list, and follow the bot that asks you to sign Microsoft's agreement for contributors.
 
 Once it is merged, the workflow offers later versions by itself. It needs a token for that. GitHub's fine-grained tokens cannot open pull requests in repositories of others, so it has to be a [classic token](https://github.com/settings/tokens), which can write to all public repositories of its account. Therefore:

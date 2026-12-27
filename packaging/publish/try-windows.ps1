@@ -22,7 +22,7 @@ function Is($version) {
     if ($there[0].DisplayVersion -ne $version) { throw "expected $version, found $($there[0].DisplayVersion)" }
     $run = Start-Process (Join-Path $there[0].InstallLocation 'ream.exe') -ArgumentList '--version' -Wait -PassThru
     if ($run.ExitCode -ne 0) { throw 'Ream does not start' }
-    Ask-Winget list --product-code $code
+    Ask-Winget list --name Ream --exact --accept-source-agreements
     if ($said -notmatch [regex]::Escape($version)) { throw "winget does not see $version" }
     Write-Host "Ream $version is there"
 }
@@ -47,7 +47,7 @@ if ($result -ne 0) { throw 'not upgraded' }
 Is $new
 
 # The older one again, which then updates itself, as self_update.rs does it.
-Ask-Winget uninstall --product-code $code
+Ask-Winget uninstall --product-code $code --accept-source-agreements
 if ($result -ne 0) { throw 'not uninstalled' }
 Ask-Winget install --manifest $Older @agree
 Is $old
