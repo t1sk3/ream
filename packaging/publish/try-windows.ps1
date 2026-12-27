@@ -33,7 +33,9 @@ $new = Version-Of $Newer
 Ask-Winget settings --enable LocalManifestFiles
 foreach ($manifests in $Older, $Newer) {
     Ask-Winget validate --manifest $manifests
-    if ($result -ne 0) { throw 'the manifests are not valid' }
+    # With a warning, it does not return 0. The winget of CI warns about the
+    # address of the schema, which is the one that the schema itself gives.
+    if ($said -notmatch 'Manifest validation succeeded') { throw 'the manifests are not valid' }
 }
 
 # winget brings the older version, and then the newer.
