@@ -25,7 +25,7 @@ use gpui_kit::{
 use ream_collab::SharedText;
 use ream_language::{Builtin, Snippet};
 use ream_project::TextEdit;
-use ream_typeset::Problem;
+use ream_typeset::{Problem, words::Clicked};
 use similar::{DiffTag, TextDiff};
 
 use crate::vim::Vim;
@@ -525,6 +525,19 @@ impl SharedEditor {
     pub fn go_to_offset(&mut self, offset: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.show_offset(offset, window, cx);
         self.state.update(cx, |state, cx| state.focus(window, cx));
+    }
+
+    /// Goes to a word clicked in the preview, if it is near this line.
+    pub fn go_to_word(
+        &mut self,
+        word: &Clicked,
+        line: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(offset) = word.find_in(&self.text(), line) {
+            self.go_to_offset(offset, window, cx);
+        }
     }
 
     /// Moves the caret and scrolls to it, and leaves the focus where it is.

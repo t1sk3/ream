@@ -10948,6 +10948,7 @@ dependencies = [
  "typst-kit",
  "typst-layout",
  "typst-pdf",
+ "unicode-normalization",
 ]
 
 [[package]]
