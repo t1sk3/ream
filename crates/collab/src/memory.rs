@@ -51,7 +51,7 @@ pub(crate) struct Memory {
 }
 
 /// The name of the files for the copy in `root`.
-fn name_of(root: &Path) -> String {
+pub(crate) fn name_of(root: &Path) -> String {
     let digest = Sha256::digest(root.as_os_str().as_encoded_bytes());
     digest[..16].iter().map(|it| format!("{it:02x}")).collect()
 }

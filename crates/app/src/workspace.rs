@@ -72,6 +72,7 @@ mod fonts_offer;
 mod friends;
 mod git_panel;
 mod go_to;
+mod guests;
 mod history;
 mod import;
 mod insert_code;

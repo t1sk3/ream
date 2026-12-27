@@ -27,11 +27,26 @@ People edit together while they are online. One of them, the host, has the proje
 
 **Connections.** [iroh](https://iroh.computer) connects the computers directly, or through a relay when they cannot reach each other. Every connection is QUIC with TLS 1.3, between keys (Ed25519) that each computer makes for itself, so relays only pass on what they cannot read. The protocol is named `ream/session/6`. Every Ream since 0.8.1 also answers `ream/version/1`, which only exchanges the version numbers of the two programs, so that two versions that cannot share can say which one is needed. Anyone who knows the network address of a host, a server or a sealed project's open copy can therefore learn which version of Ream runs there, and nothing more.
 
-**Getting in.** An invite holds the host's address and a secret of 16 random bytes. The host lets in whoever shows a secret it knows, compared in constant time, or a friend: someone whose key the user added before. The host is asked about everyone who knocks and decides who comes in; only the server they hand the project to is let in by itself. An invite works until the session ends, or until the host makes a new one, which makes the old one useless; those already in stay. Waiting people, names and messages have limits (`MAX_WAITING`, `MAX_NAME`, `MAX_HELLO`, `MAX_MESSAGE` in `network.rs` and `wire.rs`), so that a stranger with the address cannot exhaust the host.
+**Getting in.** An invite holds the host's address and a secret of 16 random bytes. Whoever shows a secret that the host knows, compared in constant time, may knock, and so may a friend: someone whose key the user added before. The host is asked about everyone who knocks, except those it let in before (below), the server it hands the project to, and those who follow a session to its new host. Waiting people, names and messages have limits (`MAX_WAITING`, `MAX_NAME`, `MAX_HELLO`, `MAX_MESSAGE` in `network.rs` and `wire.rs`), so that a stranger with the address cannot exhaust the host.
+
+**Coming back.** An invite does not end with the session. As long as the host shares the project, now or later, it works, until the host makes a new one or chooses otherwise under *Who can come back later*:
+
+| Choice | The invite | Who comes in without a question |
+| --- | --- | --- |
+| *Everyone with the invite*, the usual one | stays valid | those whom the host let in before |
+| *Only friends* | ends with the session | those whom the host let in before and who are friends |
+| *Nobody* | ends with the session | nobody |
+
+- "Let in before" goes by the key, which the connection proves, never by the name or by the invite alone. They get the role that they had last: if the host changed it, the changed one. Whoever has no lasting key, because another session on their computer has it, is always asked about.
+- *Remove* also stops someone from coming back: Ream refuses their key without asking, until the host makes a new invite. After that the host is asked about them. This also works for people who are not there at the moment. A removed person can make a new key and knock with the old invite, but is a stranger then: the host is asked.
+- *New invite* makes the old one useless for good. Those who came with it are still known, but need the new invite to knock, unless they are friends.
+- **What a leaked invite allows:** to knock whenever the project is shared, to learn the network address of the host, and to see that the host is online. It does not let anyone in without the host agreeing. *New invite* stops it.
+- The secret, the choice, and the names, keys and roles of those who were let in are in a file for each project in Ream's data folder (`hosting` in `~/.local/share/ream`, `~/Library/Application Support/ream` or `%LOCALAPPDATA%\ream`), not in the project, so they do not travel with it. On Linux and macOS only the user can read it; on Windows it is as private as the user's profile. It is written before a decision is carried out. It belongs to one folder: a copy of the project, or another folder put in its place, starts with a new invite and knows nobody. The same goes if the file is damaged. If it cannot be written, Ream says so and deletes it, so that it does not allow more than what was decided.
+- Handing the project over, to someone else or to a server, deletes it.
 
 **Roles.** The host decides who edits and who only views, and drops changes from viewers. Someone who was just made a viewer has a few seconds in which their last changes still count.
 
-**What it does not protect against.** Everyone in a session sees the whole project. The host can see and change everything, and guests trust what the host sends: a dishonest host can change their text. Someone who had the invite and was removed keeps what they already received. Whoever has an invite can pass it on, until the host makes a new one; the host still has to let them in.
+**What it does not protect against.** Everyone in a session sees the whole project. The host can see and change everything, and guests trust what the host sends: a dishonest host can change their text. Someone who had the invite and was removed keeps what they already received. Whoever has an invite can pass it on, until the host makes a new one; the host still has to let in whoever they give it to. Whoever can read the files of the host's or a guest's account can take their key and pass for them.
 
 ## 2. A server of one's own, readable
 
