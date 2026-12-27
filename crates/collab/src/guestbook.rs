@@ -243,16 +243,14 @@ fn mark_of(root: &Path) -> Option<String> {
     let about = fs::metadata(root).ok()?;
     let made = about.created().ok();
     let made = made.and_then(|it| it.duration_since(UNIX_EPOCH).ok());
+    let made = made.map(|it| it.as_nanos());
     #[cfg(unix)]
-    let number = Some(std::os::unix::fs::MetadataExt::ino(&about));
-    #[cfg(not(unix))]
-    let number: Option<u64> = None;
-    if made.is_none() && number.is_none() {
-        return None;
+    {
+        let number = std::os::unix::fs::MetadataExt::ino(&about);
+        Some(format!("{number}-{}", made.unwrap_or_default()))
     }
-    let number = number.unwrap_or_default();
-    let made = made.unwrap_or_default().as_nanos();
-    Some(format!("{number}-{made}"))
+    #[cfg(not(unix))]
+    made.map(|it| it.to_string())
 }
 
 #[cfg(test)]

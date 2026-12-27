@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use gpui_kit::{AppContext as _, Entity, TestAppContext};
+use gpui_kit::{AppContext as _, Entity, TestAppContext, test::TestWindowExt as _};
 use ream_collab::{Event, Friend, Peer, PersonKey, Returning, Role};
 
 use super::Fixture;
@@ -151,6 +151,10 @@ fn the_host_chooses_who_comes_back(cx: &mut TestAppContext) {
     assert!(is_asking(&session, 1001, cx));
     assert_eq!(let_in(&session, 1001, cx), None);
 
+    // The dialog shows the choice, and who may come back.
+    fixture.update(cx, |this, window, cx| this.open_sharing(window, cx));
+    cx.update_window(fixture.window, |_, window, cx| window.render_frame(cx))
+        .unwrap();
     session.update(cx, |it, cx| it.set_returning(Returning::Nobody, cx));
     let session = share(&fixture, store.path(), cx);
     knock(&fixture, &session, (1000, Some(ada())), cx);
