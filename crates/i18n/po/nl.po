@@ -5744,3 +5744,7 @@ msgstr "Ream gaat er niet mee verder. Je houdt je kopie"
 #: crates/app/src/workspace/waiting.rs
 msgid "Closing the project or Ream only pauses. Leave ends it."
 msgstr "Het project of Ream sluiten is alleen een pauze. Verlaten beëindigt het."
+
+#: crates/app/src/workspace/sharing.rs
+msgid "A build that may run programs did not stop"
+msgstr "Een build die programma's mag starten, stopte niet"

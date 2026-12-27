@@ -4,8 +4,8 @@ use std::{
     io::ErrorKind,
     process::{Child, Command},
     sync::{
-        Arc,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+        Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicBool, Ordering},
     },
     thread,
     time::{Duration, Instant},
@@ -29,15 +29,30 @@ impl Cancel {
 
 /// Ream is quitting: every build stops, and no new one starts.
 static QUITTING: AtomicBool = AtomicBool::new(false);
-/// Programs that `run` waits for.
-static RUNNING: AtomicUsize = AtomicUsize::new(0);
+/// What stops the programs that `run` waits for.
+static RUNNING: Mutex<Vec<Cancel>> = Mutex::new(Vec::new());
+
+fn running() -> MutexGuard<'static, Vec<Cancel>> {
+    RUNNING.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// Stops every build, for quitting, and waits up to `patience` for the
 /// programs to end. Returns whether they all did.
 pub fn stop_all(patience: Duration) -> bool {
     QUITTING.store(true, Ordering::Relaxed);
+    wait_while(patience, || !running().is_empty())
+}
+
+/// Waits up to `patience` until every program that was cancelled has ended.
+/// Returns whether they all did. None of them starts after that, also if its
+/// build had only just begun.
+pub fn wait_for_cancelled(patience: Duration) -> bool {
+    wait_while(patience, || running().iter().any(Cancel::is_cancelled))
+}
+
+fn wait_while(patience: Duration, is_running: impl Fn() -> bool) -> bool {
     let start = Instant::now();
-    while RUNNING.load(Ordering::Relaxed) > 0 {
+    while is_running() {
         if start.elapsed() > patience {
             return false;
         }
@@ -46,19 +61,28 @@ pub fn stop_all(patience: Duration) -> bool {
     true
 }
 
-/// Counts a running program for as long as it lives.
-struct Counted;
+/// Lists a running program for as long as it lives.
+struct Listed(Cancel);
 
-impl Counted {
-    fn new() -> Self {
-        RUNNING.fetch_add(1, Ordering::Relaxed);
-        Self
+impl Listed {
+    /// `None` if it may not start. That is looked up while nobody else reads
+    /// the list, so that whoever cancels it and then waits does not miss it.
+    fn new(cancel: &Cancel) -> Option<Self> {
+        let mut running = running();
+        if cancel.is_cancelled() || QUITTING.load(Ordering::Relaxed) {
+            return None;
+        }
+        running.push(cancel.clone());
+        Some(Self(cancel.clone()))
     }
 }
 
-impl Drop for Counted {
+impl Drop for Listed {
     fn drop(&mut self) {
-        RUNNING.fetch_sub(1, Ordering::Relaxed);
+        let mut running = running();
+        if let Some(at) = running.iter().position(|it| Arc::ptr_eq(&it.0, &self.0.0)) {
+            running.swap_remove(at);
+        }
     }
 }
 
@@ -74,10 +98,9 @@ pub fn run(command: &mut Command, name: &str, cancel: &Cancel) -> Result<Option<
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(command, NO_WINDOW);
     let is_stopped = || cancel.is_cancelled() || QUITTING.load(Ordering::Relaxed);
-    if is_stopped() {
+    let Some(_listed) = Listed::new(cancel) else {
         return Ok(None);
-    }
-    let _counted = Counted::new();
+    };
     let mut child = match command.spawn() {
         Ok(child) => child,
         Err(error) if error.kind() == ErrorKind::NotFound => {
@@ -116,4 +139,40 @@ fn stop(child: &mut Child) {
         .status()
         .ok();
     child.kill().ok();
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cancelled_program_is_waited_for() {
+        let folder = tempfile::tempdir().unwrap();
+        let started = folder.path().join("started");
+        let cancel = Cancel::default();
+        let start = |cancel: &Cancel| {
+            let (cancel, folder) = (cancel.clone(), folder.path().to_path_buf());
+            thread::spawn(move || {
+                let mut command = Command::new("sh");
+                command.args(["-c", "touch started; sleep 30; touch over"]);
+                run(command.current_dir(folder), "sh", &cancel).unwrap()
+            })
+        };
+        let program = start(&cancel);
+        while !started.exists() {
+            thread::sleep(Duration::from_millis(5));
+        }
+        // One that was not cancelled goes on, and is not waited for.
+        let is_running = || running().iter().any(|it| Arc::ptr_eq(&it.0, &cancel.0));
+        assert!(wait_for_cancelled(Duration::from_secs(10)));
+        assert!(is_running());
+        cancel.cancel();
+        assert!(wait_for_cancelled(Duration::from_secs(10)));
+        assert!(!is_running());
+        assert_eq!(program.join().unwrap(), None);
+
+        std::fs::remove_file(&started).unwrap();
+        assert_eq!(start(&cancel).join().unwrap(), None);
+        assert!(!started.exists());
+    }
 }

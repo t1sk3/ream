@@ -1,6 +1,9 @@
 //! Working on a project together.
 
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use anyhow::Result;
 use gpui_kit::{
@@ -15,7 +18,7 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     px,
 };
-use ream_collab::{Friend, Person, Reach, Role, relay_address};
+use ream_collab::{Friend, Membership, Person, Reach, Role, relay_address};
 
 use super::{
     Workspace, friends, guests, server,
@@ -37,6 +40,8 @@ use crate::{
 pub(super) struct Sharing {
     /// Where Ream remembers sessions.
     pub(super) store: PathBuf,
+    /// What is remembered about the host of the open folder, for drawing it.
+    pub(super) member: Option<Membership>,
     /// Live, with others online at the same time.
     pub(super) session: Option<OpenSession>,
     /// Why the last session ended.
@@ -47,10 +52,14 @@ pub(super) struct Sharing {
     pub(super) returning: Option<super::again::Return>,
 }
 
+/// How long a build may take to stop. It is killed, so this is plenty.
+const BUILD_PATIENCE: Duration = Duration::from_secs(5);
+
 impl Default for Sharing {
     fn default() -> Self {
         Self {
             store: store(),
+            member: None,
             session: None,
             problem: None,
             sealed: None,
@@ -227,9 +236,11 @@ impl Workspace {
         self.sharing.problem = None;
         // Looking for the host again and again changes nothing until they are
         // there.
-        let is_again = self.is_looking(cx);
-        if !is_again {
-            self.forbid_programs(cx);
+        if !self.is_looking(cx) {
+            let session = self.sharing.session.as_ref().map(|it| it.session.clone());
+            if let Some(session) = session {
+                self.forbid_programs(&session, cx);
+            }
             self.status = "".into();
         }
         if let Some(returning) = &mut self.sharing.returning {
@@ -251,9 +262,26 @@ impl Workspace {
 
     /// Others can change a shared project, so letting LaTeX run programs in it
     /// is asked for again, unless the user keeps it for this one.
-    fn forbid_programs(&self, cx: &mut Context<Self>) {
+    ///
+    /// A build that runs with more than what is allowed from now on starts
+    /// over without, and is gone when this returns: it must not go on into
+    /// files from others. If that fails, so does the session.
+    fn forbid_programs(&self, session: &Entity<Session>, cx: &mut Context<Self>) {
         let folder = self.folder.clone();
         Settings::update(cx, |it| it.begin_session(folder.as_deref()));
+        let previews: Vec<_> = self.previews.all().cloned().collect();
+        for preview in previews {
+            let trust = self.trust(Some(preview.read(cx).main()), cx);
+            if preview.read(cx).builds_beyond(trust) {
+                self.rebuild(&preview, cx);
+            }
+        }
+        // Also those of tabs that were just closed.
+        if !ream_typeset::wait_for_cancelled(BUILD_PATIENCE) {
+            session.update(cx, |it, cx| {
+                it.end(tr!("A build that may run programs did not stop").into(), cx);
+            });
+        }
     }
 
     fn on_session_event(
@@ -264,15 +292,13 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         match event {
+            SessionEvent::LetIn => self.forbid_programs(session, cx),
             SessionEvent::Arrived { main, is_old } => {
                 let Some(root) = session.read(cx).root().map(Path::to_path_buf) else {
                     return;
                 };
                 Self::mark_shared(&root, cx);
                 let is_again = session.read(cx).is_again();
-                if is_again {
-                    self.forbid_programs(cx);
-                }
                 for open in &self.tabs.documents {
                     let document = &open.document;
                     let is_inside = document
@@ -322,6 +348,7 @@ impl Workspace {
                 self.sharing.problem = Some(reason.clone());
                 let before = std::mem::replace(&mut self.status, reason.clone());
                 let is_refused = session.read(cx).is_refused();
+                self.read_membership();
                 self.come_back_later(is_refused, (reason, before), window, cx);
             }
         }
@@ -424,6 +451,7 @@ impl Workspace {
             open.session.update(cx, |session, cx| {
                 session.end(tr!("The session ended").into(), cx);
             });
+            self.read_membership();
             self.status = tr!("The session ended. Everyone keeps their copy.").into();
             cx.notify();
         }

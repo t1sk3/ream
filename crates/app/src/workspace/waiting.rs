@@ -33,6 +33,13 @@ fn heard(member: &Membership) -> String {
 }
 
 impl Workspace {
+    /// Has to be called when the open folder or what is remembered about it
+    /// may have changed.
+    pub(super) fn read_membership(&mut self) {
+        let folder = self.folder.as_ref();
+        self.sharing.member = folder.and_then(|it| membership_of(&self.sharing.store, it));
+    }
+
     /// The project of someone else that the open folder is a copy of, if it
     /// is to go on with it.
     pub(super) fn membership(&self, cx: &App) -> Option<Membership> {
@@ -40,11 +47,12 @@ impl Workspace {
         if self.has_other_way(folder, cx) || cx.global::<Settings>().name.is_empty() {
             return None;
         }
-        membership_of(&self.sharing.store, folder).filter(|it| !it.only_by_hand)
+        self.sharing.member.clone().filter(|it| !it.only_by_hand)
     }
 
     /// Looks whether the host is there, if the user wants that.
     pub(super) fn join_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.read_membership();
         match self.membership(cx) {
             Some(member) => self.join_as(&member, window, cx),
             None => self.sharing.returning = None,
@@ -53,8 +61,8 @@ impl Workspace {
 
     /// Looks whether the host is there, because the user asks for it.
     pub(super) fn look_now(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let folder = self.folder.as_ref();
-        let member = folder.and_then(|it| membership_of(&self.sharing.store, it));
+        self.read_membership();
+        let member = self.sharing.member.clone();
         if let Some(member) = member.filter(|_| self.sharing.session.is_none()) {
             self.join_as(&member, window, cx);
         }
@@ -94,12 +102,10 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(folder) = self.folder.clone() else {
-            return;
-        };
-        if let Some(mut member) = membership_of(&self.sharing.store, &folder) {
+        self.read_membership();
+        if let Some(member) = &mut self.sharing.member {
             member.only_by_hand = !is_on;
-            save_membership(&self.sharing.store, &member);
+            save_membership(&self.sharing.store, member);
         }
         if self.sharing.session.is_none() {
             self.sharing.returning = None;
@@ -115,18 +121,17 @@ impl Workspace {
         if let Some(folder) = &self.folder {
             forget_membership(&self.sharing.store, folder);
         }
+        self.sharing.member = None;
         self.sharing.returning = None;
         cx.notify();
     }
 
     /// What the status bar says while the host is not there.
     pub(super) fn waiting_label(&self) -> String {
-        let folder = self.folder.as_ref();
-        let member = folder.and_then(|it| membership_of(&self.sharing.store, it));
-        match member {
+        match &self.sharing.member {
             Some(member) => tr!(
                 "Waiting for the host, last changes {time}",
-                time = heard(&member)
+                time = heard(member)
             ),
             None => tr!("Waiting for the host").into(),
         }
@@ -158,19 +163,19 @@ impl SharingPanel {
         if workspace.has_other_way(folder, cx) {
             return None;
         }
-        let member = membership_of(&workspace.sharing.store, folder)?;
+        let member = workspace.sharing.member.as_ref()?;
         let is_on = !member.only_by_hand;
         let label = if is_on {
             tr!(
                 "This is your copy of a project that someone else shares. Ream looks now and then \
                  whether they have it open. The last changes of the others came {time}.",
-                time = heard(&member)
+                time = heard(member)
             )
         } else {
             tr!(
                 "This is your copy of a project that someone else shares. The last changes of the \
                  others came {time}.",
-                time = heard(&member)
+                time = heard(member)
             )
         };
         let entity = self.workspace.clone();

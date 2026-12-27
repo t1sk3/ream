@@ -4140,6 +4140,10 @@ msgid "Chat"
 msgstr ""
 
 #: crates/app/src/workspace/sharing.rs
+msgid "A build that may run programs did not stop"
+msgstr ""
+
+#: crates/app/src/workspace/sharing.rs
 #, ream-format
 msgid "Someone deleted {name}. It is in your trash."
 msgstr ""

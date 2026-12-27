@@ -94,6 +94,7 @@ impl Return {
 impl Workspace {
     /// After the folder was opened, or a pause.
     pub(super) fn go_on_sharing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.read_membership();
         self.return_to_server(false, window, cx);
         if self.sharing.returning.is_none() && self.sharing.session.is_none() {
             self.join_again(window, cx);
@@ -157,6 +158,7 @@ impl Workspace {
     /// Tries again after a pause, if the folder goes on by itself.
     pub(super) fn try_later(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<Way> {
         if self.sharing.returning.is_none() {
+            self.read_membership();
             let way = if self.membership(cx).is_some() {
                 Way::Joined
             } else {

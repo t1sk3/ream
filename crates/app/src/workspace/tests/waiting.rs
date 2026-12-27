@@ -5,7 +5,7 @@
 use std::{fs, path::PathBuf, time::Duration};
 
 use gpui_kit::{AppContext as _, Entity, TestAppContext, test::TestWindowExt as _};
-use ream_collab::Role;
+use ream_collab::{Event, Message, Role};
 
 use super::{
     Fixture, Root, Start, Workspace,
@@ -483,4 +483,72 @@ fn a_guest_who_shares_the_copy_waits_for_nobody(cx: &mut TestAppContext) {
             .unwrap();
     });
     assert!(!pair.remembers_host());
+}
+
+/// Before the first of the others' files, and also for a build that started
+/// while the user was alone.
+#[cfg(unix)]
+#[gpui_kit::test]
+fn nothing_of_others_is_built_with_what_was_allowed_alone(cx: &mut TestAppContext) {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    // A latexmk that writes down how it was called.
+    let programs = tempfile::tempdir().unwrap();
+    let latexmk = programs.path().join("latexmk");
+    fs::write(&latexmk, "#!/bin/sh\necho \"$*\" >> calls\n").unwrap();
+    fs::set_permissions(&latexmk, fs::Permissions::from_mode(0o755)).unwrap();
+    let guest = Fixture::new(&[("main.tex", "\\documentclass{article}")], cx);
+    let root = guest.folder.path().canonicalize().unwrap();
+    let tools = cx.update(|cx| crate::tools::Tools::shared(cx));
+    tools.update(cx, |it, cx| {
+        it.use_latex_folder(programs.path().to_str().unwrap(), cx);
+    });
+    cx.update(|cx| {
+        Settings::update(cx, |it| it.shared_shell_escape = true);
+        Workspace::mark_shared(&root, cx);
+    });
+    let is_allowed =
+        |cx: &mut TestAppContext| cx.update(|cx| cx.global::<Settings>().shared_shell_escape);
+    let calls = || fs::read_to_string(root.join("calls")).unwrap_or_default();
+    guest.open("main.tex", cx);
+    guest.update(cx, |this, window, cx| this.build_now(window, cx));
+    guest.finish_build(cx);
+    assert!(calls().contains("=-shell-escape"), "{}", calls());
+    fs::remove_file(root.join("calls")).unwrap();
+
+    // Looking for the host changes nothing.
+    let place = tempfile::tempdir().unwrap();
+    let session = guest.update(cx, |this, window, cx| {
+        let session = cx.new(|_| Session::offline_guest(place.path()).by_itself());
+        this.use_session(session.clone(), window, cx);
+        session
+    });
+    assert!(is_allowed(cx));
+
+    // A build is about to run when the host lets us in.
+    guest.update(cx, |this, window, cx| {
+        this.build_now(window, cx);
+        let welcome = Message::Welcome {
+            project: "Thesis".into(),
+            id: [7; 16],
+            you: 3,
+            main: None,
+            role: Role::Editor,
+            is_server: false,
+        };
+        let event = Event::Message {
+            from: 0,
+            message: welcome,
+        };
+        session.update(cx, |it, cx| it.deliver(event, window, cx));
+    });
+    assert!(!is_allowed(cx));
+    guest.finish_build(cx);
+    assert!(!calls().contains("=-shell-escape"), "{}", calls());
+    // It started over without, and is not left waiting.
+    guest.workspace.read_with(cx, |this, cx| {
+        let previews: Vec<_> = this.previews.all().collect();
+        assert!(!previews.is_empty());
+        assert!(previews.iter().all(|it| !it.read(cx).is_busy));
+    });
 }

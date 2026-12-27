@@ -39,6 +39,9 @@ const MAX_REMARK: usize = 4000;
 const MAX_REMARKS: usize = 500;
 
 pub enum SessionEvent {
+    /// The host let us in. Nothing of the others is here yet: each message is
+    /// handled after the events of the one before.
+    LetIn,
     /// A joined project is complete.
     Arrived {
         /// The file to build.
@@ -995,6 +998,7 @@ impl Session {
                 }
                 self.project = Some(for_tests(project));
                 self.stage = Stage::Receiving(0);
+                cx.emit(SessionEvent::LetIn);
             }
             Message::Welcome { .. } => {}
             Message::Text { .. }
@@ -1519,6 +1523,12 @@ impl Session {
 
     pub fn deliver(&mut self, event: Event, window: &mut Window, cx: &mut Context<Self>) {
         self.handle(event, window, cx);
+    }
+
+    /// As one that started without being asked.
+    pub fn by_itself(mut self) -> Self {
+        self.is_again = true;
+        self
     }
 
     /// As the connection tells it after the host refused.
