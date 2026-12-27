@@ -10,9 +10,9 @@ $code = '{A2B4EF3B-0B94-4B2F-9045-84BB04D607B4}_is1'
 function Version-Of($manifests) {
     (Select-String -Path "$manifests\t1sk3.Ream.yaml" -Pattern '^PackageVersion: (.*)$').Matches[0].Groups[1].Value
 }
-function Winget {
+function Ask-Winget {
     Write-Host "> winget $args"
-    & winget @args --disable-interactivity | Out-String | Tee-Object -Variable said | Write-Host
+    & winget.exe @args --disable-interactivity | Out-String | Tee-Object -Variable said | Write-Host
     $script:said = $said
     $script:result = $LASTEXITCODE
 }
@@ -22,7 +22,7 @@ function Is($version) {
     if ($there[0].DisplayVersion -ne $version) { throw "expected $version, found $($there[0].DisplayVersion)" }
     $run = Start-Process (Join-Path $there[0].InstallLocation 'ream.exe') -ArgumentList '--version' -Wait -PassThru
     if ($run.ExitCode -ne 0) { throw 'Ream does not start' }
-    Winget list --product-code $code
+    Ask-Winget list --product-code $code
     if ($said -notmatch [regex]::Escape($version)) { throw "winget does not see $version" }
     Write-Host "Ream $version is there"
 }
@@ -30,24 +30,24 @@ $agree = '--accept-package-agreements', '--accept-source-agreements'
 $old = Version-Of $Older
 $new = Version-Of $Newer
 
-Winget settings --enable LocalManifestFiles
+Ask-Winget settings --enable LocalManifestFiles
 foreach ($manifests in $Older, $Newer) {
-    Winget validate --manifest $manifests
+    Ask-Winget validate --manifest $manifests
     if ($result -ne 0) { throw 'the manifests are not valid' }
 }
 
 # winget brings the older version, and then the newer.
-Winget install --manifest $Older @agree
+Ask-Winget install --manifest $Older @agree
 if ($result -ne 0) { throw 'not installed' }
 Is $old
-Winget upgrade --manifest $Newer @agree
+Ask-Winget upgrade --manifest $Newer @agree
 if ($result -ne 0) { throw 'not upgraded' }
 Is $new
 
 # The older one again, which then updates itself, as self_update.rs does it.
-Winget uninstall --product-code $code
+Ask-Winget uninstall --product-code $code
 if ($result -ne 0) { throw 'not uninstalled' }
-Winget install --manifest $Older @agree
+Ask-Winget install --manifest $Older @agree
 Is $old
 # Not with -Wait, which would also wait for the Ream that it starts.
 $update = Start-Process $Setup -ArgumentList '/SILENT', '/SUPPRESSMSGBOXES', '/NOCANCEL', '/update=1', '/CURRENTUSER' -PassThru
@@ -56,7 +56,7 @@ Get-Process ream -ErrorAction SilentlyContinue | Stop-Process -Force
 Is $new
 # winget knows, and neither installs it again nor goes back.
 foreach ($manifests in $Newer, $Older) {
-    Winget upgrade --manifest $manifests @agree
+    Ask-Winget upgrade --manifest $manifests @agree
     Is $new
 }
 exit 0
