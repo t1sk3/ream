@@ -23,6 +23,7 @@ use ream_creators::{
     plot::Plot, slides::Deck, table::Table,
 };
 use ream_language::formulas::formula_at;
+use ream_project::encoding::read_text;
 
 use super::{CreatedKind, Workspace, table_creator::creator_language};
 use crate::{document::Document, languages::language_of};
@@ -53,7 +54,7 @@ pub(super) type HereCache = Option<((EntityId, usize), Option<Here>)>;
 
 /// The kind of a file that a creator made, by what the file says.
 pub(super) fn kind_of_created(file: &Path) -> Option<CreatedKind> {
-    let text = fs::read_to_string(file).ok()?;
+    let text = read_text(file).ok()?;
     kind_of(&ream_creators::open(&text).ok()?)
 }
 

@@ -43,7 +43,7 @@ use gpui_kit::{
     base::input::{Redo, ShowCompletions},
 };
 use ream_agents::tools::{ARGUMENT, connect};
-use ream_project::{Recovery, TextFile, Unsaved};
+use ream_project::{Recovery, Unsaved};
 
 use crate::{
     document::Backups,
@@ -106,13 +106,8 @@ fn main() -> ExitCode {
     let start = match env::args_os().nth(1).map(PathBuf::from) {
         None => Start::Welcome,
         Some(path) if path.is_dir() => Start::Folder(path),
-        Some(path) => match TextFile::open(&path) {
-            Ok((file, _)) => Start::File(file.path().to_path_buf()),
-            Err(error) => {
-                eprintln!("ream: cannot open {}: {error}", path.display());
-                return ExitCode::FAILURE;
-            }
-        },
+        // The window says so if it cannot be opened.
+        Some(path) => Start::File(path),
     };
     // Files opened from the Finder arrive this way, also while running.
     let (opened, mut to_open) = futures_channel::mpsc::unbounded::<Vec<String>>();

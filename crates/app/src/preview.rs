@@ -1,4 +1,5 @@
 use std::{
+    collections::HashMap,
     path::{Path, PathBuf},
     rc::Rc,
     sync::{Arc, Mutex},
@@ -16,6 +17,7 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled as _, Task, Window, black, canvas,
     component::ActiveTheme as _, div, img, px, rgba, white,
 };
+use ream_project::OldEncoding;
 use ream_toolchain::{Tool, Version, Versions};
 use ream_typeset::{
     Output, Place, Problem, Spot, Target,
@@ -505,6 +507,13 @@ impl Preview {
     pub fn must_run(&self) {
         if let Compiler::Latex(builder) = &self.compiler {
             builder.must_run();
+        }
+    }
+
+    /// Which open files are not in UTF-8, for the next build.
+    pub fn set_encodings(&self, encodings: HashMap<PathBuf, OldEncoding>) {
+        if let Compiler::Latex(builder) = &self.compiler {
+            builder.set_encodings(encodings);
         }
     }
 

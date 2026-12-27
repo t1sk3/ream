@@ -86,12 +86,17 @@ impl Workspace {
     ) -> Result<()> {
         let folder = self.folder.clone();
         let folder = folder.ok_or_else(|| anyhow::anyhow!(tr!("Open a folder first")))?;
+        self.prefer_utf8(cx);
         let open = self
             .tabs
             .documents
             .iter()
             .filter_map(|it| {
                 let document = it.document.read(cx);
+                // It goes as the file that it is.
+                if document.encoding().is_some() {
+                    return None;
+                }
                 let path = document.path()?.to_path_buf();
                 Some((path, document.editor.read(cx).document().snapshot()))
             })

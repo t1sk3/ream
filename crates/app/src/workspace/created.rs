@@ -22,6 +22,7 @@ use gpui_kit::{
     div, px,
 };
 use ream_creators::{Creator, Language, imports};
+use ream_project::TextFile;
 
 use super::{
     Workspace,
@@ -182,7 +183,10 @@ impl Workspace {
         let model = with_paths(model, &file);
         let written = ream_creators::write(&model, language, &packages_path())?;
         fs::create_dir_all(&folder)?;
-        fs::write(&file, &written.text)?;
+        let encoding = self.encoding_of(main, cx);
+        let encoding = encoding.filter(|_| language == Language::Latex);
+        let text_file = TextFile::missing(file.clone()).in_encoding(encoding);
+        text_file.save(&written.text)?;
         if language == Language::Typst {
             self.keep_typst_packages(&main_folder, &written.code.needs, cx)?;
         }
@@ -331,12 +335,12 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Result<()> {
         let language = creator_language(file).context("not a document")?;
-        let old = fs::read_to_string(file)?;
+        let (text_file, old) = self.open_text(file, cx)?;
         if !is_sure && ream_creators::open(&old).is_ok_and(|it| it.is_changed_by_hand) {
             return Err(ChangedByHand.into());
         }
         let written = ream_creators::write(model, language, &packages_path())?;
-        fs::write(file, &written.text)?;
+        text_file.save(&written.text)?;
         match language {
             Language::Latex => {
                 if let Some(main) = self.main_file_for(file, &old, cx)

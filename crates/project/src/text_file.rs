@@ -6,23 +6,38 @@ use std::{
     time::{Duration, Instant},
 };
 
+use crate::encoding::{self, OldEncoding};
 use similar::{Algorithm, capture_diff_slices_deadline};
 
-/// A UTF-8 file on disk whose text is edited with `\n` line endings.
+/// A file on disk whose text is edited as UTF-8 with `\n` line endings.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TextFile {
     path: PathBuf,
     endings: Endings,
+    /// `None` for UTF-8. Saving keeps it.
+    encoding: Option<OldEncoding>,
+    /// Whether it may be in an older encoding.
+    takes_old: bool,
 }
 
 impl TextFile {
-    /// Opens `path`, following symlinks so that saving keeps them intact.
+    /// Opens `path`, which has to be UTF-8, following symlinks so that saving
+    /// keeps them intact.
     pub fn open(path: &Path) -> io::Result<(Self, String)> {
-        let mut file = Self {
-            path: path.canonicalize()?,
-            endings: Endings::default(),
-        };
+        let mut file = Self::missing(path.canonicalize()?);
         let text = file.read()?;
+        Ok((file, text))
+    }
+
+    /// Opens `path` as [`Self::open`] does, but a LaTeX file may also be in an
+    /// older encoding, such as the `usual` one of its project.
+    pub fn open_any(path: &Path, usual: Option<OldEncoding>) -> io::Result<(Self, String)> {
+        let mut file = Self::missing(path.canonicalize()?);
+        file.takes_old = true;
+        let bytes = fs::read(&file.path)?;
+        let (text, encoding) = encoding::decode(&file.path, bytes, usual)?;
+        file.encoding = encoding;
+        let text = file.without_returns(text);
         Ok((file, text))
     }
 
@@ -31,12 +46,37 @@ impl TextFile {
         Self {
             path,
             endings: Endings::default(),
+            encoding: None,
+            takes_old: false,
         }
+    }
+
+    /// The same file, to be written in `encoding`, or in UTF-8.
+    pub fn in_encoding(mut self, encoding: Option<OldEncoding>) -> Self {
+        self.encoding = encoding;
+        self.takes_old |= encoding.is_some();
+        self
+    }
+
+    /// The older encoding that saving writes, or `None` for UTF-8.
+    pub fn encoding(&self) -> Option<OldEncoding> {
+        self.encoding
+    }
+
+    /// Writes UTF-8 from now on if the file on disk is that already, as one
+    /// with only plain letters is. Returns whether it does.
+    pub fn prefer_utf8(&mut self) -> bool {
+        let bytes = fs::read(&self.path).unwrap_or_default();
+        if str::from_utf8(&bytes).is_ok() {
+            self.encoding = None;
+        }
+        self.encoding.is_none()
     }
 
     /// Saves `text` as another file, at `path`, and returns that file. What was
     /// there stays as it is until all of the text is written. The new file gets
-    /// the line endings of `from`, the file that the text had until now.
+    /// the line endings of `from`, the file that the text had until now, and
+    /// its encoding if LaTeX reads it.
     pub fn save_as(path: &Path, from: Option<&Self>, text: &str) -> io::Result<Self> {
         let path = target_of(path)?;
         // Replacing a file takes no more than a folder that can be written, so
@@ -50,20 +90,37 @@ impl TextFile {
             }
             fs::OpenOptions::new().write(true).open(&path)?;
         }
-        let endings = from.map(|it| it.endings.clone()).unwrap_or_default();
-        let file = Self { path, endings };
+        let encoding = from.and_then(|it| it.encoding);
+        let encoding = encoding.filter(|_| encoding::is_latex(&path));
+        let mut file = Self::missing(path).in_encoding(encoding);
+        if let Some(from) = from {
+            file.endings = from.endings.clone();
+            file.takes_old = from.takes_old;
+        }
         file.save(text)?;
         Ok(file)
     }
 
     /// Reads the file as it is on disk now.
     pub fn read(&mut self) -> io::Result<String> {
-        let text = fs::read_to_string(&self.path)?;
+        let bytes = fs::read(&self.path)?;
+        let text = if self.takes_old {
+            let (text, encoding) = encoding::decode_again(&self.path, bytes, self.encoding)?;
+            self.encoding = encoding;
+            text
+        } else {
+            String::from_utf8(bytes).map_err(|_| io::ErrorKind::InvalidData)?
+        };
+        Ok(self.without_returns(text))
+    }
+
+    /// Notes the line endings of `text` and takes them out.
+    fn without_returns(&mut self, text: String) -> String {
         self.endings = Endings::of(&text);
-        Ok(match self.endings {
+        match self.endings {
             Endings::Unix => text,
             Endings::Windows | Endings::Mixed(_) => text.replace("\r\n", "\n"),
-        })
+        }
     }
 
     /// The file now has another path.
@@ -78,7 +135,12 @@ impl TextFile {
     /// Replaces the file in one step, so a crash cannot leave half of it.
     pub fn save(&self, text: &str) -> io::Result<()> {
         let text = self.endings.put_in(text);
-        replace(&self.path, |file| file.write_all(text.as_bytes()))
+        // First, as it fails if the encoding lacks a letter.
+        let bytes = match self.encoding {
+            Some(encoding) => encoding.encode(&text)?,
+            None => text.as_bytes().into(),
+        };
+        replace(&self.path, |file| file.write_all(&bytes))
     }
 }
 
@@ -341,5 +403,46 @@ mod tests {
         assert_eq!(mode("sub/b.tex"), mode("other"));
         symlink("circle", root.join("circle")).unwrap();
         assert!(TextFile::save_as(&root.join("circle"), None, "new").is_err());
+    }
+
+    #[test]
+    fn older_encodings_are_kept() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("a.tex");
+        fs::write(&path, b"caf\xe9\r\n").unwrap();
+        assert!(TextFile::open(&path).is_err());
+        let (mut file, text) = TextFile::open_any(&path, None).unwrap();
+        assert_eq!(text, "café\n");
+        file.save("cafés\n").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"caf\xe9s\r\n");
+
+        // A letter that it lacks: the file stays as it is.
+        let error = file.save("cafés →\n").unwrap_err().to_string();
+        assert!(error.contains('→'), "{error}");
+        assert_eq!(fs::read(&path).unwrap(), b"caf\xe9s\r\n");
+        assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 1);
+
+        // Also when no letter tells for a while.
+        file.save("cafe\n").unwrap();
+        assert_eq!(file.read().unwrap(), "cafe\n");
+        file.save("\\inputencoding{latin2} é\n").unwrap();
+        assert!(fs::read(&path).unwrap().ends_with(b" \xe9\r\n"));
+        assert!(file.read().unwrap().ends_with(" é\n"));
+        assert_eq!(file.encoding(), Some(OldEncoding::WINDOWS_1252));
+
+        // Another file for LaTeX gets it too; Typst only reads UTF-8.
+        TextFile::save_as(&folder.path().join("b.tex"), Some(&file), "é").unwrap();
+        assert_eq!(fs::read(folder.path().join("b.tex")).unwrap(), b"\xe9");
+        TextFile::save_as(&folder.path().join("b.typ"), Some(&file), "é").unwrap();
+        assert_eq!(
+            fs::read(folder.path().join("b.typ")).unwrap(),
+            "é".as_bytes()
+        );
+
+        // Another program may convert it.
+        assert!(!file.prefer_utf8());
+        fs::write(&path, "é").unwrap();
+        assert_eq!(file.read().unwrap(), "é");
+        assert_eq!(file.encoding(), None);
     }
 }

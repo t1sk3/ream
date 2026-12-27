@@ -16,6 +16,7 @@ use ream_collab::{
 };
 use ream_project::{Recovery, TextEdit};
 
+mod encodings;
 mod saving;
 mod versions;
 

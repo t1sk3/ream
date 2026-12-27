@@ -94,6 +94,7 @@ pub use mailbox::SealedProject;
 mod created;
 mod diagram_creator;
 mod editable;
+mod encodings;
 mod equation_creator;
 mod figure_creator;
 mod new_source;
@@ -371,7 +372,7 @@ impl Workspace {
             this.add(document, window, cx);
         }
         if let Start::File(path) = start {
-            this.open_path(&path, window, cx);
+            this.open_or_explain(&path, window, cx);
         }
         if restored > 0 {
             this.restored = Some(restored);
@@ -990,9 +991,25 @@ impl Workspace {
         if path.is_dir() {
             self.change_folder(path.to_path_buf(), window, cx, |_, _, _| {});
         } else {
-            self.open_path(path, window, cx);
+            self.open_or_explain(path, window, cx);
         }
         window.activate_window();
+    }
+
+    /// Opens a file that the user chose outside of Ream. They may not look at
+    /// the status bar, so if it fails, a message says so.
+    fn open_or_explain(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        if self.open_path(path, window, cx) {
+            return;
+        }
+        let answer = window.prompt(
+            PromptLevel::Warning,
+            &self.status,
+            None,
+            &[PromptButton::ok(tr!("OK"))],
+            cx,
+        );
+        cx.spawn(async move |_, _| answer.await).detach();
     }
 
     fn open_path(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) -> bool {
@@ -1020,7 +1037,7 @@ impl Workspace {
             self.activate(index, window, cx);
         } else {
             self.compare_session_with_disk(cx);
-            let (file, text) = match TextFile::open(&path) {
+            let (file, text) = match self.open_text(&path, cx) {
                 Ok(opened) => opened,
                 // Not text.
                 Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {
@@ -1041,6 +1058,7 @@ impl Workspace {
             self.close_untouched_welcome(cx);
             let document = cx.new(|cx| Document::open(file, text, window, cx));
             self.add(document, window, cx);
+            self.tell_encoding(cx);
         }
         true
     }
@@ -1390,7 +1408,11 @@ impl Workspace {
             .collect();
         let main = preview.read(cx).main().to_path_buf();
         let trust = self.trust(Some(&main), cx);
-        preview.update(cx, |preview, cx| preview.refresh(open, trust, cx));
+        let encodings = self.encodings(cx);
+        preview.update(cx, |preview, cx| {
+            preview.set_encodings(encodings);
+            preview.refresh(open, trust, cx);
+        });
     }
 
     /// What the user allows LaTeX to do when it builds `main`: the settings
@@ -3188,6 +3210,7 @@ impl Workspace {
                     .child(LiveRegion::new("status", status).truncate()),
             )
             .children(self.render_edit_here(cx))
+            .children(self.render_encoding(cx))
             .children(self.render_crash_offer(cx))
             .children(self.render_update_offer(cx))
             .children(self.render_vim(cx))

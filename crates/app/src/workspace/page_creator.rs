@@ -28,6 +28,7 @@ use ream_creators::{
     Creator as _, Language, imports,
     page::{self, Font, Line, PageDesign, Paper, Spacing, TitlePage},
 };
+use ream_project::{TextFile, encoding::read_text};
 use ream_typeset::{pdf::render_pages, typst::Compiler};
 
 use super::{
@@ -570,7 +571,7 @@ impl Workspace {
             }
         };
         let file = design_file(&main, language);
-        let design = fs::read_to_string(&file)
+        let design = read_text(&file)
             .ok()
             .and_then(|it| ream_creators::open(&it).ok())
             .filter(|it| it.kind == PageDesign::KIND)
@@ -593,7 +594,7 @@ impl Workspace {
             .into_iter()
             .find(|it| is_same_file(&it.path, path))
             .map(|it| it.text)
-            .or_else(|| fs::read_to_string(path).ok())
+            .or_else(|| read_text(path).ok())
             .unwrap_or_default()
     }
 
@@ -684,14 +685,17 @@ impl Workspace {
         let language = creator_language(main).context("not a document")?;
         let file = design_file(main, language);
         if !is_sure
-            && let Ok(old) = fs::read_to_string(&file)
+            && let Ok(old) = read_text(&file)
             && ream_creators::open(&old).is_ok_and(|it| it.is_changed_by_hand)
         {
             return Err(ChangedByHand.into());
         }
         let written = ream_creators::write(design, language, "packages.typ")?;
         fs::create_dir_all(file.parent().context("no folder")?)?;
-        fs::write(&file, &written.text)?;
+        let encoding = self.encoding_of(main, cx);
+        let encoding = encoding.filter(|_| language == Language::Latex);
+        let text_file = TextFile::missing(file).in_encoding(encoding);
+        text_file.save(&written.text)?;
 
         let texts = self.project_texts(cx);
         let main_text = texts
@@ -703,7 +707,7 @@ impl Workspace {
         let mut new = page::use_in_main(&main_text.text, language, &path, design);
         if language == Language::Latex {
             let folder = main.parent().unwrap_or(main).to_path_buf();
-            let read = |name: &str| fs::read_to_string(folder.join(name)).ok();
+            let read = |name: &str| read_text(&folder.join(name)).ok();
             let plan = imports::latex::plan(&new, &written.code.needs, &read);
             new = imports::latex::apply(&new, &plan);
         }

@@ -1,6 +1,9 @@
 //! Versions of the project that Ream keeps, without Git.
 
-use std::{path::PathBuf, rc::Rc};
+use std::{
+    path::{Path, PathBuf},
+    rc::Rc,
+};
 
 use gpui_kit::{
     AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
@@ -15,7 +18,10 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     px,
 };
-use ream_project::history::{Difference, History, Version, describe_time, now};
+use ream_project::{
+    encoding,
+    history::{Difference, History, Version, describe_time, now},
+};
 
 use super::Workspace;
 use crate::chat::changes::{Line, compare, render_changes};
@@ -218,7 +224,8 @@ impl HistoryPanel {
             .content(&comparison.version, &name)
             .unwrap_or_default();
         let new = std::fs::read(folder.join(&name)).unwrap_or_default();
-        let (Ok(old), Ok(new)) = (String::from_utf8(old), String::from_utf8(new)) else {
+        let text = |bytes| encoding::decode(Path::new(&name), bytes, None);
+        let (Ok((old, _)), Ok((new, _))) = (text(old), text(new)) else {
             self.problem = tr!("Only the changes of text files can be shown").into();
             return cx.notify();
         };
