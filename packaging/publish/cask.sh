@@ -24,7 +24,7 @@ cask "ream" do
   end
 
   auto_updates true
-  depends_on macos: :big_sur
+  depends_on :macos
 
   app "Ream.app"
   binary "#{appdir}/Ream.app/Contents/MacOS/ream"
