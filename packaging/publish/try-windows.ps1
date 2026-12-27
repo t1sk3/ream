@@ -12,7 +12,7 @@ function Version-Of($manifests) {
 }
 function Ask-Winget {
     Write-Host "> winget $args"
-    & winget.exe @args --disable-interactivity | Tee-Object -Variable lines | Out-Host
+    & winget.exe @args --disable-interactivity | Where-Object { $_ -notmatch '^\s*[-\\|/]?\s*$|[█▒]' } | Tee-Object -Variable lines | Out-Host
     $script:said = $lines | Out-String
     $script:result = $LASTEXITCODE
 }

@@ -134,6 +134,15 @@ jobs:
             Repair-WinGetPackageManager -AllUsers -Latest
             "$env:LOCALAPPDATA\Microsoft\WindowsApps" | Out-File -FilePath $env:GITHUB_PATH -Append
           }
+      # Windows asks before it starts a file from the internet that is not
+      # signed with a paid certificate, and nobody is here to answer.
+      - name: No questions about files from the internet
+        shell: pwsh
+        run: |
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Policies\Associations'
+          New-Item $key -Force | Out-Null
+          Set-ItemProperty $key LowRiskFileTypes '.exe'
+          'SEE_MASK_NOZONECHECKS=1' | Out-File -FilePath $env:GITHUB_ENV -Append
       - shell: pwsh
         timeout-minutes: 8
         env:
