@@ -645,6 +645,14 @@ impl SharedProject {
         Ok(messages)
     }
 
+    /// All files, and where they are.
+    pub fn places(&self) -> Vec<(FileId, PathBuf)> {
+        let files = self.files.iter();
+        files
+            .map(|(id, it)| (*id, self.root.join(&it.path)))
+            .collect()
+    }
+
     /// The other files, to be read without holding up the interface.
     pub fn binaries(&self) -> Vec<FileId> {
         let files = self.files.iter();

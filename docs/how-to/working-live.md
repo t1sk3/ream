@@ -23,6 +23,19 @@ When you open a project that you shared before, Ream shares it again, in the sam
 
 Ream only does this for projects that you shared with 0.11 or later, and not for a copy of the folder. A project on a server or shared through a folder keeps its own way. After you hand a project over to someone, it is not shared by itself any more: whoever is to host it next time chooses *Share* once. If the network or your relay does not work, Ream tries again after a while, and the status bar says "Not shared at the moment". If you have the project open in two copies of Ream, only the first one shares it. The same goes for two different projects at the same time: the second one waits until the first is closed.
 
+## Opening a project that you joined
+
+A copy of a project that someone else shares goes on by itself too. While you have it open, Ream looks now and then whether the host has it open. When they do, both copies are brought up to date: what each of you changed apart is merged, and a file that one deleted while the other changed it is kept. Your caret, tabs and windows stay as they are.
+
+While the host is not there, the status bar says "Waiting for the host", and how long ago the last changes of the others came. You can go on working. *Look now* next to it looks at once. Ream itself looks again after some seconds, then less and less often, up to about every five minutes, and also when your computer gets on another network or back on one. One look can take 40 seconds.
+
+- **To leave the project**, choose *Leave* during a session, or *Leave the project* in the window while the host is not there. You keep your copy.
+- **To go on with this project only by hand**, clear *Go on with this project when I open it* in the same window. *Look now* in the window still works.
+
+Ream stops looking when the host did not let you in, removed you, stopped sharing or made a new invite, and says so in the status bar. If the host is to let you in again, join again with their invite. It can only hear this from a host it reaches: if the host stopped sharing while you were away, that looks the same as a host who is not there, and Ream keeps waiting until you leave the project.
+
+This works for projects that you joined with 0.11 or later, for as long as the copy stays in its folder. With two projects of others open at the same time, only the first has your own key, so the second one waits. After a project was handed over, it only goes on by itself once the new host has shared it with *Share* and you joined with that invite.
+
 ## Who can come back
 
 The person who shares chooses this in the session window, under *Who can come back later*, for each project:

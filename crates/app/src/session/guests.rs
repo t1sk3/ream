@@ -52,8 +52,18 @@ impl Session {
         }
     }
 
-    /// Opening the project does not share it again. Returns what went wrong.
+    /// Guests who are here hear that they need not come back.
+    fn tell_stop(&self) {
+        if let Line::Host(host) = &self.line {
+            host.stop();
+        }
+    }
+
+    /// Opening the project does not share it or join it again. Returns what
+    /// went wrong.
     pub fn stop_for_good(&mut self) -> Option<SharedString> {
+        self.forget_host();
+        self.tell_stop();
         let result = self.book.as_mut()?.stop();
         let is_wrong = result.is_err();
         self.note(result);
@@ -72,6 +82,7 @@ impl Session {
 
     /// Someone else goes on as the host, so nobody comes back to us.
     pub(super) fn give_up_guestbook(&mut self) {
+        self.tell_stop();
         if let Some(book) = self.book.take() {
             let result = book.forget();
             self.note(result);

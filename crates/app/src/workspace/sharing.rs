@@ -20,10 +20,13 @@ use ream_collab::{Friend, Person, Reach, Role, relay_address};
 use super::{
     Workspace, friends, guests, server,
     session_chat::{SessionChat, Talk},
+    waiting,
 };
 use crate::{
     report,
-    session::{Door, Session, SessionEvent, Setup, Stage, color_of, default_folder, store},
+    session::{
+        Door, Expected, Session, SessionEvent, Setup, Stage, color_of, default_folder, store,
+    },
     settings::Settings,
     shared_editor::SharedEditor,
 };
@@ -162,10 +165,25 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<()> {
+        self.join_with(door, self.setup(name, false), None, window, cx)
+    }
+
+    pub(super) fn join_with(
+        &mut self,
+        door: &Door,
+        setup: Setup,
+        expected: Option<Expected>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
         let mut problem = None;
-        let setup = self.setup(name, false);
+        let folder = if cfg!(test) {
+            setup.store.with_file_name("Ream")
+        } else {
+            default_folder()
+        };
         let session = cx.new(|cx| {
-            let session = Session::join(door, setup, default_folder(), window, cx);
+            let session = Session::join(door, setup, folder, expected, window, cx);
             session.unwrap_or_else(|error| {
                 problem = Some(error);
                 Session::nowhere()
@@ -207,17 +225,35 @@ impl Workspace {
             _subscriptions: subscriptions,
         });
         self.sharing.problem = None;
-        // Others can change a shared project, so letting LaTeX run programs
-        // in it is asked for again, unless the user keeps it for this one.
-        let folder = self.folder.clone();
-        Settings::update(cx, |it| it.begin_session(folder.as_deref()));
+        // Looking for the host again and again changes nothing until they are
+        // there.
+        let is_again = self.is_looking(cx);
+        if !is_again {
+            self.forbid_programs(cx);
+            self.status = "".into();
+        }
         if let Some(returning) = &mut self.sharing.returning {
             returning.stop_waiting();
         }
-        self.status = "".into();
         self.follow_documents(cx);
         self.schedule_autosaves(cx);
         cx.notify();
+    }
+
+    /// Whether a session started by itself that looks for the host of the open
+    /// project.
+    fn is_looking(&self, cx: &App) -> bool {
+        self.sharing.session.as_ref().is_some_and(|it| {
+            let session = it.session.read(cx);
+            session.is_again() && !session.is_host() && *session.stage() == Stage::Connecting
+        })
+    }
+
+    /// Others can change a shared project, so letting LaTeX run programs in it
+    /// is asked for again, unless the user keeps it for this one.
+    fn forbid_programs(&self, cx: &mut Context<Self>) {
+        let folder = self.folder.clone();
+        Settings::update(cx, |it| it.begin_session(folder.as_deref()));
     }
 
     fn on_session_event(
@@ -233,6 +269,10 @@ impl Workspace {
                     return;
                 };
                 Self::mark_shared(&root, cx);
+                let is_again = session.read(cx).is_again();
+                if is_again {
+                    self.forbid_programs(cx);
+                }
                 for open in &self.tabs.documents {
                     let document = &open.document;
                     let is_inside = document
@@ -248,6 +288,9 @@ impl Workspace {
                 // before they are compared with the shared ones.
                 cx.defer_in(window, move |this, window, cx| {
                     this.remember_server(cx);
+                    if is_again {
+                        return this.show_rejoined(cx);
+                    }
                     this.show_joined(root, main, is_old, window, cx);
                 });
             }
@@ -277,10 +320,25 @@ impl Workspace {
                 self.save_shared(cx);
                 self.sharing.session = None;
                 self.sharing.problem = Some(reason.clone());
-                self.status = reason.clone();
-                self.come_back_later(reason, window, cx);
+                let before = std::mem::replace(&mut self.status, reason.clone());
+                let is_refused = session.read(cx).is_refused();
+                self.come_back_later(is_refused, (reason, before), window, cx);
             }
         }
+        cx.notify();
+    }
+
+    /// The project was open all the time, so nothing moves.
+    fn show_rejoined(&mut self, cx: &mut Context<Self>) {
+        // Those of a server have their own.
+        if let Some(returning) = &mut self.sharing.returning {
+            returning.start_anew();
+        }
+        self.scan_folder(cx);
+        self.refresh_live_previews(cx);
+        self.schedule_autosaves(cx);
+        self.send_all_comments(None, cx);
+        self.status = tr!("Connected again. Changes made apart were merged.").into();
         cx.notify();
     }
 
@@ -604,6 +662,9 @@ impl Workspace {
                 .label(format!("{} wants to join", person.name))
         } else {
             let label = match (session.stage(), session.people()) {
+                _ if self.is_looking(cx) && !session.is_on_server() => {
+                    tr!("Looking for the host…").to_string()
+                }
                 _ if session.is_handing_over() => tr!("Copying to your server…").to_string(),
                 (Stage::Connecting, _) => tr!("Connecting…").to_string(),
                 (Stage::Receiving(_), _) => tr!("Receiving the project…").to_string(),
@@ -764,6 +825,7 @@ impl SharingPanel {
             .flex()
             .flex_col()
             .gap_3()
+            .children(self.render_waiting(cx))
             .child(Input::new(&self.name))
             .child(note(
                 tr!(
@@ -991,6 +1053,7 @@ impl SharingPanel {
             .children(guests::render_away(session, cx))
             .children(guests::render_choice(session, cx))
             .children(guests::render_again(session, cx))
+            .children(waiting::render_going_on(session, cx))
             .children(
                 problem.map(|problem| div().text_sm().text_color(cx.theme().danger).child(problem)),
             )

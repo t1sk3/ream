@@ -19,6 +19,7 @@ use ream_project::{Recovery, TextEdit};
 mod again;
 mod guests;
 mod versions;
+mod waiting;
 
 struct Fixture {
     folder: tempfile::TempDir,
@@ -2708,6 +2709,7 @@ fn a_project_on_a_server_is_found_again(cx: &mut TestAppContext) {
     fixture.update(cx, |this, window, cx| {
         this.use_session(session.clone(), window, cx);
     });
+    session.update(cx, |it, _| it.be_refused());
     end(REFUSED, cx);
     fixture.update(cx, |this, _, cx| {
         assert!(this.render_returning(cx).is_none());

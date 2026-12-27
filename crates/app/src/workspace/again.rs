@@ -3,17 +3,19 @@
 
 use std::{
     hash::{BuildHasher as _, Hasher as _, RandomState},
+    net::IpAddr,
+    path::Path,
     time::Duration,
 };
 
 use gpui_kit::{
-    Context, Task, Window,
+    Context, SharedString, Task, Window,
     component::{
         Sizable as _,
         button::{Button, ButtonVariants as _},
     },
 };
-use ream_collab::Reach;
+use ream_collab::{Reach, local_addresses};
 
 use super::Workspace;
 use crate::{session, settings::Settings};
@@ -46,12 +48,16 @@ pub(super) enum Way {
     Server,
     /// The user shares it.
     Sharing,
+    /// Someone else shares it.
+    Joined,
 }
 
 /// The open folder goes on by itself, now or after a pause.
 pub(super) struct Return {
     pub way: Way,
     pauses: Pauses,
+    /// Why it did not work last time.
+    told: Option<SharedString>,
     waiting: Option<Task<()>>,
 }
 
@@ -60,12 +66,24 @@ impl Return {
         Self {
             way,
             pauses: Pauses::new(),
+            told: None,
             waiting: None,
         }
     }
 
     pub fn stop_waiting(&mut self) {
         self.waiting = None;
+    }
+
+    /// It worked, so the next loss is a new one.
+    pub fn start_anew(&mut self) {
+        self.pauses = Pauses::new();
+        self.told = None;
+    }
+
+    /// Whether this reason is news.
+    pub fn tells(&mut self, reason: &SharedString) -> bool {
+        self.told.replace(reason.clone()).as_ref() != Some(reason)
     }
 
     pub fn is_waiting(&self) -> bool {
@@ -76,7 +94,10 @@ impl Return {
 impl Workspace {
     /// After the folder was opened, or a pause.
     pub(super) fn go_on_sharing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.return_to_server(window, cx);
+        self.return_to_server(false, window, cx);
+        if self.sharing.returning.is_none() && self.sharing.session.is_none() {
+            self.join_again(window, cx);
+        }
         if self.sharing.returning.is_none() && self.sharing.session.is_none() {
             self.share_again(window, cx);
         }
@@ -87,16 +108,22 @@ impl Workspace {
     fn wants_sharing(&self, cx: &gpui_kit::App) -> Option<Reach> {
         let folder = self.folder.as_ref()?;
         let settings = cx.global::<Settings>();
-        let has_other_way = self.sharing.sealed.is_some()
-            || settings.sealed.iter().any(|it| it.folder == *folder)
-            || settings
-                .server_projects
-                .iter()
-                .any(|it| it.folder == *folder);
-        if settings.no_sharing_again || settings.name.is_empty() || has_other_way {
+        let is_off = settings.no_sharing_again || settings.name.is_empty();
+        if is_off || self.has_other_way(folder, cx) {
             return None;
         }
         session::shared_before(&self.sharing.store, folder)
+    }
+
+    /// Whether the project in `folder` is on a server or in a shared folder.
+    pub(super) fn has_other_way(&self, folder: &Path, cx: &gpui_kit::App) -> bool {
+        let settings = cx.global::<Settings>();
+        self.sharing.sealed.is_some()
+            || settings.sealed.iter().any(|it| it.folder == folder)
+            || settings
+                .server_projects
+                .iter()
+                .any(|it| it.folder == folder)
     }
 
     fn share_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -129,8 +156,13 @@ impl Workspace {
 
     /// Tries again after a pause, if the folder goes on by itself.
     pub(super) fn try_later(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<Way> {
-        if self.sharing.returning.is_none() && self.wants_sharing(cx).is_some() {
-            self.sharing.returning = Some(Return::new(Way::Sharing));
+        if self.sharing.returning.is_none() {
+            let way = if self.membership(cx).is_some() {
+                Way::Joined
+            } else {
+                self.wants_sharing(cx).map(|_| Way::Sharing)?
+            };
+            self.sharing.returning = Some(Return::new(way));
         }
         let Some(returning) = &mut self.sharing.returning else {
             return None;
@@ -138,19 +170,20 @@ impl Workspace {
         let way = Some(returning.way);
         let pause = returning.pauses.next();
         returning.waiting = Some(cx.spawn_in(window, async move |this, cx| {
-            cx.background_executor().timer(pause).await;
+            wait_or_network(pause, cx).await;
             this.update_in(cx, |this, window, cx| this.try_now(window, cx))
                 .ok();
         }));
         way
     }
 
-    fn try_now(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn try_now(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.sharing.session.is_some() {
             return;
         }
         match self.sharing.returning.as_ref().map(|it| it.way) {
-            Some(Way::Server) => self.return_to_server(window, cx),
+            Some(Way::Server) => self.return_to_server(true, window, cx),
+            Some(Way::Joined) => self.join_again(window, cx),
             Some(Way::Sharing) => {
                 // The pauses go on where they were.
                 self.share_again(window, cx);
@@ -169,8 +202,14 @@ impl Workspace {
             return None;
         }
         let label = match returning.way {
-            Way::Server => tr!("Server not reached"),
-            Way::Sharing => tr!("Not shared at the moment"),
+            Way::Server => tr!("Server not reached").to_string(),
+            Way::Sharing => tr!("Not shared at the moment").to_string(),
+            Way::Joined => {
+                let label = self.waiting_label();
+                let button = Button::new("people").xsmall().ghost().label(label);
+                let open = cx.listener(|this, _, window, cx| this.open_sharing(window, cx));
+                return Some(button.on_click(open));
+            }
         };
         Some(
             Button::new("people")
@@ -232,9 +271,46 @@ impl Workspace {
     }
 }
 
+/// How often to look whether the network is back.
+const STEP: Duration = Duration::from_secs(10);
+
+/// Waits this long, or until the computer is on a network again or on another
+/// one.
+async fn wait_or_network(pause: Duration, cx: &gpui_kit::AsyncApp) {
+    let mut waited = Duration::ZERO;
+    let mut before = local_addresses();
+    while waited < pause {
+        let step = STEP.min(pause - waited);
+        cx.background_executor().timer(step).await;
+        waited += step;
+        if has_come_back(&mut before, local_addresses()) {
+            break;
+        }
+    }
+}
+
+fn has_come_back(before: &mut Vec<IpAddr>, now: Vec<IpAddr>) -> bool {
+    let is_new = !now.is_empty() && *before != now;
+    *before = now;
+    is_new
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_network_that_returns_is_noticed() {
+        let home: IpAddr = "10.0.0.2".parse().unwrap();
+        let train: IpAddr = "172.16.0.9".parse().unwrap();
+        let mut before = vec![home];
+        assert!(!has_come_back(&mut before, vec![home]));
+        assert!(!has_come_back(&mut before, vec![]));
+        assert!(!has_come_back(&mut before, vec![]));
+        assert!(has_come_back(&mut before, vec![home]));
+        assert!(!has_come_back(&mut before, vec![home]));
+        assert!(has_come_back(&mut before, vec![train]));
+    }
 
     #[test]
     fn pauses_grow_up_to_a_limit() {

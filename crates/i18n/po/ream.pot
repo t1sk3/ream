@@ -1002,12 +1002,24 @@ msgstr ""
 msgid "Ream cannot write down who may come back: {error}"
 msgstr ""
 
+#: crates/app/src/session/members.rs crates/collab/src/network.rs
+msgid "The host shares another project now"
+msgstr ""
+
+#: crates/app/src/session/members.rs
+msgid "Ream goes on with another copy of this project"
+msgstr ""
+
 #: crates/app/src/session.rs
 msgid "The server gave no useful answer"
 msgstr ""
 
 #: crates/app/src/session.rs
 msgid "Another project of yours is shared now, so this one is not"
+msgstr ""
+
+#: crates/app/src/session.rs
+msgid "Another session of yours is open, so this project has to wait"
 msgstr ""
 
 #: crates/app/src/session.rs
@@ -1021,6 +1033,10 @@ msgstr ""
 #: crates/app/src/session.rs
 #, ream-format
 msgid "Cannot send the project: {error}"
+msgstr ""
+
+#: crates/app/src/session.rs
+msgid "Ream does not know this copy of the project any more. Join again"
 msgstr ""
 
 #: crates/app/src/session.rs
@@ -1651,6 +1667,10 @@ msgstr ""
 
 #: crates/app/src/workspace/again.rs
 msgid "Ream keeps trying. Click to try now."
+msgstr ""
+
+#: crates/app/src/workspace/again.rs crates/app/src/workspace/sharing.rs
+msgid "The session ended. Everyone keeps their copy."
 msgstr ""
 
 #: crates/app/src/workspace/again.rs crates/app/src/workspace/sharing.rs
@@ -4016,6 +4036,16 @@ msgid "Cannot go to the server: {error}"
 msgstr ""
 
 #: crates/app/src/workspace/server.rs
+#, ream-format
+msgid "{reason}. Ream does not look for the host any more."
+msgstr ""
+
+#: crates/app/src/workspace/server.rs
+#, ream-format
+msgid "Waiting for the host. You can go on, and what you change is merged later. ({reason})"
+msgstr ""
+
+#: crates/app/src/workspace/server.rs
 msgid "The server cannot be reached. You can go on, and what you change is merged later."
 msgstr ""
 
@@ -4115,6 +4145,10 @@ msgid "Someone deleted {name}. It is in your trash."
 msgstr ""
 
 #: crates/app/src/workspace/sharing.rs
+msgid "Connected again. Changes made apart were merged."
+msgstr ""
+
+#: crates/app/src/workspace/sharing.rs
 #, ream-format
 msgid "Joined with your copy in {root}. Changes made apart were merged."
 msgstr ""
@@ -4133,10 +4167,6 @@ msgid "The session ended"
 msgstr ""
 
 #: crates/app/src/workspace/sharing.rs
-msgid "The session ended. Everyone keeps their copy."
-msgstr ""
-
-#: crates/app/src/workspace/sharing.rs
 #, ream-format
 msgid "This file is not shared: {error}"
 msgstr ""
@@ -4152,6 +4182,10 @@ msgstr ""
 
 #: crates/app/src/workspace.rs crates/app/src/workspace/sharing.rs
 msgid "Work together"
+msgstr ""
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Looking for the host…"
 msgstr ""
 
 #: crates/app/src/workspace/sharing.rs
@@ -4693,6 +4727,54 @@ msgstr ""
 msgid "Close {title}"
 msgstr ""
 
+#: crates/app/src/workspace/waiting.rs
+#, ream-format
+msgid "Ream cannot go on with this shared project: {error}"
+msgstr ""
+
+#: crates/app/src/workspace/waiting.rs
+#, ream-format
+msgid "Waiting for the host, last changes {time}"
+msgstr ""
+
+#: crates/app/src/workspace/waiting.rs
+msgid "Waiting for the host"
+msgstr ""
+
+#: crates/app/src/workspace/waiting.rs
+msgid "Look now"
+msgstr ""
+
+#: crates/app/src/workspace/waiting.rs
+msgid "Look whether the host is there"
+msgstr ""
+
+#: crates/app/src/workspace/waiting.rs
+#, ream-format
+msgid "This is your copy of a project that someone else shares. Ream looks now and then whether they have it open. The last changes of the others came {time}."
+msgstr ""
+
+#: crates/app/src/workspace/waiting.rs
+#, ream-format
+msgid "This is your copy of a project that someone else shares. The last changes of the others came {time}."
+msgstr ""
+
+#: crates/app/src/workspace/waiting.rs
+msgid "Go on with this project when I open it"
+msgstr ""
+
+#: crates/app/src/workspace/waiting.rs
+msgid "Leave the project"
+msgstr ""
+
+#: crates/app/src/workspace/waiting.rs
+msgid "Ream does not go on with it. You keep your copy"
+msgstr ""
+
+#: crates/app/src/workspace/waiting.rs
+msgid "Closing the project or Ream only pauses. Leave ends it."
+msgstr ""
+
 #: crates/app/src/workspace.rs
 #, ream-format
 msgid "Downloading {program} {version}…"
@@ -5065,6 +5147,22 @@ msgid "The host did not let you in"
 msgstr ""
 
 #: crates/collab/src/network.rs
+msgid "Too many people are waiting to join"
+msgstr ""
+
+#: crates/collab/src/network.rs
+msgid "The host ended the session"
+msgstr ""
+
+#: crates/collab/src/network.rs
+msgid "The host stopped sharing the project"
+msgstr ""
+
+#: crates/collab/src/network.rs
+msgid "The host removed you from the session"
+msgstr ""
+
+#: crates/collab/src/network.rs
 #, ream-format
 msgid "The relay {relay} cannot be reached"
 msgstr ""
@@ -5075,14 +5173,6 @@ msgstr ""
 
 #: crates/collab/src/network.rs
 msgid "They do not have you as a friend yet. Ask them for an invite"
-msgstr ""
-
-#: crates/collab/src/network.rs
-msgid "Too many people are waiting to join"
-msgstr ""
-
-#: crates/collab/src/network.rs
-msgid "The host ended the session"
 msgstr ""
 
 #: crates/collab/src/network.rs

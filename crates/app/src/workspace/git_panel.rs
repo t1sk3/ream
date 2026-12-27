@@ -824,7 +824,7 @@ const MAX_SHOWN: usize = 300;
 const MAX_HISTORY: usize = 100;
 
 /// How long ago `time` was, both in seconds since 1970.
-fn ago(now: i64, time: i64) -> String {
+pub(super) fn ago(now: i64, time: i64) -> String {
     let seconds = (now - time).max(0) as u64;
     match seconds {
         0..60 => tr!("just now").to_string(),

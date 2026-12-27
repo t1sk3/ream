@@ -3,7 +3,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 
 use anyhow::Result;
@@ -12,17 +12,20 @@ use gpui_kit::{
     App, AppContext as _, Context, Entity, EventEmitter, Hsla, SharedString, Subscription, Task,
     Window, hsla,
 };
+pub use ream_collab::Door;
 use ream_collab::{
-    Caret, Change, Event, Events, FileId, Friend, Guestbook, Host, Invites, Link, Manage, Message,
-    Peer, Person, PersonKey, Place, ProjectId, Reach, RelayUrl, Remark, Role, SharedProject,
-    SharedText, Verdict,
+    Caret, Change, Event, Events, FileId, Friend, Guestbook, Host, Invites, Link, Manage,
+    Membership, Message, Peer, Person, PersonKey, Place, ProjectId, Reach, RelayUrl, Remark, Role,
+    SharedProject, SharedText, Verdict,
     comments::Comment,
-    host, host_with, join, join_friend,
+    host, host_with, join, join_again, join_friend,
     node::{Kept, Reply, Request, ask},
 };
 
 mod guests;
+mod members;
 pub use guests::{shared_before, stop_sharing};
+pub use members::{Expected, forget_membership, membership_of, save_membership};
 
 use crate::settings::Settings;
 use crate::shared_editor::{Changed, PeerCaret, SharedEditor};
@@ -78,12 +81,6 @@ pub struct Setup {
     pub store: PathBuf,
     /// The project goes on by itself: the user did not ask for it just now.
     pub is_again: bool,
-}
-
-/// How to get into a session.
-pub enum Door {
-    Invite(String),
-    Friend(Friend),
 }
 
 enum Line {
@@ -144,8 +141,17 @@ pub struct Session {
     keys: BTreeMap<Peer, PersonKey>,
     /// The host's own relay.
     relay: Option<RelayUrl>,
-    /// The invite with which we joined.
-    door: Option<String>,
+    /// The way in which we joined.
+    door: Option<Door>,
+    /// What to go on with, if this started by itself.
+    expected: Option<Expected>,
+    /// For a guest who can go on with the project later.
+    member: Option<Membership>,
+    /// When we last got something from the host.
+    heard: SystemTime,
+    is_refused: bool,
+    /// Where files were before we heard from the host again.
+    places: Vec<(FileId, PathBuf)>,
     /// The host is a server, which stays.
     is_server: bool,
     /// From a server, for its owner.
@@ -205,6 +211,9 @@ impl Session {
         let secrets = this.book.iter().map(Guestbook::secret).collect();
         let (host, events) = host_with(reach, Some(identity_file(&setup.store)), secrets);
         host.set_friends(friend_keys(cx));
+        host.set_project(project.id());
+        // The user shares their copy now, rather than wait for someone.
+        forget_membership(&setup.store, root);
         this.line = Line::Host(host);
         this._events = Self::listen(events, window, cx);
         this.main = main.and_then(|it| project.name_of(it));
@@ -310,6 +319,10 @@ impl Session {
             return Ok(());
         };
         project.become_host();
+        if let Some(store) = &self.store {
+            forget_membership(store, project.root());
+        }
+        self.member = None;
         let reach = self.relay.clone().map_or(Reach::Internet, Reach::Relay);
         let (host, events) = if cfg!(test) {
             (None, None)
@@ -360,7 +373,10 @@ impl Session {
 
     /// The invite with which we joined a server, to come back later.
     pub fn server_invite(&self) -> Option<&str> {
-        self.door.as_deref().filter(|_| self.is_server)
+        match &self.door {
+            Some(Door::Invite(invite)) if self.is_server => Some(invite),
+            _ => None,
+        }
     }
 
     pub fn is_on_server(&self) -> bool {
@@ -381,24 +397,35 @@ impl Session {
         self.project.as_ref().map(SharedProject::id)
     }
 
-    /// Asks to join a session. The project goes into a new folder in `folder`.
+    /// Asks to join a session. The project goes into a new folder in `folder`,
+    /// unless there is a copy. `expected` is the only one that will do.
     pub fn join(
         door: &Door,
         setup: Setup,
         folder: PathBuf,
+        expected: Option<Expected>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Self> {
         let identity = Some(identity_file(&setup.store));
         let name = &setup.name;
-        let (link, events) = match door {
-            Door::Invite(invite) => join(invite, name, Reach::Internet, identity)?,
-            Door::Friend(friend) => join_friend(friend, name, identity),
+        let reach = if cfg!(test) {
+            Reach::LocalNetwork
+        } else {
+            Reach::Internet
+        };
+        let project = expected.as_ref().and_then(|it| it.project);
+        let (link, events) = match (door, project) {
+            (door, Some(project)) => join_again(door, project, name, reach, identity)?,
+            (Door::Invite(invite), None) => join(invite, name, reach, identity)?,
+            (Door::Friend(friend), None) => join_friend(friend, name, identity),
         };
         let mut this = Self::new(Line::Guest(link), folder);
-        if let Door::Invite(invite) = door {
-            this.door = Some(invite.trim().to_string());
-        }
+        this.door = Some(match door {
+            Door::Invite(invite) => Door::Invite(invite.trim().to_string()),
+            Door::Friend(friend) => Door::Friend(friend.clone()),
+        });
+        this.expected = expected;
         this.is_again = setup.is_again;
         this.store = Some(setup.store);
         this._events = Self::listen(events, window, cx);
@@ -425,6 +452,11 @@ impl Session {
             keys: BTreeMap::new(),
             relay: None,
             door: None,
+            expected: None,
+            member: None,
+            heard: SystemTime::now(),
+            is_refused: false,
+            places: Vec::new(),
             is_server: false,
             invites: None,
             handover: None,
@@ -690,10 +722,14 @@ impl Session {
                 self.relay = relay;
             }
             // Nobody would find us, as the invite they have names our key.
-            Event::Anonymous if self.is_again => self.end(
-                tr!("Another project of yours is shared now, so this one is not").into(),
-                cx,
-            ),
+            Event::Anonymous if self.is_again => {
+                let reason = if self.is_host() {
+                    tr!("Another project of yours is shared now, so this one is not")
+                } else {
+                    tr!("Another session of yours is open, so this project has to wait")
+                };
+                self.end(reason.into(), cx);
+            }
             Event::Anonymous => {
                 self.is_anonymous = true;
                 let problem = if self.is_host() {
@@ -747,6 +783,8 @@ impl Session {
 
     /// Stops the session. Everyone keeps their copy.
     pub fn end(&mut self, reason: SharedString, cx: &mut Context<Self>) {
+        self.is_refused |= matches!(&self.line, Line::Guest(link) if link.is_refused());
+        self.remember_end();
         self.line = Line::Closed(Vec::new());
         self.write_files(cx);
         self.remember(true, cx);
@@ -854,6 +892,9 @@ impl Session {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<()> {
+        if !self.is_host() {
+            self.heard = SystemTime::now();
+        }
         // Guests may only change files, move their own caret and talk.
         let message = match message {
             Message::Comments(comments) => {
@@ -906,17 +947,48 @@ impl Session {
                 role,
                 is_server,
             } if self.project.is_none() => {
+                if let Some(expected) = &self.expected
+                    && let Err(error) = expected.check(id)
+                {
+                    self.end_with(&error, cx);
+                    return Ok(());
+                }
                 self.is_server = is_server;
                 self.role = role;
                 self.me = you;
                 self.main = main;
-                let new_folder = || new_folder(&self.destination, &project);
+                let is_expected = self.expected.is_some();
+                let new_folder = || {
+                    // Only one who joins by hand gets a new copy.
+                    anyhow::ensure!(
+                        !is_expected,
+                        tr!("Ream does not know this copy of the project any more. Join again")
+                    );
+                    new_folder(&self.destination, &project)
+                };
                 let store = self.store.clone();
                 let project = if self.is_viewer() {
-                    SharedProject::join_to_view(id, store.as_deref(), new_folder)?
+                    SharedProject::join_to_view(id, store.as_deref(), new_folder)
                 } else {
-                    SharedProject::join(id, store.as_deref(), new_folder)?
+                    SharedProject::join(id, store.as_deref(), new_folder)
                 };
+                let project = project.and_then(|it| {
+                    if let Some(expected) = &self.expected {
+                        expected.check_root(&it)?;
+                    }
+                    Ok(it)
+                });
+                let project = match project {
+                    Ok(project) => project,
+                    Err(error) if is_expected => {
+                        self.end_with(&error, cx);
+                        return Ok(());
+                    }
+                    Err(error) => return Err(error),
+                };
+                if project.is_old() {
+                    self.places = project.places();
+                }
                 // It was ours to share perhaps, but now they are the host.
                 if let Some(store) = &store {
                     stop_sharing(store, project.root());
@@ -960,6 +1032,9 @@ impl Session {
                 let main = main.filter(|it| it.is_file());
                 self.stage = Stage::Live;
                 self.send_all(news);
+                self.remember_host();
+                let places = std::mem::take(&mut self.places);
+                self.tell_moves(places, cx);
                 cx.emit(SessionEvent::Arrived { main, is_old });
             }
             Message::People(people) => {
@@ -978,7 +1053,11 @@ impl Session {
             Message::HandOver { roles } if !self.is_host() && self.role == Role::Editor => {
                 self.take_over(roles, window, cx)?;
             }
-            Message::NewHost { invite } if !self.is_host() => cx.emit(SessionEvent::MoveTo(invite)),
+            Message::NewHost { invite } if !self.is_host() => {
+                // The one before does not come back.
+                self.forget_host();
+                cx.emit(SessionEvent::MoveTo(invite));
+            }
             Message::HandOver { .. } | Message::NewHost { .. } => {}
             Message::Comments(_) | Message::Manage(_) => {}
             Message::Remark(remark) => self.hear(remark),
@@ -1423,7 +1502,7 @@ impl Session {
     /// A guest without a network.
     pub fn offline_guest(folder: &Path) -> Self {
         let mut this = Self::new(Line::Closed(Vec::new()), folder.to_path_buf());
-        this.door = Some("invite".into());
+        this.door = Some(Door::Invite("invite".into()));
         this
     }
 
@@ -1440,6 +1519,11 @@ impl Session {
 
     pub fn deliver(&mut self, event: Event, window: &mut Window, cx: &mut Context<Self>) {
         self.handle(event, window, cx);
+    }
+
+    /// As the connection tells it after the host refused.
+    pub fn be_refused(&mut self) {
+        self.is_refused = true;
     }
 
     pub fn project(&self) -> &SharedProject {

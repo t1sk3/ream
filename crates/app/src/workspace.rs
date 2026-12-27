@@ -117,6 +117,7 @@ mod start;
 mod table_creator;
 mod unneeded;
 mod viewers;
+mod waiting;
 
 use comments::ProjectComments;
 use files::Naming;
@@ -3194,6 +3195,7 @@ impl Workspace {
             .children(self.render_following(cx))
             .children(self.render_faces(cx))
             .children(self.render_people(cx))
+            .children(self.render_look_now(cx))
             .children(self.render_stop(cx))
             .children(self.render_sealed(cx))
             .children(self.render_session_chat_button(cx))
