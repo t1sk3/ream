@@ -32,6 +32,7 @@ use crate::vim::Vim;
 use crate::{
     language_server::{LanguageFeatures, Offered},
     languages::bibtex,
+    shortcuts,
     text_commands::{self, Change, Selection},
     workspace::{AddComment, EditIncluded, Editable, comment_color},
 };
@@ -1307,7 +1308,8 @@ impl Render for SharedEditor {
                         let editable = this.as_ref().and_then(|it| it.read(cx).editable.clone());
                         let found = this.and_then(|it| it.read(cx).mistakes.suggestions.clone());
                         let menu = add_suggestions(menu, found);
-                        let menu = menu.menu(tr!("Comment…"), Box::new(AddComment)).separator();
+                        let label = shortcuts::label(tr!("Comment…"), &AddComment, cx);
+                        let menu = menu.menu(label, Box::new(AddComment)).separator();
                         let (text, caret) = (state.value(), state.cursor());
                         let label = editable.and_then(|it| it(text.as_ref(), caret, cx));
                         let menu = if let Some(label) = label {

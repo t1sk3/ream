@@ -16,6 +16,8 @@ use ream_collab::{
 };
 use ream_project::{Recovery, TextEdit};
 
+mod key_sequences;
+
 struct Fixture {
     folder: tempfile::TempDir,
     window: AnyWindowHandle,
@@ -2373,6 +2375,7 @@ fn shortcuts_can_be_changed(cx: &mut TestAppContext) {
     let record = |name: &'static str, keys: &str, cx: &mut TestAppContext| {
         preferences.update(cx, |it, _| it.record(name));
         fixture.press(keys, cx);
+        fixture.press("enter", cx);
         preferences.read_with(cx, |it, _| it.note().unwrap_or_default().to_string())
     };
     // Only writes.
