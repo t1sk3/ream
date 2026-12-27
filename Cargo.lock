@@ -10810,6 +10810,7 @@ dependencies = [
  "anyhow",
  "base64 0.22.1",
  "futures-channel",
+ "futures-util",
  "getrandom 0.4.4",
  "iroh",
  "iroh-relay",
