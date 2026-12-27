@@ -23,10 +23,10 @@ use super::Workspace;
 use crate::{
     menus::{Command, MenuState, commands},
     settings::{
-        Appearance, INTERFACE_SIZE, INTERFACE_SIZES, NewDocuments, Settings, TEXT_SIZE, TEXT_SIZES,
-        apply_appearance,
+        Appearance, INTERFACE_SIZE, INTERFACE_SIZES, JumpClick, NewDocuments, Settings, TEXT_SIZE,
+        TEXT_SIZES, apply_appearance,
     },
-    shortcuts,
+    shortcuts::{self, Clash},
     spelling::{self, Spelling},
     themes,
     tools::Tools,
@@ -39,6 +39,8 @@ pub(super) struct Preferences {
     commands: Vec<Command>,
     /// The command that gets the next keys.
     recording: Option<&'static str>,
+    /// Those that it has so far.
+    pressed: Vec<Keystroke>,
     /// What to say about a command.
     note: Option<(&'static str, SharedString)>,
     _subscription: Subscription,
@@ -176,6 +178,7 @@ impl Preferences {
             fonts: fonts.into_iter().map(Into::into).collect(),
             commands: commands(&MenuState::default()),
             recording: None,
+            pressed: Vec::new(),
             note: None,
             _subscription: subscription,
         }
@@ -187,13 +190,58 @@ impl Preferences {
         command.map_or(name.to_string(), |it| it.title.clone())
     }
 
+    fn titles_of(&self, names: impl IntoIterator<Item = &'static str>) -> (usize, String) {
+        let titles: Vec<_> = names.into_iter().map(|it| self.title_of(it)).collect();
+        (titles.len(), titles.join(", "))
+    }
+
     /// What to say after commands lost their keys.
     fn lost(&self, others: &[&'static str]) -> Option<SharedString> {
-        let others: Vec<_> = others.iter().map(|it| self.title_of(it)).collect();
-        let is_one = others.len() == 1;
-        let has = if is_one { "has" } else { "have" };
-        (!others.is_empty())
-            .then(|| format!("{} now {has} no shortcut.", others.join(" and ")).into())
+        let (count, names) = self.titles_of(others.iter().copied());
+        (count > 0).then(|| {
+            trn!(
+                count,
+                "{names} now has no shortcut.",
+                "These now have no shortcut: {names}.",
+                names = names
+            )
+            .into()
+        })
+    }
+
+    /// What saving these keys takes from other commands.
+    fn warning(&self, name: &str, keys: &[Keystroke], cx: &App) -> String {
+        let clashes = shortcuts::clashes(keys, name, cx);
+        let titles = |kind| {
+            let names = clashes.iter().filter(|it| it.1 == kind).map(|it| it.0);
+            Some(self.titles_of(names).1).filter(|it| !it.is_empty())
+        };
+        let mut warnings = Vec::new();
+        if let Some(names) = titles(Clash::Same) {
+            warnings.push(tr!(
+                "These are the keys of: {names}. Saving takes them away there.",
+                names = names
+            ));
+        }
+        if let Some(names) = titles(Clash::Beginning) {
+            warnings.push(tr!(
+                "The first keys are the shortcut of: {names}. Saving takes it away there.",
+                names = names
+            ));
+        }
+        if let Some(names) = titles(Clash::Longer) {
+            warnings.push(tr!(
+                "Longer shortcuts start with these keys: {names}. Saving takes them away there.",
+                names = names
+            ));
+        }
+        warnings.join(" ")
+    }
+
+    fn start_recording(&mut self, name: Option<&'static str>) {
+        self.recording = name;
+        self.pressed.clear();
+        self.note = None;
     }
 
     /// The next keys, if we are waiting for some.
@@ -203,20 +251,46 @@ impl Preferences {
         if keys.is_modifier_key() {
             return;
         }
-        if keys.key == "escape" && !keys.modifiers.modified() {
-            self.recording = None;
-        } else {
-            match shortcuts::set(name, keys, cx) {
-                Ok(others) => {
-                    self.recording = None;
-                    self.note = self.lost(&others).map(|it| (name, it));
-                }
-                // Wait for better ones.
-                Err(problem) => self.note = Some((name, problem)),
+        let is_plain = !keys.modifiers.modified();
+        match keys.key.as_str() {
+            "escape" if is_plain => self.start_recording(None),
+            "enter" if is_plain => self.save_recorded(cx),
+            "backspace" if is_plain => {
+                self.pressed.pop();
+                self.show_warning(name, cx);
             }
-            self.keys_changed(cx);
+            _ => {
+                self.pressed.push(keys.clone());
+                match shortcuts::problem(&self.pressed, cx) {
+                    // Wait for better ones.
+                    Some(problem) => {
+                        self.pressed.pop();
+                        self.note = Some((name, problem));
+                    }
+                    None => self.show_warning(name, cx),
+                }
+            }
         }
         cx.notify();
+    }
+
+    fn show_warning(&mut self, name: &'static str, cx: &App) {
+        let warning = self.warning(name, &self.pressed, cx);
+        self.note = (!warning.is_empty()).then(|| (name, warning.into()));
+    }
+
+    fn save_recorded(&mut self, cx: &mut Context<Self>) {
+        let Some(name) = self.recording.filter(|_| !self.pressed.is_empty()) else {
+            return;
+        };
+        let keys = std::mem::take(&mut self.pressed);
+        self.recording = None;
+        self.note = match shortcuts::set(name, &keys, cx) {
+            Ok(others) => self.lost(&others),
+            Err(problem) => Some(problem),
+        }
+        .map(|it| (name, it));
+        self.keys_changed(cx);
     }
 
     fn keys_changed(&self, cx: &mut Context<Self>) {
@@ -234,7 +308,11 @@ impl Preferences {
         let keys = shortcuts::keys_of(name, cx);
         let is_recording = self.recording == Some(name);
         let label = if is_recording {
-            tr!("Press the keys…").to_string()
+            if self.pressed.is_empty() {
+                tr!("Press the keys…").to_string()
+            } else {
+                format!("{} …", shortcuts::display(&self.pressed))
+            }
         } else if keys.is_empty() {
             tr!("None").into()
         } else {
@@ -249,8 +327,13 @@ impl Preferences {
             .accessibility_label(tr!("Shortcut of {command}", command = self.title_of(name)))
             .on_click(move |_, _, cx| {
                 this.update(cx, |this, cx| {
-                    this.note = None;
-                    this.recording = (this.recording != Some(name)).then_some(name);
+                    if this.recording != Some(name) {
+                        this.start_recording(Some(name));
+                    } else if this.pressed.is_empty() {
+                        this.start_recording(None);
+                    } else {
+                        this.save_recorded(cx);
+                    }
                     cx.notify();
                 });
             });
@@ -261,7 +344,7 @@ impl Preferences {
             .label(tr!("Remove"))
             .on_click(move |_, _, cx| {
                 this.update(cx, |this, cx| {
-                    (this.recording, this.note) = (None, None);
+                    this.start_recording(None);
                     shortcuts::clear(name, cx);
                     this.keys_changed(cx);
                 });
@@ -291,7 +374,7 @@ impl Preferences {
                 move |_, cx| {
                     reset.update(cx, |this, cx| {
                         let others = shortcuts::reset(name, cx);
-                        this.recording = None;
+                        this.start_recording(None);
                         this.note = this.lost(&others).map(|it| (name, it));
                         this.keys_changed(cx);
                     });
@@ -313,7 +396,8 @@ impl Preferences {
         }
         SettingPage::new(tr!("Shortcuts"))
             .description(tr!(
-                "Click a shortcut and press the new keys. Escape keeps the old ones."
+                "Click a shortcut and press the new keys, one or several after each other. Enter \
+                 saves them, Backspace takes back the last one, and Escape keeps the old ones."
             ))
             .groups(groups.into_iter().map(|it| it.1))
     }
@@ -404,6 +488,11 @@ impl Preferences {
             })
         };
         let look_again = |cx: &mut App| Spelling::shared(cx).update(cx, |_, cx| cx.notify());
+        let ctrl_click = if cfg!(target_os = "macos") {
+            tr!("⌘+click")
+        } else {
+            tr!("Ctrl+click")
+        };
         SettingPage::new(tr!("Writing"))
             .group(
                 SettingGroup::new().title(tr!("Files")).items([
@@ -449,6 +538,31 @@ impl Preferences {
                     )
                     .description(tr!(
                         "Edit text as in Vim, with normal, insert and visual mode."
+                    )),
+                    SettingItem::new(
+                        tr!("Jump between text and preview"),
+                        choice(
+                            vec![
+                                ("ctrl".into(), ctrl_click.into()),
+                                ("double".into(), tr!("Double-click").into()),
+                                ("none".into(), tr!("No click").into()),
+                            ],
+                            |it| match it.jump_click {
+                                JumpClick::Double => "double".into(),
+                                JumpClick::Ctrl => "ctrl".into(),
+                                JumpClick::None => "none".into(),
+                            },
+                            |it, value| {
+                                it.jump_click = match value.as_str() {
+                                    "double" => JumpClick::Double,
+                                    "none" => JumpClick::None,
+                                    _ => JumpClick::Ctrl,
+                                }
+                            },
+                        ),
+                    )
+                    .description(tr!(
+                        "The click that shows the text in the preview, and the other way round. A double-click in the preview also goes to the text, unless you choose \"No click\"."
                     )),
                     SettingItem::new(
                         tr!("Show the outline"),
@@ -753,7 +867,7 @@ impl Preferences {
     }
 
     pub(super) fn record(&mut self, name: &'static str) {
-        self.recording = Some(name);
+        self.start_recording(Some(name));
     }
 
     pub(super) fn note(&self) -> Option<&str> {

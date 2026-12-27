@@ -1012,11 +1012,6 @@ msgstr ""
 
 #: crates/app/src/session.rs
 #, ream-format
-msgid "Someone with Ream {theirs} tried to join. This session needs Ream {mine}."
-msgstr ""
-
-#: crates/app/src/session.rs
-#, ream-format
 msgid "Cannot write a file: {error}"
 msgstr ""
 
@@ -1056,6 +1051,21 @@ msgstr ""
 #: crates/app/src/shortcuts.rs
 #, ream-format
 msgid "Hold {key} or Alt too, or use a function key."
+msgstr ""
+
+#: crates/app/src/shortcuts.rs
+#, ream-format
+msgid "Several keys after each other start with {key} or a function key."
+msgstr ""
+
+#: crates/app/src/shortcuts.rs
+#, ream-format
+msgid "A shortcut has at most {most} keys."
+msgstr ""
+
+#: crates/app/src/shortcuts.rs
+#, ream-format
+msgid "{keys} is needed for writing."
 msgstr ""
 
 #: crates/app/src/spelling.rs
@@ -3523,6 +3533,28 @@ msgid "Menus and windows change at once; some messages already shown stay as the
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
+#, ream-format
+msgid "{names} now has no shortcut."
+msgid_plural "These now have no shortcut: {names}."
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/app/src/workspace/preferences.rs
+#, ream-format
+msgid "These are the keys of: {names}. Saving takes them away there."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+#, ream-format
+msgid "The first keys are the shortcut of: {names}. Saving takes it away there."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+#, ream-format
+msgid "Longer shortcuts start with these keys: {names}. Saving takes them away there."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
 msgid "Press the keys…"
 msgstr ""
 
@@ -3540,7 +3572,7 @@ msgid "Shortcuts"
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
-msgid "Click a shortcut and press the new keys. Escape keeps the old ones."
+msgid "Click a shortcut and press the new keys, one or several after each other. Enter saves them, Backspace takes back the last one, and Escape keeps the old ones."
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
@@ -3584,6 +3616,14 @@ msgid "Makes menus, buttons and lists larger too."
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
+msgid "⌘+click"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Ctrl+click"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
 msgid "Writing"
 msgstr ""
 
@@ -3609,6 +3649,22 @@ msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
 msgid "Edit text as in Vim, with normal, insert and visual mode."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Jump between text and preview"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Double-click"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "No click"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "The click that shows the text in the preview, and the other way round. A double-click in the preview also goes to the text, unless you choose \"No click\"."
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
@@ -4722,6 +4778,11 @@ msgstr ""
 
 #: crates/app/src/workspace.rs
 #, ream-format
+msgid "{keys}, and then? Escape stops."
+msgstr ""
+
+#: crates/app/src/workspace.rs
+#, ream-format
 msgid "{characters} character without spaces."
 msgid_plural "{characters} characters without spaces."
 msgstr[0] ""
@@ -5058,6 +5119,31 @@ msgstr ""
 
 #: crates/collab/src/node.rs
 msgid "The server gave no answer"
+msgstr ""
+
+#: crates/collab/src/version.rs
+#, ream-format
+msgid "Someone with Ream {theirs} tried to join, which cannot share with this Ream {mine}. Install Ream {theirs} to let them in."
+msgstr ""
+
+#: crates/collab/src/version.rs
+#, ream-format
+msgid "Someone with Ream {theirs} tried to join. This session needs Ream {mine}."
+msgstr ""
+
+#: crates/collab/src/version.rs
+#, ream-format
+msgid "Someone has Ream {theirs}, and this Ream {mine} cannot read what they changed. Install Ream {theirs} to get it."
+msgstr ""
+
+#: crates/collab/src/version.rs
+#, ream-format
+msgid "Someone with Ream {theirs} has the project open too, but cannot connect to this Ream {mine}. Install Ream {theirs} to see each other."
+msgstr ""
+
+#: crates/collab/src/version.rs
+#, ream-format
+msgid "Someone with Ream {theirs} has the project open too, but cannot connect to this Ream {mine}. They need Ream {mine} to see each other."
 msgstr ""
 
 #: crates/creators/src/diagram.rs crates/creators/src/figure.rs crates/creators/src/listing.rs crates/creators/src/plot.rs crates/creators/src/table.rs

@@ -32,7 +32,7 @@ Ream is for students who write a paper or a thesis and cannot pay for services s
 
 | | |
 |---|---|
-| ✍️ **Write with the document beside you** | Typst follows your typing; LaTeX builds when you save. Double-click in the preview to jump to the text, and back. Errors are marked in the text. |
+| ✍️ **Write with the document beside you** | Typst follows your typing; LaTeX builds when you save. Ctrl+click (⌘+click on macOS) in the text to see that place in the preview, and double-click in the preview to go to the text. Errors are marked in the text. |
 | 📦 **LaTeX without installing LaTeX** | Ream uses the TeX on your computer if there is one, or downloads Tectonic or TeX Live for you, with the packages and fonts a document needs. |
 | 🧭 **Help for long documents** | Completion, an outline, spelling and grammar in many languages, citations from your bibliography or Zotero, symbols, and templates for papers, theses, letters and slides. Vim keys for those who want them. |
 | 🤝 **Work together, straight between computers** | Like a game with friends: send an invite, and others edit with you live, with their own carets and a chat. No account and no company server in between. A server of your own, even a Raspberry Pi, can keep a project available. |

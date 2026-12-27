@@ -697,15 +697,7 @@ impl Session {
                 }
             }
             Event::OtherVersion(theirs) => {
-                let mine = ream_collab::version::THIS;
-                self.problem = Some(
-                    tr!(
-                        "Someone with Ream {theirs} tried to join. This session needs Ream {mine}.",
-                        theirs = theirs,
-                        mine = mine
-                    )
-                    .into(),
-                );
+                self.problem = Some(ream_collab::version::tried_to_join(&theirs).into());
             }
             Event::Ended(reason) => self.end(reason.into(), cx),
         }
@@ -857,6 +849,7 @@ impl Session {
             | Message::Moved { .. }
             | Message::Removed { .. }
             | Message::Folder { .. }
+            | Message::FolderMoved(_)
                 if !self.is_host() || self.may_change(from) =>
             {
                 message
@@ -893,7 +886,8 @@ impl Session {
             | Message::Update { .. }
             | Message::Moved { .. }
             | Message::Removed { .. }
-            | Message::Folder { .. } => {
+            | Message::Folder { .. }
+            | Message::FolderMoved(_) => {
                 let Some(project) = &mut self.project else {
                     return Ok(());
                 };

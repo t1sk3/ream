@@ -6,6 +6,7 @@ mod crypto;
 pub mod nearby;
 mod store;
 mod tree;
+mod writer;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -22,11 +23,14 @@ use sha2::{Digest as _, Sha256};
 pub use crypto::{Key, Keyring};
 pub use store::{FolderStore, Store, is_plain};
 use tree::{Blob, Tree};
+use writer::Writer;
 
 use crate::{
     FileId, ProjectId, SharedText,
     comments::{Comment, Comments},
     is_safe_path,
+    renames::{bring_rest, is_behind_link, seen_on_disk},
+    version::is_newer,
 };
 
 /// Larger files are left out, as in sessions.
@@ -62,6 +66,14 @@ struct Saved {
     sent_tree: Vec<u8>,
     sent_texts: Vec<(FileId, Vec<u8>)>,
     sent_comments: BTreeMap<u64, [u8; 32]>,
+}
+
+/// What became of someone's change.
+enum Read {
+    /// With the comments in it, which are for the editor.
+    Taken(Vec<Comment>),
+    /// Only a Ream of this version can read it.
+    Needs(String),
 }
 
 const INVITE_PREFIX: &str = "ream-sealed-";
@@ -117,6 +129,9 @@ pub struct Synced {
     pub comments: Vec<Comment>,
     /// The change that went out, by its name, for [`nearby::Nearby::pass`].
     pub sent_change: Option<(String, Vec<u8>)>,
+    /// The newest version of Ream that wrote changes which this one cannot
+    /// read. They are taken once this one is new enough.
+    pub needs: Option<String>,
 }
 
 /// This computer's copy of a sealed project.
@@ -133,6 +148,9 @@ pub struct Vault {
     texts: BTreeMap<FileId, SharedText>,
     /// Changes that we have taken.
     seen: BTreeSet<String>,
+    /// Changes that need a newer Ream, with its version. Not remembered on
+    /// disk, so that the newer one takes them.
+    unreadable: BTreeMap<String, String>,
     written: BTreeMap<FileId, Written>,
     sent_tree: VersionVector,
     sent_texts: BTreeMap<FileId, VersionVector>,
@@ -166,6 +184,7 @@ impl Vault {
             tree: Tree::new(),
             texts: BTreeMap::new(),
             seen: BTreeSet::new(),
+            unreadable: BTreeMap::new(),
             written: BTreeMap::new(),
             sent_tree: VersionVector::default(),
             sent_texts: BTreeMap::new(),
@@ -198,6 +217,7 @@ impl Vault {
             tree: Tree::from_snapshot(&saved.tree)?,
             texts: texts.collect::<Result<_>>()?,
             seen: saved.seen,
+            unreadable: BTreeMap::new(),
             written: saved.written,
             sent_tree: VersionVector::decode(&saved.sent_tree).unwrap_or_default(),
             sent_texts: versions(saved.sent_texts),
@@ -323,7 +343,7 @@ impl Vault {
         if let Some(change) = self.news(comments.as_ref())? {
             self.count += 1;
             let name = format!("{:016x}-{:08}", self.me, self.count);
-            let sealed = key.seal(&postcard::to_stdvec(&change)?)?;
+            let sealed = key.seal(&writer::sign(postcard::to_stdvec(&change)?))?;
             store.add_change(&name, &sealed)?;
             self.seen.insert(name.clone());
             synced.sent = true;
@@ -338,7 +358,7 @@ impl Vault {
             .chain(stored)
             .collect();
         for (name, sealed) in all {
-            if self.seen.contains(&name) {
+            if self.seen.contains(&name) || self.unreadable.contains_key(&name) {
                 continue;
             }
             let sealed = match sealed {
@@ -346,11 +366,14 @@ impl Vault {
                 None => store.read_change(&name)?,
             };
             // Perhaps from before we were let in, or damaged: others go on.
-            if let Ok(plain) = self.keys.open(&sealed)
-                && let Ok(mut change) = postcard::from_bytes::<Change>(&plain)
-            {
-                let theirs = std::mem::take(&mut change.comments);
-                self.take(change)?;
+            if let Ok(plain) = self.keys.open(&sealed) {
+                let theirs = match self.take_plain(&plain)? {
+                    Read::Taken(theirs) => theirs,
+                    Read::Needs(ream) => {
+                        self.unreadable.insert(name, ream);
+                        continue;
+                    }
+                };
                 if let Some(comments) = &mut comments {
                     // As they will be once merged, so that they do not go back.
                     for comment in comments.merge(theirs.clone()) {
@@ -370,9 +393,33 @@ impl Vault {
         };
         let (changed, missing) = self.write_disk(fetch)?;
         (synced.changed, synced.missing) = (changed, missing);
+        for ream in self.unreadable.values() {
+            if !matches!(&synced.needs, Some(it) if !is_newer(ream, it)) {
+                synced.needs = Some(ream.clone());
+            }
+        }
 
         self.save()?;
         Ok(synced)
+    }
+
+    fn take_plain(&mut self, plain: &[u8]) -> Result<Read> {
+        let writer = Writer::of(plain);
+        let is_ahead = writer.as_ref().is_some_and(Writer::is_ahead);
+        let newer = writer.and_then(Writer::newer);
+        if let (true, Some(ream)) = (is_ahead, &newer) {
+            return Ok(Read::Needs(ream.clone()));
+        }
+        let Ok(mut change) = postcard::from_bytes::<Change>(plain) else {
+            return Ok(newer.map_or(Read::Taken(Vec::new()), Read::Needs));
+        };
+        let comments = std::mem::take(&mut change.comments);
+        match (self.take(change), newer) {
+            (Ok(()), _) => Ok(Read::Taken(comments)),
+            // What was taken of it does no harm the second time.
+            (Err(_), Some(ream)) => Ok(Read::Needs(ream)),
+            (Err(error), None) => Err(error),
+        }
     }
 
     fn take(&mut self, change: Change) -> Result<()> {
@@ -491,12 +538,14 @@ impl Vault {
             };
             new.push((path, place, bytes));
         }
+        let mut moves = Vec::new();
         for (id, written) in missing {
             let index = new.iter().position(|it| hash_of(&it.2) == written.hash);
             match index {
                 Some(index) => {
                     let (path, _, _) = new.remove(index);
                     self.tree.set_path(id, &path)?;
+                    moves.push((id, written.path.clone(), path.clone()));
                     self.written.insert(id, Written { path, ..written });
                 }
                 None => {
@@ -504,6 +553,10 @@ impl Vault {
                     self.written.remove(&id);
                 }
             }
+        }
+        let moves = moves.iter().map(|(id, old, new)| (*id, &**old, &**new));
+        for rename in seen_on_disk(&self.root, moves) {
+            self.tree.add_rename(&rename)?;
         }
         for (path, place, bytes) in new {
             let mut bytes_id = [0; 8];
@@ -564,6 +617,7 @@ impl Vault {
         }
         // Then the moved ones, out of the way.
         let mut moving = Vec::new();
+        let mut moves = Vec::new();
         for (id, path) in &layout {
             let written = self.written.get(id);
             if let Some(written) = written.filter(|it| it.path != *path && is_safe(&it.path)) {
@@ -574,6 +628,7 @@ impl Vault {
                     fs::rename(&from, &between)?;
                     self.tidy_folders(&from);
                     moving.push((*id, between));
+                    moves.push((*id, written.path.clone(), path.clone()));
                     changed.push(from);
                 } else {
                     // The user changed it; it stays where it is, as theirs.
@@ -659,7 +714,35 @@ impl Vault {
             );
             changed.push(place);
         }
+        self.bring_what_stayed(&moves, &layout);
         Ok((changed, missing))
+    }
+
+    /// Takes along what is not shared in folders that others renamed.
+    fn bring_what_stayed(
+        &self,
+        moves: &[(FileId, String, String)],
+        layout: &BTreeMap<FileId, String>,
+    ) {
+        if moves.is_empty() {
+            return;
+        }
+        let renames = self.tree.renames();
+        let all = moves.iter();
+        let mut pairs: Vec<_> = all
+            .flat_map(|(id, old, new)| renames.of_file(*id, old, new))
+            .collect();
+        // Those inside others first.
+        pairs.sort_by_key(|(from, _)| std::cmp::Reverse(from.matches('/').count()));
+        pairs.dedup();
+        for (from, to) in pairs {
+            let place = self.root.join(&from);
+            let is_in_use = |it: &String| self.root.join(it).starts_with(&place);
+            if !layout.values().any(is_in_use) {
+                bring_rest(&self.root, &from, &to, &|_| false);
+                self.tidy_folders(&place.join("gone"));
+            }
+        }
     }
 
     fn tidy_folders(&self, gone: &Path) {
@@ -672,16 +755,6 @@ impl Vault {
 }
 
 /// Moves what is at `place` to a free name next to it.
-/// Whether the file, or a folder on the way to it, is a link, which may lead
-/// out of the project.
-fn is_behind_link(root: &Path, path: &str) -> bool {
-    let mut place = root.to_path_buf();
-    path.split('/').any(|part| {
-        place.push(part);
-        fs::symlink_metadata(&place).is_ok_and(|it| it.is_symlink())
-    })
-}
-
 fn make_room(place: &Path) -> Result<()> {
     if fs::symlink_metadata(place).is_ok() {
         if fs::symlink_metadata(place)?.is_dir() {

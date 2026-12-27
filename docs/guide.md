@@ -86,8 +86,9 @@ Settings are under *File → Settings…*, or Ctrl+, (*Ream → Settings…* on 
 | Ctrl+O, Ctrl+Shift+O | Open a file, open a folder |
 | Ctrl+S | Save; also builds LaTeX |
 | Ctrl+Shift+J | Show the text at the caret in the preview |
-| Ctrl+click in the text | Show that place in the preview, or open the file that the line includes |
-| Double-click in the preview | Go to the source, or follow a link |
+| Ctrl+click in the text | Show that place in the preview |
+| Double-click or Ctrl+click in the preview | Go to the source, or follow a link |
+| Ctrl+click on an `\include`, `\input` or `#include` line | Open that file |
 | Ctrl+Space | Show completions |
 | Tab, Shift+Tab | Take a suggestion, then go to the next or previous place to fill in |
 | Ctrl+/ | Make the selected lines comments, or text again |
@@ -132,6 +133,8 @@ Settings are under *File → Settings…*, or Ctrl+, (*Ream → Settings…* on 
 
 The menu bar holds all commands. Settings are in its View and File menus, such as following the system theme and saving automatically. Spelling is checked in the language that the document states, with `#set text(lang: "nl")` in Typst or babel and polyglossia in LaTeX. Ream offers to download the dictionary; "Spelling and Grammar…" in the Tools menu has all languages and sets the one for documents that state none. Parts in another language are checked in that one, if its dictionary is there: `\foreignlanguage{german}{…}`, `\begin{otherlanguage}{german}`, `\selectlanguage` and polyglossia's `\textgerman{…}` in LaTeX, and `#text(lang: "de")[…]` or a later `#set text(lang: "de")` in Typst. Right-click a marked word for suggestions. In English, the grammar is checked too, on your own computer; point at a green line to read what may be wrong. For other languages, Ream can use [LanguageTool](https://languagetool.org/dev): start its server on your computer, or its Docker image, and choose "Find it on this computer" in "Spelling and Grammar…". You can also give the address of another LanguageTool server; your text then goes there, so choose only one you trust. Ream never sends your text anywhere without that. The status bar counts the words, without formulas, code and comments.
 
+Every shortcut can be changed in the settings, under Shortcuts, also to several keys after each other, such as Ctrl+K and then D. While Ream waits for the next key, the bar at the bottom shows the ones so far, and Escape stops. The settings say which other command loses its keys before you save. See [keys of your own](how-to/keys.md).
+
 "Vim keys" in the settings, under Writing, edits the text as in Vim. Normal mode takes Ctrl+D, U, F, B and R for itself; in insert mode all shortcuts work as usual. `"+y` and `"+p` use the clipboard. Macros, marks and block selection are missing.
 
 Everything works without a mouse: F6 goes around the parts of the window, Tab to the next thing in it, and Enter or Space presses it. Screen readers get names for all of it, but none has been tried with Ream yet.
@@ -144,7 +147,9 @@ Everything works without a mouse: F6 goes around the parts of the window, Tab to
 
 The outline below the files shows the headings of the whole document. In LaTeX, commands that the document defines itself count too: after `\newcommand{\mysection}[1]{\section{#1}\label{sec:#1}}`, `\mysection{Results}` is a heading with the label `sec:Results`, and after `\newcommand{\secref}[1]{Section~\ref{sec:#1}}`, `\secref{` suggests the labels that start with `sec:`. Renaming such a label (F2) changes these places as well.
 
-Parts of a document, such as chapters, show the preview of the main file that includes them, with `\include` or `\input` in LaTeX and `#include` in Typst. If Ream picks the wrong one, right-click the main file in the file tree and choose "Main file"; `% !TEX root = ../thesis.tex` at the top of a LaTeX part works too. Ctrl+click (⌘+click on macOS) on an `\include`, `\input` or `#include` line opens that file; the mouse pointer becomes a hand over such a line while you hold Ctrl. Anywhere else in the text, it shows that place in the preview, in LaTeX as it was last built. A table, diagram or other file that Ream made opens in its window.
+Parts of a document, such as chapters, show the preview of the main file that includes them, with `\include` or `\input` in LaTeX and `#include` in Typst. If Ream picks the wrong one, right-click the main file in the file tree and choose "Main file"; `% !TEX root = ../thesis.tex` at the top of a LaTeX part works too. Ctrl+click (⌘+click on macOS) on an `\include`, `\input` or `#include` line opens that file; the mouse pointer becomes a hand over such a line while you hold Ctrl. A table, diagram or other file that Ream made opens in its window.
+
+Ctrl+click (⌘+click on macOS) anywhere else in the text shows that place in the preview, in LaTeX as it was last built. In the preview, Ctrl+click or a double-click goes to the text. To use a double-click for both instead, or no click at all, change *Jump between text and preview* under *Settings → Writing*. Whatever you choose, Ctrl+click still opens included files, and both clicks still follow links in the preview of a Typst document. If a double-click has no place to go to, nothing happens; *Document → Show in Preview* (Ctrl+Shift+J) says why the place cannot be shown. Jumping does not work when the project asks for another version of Typst than the one in Ream.
 
 The buttons above the file tree create files and folders; right-click an entry to rename it or move it to the trash. Drag a file or folder onto another folder, or onto a file in it, to move it there; onto the empty space below the list, it moves to the top of the project. Open documents go along. The tree follows what other programs do in the folder as it happens, such as the PDF that a build makes, and the Git panel follows commits and branches made in a terminal.
 
@@ -171,7 +176,7 @@ Open a folder and choose "Work Together…" in the Tools menu, or the button wit
 
 The status bar has a coloured circle with an initial for each of the others, in the colour of their caret. Hold the mouse on it to see which file they are in, and click it to go to their place. With more than eight others, the rest are counted; "Work Together…" lists everyone.
 
-When someone asks to join, you can also let them in only to view. They see everything and can chat, but change nothing; you can change this during the session. "Follow" takes you wherever someone goes, until you type, click or scroll in the text yourself. "Chat" in the status bar is for writing to everyone in the session; it is not saved. Everyone in a session needs the same version of Ream; if the versions differ, both are told which version is needed.
+When someone asks to join, you can also let them in only to view. They see everything and can chat, but change nothing; you can change this during the session. "Follow" takes you wherever someone goes, until you type, click or scroll in the text yourself. "Chat" in the status bar is for writing to everyone in the session; it is not saved. It is best if everyone in a session has the same version of Ream; if two versions cannot share, both are told which version is needed.
 
 Others can change a shared project, so its LaTeX documents cannot run programs, use the project's `latexmkrc` or build with LuaLaTeX or Tectonic, which can write any of your files; an installed LaTeX, such as TeX Live, still builds them, unless the project asks for a version of Tectonic. A project stays shared after the session, also without a connection, and so do projects on a server or in a shared folder. To allow one of these for a project whose people you trust, use *Settings → Running programs*; they are off again the next time, unless you choose "Keep for this project". Projects that you downloaded count as your own, where LuaLaTeX and Tectonic are allowed unless you turn them off there. On Linux and macOS, LaTeX builds also run in a sandbox of the system, which keeps them from writing outside the project and TeX's own folders, and in shared projects from reading your home folder; where it is strong enough, LuaLaTeX and Tectonic build shared projects without being allowed. *Settings → Running programs* says whether your computer has it; see [security](security.md).
 
@@ -316,6 +321,8 @@ CSV and TSV files open as a table; "Edit as text" opens them in the editor. Inse
 **It says it cannot find a font.** The interface needs at least one common font, such as DejaVu Sans; the packages bring it. For a document, Ream offers to download fonts that are free and missing, into the project's folder `fonts`.
 
 **LaTeX documents with `biblatex` fail.** Biber, which Tectonic needs for them, is not made for Linux on ARM. On Fedora, RHEL and Arch Linux it also needs the package `libxcrypt-compat`.
+
+**Windows says that `VCRUNTIME140.dll` was not found.** Ream 0.10.3 and older need Microsoft's Visual C++ runtime, which a fresh Windows may not have. Install it from Microsoft, [for x86-64](https://aka.ms/vc14/vc_redist.x64.exe) or [for ARM](https://aka.ms/vc14/vc_redist.arm64.exe), and start Ream again. Newer versions have it built in. The texlab that Ream downloads for LaTeX under "Programs…" still needs it, so install it too if you use that.
 
 **macOS or Windows refuse to open Ream.** It is not signed with a paid certificate: see [macOS and Windows](#macos-and-windows).
 
