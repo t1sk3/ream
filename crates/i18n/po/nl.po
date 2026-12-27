@@ -3291,8 +3291,8 @@ msgid "No click"
 msgstr "Geen klik"
 
 #: crates/app/src/workspace/preferences.rs
-msgid "The click that shows the text in the preview, and the other way round."
-msgstr "De klik die de tekst in het voorbeeld toont, en andersom."
+msgid "The click that shows the text in the preview, and the other way round. A double-click in the preview also goes to the text, unless you choose \"No click\"."
+msgstr "De klik die de tekst in het voorbeeld toont, en andersom. Een dubbelklik in het voorbeeld gaat ook naar de tekst, tenzij je \"Geen klik\" kiest."
 
 #: crates/app/src/workspace/preferences.rs
 msgid "Show the outline"

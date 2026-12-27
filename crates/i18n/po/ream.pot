@@ -3632,7 +3632,7 @@ msgid "No click"
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
-msgid "The click that shows the text in the preview, and the other way round."
+msgid "The click that shows the text in the preview, and the other way round. A double-click in the preview also goes to the text, unless you choose \"No click\"."
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
