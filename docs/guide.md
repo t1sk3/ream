@@ -290,6 +290,8 @@ CSV and TSV files open as a table; "Edit as text" opens them in the editor. Inse
 
 **LaTeX documents with `biblatex` fail.** Biber, which Tectonic needs for them, is not made for Linux on ARM. On Fedora, RHEL and Arch Linux it also needs the package `libxcrypt-compat`.
 
+**Windows says that `VCRUNTIME140.dll` was not found.** Ream 0.10.3 and older need Microsoft's Visual C++ runtime, which a fresh Windows may not have. Install it from Microsoft, [for x86-64](https://aka.ms/vs/17/release/vc_redist.x64.exe) or [for ARM](https://aka.ms/vs/17/release/vc_redist.arm64.exe), and start Ream again. Newer versions have it built in.
+
 **macOS or Windows refuse to open Ream.** It is not signed with a paid certificate: see [macOS and Windows](#macos-and-windows).
 
 **Starting over.** Ream keeps its settings in one file and everything else in one folder. Close Ream and remove them to start as new:
