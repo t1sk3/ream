@@ -733,7 +733,7 @@ fn other_version(callee: Callee, theirs: Option<&str>) -> String {
 }
 
 /// The other side knows none of the protocols asked for: TLS alert 120.
-fn is_other_version(error: &iroh::endpoint::ConnectError) -> bool {
+pub(crate) fn is_other_version(error: &iroh::endpoint::ConnectError) -> bool {
     use iroh::endpoint::{ConnectError, ConnectingError, ConnectionError, TransportErrorCode};
     let closed = match error {
         ConnectError::Connection { source, .. }

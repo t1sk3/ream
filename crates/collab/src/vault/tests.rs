@@ -456,3 +456,91 @@ fn links_lead_nowhere() {
         "b"
     );
 }
+
+/// Puts a change in the mailbox as another Ream would write it.
+fn leave_change(mailbox: &Mailbox, name: &str, plain: &[u8]) {
+    let sealed = mailbox.vaults[0].keys().newest().seal(plain).unwrap();
+    FolderStore::new(mailbox.store.path())
+        .add_change(name, &sealed)
+        .unwrap();
+}
+
+/// Takes a new change of the first person out of the mailbox: its name, what
+/// was sealed, and what a Ream from before 0.11 would have sealed.
+fn change_of_first(mailbox: &mut Mailbox, content: &str) -> (String, Vec<u8>, Vec<u8>) {
+    mailbox.write(0, "main.typ", content);
+    let (name, sealed) = mailbox.sync(0).sent_change.unwrap();
+    let plain = mailbox.vaults[0].keys().open(&sealed).unwrap();
+    fs::remove_file(mailbox.store.path().join("changes").join(&name)).unwrap();
+    // This is also how those read it.
+    let change = postcard::from_bytes::<Change>(&plain).unwrap();
+    assert!(!change.texts.is_empty());
+    (name, plain, postcard::to_stdvec(&change).unwrap())
+}
+
+#[test]
+fn changes_of_a_newer_ream_wait_until_this_one_is_new_enough() {
+    let mut mailbox = Mailbox::new(2, &[("main.typ", b"one")]);
+    mailbox.sync_all();
+    let (name, _, unsigned) = change_of_first(&mut mailbox, "one two");
+    // One that looks readable but says that it is not, and two that are not.
+    let others = ["00000000000000aa-00000001", "00000000000000aa-00000002"];
+    let ahead = writer::sign_as(unsigned.clone(), u8::MAX, "99.1.2");
+    leave_change(&mailbox, &name, &ahead);
+    let nonsense = |format, ream| writer::sign_as(vec![0xff; 40], format, ream);
+    leave_change(&mailbox, others[0], &nonsense(u8::MAX, "98.0.0"));
+    leave_change(&mailbox, others[1], &nonsense(1, "99.0.0"));
+
+    // What we save still goes out, and it is said each time.
+    mailbox.write(1, "bo.typ", "from Bo");
+    let synced = mailbox.sync(1);
+    assert!(synced.sent);
+    assert_eq!(synced.needs.as_deref(), Some("99.1.2"));
+    assert_eq!(mailbox.sync(1).needs.as_deref(), Some("99.1.2"));
+    assert_eq!(mailbox.files(1)["main.typ"], "one");
+    assert!(crate::version::cannot_read("99.1.2").contains("Install Ream 99.1.2"));
+
+    // After an update, Ream looks at them again, and can read them.
+    let mut updated = Vault::open(&mailbox.states.path().join("1")).unwrap();
+    updated.discard = |path| fs::remove_file(path);
+    mailbox.vaults[1] = updated;
+    leave_change(&mailbox, &name, &unsigned);
+    for name in others {
+        let change = postcard::to_stdvec(&Change::default()).unwrap();
+        leave_change(&mailbox, name, &change);
+    }
+    assert_eq!(mailbox.sync(1).needs, None);
+    assert_eq!(mailbox.files(1)["main.typ"], "one two");
+}
+
+#[test]
+fn older_and_newer_versions_share_a_folder() {
+    let mut mailbox = Mailbox::new(2, &[("main.typ", b"one")]);
+    mailbox.sync_all();
+    // Ours is that of an older one, and something behind it.
+    let (name, signed, unsigned) = change_of_first(&mut mailbox, "one two");
+    assert!(signed.len() > unsigned.len() && signed.starts_with(&unsigned));
+    // Theirs do not say which version they are from.
+    leave_change(&mailbox, &name, &unsigned);
+    assert_eq!(mailbox.sync(1).needs, None);
+    assert_eq!(mailbox.files(1)["main.typ"], "one two");
+    // A newer Ream that writes changes in the same way is no problem.
+    let (name, _, unsigned) = change_of_first(&mut mailbox, "one two three");
+    leave_change(&mailbox, &name, &writer::sign_as(unsigned, 1, "99.0.0"));
+    assert_eq!(mailbox.sync(1).needs, None);
+    assert_eq!(mailbox.files(1)["main.typ"], "one two three");
+}
+
+#[test]
+fn the_mark_of_a_version_is_read_with_care() {
+    let ream = |plain: &[u8]| Writer::of(plain).and_then(Writer::newer);
+    let of = |version: &str| writer::sign_as(b"change".to_vec(), 1, version);
+    assert_eq!(ream(&of("99.0.0")).as_deref(), Some("99.0.0"));
+    assert_eq!(ream(&of("0.8.1")), None);
+    assert!(Writer::of(&of("Visit example.org")).is_none());
+    assert!(Writer::of(b"change").is_none());
+    // A length of more than there is.
+    let mut mark = writer::sign_as(Vec::new(), 1, "");
+    mark[0] = 200;
+    assert!(Writer::of(&mark).is_none());
+}

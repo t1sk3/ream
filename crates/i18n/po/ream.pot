@@ -1012,11 +1012,6 @@ msgstr ""
 
 #: crates/app/src/session.rs
 #, ream-format
-msgid "Someone with Ream {theirs} tried to join. This session needs Ream {mine}."
-msgstr ""
-
-#: crates/app/src/session.rs
-#, ream-format
 msgid "Cannot write a file: {error}"
 msgstr ""
 
@@ -5066,6 +5061,31 @@ msgstr ""
 
 #: crates/collab/src/node.rs
 msgid "The server gave no answer"
+msgstr ""
+
+#: crates/collab/src/version.rs
+#, ream-format
+msgid "Someone with Ream {theirs} tried to join, which cannot share with this Ream {mine}. Install Ream {theirs} to let them in."
+msgstr ""
+
+#: crates/collab/src/version.rs
+#, ream-format
+msgid "Someone with Ream {theirs} tried to join. This session needs Ream {mine}."
+msgstr ""
+
+#: crates/collab/src/version.rs
+#, ream-format
+msgid "Someone has Ream {theirs}, and this Ream {mine} cannot read what they changed. Install Ream {theirs} to get it."
+msgstr ""
+
+#: crates/collab/src/version.rs
+#, ream-format
+msgid "Someone with Ream {theirs} has the project open too, but cannot connect to this Ream {mine}. Install Ream {theirs} to see each other."
+msgstr ""
+
+#: crates/collab/src/version.rs
+#, ream-format
+msgid "Someone with Ream {theirs} has the project open too, but cannot connect to this Ream {mine}. They need Ream {mine} to see each other."
 msgstr ""
 
 #: crates/creators/src/diagram.rs crates/creators/src/figure.rs crates/creators/src/listing.rs crates/creators/src/plot.rs crates/creators/src/table.rs

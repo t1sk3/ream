@@ -5071,6 +5071,18 @@ msgstr "Typst is mislukt"
 msgid "Someone with Ream {theirs} tried to join. This session needs Ream {mine}."
 msgstr "Iemand met Ream {theirs} probeerde mee te doen. Deze sessie heeft Ream {mine} nodig."
 
+msgid "Someone with Ream {theirs} tried to join, which cannot share with this Ream {mine}. Install Ream {theirs} to let them in."
+msgstr "Iemand met Ream {theirs} probeerde mee te doen, en dat kan niet delen met deze Ream {mine}. Installeer Ream {theirs} om die persoon toe te laten."
+
+msgid "Someone has Ream {theirs}, and this Ream {mine} cannot read what they changed. Install Ream {theirs} to get it."
+msgstr "Iemand heeft Ream {theirs}, en deze Ream {mine} kan niet lezen wat diegene heeft gewijzigd. Installeer Ream {theirs} om het te krijgen."
+
+msgid "Someone with Ream {theirs} has the project open too, but cannot connect to this Ream {mine}. Install Ream {theirs} to see each other."
+msgstr "Iemand met Ream {theirs} heeft het project ook open, maar kan geen verbinding maken met deze Ream {mine}. Installeer Ream {theirs} om elkaar te zien."
+
+msgid "Someone with Ream {theirs} has the project open too, but cannot connect to this Ream {mine}. They need Ream {mine} to see each other."
+msgstr "Iemand met Ream {theirs} heeft het project ook open, maar kan geen verbinding maken met deze Ream {mine}. Die persoon heeft Ream {mine} nodig om elkaar te zien."
+
 msgid "Copied {files} into {folder}, as documents only read files inside the project"
 msgstr "{files} gekopieerd naar {folder}, want documenten lezen alleen bestanden in het project"
 

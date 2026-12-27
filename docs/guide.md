@@ -144,7 +144,7 @@ Open a folder and choose "Work Together…" in the Tools menu, or the button wit
 
 The status bar has a coloured circle with an initial for each of the others, in the colour of their caret. Hold the mouse on it to see which file they are in, and click it to go to their place. With more than eight others, the rest are counted; "Work Together…" lists everyone.
 
-When someone asks to join, you can also let them in only to view. They see everything and can chat, but change nothing; you can change this during the session. "Follow" takes you wherever someone goes, until you type, click or scroll in the text yourself. "Chat" in the status bar is for writing to everyone in the session; it is not saved. Everyone in a session needs the same version of Ream; if the versions differ, both are told which version is needed.
+When someone asks to join, you can also let them in only to view. They see everything and can chat, but change nothing; you can change this during the session. "Follow" takes you wherever someone goes, until you type, click or scroll in the text yourself. "Chat" in the status bar is for writing to everyone in the session; it is not saved. It is best if everyone in a session has the same version of Ream; if two versions cannot share, both are told which version is needed.
 
 Others can change a shared project, so its LaTeX documents cannot run programs, use the project's `latexmkrc` or build with LuaLaTeX or Tectonic, which can write any of your files; an installed LaTeX, such as TeX Live, still builds them, unless the project asks for a version of Tectonic. A project stays shared after the session, also without a connection, and so do projects on a server or in a shared folder. To allow one of these for a project whose people you trust, use *Settings → Running programs*; they are off again the next time, unless you choose "Keep for this project". Projects that you downloaded count as your own, where LuaLaTeX and Tectonic are allowed unless you turn them off there. On Linux and macOS, LaTeX builds also run in a sandbox of the system, which keeps them from writing outside the project and TeX's own folders, and in shared projects from reading your home folder; where it is strong enough, LuaLaTeX and Tectonic build shared projects without being allowed. *Settings → Running programs* says whether your computer has it; see [security](security.md).
 
@@ -289,6 +289,8 @@ CSV and TSV files open as a table; "Edit as text" opens them in the editor. Inse
 **It says it cannot find a font.** The interface needs at least one common font, such as DejaVu Sans; the packages bring it. For a document, Ream offers to download fonts that are free and missing, into the project's folder `fonts`.
 
 **LaTeX documents with `biblatex` fail.** Biber, which Tectonic needs for them, is not made for Linux on ARM. On Fedora, RHEL and Arch Linux it also needs the package `libxcrypt-compat`.
+
+**Windows says that `VCRUNTIME140.dll` was not found.** Ream 0.10.3 and older need Microsoft's Visual C++ runtime, which a fresh Windows may not have. Install it from Microsoft, [for x86-64](https://aka.ms/vc14/vc_redist.x64.exe) or [for ARM](https://aka.ms/vc14/vc_redist.arm64.exe), and start Ream again. Newer versions have it built in. The texlab that Ream downloads for LaTeX under "Programs…" still needs it, so install it too if you use that.
 
 **macOS or Windows refuse to open Ream.** It is not signed with a paid certificate: see [macOS and Windows](#macos-and-windows).
 
