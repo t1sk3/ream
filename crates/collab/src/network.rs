@@ -30,7 +30,7 @@ use tokio::{
 use crate::{
     identity::{Friend, Identity, PersonKey},
     version,
-    wire::{self, MAX_MESSAGE, Message},
+    wire::{self, Message},
 };
 
 const ALPN: &[u8] = b"ream/session/6";
@@ -764,7 +764,7 @@ async fn talk(
 ) -> Result<()> {
     let sending = async {
         while let Some(message) = outgoing.recv().await {
-            wire::write(&mut send, &*message).await?;
+            wire::write_message(&mut send, &message).await?;
         }
         send.finish()?;
         timeout(Duration::from_secs(2), send.stopped()).await.ok();
@@ -772,7 +772,7 @@ async fn talk(
     };
     let receiving = async {
         loop {
-            let message = wire::read(&mut recv, MAX_MESSAGE).await?;
+            let message = wire::read_message(&mut recv).await?;
             let event = Event::Message {
                 from: peer,
                 message,

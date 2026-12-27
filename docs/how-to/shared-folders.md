@@ -6,6 +6,7 @@ With *Share through a folder…*, a project reaches the others through a folder 
 
 - What you save, and your comments, reach the others once the folder has synced. Ream looks every 20 seconds while the project is open. Changes made by two people at once are merged, never overwritten.
 - You see each other's carets, and can chat, only while you are connected straight to each other (see below). Otherwise one of you can start a live session (*Work Together…*) while you work at the same time; the folder keeps everyone's copy up to date the rest of the time.
+- Hidden files, such as `.gitignore`, are not shared. When someone renames or moves a folder, those in your copy of it go along, unless the new folder has a file of that name already. This needs Ream 0.11 or newer on both sides; otherwise they stay in the old folder.
 
 ## Faster while you both have it open
 

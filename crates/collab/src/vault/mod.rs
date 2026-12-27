@@ -27,6 +27,7 @@ use crate::{
     FileId, ProjectId, SharedText,
     comments::{Comment, Comments},
     is_safe_path,
+    renames::{bring_rest, is_behind_link, seen_on_disk},
 };
 
 /// Larger files are left out, as in sessions.
@@ -491,12 +492,14 @@ impl Vault {
             };
             new.push((path, place, bytes));
         }
+        let mut moves = Vec::new();
         for (id, written) in missing {
             let index = new.iter().position(|it| hash_of(&it.2) == written.hash);
             match index {
                 Some(index) => {
                     let (path, _, _) = new.remove(index);
                     self.tree.set_path(id, &path)?;
+                    moves.push((id, written.path.clone(), path.clone()));
                     self.written.insert(id, Written { path, ..written });
                 }
                 None => {
@@ -504,6 +507,10 @@ impl Vault {
                     self.written.remove(&id);
                 }
             }
+        }
+        let moves = moves.iter().map(|(id, old, new)| (*id, &**old, &**new));
+        for rename in seen_on_disk(&self.root, moves) {
+            self.tree.add_rename(&rename)?;
         }
         for (path, place, bytes) in new {
             let mut bytes_id = [0; 8];
@@ -564,6 +571,7 @@ impl Vault {
         }
         // Then the moved ones, out of the way.
         let mut moving = Vec::new();
+        let mut moves = Vec::new();
         for (id, path) in &layout {
             let written = self.written.get(id);
             if let Some(written) = written.filter(|it| it.path != *path && is_safe(&it.path)) {
@@ -574,6 +582,7 @@ impl Vault {
                     fs::rename(&from, &between)?;
                     self.tidy_folders(&from);
                     moving.push((*id, between));
+                    moves.push((*id, written.path.clone(), path.clone()));
                     changed.push(from);
                 } else {
                     // The user changed it; it stays where it is, as theirs.
@@ -659,7 +668,35 @@ impl Vault {
             );
             changed.push(place);
         }
+        self.bring_what_stayed(&moves, &layout);
         Ok((changed, missing))
+    }
+
+    /// Takes along what is not shared in folders that others renamed.
+    fn bring_what_stayed(
+        &self,
+        moves: &[(FileId, String, String)],
+        layout: &BTreeMap<FileId, String>,
+    ) {
+        if moves.is_empty() {
+            return;
+        }
+        let renames = self.tree.renames();
+        let all = moves.iter();
+        let mut pairs: Vec<_> = all
+            .flat_map(|(id, old, new)| renames.of_file(*id, old, new))
+            .collect();
+        // Those inside others first.
+        pairs.sort_by_key(|(from, _)| std::cmp::Reverse(from.matches('/').count()));
+        pairs.dedup();
+        for (from, to) in pairs {
+            let place = self.root.join(&from);
+            let is_in_use = |it: &String| self.root.join(it).starts_with(&place);
+            if !layout.values().any(is_in_use) {
+                bring_rest(&self.root, &from, &to, &|_| false);
+                self.tidy_folders(&place.join("gone"));
+            }
+        }
     }
 
     fn tidy_folders(&self, gone: &Path) {
@@ -672,16 +709,6 @@ impl Vault {
 }
 
 /// Moves what is at `place` to a free name next to it.
-/// Whether the file, or a folder on the way to it, is a link, which may lead
-/// out of the project.
-fn is_behind_link(root: &Path, path: &str) -> bool {
-    let mut place = root.to_path_buf();
-    path.split('/').any(|part| {
-        place.push(part);
-        fs::symlink_metadata(&place).is_ok_and(|it| it.is_symlink())
-    })
-}
-
 fn make_room(place: &Path) -> Result<()> {
     if fs::symlink_metadata(place).is_ok() {
         if fs::symlink_metadata(place)?.is_dir() {

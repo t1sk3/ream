@@ -456,3 +456,61 @@ fn links_lead_nowhere() {
         "b"
     );
 }
+
+#[test]
+fn hidden_files_go_along_with_a_folder() {
+    let mut mailbox = Mailbox::new(3, &[("parts/in/a.typ", b"a"), ("parts/b.png", b"\0b")]);
+    mailbox.sync_all();
+    for who in 0..3 {
+        mailbox.write(who, "parts/.gitignore", &format!("{who}"));
+        mailbox.write(who, "parts/in/.notes", &format!("{who}"));
+    }
+    let rename = |mailbox: &Mailbox, who: usize, from: &str, to: &str| {
+        fs::rename(mailbox.path(who, from), mailbox.path(who, to)).unwrap();
+    };
+    rename(&mailbox, 0, "parts", "chapters");
+    mailbox.sync(0);
+    // The last one was away for both.
+    mailbox.sync(1);
+    rename(&mailbox, 1, "chapters/in", "chapters/out");
+    mailbox.sync_all();
+    for who in 0..3 {
+        let expected = [
+            ("chapters/.gitignore", who.to_string()),
+            ("chapters/b.png", "\0b".into()),
+            ("chapters/out/.notes", who.to_string()),
+            ("chapters/out/a.typ", "a".into()),
+        ];
+        let expected = expected.map(|(name, it)| (name.to_string(), it));
+        assert_eq!(mailbox.files(who), expected.into());
+        assert!(!mailbox.path(who, "parts").exists());
+    }
+
+    // Two at once: the hidden files are where the others are.
+    rename(&mailbox, 0, "chapters", "one");
+    rename(&mailbox, 1, "chapters", "two");
+    mailbox.sync_all();
+    for who in 0..3 {
+        let files = mailbox.files(who);
+        let folders: BTreeSet<_> = files.keys().map(|it| it.split('/').next()).collect();
+        assert_eq!((files.len(), folders.len()), (4, 1), "{files:?}");
+    }
+}
+
+#[test]
+fn hidden_files_stay_when_single_files_move_or_something_is_in_the_way() {
+    let mut mailbox = Mailbox::new(2, &[("a/x.typ", b"x"), ("b/y.typ", b"y")]);
+    mailbox.sync_all();
+    mailbox.write(1, "a/.mine", "a");
+    mailbox.write(1, "b/.mine", "b");
+    mailbox.write(1, "c/.mine", "c");
+    // The folder is still there, so it was not renamed.
+    fs::rename(mailbox.path(0, "a/x.typ"), mailbox.path(0, "b/x.typ")).unwrap();
+    mailbox.sync_all();
+    assert_eq!(mailbox.files(1)["a/.mine"], "a");
+    fs::rename(mailbox.path(0, "b"), mailbox.path(0, "c")).unwrap();
+    mailbox.sync_all();
+    let files = mailbox.files(1);
+    assert_eq!((&*files["b/.mine"], &*files["c/.mine"]), ("b", "c"));
+    assert_eq!((&*files["c/x.typ"], &*files["c/y.typ"]), ("x", "y"));
+}
