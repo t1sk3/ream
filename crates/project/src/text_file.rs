@@ -158,7 +158,7 @@ fn put_mixed_endings_in(text: &str, before: &str) -> String {
 fn replace(path: &Path, write: impl FnOnce(&mut fs::File) -> io::Result<()>) -> io::Result<()> {
     let folder = path.parent().unwrap_or(Path::new("."));
     let permissions = fs::metadata(path).ok().map(|it| it.permissions());
-    let mut builder = tempfile::Builder::new();
+    let builder = &mut tempfile::Builder::new();
     #[cfg(unix)]
     if permissions.is_none() {
         // As any new file, and not only for this user.
