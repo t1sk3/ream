@@ -125,9 +125,26 @@ jobs:
         with:
           name: tried-out
           path: tried
+      # The ARM computers come without winget. This is how Microsoft installs it.
+      - name: winget
+        shell: pwsh
+        run: |
+          if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+            Install-Module Microsoft.WinGet.Client -Force -Repository PSGallery
+            Repair-WinGetPackageManager -AllUsers -Latest
+            "$env:LOCALAPPDATA\Microsoft\WindowsApps" | Out-File -FilePath $env:GITHUB_PATH -Append
+          }
       - shell: pwsh
+        timeout-minutes: 8
         env:
           ARCH: ${{ matrix.arch }}
         run: |
           $setup = Get-ChildItem "tried\setup\*-$env:ARCH-setup.exe" | Select-Object -First 1
           packaging\publish\try-windows.ps1 tried\older tried\newer $setup.FullName
+      - name: What winget did
+        if: ${{ !success() }}
+        shell: pwsh
+        run: |
+          Get-Process | Where-Object { $_.Name -match 'ream|winget|install|setup' } | Format-Table Id, Name, MainWindowTitle, StartTime
+          Get-ChildItem "$env:LOCALAPPDATA\Packages\Microsoft.DesktopAppInstaller_*\LocalState\DiagOutputDir", "$env:TEMP\WinGet" -Recurse -Filter *.log -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTime | Select-Object -Last 3 | ForEach-Object { "== $_"; Get-Content $_ -Tail 60 }

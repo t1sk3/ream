@@ -12,8 +12,8 @@ function Version-Of($manifests) {
 }
 function Ask-Winget {
     Write-Host "> winget $args"
-    & winget.exe @args --disable-interactivity | Out-String | Tee-Object -Variable said | Write-Host
-    $script:said = $said
+    & winget.exe @args --disable-interactivity | Tee-Object -Variable lines | Out-Host
+    $script:said = $lines | Out-String
     $script:result = $LASTEXITCODE
 }
 function Is($version) {
