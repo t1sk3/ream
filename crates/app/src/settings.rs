@@ -59,6 +59,8 @@ pub struct Settings {
     pub shortcuts: BTreeMap<String, String>,
     /// Do not ask GitHub whether a newer Ream is out.
     pub no_updates: bool,
+    /// Only tell of a newer Ream in the status bar.
+    pub no_update_popup: bool,
     /// A newer version that the user does not want to hear about.
     pub skipped_version: String,
     /// Darken preview pages in dark mode.
@@ -438,6 +440,7 @@ impl Settings {
             font: text(),
             shortcuts: BTreeMap::from([(text(), text())]),
             no_updates: true,
+            no_update_popup: true,
             skipped_version: text(),
             dim_pages: true,
             vim: false,

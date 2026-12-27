@@ -1087,7 +1087,7 @@ msgstr ""
 msgid "Stop using it"
 msgstr ""
 
-#: crates/app/src/spelling.rs crates/app/src/workspace.rs crates/app/src/workspace/fonts_offer.rs
+#: crates/app/src/spelling.rs crates/app/src/workspace/fonts_offer.rs crates/app/src/workspace/update_notice.rs
 msgid "Downloading…"
 msgstr ""
 
@@ -3744,6 +3744,14 @@ msgid "Look for new versions"
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
+msgid "Show a popup for a new version"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Once for each version, when nothing else is open. Without it, only the status bar says so."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
 #, ream-format
 msgid "This is Ream {version}."
 msgstr ""
@@ -4604,12 +4612,69 @@ msgid "Remove them"
 msgstr ""
 
 #: crates/app/src/workspace/update_notice.rs
+msgid "Update and Restart"
+msgstr ""
+
+#: crates/app/src/workspace/update_notice.rs
+msgid "Downloads it, checks that it was signed by Ream, and puts it in place"
+msgstr ""
+
+#: crates/app/src/workspace/update_notice.rs
+msgid "Restart Now"
+msgstr ""
+
+#: crates/app/src/workspace/update_notice.rs
+msgid "The new version starts when Ream quits"
+msgstr ""
+
+#: crates/app/src/workspace/update_notice.rs
+#, ream-format
+msgid "Not updated: {error}"
+msgstr ""
+
+#: crates/app/src/workspace/update_notice.rs
 msgid "Update it with your system"
 msgstr ""
 
 #: crates/app/src/workspace/update_notice.rs
 #, ream-format
 msgid "It comes with the updates of your system. Click to copy the command for a terminal: {command}"
+msgstr ""
+
+#: crates/app/src/workspace.rs crates/app/src/workspace/update_popup.rs
+#, ream-format
+msgid "Ream {version} is out"
+msgstr ""
+
+#: crates/app/src/workspace/update_popup.rs
+msgid "Close. The notice in the status bar stays"
+msgstr ""
+
+#: crates/app/src/workspace/update_popup.rs
+#, ream-format
+msgid "You have {version}. Ream can update itself."
+msgstr ""
+
+#: crates/app/src/workspace/update_popup.rs
+#, ream-format
+msgid "You have {version}. The new one comes with the updates of your system."
+msgstr ""
+
+#: crates/app/src/workspace/update_popup.rs
+#, ream-format
+msgid "You have {version}. Download the new one from its page, and install it as before."
+msgstr ""
+
+#: crates/app/src/workspace/update_popup.rs
+msgid "Open its page"
+msgstr ""
+
+#: crates/app/src/workspace.rs crates/app/src/workspace/update_popup.rs
+msgid "Opens its page, with what changed and the files to download"
+msgstr ""
+
+#: crates/app/src/workspace.rs crates/app/src/workspace/update_popup.rs
+msgid "Not this version"
 msgstr ""
 
 #: crates/app/src/workspace.rs crates/app/src/workspace/viewers.rs
@@ -4655,40 +4720,6 @@ msgstr ""
 
 #: crates/app/src/workspace.rs
 msgid "Do not offer this again. It stays available in Tools"
-msgstr ""
-
-#: crates/app/src/workspace.rs
-#, ream-format
-msgid "Ream {version} is out"
-msgstr ""
-
-#: crates/app/src/workspace.rs
-msgid "Opens its page, with what changed and the files to download"
-msgstr ""
-
-#: crates/app/src/workspace.rs
-msgid "Not this version"
-msgstr ""
-
-#: crates/app/src/workspace.rs
-msgid "Update and Restart"
-msgstr ""
-
-#: crates/app/src/workspace.rs
-msgid "Downloads it, checks that it was signed by Ream, and puts it in place"
-msgstr ""
-
-#: crates/app/src/workspace.rs
-msgid "Restart Now"
-msgstr ""
-
-#: crates/app/src/workspace.rs
-msgid "The new version starts when Ream quits"
-msgstr ""
-
-#: crates/app/src/workspace.rs
-#, ream-format
-msgid "Not updated: {error}"
 msgstr ""
 
 #: crates/app/src/workspace.rs

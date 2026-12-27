@@ -5568,3 +5568,31 @@ msgstr "Bijwerken met je systeem"
 #: crates/app/src/workspace/update_notice.rs
 msgid "It comes with the updates of your system. Click to copy the command for a terminal: {command}"
 msgstr "Het komt met de updates van je systeem. Klik om de opdracht voor een terminal te kopiëren: {command}"
+
+#: crates/app/src/workspace/update_popup.rs
+msgid "Close. The notice in the status bar stays"
+msgstr "Sluiten. De melding in de statusbalk blijft"
+
+#: crates/app/src/workspace/update_popup.rs
+msgid "You have {version}. Ream can update itself."
+msgstr "Je hebt {version}. Ream kan zichzelf bijwerken."
+
+#: crates/app/src/workspace/update_popup.rs
+msgid "You have {version}. The new one comes with the updates of your system."
+msgstr "Je hebt {version}. De nieuwe komt met de updates van je systeem."
+
+#: crates/app/src/workspace/update_popup.rs
+msgid "You have {version}. Download the new one from its page, and install it as before."
+msgstr "Je hebt {version}. Download de nieuwe van de pagina ervan en installeer die zoals eerder."
+
+#: crates/app/src/workspace/update_popup.rs
+msgid "Open its page"
+msgstr "De pagina openen"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Show a popup for a new version"
+msgstr "Een pop-up tonen bij een nieuwe versie"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Once for each version, when nothing else is open. Without it, only the status bar says so."
+msgstr "Eén keer per versie, als er niets anders open is. Zonder deze pop-up meldt alleen de statusbalk het."

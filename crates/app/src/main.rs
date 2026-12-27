@@ -182,7 +182,7 @@ fn main() -> ExitCode {
             cx.new(|cx| {
                 let mut workspace = Workspace::new(start, unsaved, window, cx);
                 workspace.crash = crashed;
-                workspace.look_for_updates(cx);
+                workspace.look_for_updates(window, cx);
                 workspace
             })
         });

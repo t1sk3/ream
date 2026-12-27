@@ -669,12 +669,21 @@ impl Preferences {
             tr!("Look for new versions"),
             switch(|it| &mut it.no_updates, true, |_| {}),
         );
+        let popup = SettingItem::new(
+            tr!("Show a popup for a new version"),
+            switch(|it| &mut it.no_update_popup, true, |_| {}),
+        );
+        let once = tr!(
+            "Once for each version, when nothing else is open. Without it, only the status bar \
+             says so."
+        );
         // A description without a title is not shown.
         let version = tr!("This is Ream {version}.", version = super::about::VERSION);
         SettingPage::new(tr!("Updates")).group(
             SettingGroup::new()
                 .title(version)
-                .item(look.description(about)),
+                .item(look.description(about))
+                .item(popup.description(once)),
         )
     }
 
