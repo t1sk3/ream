@@ -3579,6 +3579,14 @@ msgid "Makes menus, buttons and lists larger too."
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
+msgid "⌘+click"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Ctrl+click"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
 msgid "Writing"
 msgstr ""
 
@@ -3604,6 +3612,22 @@ msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
 msgid "Edit text as in Vim, with normal, insert and visual mode."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Jump between text and preview"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Double-click"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "No click"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "The click that shows the text in the preview, and the other way round."
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
