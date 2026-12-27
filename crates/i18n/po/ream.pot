@@ -268,11 +268,11 @@ msgstr ""
 msgid "OK"
 msgstr ""
 
-#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/files.rs crates/app/src/workspace/listing_creator.rs crates/app/src/workspace/new_source.rs crates/app/src/workspace/page_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/printing.rs crates/app/src/workspace/slide_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/files.rs crates/app/src/workspace/listing_creator.rs crates/app/src/workspace/new_source.rs crates/app/src/workspace/page_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/printing.rs crates/app/src/workspace/report_window.rs crates/app/src/workspace/slide_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Cancel"
 msgstr ""
 
-#: crates/app/src/component_texts.rs crates/app/src/menus.rs crates/app/src/workspace/about.rs
+#: crates/app/src/component_texts.rs crates/app/src/menus.rs crates/app/src/workspace/about.rs crates/app/src/workspace/report_window.rs
 msgid "Copy"
 msgstr ""
 
@@ -362,21 +362,6 @@ msgstr ""
 
 #: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace/about.rs crates/app/src/workspace/history.rs
 msgid "Close"
-msgstr ""
-
-#: crates/app/src/crash.rs
-msgid ""
-"What were you doing when it happened?\n"
-"\n"
-"\n"
-"\n"
-"The report of Ream:\n"
-"\n"
-"```\n"
-msgstr ""
-
-#: crates/app/src/crash.rs
-msgid "Ream closed"
 msgstr ""
 
 #: crates/app/src/document.rs
@@ -3866,6 +3851,72 @@ msgstr ""
 msgid "Not changed everywhere"
 msgstr ""
 
+#: crates/app/src/workspace/report_window.rs
+msgid ""
+"What were you doing when it happened?\n"
+"\n"
+"\n"
+"\n"
+"The report of Ream:\n"
+"\n"
+"```\n"
+msgstr ""
+
+#: crates/app/src/workspace/report_window.rs
+msgid ""
+"What went wrong, and what were you doing?\n"
+"\n"
+"\n"
+"\n"
+"About this Ream:\n"
+"\n"
+"```\n"
+msgstr ""
+
+#: crates/app/src/workspace/report_window.rs
+msgid "Ream closed"
+msgstr ""
+
+#: crates/app/src/workspace/report_window.rs
+msgid "Copied"
+msgstr ""
+
+#: crates/app/src/workspace/report_window.rs
+msgid "The issue will be public: anyone can read it. Ream sends nothing itself. Your browser opens with the issue filled in, and you send it from there."
+msgstr ""
+
+#: crates/app/src/workspace/report_window.rs
+msgid "Add details that help to solve this"
+msgstr ""
+
+#: crates/app/src/workspace/report_window.rs
+msgid "Nobody can see your computer from GitHub, so these often save questions back and forth. Nothing personal is gathered."
+msgstr ""
+
+#: crates/app/src/workspace/report_window.rs
+msgid "Add the message of the last crash, which can quote your document"
+msgstr ""
+
+#: crates/app/src/workspace/report_window.rs
+msgid "Looking up the versions of programs…"
+msgstr ""
+
+#: crates/app/src/workspace/report_window.rs
+msgid "This goes along. You can change or shorten it."
+msgstr ""
+
+#: crates/app/src/workspace/report_window.rs
+msgid "This is too long for the address of a new issue, so only the beginning is filled in. Copy takes all of it, to paste over the text of the issue."
+msgstr ""
+
+#: crates/app/src/workspace/report_window.rs
+msgid "Report a Problem"
+msgstr ""
+
+#: crates/app/src/workspace/report_window.rs
+msgid "Open on GitHub"
+msgstr ""
+
 #: crates/app/src/workspace/server.rs
 #, ream-format
 msgid "Cannot go to the server: {error}"
@@ -4636,7 +4687,7 @@ msgid "Ream ran into an error last time. Report it…"
 msgstr ""
 
 #: crates/app/src/workspace.rs
-msgid "Opens a new issue on GitHub with the report, for you to read over and send"
+msgid "Shows the report, for you to read over before it goes to GitHub"
 msgstr ""
 
 #: crates/app/src/workspace.rs

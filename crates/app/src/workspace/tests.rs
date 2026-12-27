@@ -4983,3 +4983,113 @@ fn ream_says_which_version_it_is(cx: &mut TestAppContext) {
     let start = format!("Ream {} on ", env!("CARGO_PKG_VERSION"));
     assert!(about::details().starts_with(&start));
 }
+
+/// The title and body of the issue that was opened.
+fn opened_issue(cx: &mut TestAppContext) -> (Option<String>, Option<String>) {
+    let url = url::Url::parse(&cx.opened_url().expect("an opened address")).unwrap();
+    assert_eq!(url.path(), "/t1sk3/ream/issues/new");
+    let value = |name: &str| {
+        url.query_pairs()
+            .find(|(it, _)| it == name)
+            .map(|(_, value)| value.into_owned())
+    };
+    (value("title"), value("body"))
+}
+
+fn click(fixture: &Fixture, id: &'static str, cx: &mut TestAppContext) {
+    cx.update_window(fixture.window, |_, window, cx| {
+        window.render_frame(cx);
+        window.click(id, cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+}
+
+fn report_a_problem(fixture: &Fixture, cx: &mut TestAppContext) {
+    cx.update_window(fixture.window, |_, window, cx| {
+        window.render_frame(cx);
+        window.dispatch_action(Box::new(ReportProblem), cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+}
+
+#[gpui_kit::test]
+fn a_problem_is_shown_before_it_goes_to_github(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.txt", "")], cx);
+    fixture.open("a.txt", cx);
+
+    report_a_problem(&fixture, cx);
+    assert_eq!(cx.opened_url(), None);
+    click(&fixture, "copy-report", cx);
+    let copied = cx.read_from_clipboard().and_then(|it| it.text()).unwrap();
+    assert!(copied.contains(concat!("Ream ", env!("CARGO_PKG_VERSION"), " (")));
+    assert!(copied.contains("Programs:\n"));
+    click(&fixture, "send-report", cx);
+    assert_eq!(opened_issue(cx), (None, Some(copied)));
+
+    // Without the details, the issue opens empty.
+    report_a_problem(&fixture, cx);
+    click(&fixture, "report-details", cx);
+    click(&fixture, "send-report", cx);
+    assert_eq!(opened_issue(cx), (None, None));
+}
+
+#[gpui_kit::test]
+fn the_message_of_a_crash_goes_along_only_when_ticked(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.txt", "")], cx);
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("crash-1.txt");
+    let text = "Ream 1 on linux x86_64\n\nbad text: secret words\n\n\
+                at crates/app/src/a.rs:1:2, in the thread main\n\n   0: ream::main\n";
+    fs::write(&path, text).unwrap();
+    let report = crate::crash::left_behind(folder.path()).unwrap();
+    fixture.update(cx, |this, _, cx| {
+        this.crash = Some(report);
+        cx.notify();
+    });
+
+    // Looking is not reporting.
+    click(&fixture, "report-crash", cx);
+    fixture.press("escape", cx);
+    assert!(path.exists());
+
+    click(&fixture, "report-crash", cx);
+    click(&fixture, "send-report", cx);
+    let (title, body) = opened_issue(cx);
+    assert_eq!(title.as_deref(), Some("Crash: at crates/app/src/a.rs:1:2"));
+    assert!(!body.unwrap().contains("secret"));
+    assert!(!path.exists());
+
+    // Without the details, where it happened still goes along.
+    fs::write(&path, text).unwrap();
+    let report = crate::crash::left_behind(folder.path()).unwrap();
+    fixture.update(cx, |this, _, cx| {
+        this.crash = Some(report);
+        cx.notify();
+    });
+    click(&fixture, "report-crash", cx);
+    click(&fixture, "report-details", cx);
+    click(&fixture, "send-report", cx);
+    let (title, body) = opened_issue(cx);
+    let body = body.unwrap();
+    assert_eq!(title.as_deref(), Some("Crash: at crates/app/src/a.rs:1:2"));
+    assert!(body.contains("ream::main") && !body.contains("secret"));
+    assert!(!path.exists());
+    fixture
+        .workspace
+        .read_with(cx, |this, _| assert!(this.crash.is_none()));
+
+    fs::write(&path, text).unwrap();
+    let report = crate::crash::left_behind(folder.path()).unwrap();
+    fixture.update(cx, |this, _, cx| {
+        this.crash = Some(report);
+        cx.notify();
+    });
+    click(&fixture, "report-crash", cx);
+    click(&fixture, "report-message", cx);
+    click(&fixture, "send-report", cx);
+    let (title, body) = opened_issue(cx);
+    assert_eq!(title.as_deref(), Some("Crash: bad text: secret words"));
+    assert!(body.unwrap().contains("secret words"));
+}

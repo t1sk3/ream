@@ -88,6 +88,7 @@ mod previews;
 mod printing;
 pub mod recent;
 mod rename;
+mod report_window;
 mod watch;
 pub use mailbox::SealedProject;
 mod created;
@@ -791,20 +792,16 @@ impl Workspace {
     }
 
     fn render_crash_offer(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
-        let url = self.crash.as_ref()?.issue_url();
+        let crash = self.crash.clone()?;
         let report = Button::new("report-crash")
             .ghost()
             .xsmall()
             .label(tr!("Ream ran into an error last time. Report it…"))
             .tooltip(tr!(
-                "Opens a new issue on GitHub with the report, for you to read over and send"
+                "Shows the report, for you to read over before it goes to GitHub"
             ))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                cx.open_url(&url);
-                if let Some(report) = this.crash.take() {
-                    report.looked_at();
-                }
-                cx.notify();
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.open_report(Some(crash.clone()), window, cx);
             }));
         let hide = Button::new("no-crash-report")
             .ghost()
@@ -3307,7 +3304,9 @@ impl Workspace {
             this.open_history(window, cx);
         }))
         .on_action(|_: &ShowGuide, _, cx| cx.open_url(GUIDE))
-        .on_action(|_: &ReportProblem, _, cx| cx.open_url(ISSUES))
+        .on_action(after_menu(cx, |this, _: &ReportProblem, window, cx| {
+            this.open_report(None, window, cx);
+        }))
         .on_action(after_menu(cx, |_, _: &ShowAbout, window, cx| {
             about::open_about(window, cx);
         }))
@@ -3446,7 +3445,6 @@ pub fn comment_color() -> Hsla {
 
 /// The user guide, as GitHub shows it.
 const GUIDE: &str = "https://github.com/t1sk3/ream/blob/HEAD/docs/guide.md";
-const ISSUES: &str = "https://github.com/t1sk3/ream/issues/new";
 
 /// How much a press of a button enlarges the preview.
 const ZOOM_STEP: f32 = 1.15;
