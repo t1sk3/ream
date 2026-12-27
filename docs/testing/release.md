@@ -132,10 +132,11 @@ Ream only sees published versions, so do these after the release is out.
   **Good when** the notice has no *Update and Restart*, and the new version starts with your settings.
 - [ ] **REL-21 · The popup for a new version**
   1. Start the version before this one, but 0.11.0 or later, and wait without touching anything. If a new document or a window is open, close it first.
-  2. Close the popup, and start Ream again.
-  3. Turn off *Settings → Updates → Show a popup for a new version*. This can only be tried again with the next version.
+  2. Close the popup, and start Ream again. Go on with REL-18 or REL-23 from there.
+  3. At the next version, click the buttons in the popup instead of closing it.
+  4. Turn off *Settings → Updates → Show a popup for a new version*, and start the older version when another one is out.
 
-  **Good when** the popup comes once, does not take the keys while you type, offers what fits how Ream was installed, and afterwards only the notice in the status bar is there.
+  **Good when** the popup comes once, does not take the keys while you type, offers what fits how Ream was installed, and each button does what it says. Afterwards, and with the setting off, only the notice in the status bar is there.
   **Settles:** [#161](https://github.com/t1sk3/ream/issues/161)
 
 ## Package managers
@@ -164,5 +165,5 @@ From 0.11 on, after publishing. Wait until the workflow *Package managers* is gr
   1. Once Microsoft accepted Ream, run `winget install t1sk3.Ream`.
   2. At the next version, run `winget upgrade t1sk3.Ream`. At another one, let Ream update itself, and run it after that.
 
-  **Good when** it installs without administrator rights, both ways end with the new version, and winget does not go back to an older one.
+  **Good when** it installs without administrator rights, any warning of Windows is one that the guide names, both ways end with the new version, and winget does not go back to an older one.
   **Settles:** [#91](https://github.com/t1sk3/ream/issues/91), and a part of [#86](https://github.com/t1sk3/ream/issues/86)

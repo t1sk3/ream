@@ -11,7 +11,26 @@ Ream is an editor for LaTeX and Typst. It shows the document beside its text, bu
 
 ### Linux
 
-Each release has these packages, for x86-64 and for ARM (aarch64), which run on RHEL 9, Ubuntu 22.04, Debian 12 and anything newer:
+Ream has a repository of its own for apt and dnf, for x86-64 and for ARM (aarch64), on RHEL 9, Ubuntu 22.04, Debian 12 and anything newer. Add it once, and new versions come with the updates of your system.
+
+On Ubuntu, Debian, Mint and Pop!_OS:
+
+```sh
+sudo wget -O /etc/apt/sources.list.d/ream.sources https://t1sk3.github.io/ream/ream.sources
+sudo apt update
+sudo apt install ream
+```
+
+On Fedora, RHEL, Rocky and Alma:
+
+```sh
+sudo curl -fsSL -o /etc/yum.repos.d/ream.repo https://t1sk3.github.io/ream/ream.repo
+sudo dnf install ream
+```
+
+dnf asks once whether to accept the key "Ream packages". The server is the package `ream-node` there. If you installed Ream from a downloaded `.deb` or `.rpm` before, do the same: it continues from the version you have. The repository keeps the newest two or three versions. To remove it, delete the file that you added.
+
+Without the repository, each release has these files:
 
 | File | For | Install with |
 | --- | --- | --- |
@@ -24,7 +43,15 @@ The server, `ream-node`, is a package of its own as `.rpm` and `.deb`, and comes
 
 ### macOS and Windows
 
-On macOS, open `Ream-….dmg` and drag Ream to Applications. It is not signed with a paid certificate, so macOS refuses to open it the first time. Try once, then open System Settings, choose "Privacy & Security", scroll down to "Security" and click "Open Anyway". `.tex`, `.typ` and folders can then be opened with Ream from the Finder.
+On macOS with [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask t1sk3/tap/ream
+```
+
+Since version 6, Homebrew asks for trust in what comes from others than itself. Installing with this full name trusts Ream, and nothing else from there. `brew upgrade` brings new versions, and Ream can also update itself; the two do not get in each other's way. macOS refuses to open Ream the first time, as described below, and may do so again after `brew upgrade`.
+
+Without Homebrew, open `Ream-….dmg` and drag Ream to Applications. It is not signed with a paid certificate, so macOS refuses to open it the first time. Try once, then open System Settings, choose "Privacy & Security", scroll down to "Security" and click "Open Anyway". `.tex`, `.typ` and folders can then be opened with Ream from the Finder.
 
 On Windows, run `Ream-…-windows-x86_64-setup.exe`, or on a computer with an ARM processor, such as a Surface Pro X or a Copilot+ PC, `Ream-…-windows-aarch64-setup.exe`. It installs for your account without administrator rights, unless you choose all users, and can make Ream the program that opens `.typ` files and offer it for `.tex` files. Windows warns about an unknown publisher first: choose "More info", then "Run anyway".
 
@@ -34,9 +61,9 @@ Ream asks GitHub at each start whether a newer version is out and says so in the
 
 Installed from the AppImage, the tarball, the disk image on macOS or the installer on Windows, Ream can update itself: click "Update and Restart" beside the notice. It downloads the new version, checks that it was signed with Ream's key, and puts it in place; "Restart Now" then closes Ream, asking about unsaved changes, and starts the new version. On Windows the installer of the new version runs without questions after Ream has closed, and starts it. A file whose signature does not match is refused with "Not updated" and the reason, and nothing changes. The AppImage and the tarball must be in a folder you can write to, such as your home folder; a tarball in `/usr/local` is updated by hand. Versions before 0.10.0, and on Windows before 0.10.1, cannot update themselves: install a newer one by hand. In 0.10.0 and 0.10.1 "Restart Now" does nothing: close Ream yourself, and the new version starts.
 
-The `.rpm`, the `.deb` and the `PKGBUILD` are updated by downloading the new version from the [releases](https://github.com/t1sk3/ream/releases) and installing it as before.
+With the [repository for apt or dnf](#linux), Ream is updated with the rest of your system: `sudo apt update && sudo apt upgrade`, or `sudo dnf upgrade`. A new version can be there some minutes later than the notice in Ream.
 
-There is no package repository for Ream, so the system's package manager does not hear of new versions; Ream's own notice is what tells you, also for the `.rpm` and the `.deb`. Before 0.8.1, Ream from these packages did not ask GitHub at all.
+Without it, the `.rpm`, the `.deb` and the `PKGBUILD` are updated by downloading the new version from the [releases](https://github.com/t1sk3/ream/releases) and installing it as before. The system's package manager does not hear of new versions then; Ream's own notice is what tells you. Before 0.8.1, Ream from these packages did not ask GitHub at all.
 
 ## First steps
 
@@ -59,8 +86,8 @@ Settings are under *File → Settings…*, or Ctrl+, (*Ream → Settings…* on 
 | Ctrl+O, Ctrl+Shift+O | Open a file, open a folder |
 | Ctrl+S | Save; also builds LaTeX |
 | Ctrl+Shift+J | Show the text at the caret in the preview |
-| Double-click in the text | Select the word, and show that place in the preview |
-| Double-click in the preview | Go to the source, or follow a link |
+| Ctrl+click in the text | Show that place in the preview |
+| Double-click or Ctrl+click in the preview | Go to the source, or follow a link |
 | Ctrl+click on an `\include`, `\input` or `#include` line | Open that file |
 | Ctrl+Space | Show completions |
 | Tab, Shift+Tab | Take a suggestion, then go to the next or previous place to fill in |
@@ -106,6 +133,8 @@ Settings are under *File → Settings…*, or Ctrl+, (*Ream → Settings…* on 
 
 The menu bar holds all commands. Settings are in its View and File menus, such as following the system theme and saving automatically. Spelling is checked in the language that the document states, with `#set text(lang: "nl")` in Typst or babel and polyglossia in LaTeX. Ream offers to download the dictionary; "Spelling and Grammar…" in the Tools menu has all languages and sets the one for documents that state none. Parts in another language are checked in that one, if its dictionary is there: `\foreignlanguage{german}{…}`, `\begin{otherlanguage}{german}`, `\selectlanguage` and polyglossia's `\textgerman{…}` in LaTeX, and `#text(lang: "de")[…]` or a later `#set text(lang: "de")` in Typst. Right-click a marked word for suggestions. In English, the grammar is checked too, on your own computer; point at a green line to read what may be wrong. For other languages, Ream can use [LanguageTool](https://languagetool.org/dev): start its server on your computer, or its Docker image, and choose "Find it on this computer" in "Spelling and Grammar…". You can also give the address of another LanguageTool server; your text then goes there, so choose only one you trust. Ream never sends your text anywhere without that. The status bar counts the words, without formulas, code and comments.
 
+Every shortcut can be changed in the settings, under Shortcuts, also to several keys after each other, such as Ctrl+K and then D. While Ream waits for the next key, the bar at the bottom shows the ones so far, and Escape stops. The settings say which other command loses its keys before you save. See [keys of your own](how-to/keys.md).
+
 "Vim keys" in the settings, under Writing, edits the text as in Vim. Normal mode takes Ctrl+D, U, F, B and R for itself; in insert mode all shortcuts work as usual. `"+y` and `"+p` use the clipboard. Macros, marks and block selection are missing.
 
 Everything works without a mouse: F6 goes around the parts of the window, Tab to the next thing in it, and Enter or Space presses it. Screen readers get names for all of it, but none has been tried with Ream yet.
@@ -120,7 +149,7 @@ The outline below the files shows the headings of the whole document. In LaTeX, 
 
 Parts of a document, such as chapters, show the preview of the main file that includes them, with `\include` or `\input` in LaTeX and `#include` in Typst. If Ream picks the wrong one, right-click the main file in the file tree and choose "Main file"; `% !TEX root = ../thesis.tex` at the top of a LaTeX part works too. Ctrl+click (⌘+click on macOS) on an `\include`, `\input` or `#include` line opens that file; the mouse pointer becomes a hand over such a line while you hold Ctrl. A table, diagram or other file that Ream made opens in its window.
 
-A double-click in the text also shows that place in the preview, in LaTeX as it was last built, and a double-click in the preview goes to the text. To use Ctrl+click (⌘+click on macOS) for both instead, or no click at all, change *Jump between text and preview* under *Settings → Writing*. Whatever you choose, Ctrl+click still opens included files, and both clicks still follow links in the preview of a Typst document. If a double-click has no place to go to, nothing happens; *Document → Show in Preview* (Ctrl+Shift+J) says why the place cannot be shown. Jumping does not work when the project asks for another version of Typst than the one in Ream.
+Ctrl+click (⌘+click on macOS) anywhere else in the text shows that place in the preview, in LaTeX as it was last built. In the preview, Ctrl+click or a double-click goes to the text. To use a double-click for both instead, or no click at all, change *Jump between text and preview* under *Settings → Writing*. Whatever you choose, Ctrl+click still opens included files, and both clicks still follow links in the preview of a Typst document. If a double-click has no place to go to, nothing happens; *Document → Show in Preview* (Ctrl+Shift+J) says why the place cannot be shown. Jumping does not work when the project asks for another version of Typst than the one in Ream.
 
 The buttons above the file tree create files and folders; right-click an entry to rename it or move it to the trash. Drag a file or folder onto another folder, or onto a file in it, to move it there; onto the empty space below the list, it moves to the top of the project. Open documents go along. The tree follows what other programs do in the folder as it happens, such as the PDF that a build makes, and the Git panel follows commits and branches made in a terminal.
 

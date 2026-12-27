@@ -6,7 +6,7 @@ use gpui_kit::{
     component::GlobalState,
 };
 
-use crate::{settings::Appearance, shared_editor as ed, workspace as ws};
+use crate::{settings::Appearance, shared_editor as ed, shortcuts, workspace as ws};
 
 /// What decides which items are available and checked.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -35,9 +35,20 @@ pub struct MenuState {
 }
 
 pub fn set_menus(state: &MenuState, cx: &mut App) {
-    cx.set_menus(menus(state));
-    let menus = menus(state).into_iter().map(Menu::owned).collect();
+    cx.set_menus(with_keys(menus(state), cx));
+    let menus = with_keys(menus(state), cx);
+    let menus = menus.into_iter().map(Menu::owned).collect();
     cx.update_global(|global: &mut GlobalState, _| global.set_app_menus(menus));
+}
+
+/// Shortcuts of several keys go behind the title.
+fn with_keys(mut menus: Vec<Menu>, cx: &App) -> Vec<Menu> {
+    for item in menus.iter_mut().flat_map(|it| &mut it.items) {
+        if let MenuItem::Action { name, action, .. } = item {
+            *name = shortcuts::label(name, action.as_ref(), cx).into();
+        }
+    }
+    menus
 }
 
 fn menus(state: &MenuState) -> Vec<Menu> {
