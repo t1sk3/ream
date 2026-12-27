@@ -11,7 +11,26 @@ Ream is an editor for LaTeX and Typst. It shows the document beside its text, bu
 
 ### Linux
 
-Each release has these packages, for x86-64 and for ARM (aarch64), which run on RHEL 9, Ubuntu 22.04, Debian 12 and anything newer:
+Ream has a repository of its own for apt and dnf, for x86-64 and for ARM (aarch64), on RHEL 9, Ubuntu 22.04, Debian 12 and anything newer. Add it once, and new versions come with the updates of your system.
+
+On Ubuntu, Debian, Mint and Pop!_OS:
+
+```sh
+sudo wget -O /etc/apt/sources.list.d/ream.sources https://t1sk3.github.io/ream/ream.sources
+sudo apt update
+sudo apt install ream
+```
+
+On Fedora, RHEL, Rocky and Alma:
+
+```sh
+sudo curl -fsSL -o /etc/yum.repos.d/ream.repo https://t1sk3.github.io/ream/ream.repo
+sudo dnf install ream
+```
+
+dnf asks once whether to accept the key "Ream packages". The server is the package `ream-node` there. If you installed Ream from a downloaded `.deb` or `.rpm` before, do the same: it continues from the version you have. The repository keeps the newest two or three versions. To remove it, delete the file that you added.
+
+Without the repository, each release has these files:
 
 | File | For | Install with |
 | --- | --- | --- |
@@ -24,7 +43,15 @@ The server, `ream-node`, is a package of its own as `.rpm` and `.deb`, and comes
 
 ### macOS and Windows
 
-On macOS, open `Ream-….dmg` and drag Ream to Applications. It is not signed with a paid certificate, so macOS refuses to open it the first time. Try once, then open System Settings, choose "Privacy & Security", scroll down to "Security" and click "Open Anyway". `.tex`, `.typ` and folders can then be opened with Ream from the Finder.
+On macOS with [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask t1sk3/tap/ream
+```
+
+Since version 6, Homebrew asks for trust in what comes from others than itself. Installing with this full name trusts Ream, and nothing else from there. `brew upgrade` brings new versions, and Ream can also update itself; the two do not get in each other's way. macOS refuses to open Ream the first time, as described below, and may do so again after `brew upgrade`.
+
+Without Homebrew, open `Ream-….dmg` and drag Ream to Applications. It is not signed with a paid certificate, so macOS refuses to open it the first time. Try once, then open System Settings, choose "Privacy & Security", scroll down to "Security" and click "Open Anyway". `.tex`, `.typ` and folders can then be opened with Ream from the Finder.
 
 On Windows, run `Ream-…-windows-x86_64-setup.exe`, or on a computer with an ARM processor, such as a Surface Pro X or a Copilot+ PC, `Ream-…-windows-aarch64-setup.exe`. It installs for your account without administrator rights, unless you choose all users, and can make Ream the program that opens `.typ` files and offer it for `.tex` files. Windows warns about an unknown publisher first: choose "More info", then "Run anyway".
 
@@ -34,9 +61,9 @@ Ream asks GitHub at each start whether a newer version is out and says so in the
 
 Installed from the AppImage, the tarball, the disk image on macOS or the installer on Windows, Ream can update itself: click "Update and Restart" beside the notice. It downloads the new version, checks that it was signed with Ream's key, and puts it in place; "Restart Now" then closes Ream, asking about unsaved changes, and starts the new version. On Windows the installer of the new version runs without questions after Ream has closed, and starts it. A file whose signature does not match is refused with "Not updated" and the reason, and nothing changes. The AppImage and the tarball must be in a folder you can write to, such as your home folder; a tarball in `/usr/local` is updated by hand. Versions before 0.10.0, and on Windows before 0.10.1, cannot update themselves: install a newer one by hand. In 0.10.0 and 0.10.1 "Restart Now" does nothing: close Ream yourself, and the new version starts.
 
-The `.rpm`, the `.deb` and the `PKGBUILD` are updated by downloading the new version from the [releases](https://github.com/t1sk3/ream/releases) and installing it as before.
+With the [repository for apt or dnf](#linux), Ream is updated with the rest of your system: `sudo apt update && sudo apt upgrade`, or `sudo dnf upgrade`. A new version can be there some minutes later than the notice in Ream.
 
-There is no package repository for Ream, so the system's package manager does not hear of new versions; Ream's own notice is what tells you, also for the `.rpm` and the `.deb`. Before 0.8.1, Ream from these packages did not ask GitHub at all.
+Without it, the `.rpm`, the `.deb` and the `PKGBUILD` are updated by downloading the new version from the [releases](https://github.com/t1sk3/ream/releases) and installing it as before. The system's package manager does not hear of new versions then; Ream's own notice is what tells you. Before 0.8.1, Ream from these packages did not ask GitHub at all.
 
 ## First steps
 

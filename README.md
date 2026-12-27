@@ -56,14 +56,14 @@ Tables, diagrams, plots and figures have their own editors. Ream writes the LaTe
 
 | System | Get |
 |---|---|
-| **Fedora, RHEL 9 and up** | `.rpm` |
-| **Ubuntu 22.04, Debian 12 and up** | `.deb` |
+| **Fedora, RHEL 9 and up** | `dnf`, or the `.rpm` |
+| **Ubuntu 22.04, Debian 12 and up** | `apt`, or the `.deb` |
 | **Arch Linux** | `PKGBUILD` (not on the AUR yet) |
 | **Other Linux** | AppImage or `.tar.gz` |
-| **macOS** (Intel and Apple chips) | `.dmg` |
+| **macOS** (Intel and Apple chips) | `brew install --cask t1sk3/tap/ream`, or the `.dmg` |
 | **Windows** | installer `.exe` or `.zip` |
 
-Everything is on the [latest release](https://github.com/t1sk3/ream/releases/latest), for x86-64 and, on Linux and Windows, for ARM too. The [user guide](docs/guide.md) shows how to install and use Ream, and the [how-to guides](docs/how-to/README.md) help step by step: a first document, a thesis, tables, diagrams, plots, figures, code and algorithms, slides, page design, sources, tables and graphs from Stata and Excel, LaTeX, moving from Overleaf, working together, your own server, AI agents and Git.
+The [user guide](docs/guide.md#installing) has the lines for `apt` and `dnf`. All files are on the [latest release](https://github.com/t1sk3/ream/releases/latest), for x86-64 and, on Linux and Windows, for ARM too. The [user guide](docs/guide.md) shows how to install and use Ream, and the [how-to guides](docs/how-to/README.md) help step by step: a first document, a thesis, tables, diagrams, plots, figures, code and algorithms, slides, page design, sources, tables and graphs from Stata and Excel, LaTeX, moving from Overleaf, working together, your own server, AI agents and Git.
 
 The programs are not signed with a paid certificate, so macOS and Windows warn before opening them the first time. The guide shows how to open them anyway.
 

@@ -1,0 +1,130 @@
+name: Package managers, tried out
+# Tries what package-managers.yml does, with releases that are out and a
+# throwaway key, without publishing anything. It has no secrets.
+on:
+  pull_request:
+    paths:
+      - "packaging/publish/**"
+      - "packaging/windows/**"
+      - ".github/workflows/package-managers*.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # Everything that the other jobs need, checked: the newest two releases.
+  files:
+    runs-on: ubuntu-latest
+    outputs:
+      newest: ${{ steps.plan.outputs.newest }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update -q && sudo apt-get install -yq minisign shellcheck
+      - run: shellcheck -S warning packaging/publish/*.sh
+      - run: packaging/publish/tests.sh
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases" > releases.json
+          latest=$(gh release view --json tagName --jq .tagName)
+          packaging/publish/plan.sh "$latest" < releases.json | tee -a "$GITHUB_OUTPUT"
+      - name: The cask and the manifests of both
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEWEST: ${{ steps.plan.outputs.newest }}
+          PREVIOUS: ${{ steps.plan.outputs.previous }}
+        run: |
+          git init -q -b main out/tap
+          for version in "$PREVIOUS" "$NEWEST" "$PREVIOUS" "$NEWEST"; do
+            packaging/publish/fetch.sh "$version" "files/$version" "Ream-$version-macos.dmg" "Ream-$version-windows-*-setup.exe"
+            sum=$(sha256sum "files/$version/Ream-$version-macos.dmg" | cut -d ' ' -f 1)
+            packaging/publish/tap.sh "$version" "$sum" out/tap
+          done
+          # The older version did not come back, and nothing came twice.
+          test "$(git -C out/tap rev-list --count HEAD)" = 2
+          grep -F "version \"$NEWEST\"" out/tap/Casks/ream.rb
+          git -C out/tap bundle create ../tap.bundle main
+          rm -rf out/tap
+          packaging/publish/winget.sh "$PREVIOUS" "files/$PREVIOUS" out/older
+          packaging/publish/winget.sh "$NEWEST" "files/$NEWEST" out/newer
+          mkdir out/setup
+          cp "files/$NEWEST"/*-setup.exe out/setup/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tried-out
+          path: out
+          retention-days: 3
+
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update -q && sudo apt-get install -yq minisign
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases" > releases.json
+          latest=$(gh release view --json tagName --jq .tagName)
+          keep=$(packaging/publish/plan.sh "$latest" < releases.json | sed -n 's/^keep=//p')
+          for version in $keep; do
+            packaging/publish/fetch.sh "$version" "$RUNNER_TEMP/releases/$version" '*.deb' '*.rpm'
+          done
+      - run: packaging/publish/try-repositories.sh "$RUNNER_TEMP/releases" "$RUNNER_TEMP/tried"
+
+  macos:
+    needs: files
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: tried-out
+          path: tried
+      - env:
+          NEWEST: ${{ needs.files.outputs.newest }}
+        run: |
+          git clone -q -b main tried/tap.bundle "$RUNNER_TEMP/homebrew-tap"
+          packaging/publish/try-macos.sh t1sk3/tap "$NEWEST" "$RUNNER_TEMP/homebrew-tap"
+          brew style t1sk3/tap
+
+  windows:
+    needs: files
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            arch: x86_64
+          - runner: windows-11-arm
+            arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: tried-out
+          path: tried
+      - shell: pwsh
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          $setup = Get-ChildItem "tried\setup\*-$env:ARCH-setup.exe" | Select-Object -First 1
+          packaging\publish\try-windows.ps1 tried\older tried\newer $setup.FullName
