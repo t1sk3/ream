@@ -31,7 +31,7 @@ use gpui_kit::{
 };
 use panes::{Pane, Panes};
 use ream_language::{Builtin, Server, structure};
-use ream_project::{Entry, TextFile, Unsaved, scan};
+use ream_project::{Entry, Unsaved, scan};
 use ream_toolchain::{
     Tool, Versions,
     self_update::{self, Installation, Then},

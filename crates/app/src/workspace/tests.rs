@@ -14,7 +14,7 @@ use ream_collab::{
     Caret, Event, FileId, Invites, Manage, Message, Person, REFUSED, Remark, Role, SharedProject,
     SharedText,
 };
-use ream_project::{Recovery, TextEdit};
+use ream_project::{Recovery, TextEdit, TextFile};
 
 mod encodings;
 mod saving;
