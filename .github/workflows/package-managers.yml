@@ -1,0 +1,285 @@
+name: Package managers
+# Brings a release to apt, dnf, Homebrew and winget once it is published on
+# GitHub; ci.yml only makes the draft. docs/releasing.md says what has to be
+# set up for it once. A place that is not set up is passed over with a warning.
+# "Run workflow" does it again for a version, which does no harm.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: A published version, such as 0.11.0
+        required: true
+        type: string
+
+permissions: {}
+
+# One at a time, so that an older version never lands after a newer one.
+concurrency:
+  group: package-managers
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      stable: ${{ steps.plan.outputs.stable }}
+      newest: ${{ steps.plan.outputs.newest }}
+      previous: ${{ steps.plan.outputs.previous }}
+      keep: ${{ steps.plan.outputs.keep }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ github.event.release.tag_name || inputs.version }}
+        run: |
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases" > "$RUNNER_TEMP/releases.json"
+          packaging/publish/plan.sh "$VERSION" < "$RUNNER_TEMP/releases.json" | tee -a "$GITHUB_OUTPUT"
+      - if: steps.plan.outputs.stable != 'true'
+        run: echo "::notice::A version for testing goes to no package manager"
+      - if: steps.plan.outputs.stable == 'true' && steps.plan.outputs.version != steps.plan.outputs.newest
+        env:
+          NEWEST: ${{ steps.plan.outputs.newest }}
+        run: echo "::notice::$NEWEST is newer, so Homebrew and winget stay as they are; apt and dnf are made again with the newest versions"
+
+  # The apt and dnf repositories, as one website.
+  repositories:
+    needs: plan
+    if: needs.plan.outputs.stable == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    outputs:
+      artifact: ${{ steps.build.outputs.artifact }}
+      url: ${{ steps.setup.outputs.url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: setup
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_KEY: ${{ secrets.PACKAGES_GPG_KEY != '' }}
+        run: |
+          if [ "$HAS_KEY" != true ]; then
+            echo "::warning::No PACKAGES_GPG_KEY: apt and dnf do not get this version, see docs/releasing.md"
+            exit 0
+          fi
+          if ! url=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .html_url 2> "$RUNNER_TEMP/said"); then
+            if ! grep -q "HTTP 404" "$RUNNER_TEMP/said"; then cat "$RUNNER_TEMP/said"; exit 1; fi
+            echo "::warning::GitHub Pages is off: apt and dnf do not get this version, see docs/releasing.md"
+            exit 0
+          fi
+          echo "url=${url%/}" >> "$GITHUB_OUTPUT"
+      - if: steps.setup.outputs.url
+        run: sudo apt-get update -q && sudo apt-get install -yq apt-utils createrepo-c gnupg minisign rpm
+      - name: Download and check the packages
+        if: steps.setup.outputs.url
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEEP: ${{ needs.plan.outputs.keep }}
+        run: |
+          for version in $KEEP; do
+            packaging/publish/fetch.sh "$version" "$RUNNER_TEMP/releases/$version" '*.deb' '*.rpm'
+          done
+      - name: Make and sign the repositories
+        id: build
+        if: steps.setup.outputs.url
+        env:
+          PACKAGES_GPG_KEY: ${{ secrets.PACKAGES_GPG_KEY }}
+          URL: ${{ steps.setup.outputs.url }}
+        run: |
+          GNUPGHOME=$(mktemp -d)
+          export GNUPGHOME
+          trap 'gpgconf --kill all; rm -rf "$GNUPGHOME"' EXIT
+          gpg --batch --quiet --import <<< "$PACKAGES_GPG_KEY"
+          unset PACKAGES_GPG_KEY
+          packaging/publish/repositories.sh "$RUNNER_TEMP/releases" "$RUNNER_TEMP/site" "$URL"
+          echo "artifact=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@v5
+        if: steps.build.outputs.artifact
+        with:
+          name: ${{ steps.build.outputs.artifact }}
+          path: ${{ runner.temp }}/site
+
+  repositories-online:
+    needs: repositories
+    if: needs.repositories.outputs.artifact
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5
+        with:
+          artifact_name: ${{ needs.repositories.outputs.artifact }}
+
+  homebrew:
+    needs: plan
+    if: needs.plan.outputs.stable == 'true' && needs.plan.outputs.version == needs.plan.outputs.newest
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      done: ${{ steps.push.outputs.done }}
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: setup
+        env:
+          HAS_KEY: ${{ secrets.HOMEBREW_TAP_KEY != '' }}
+        run: |
+          if [ "$HAS_KEY" != true ]; then
+            echo "::warning::No HOMEBREW_TAP_KEY: Homebrew does not get this version, see docs/releasing.md"
+            exit 0
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - name: Download and check the disk image
+        if: steps.setup.outputs.ready
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq minisign
+          packaging/publish/fetch.sh "$VERSION" "$RUNNER_TEMP/files" "Ream-$VERSION-macos.dmg"
+      - name: Write the cask
+        if: steps.setup.outputs.ready
+        run: |
+          git clone -q "https://github.com/$GITHUB_REPOSITORY_OWNER/homebrew-tap" "$RUNNER_TEMP/tap"
+          sum=$(sha256sum "$RUNNER_TEMP/files/Ream-$VERSION-macos.dmg" | cut -d ' ' -f 1)
+          packaging/publish/tap.sh "$VERSION" "$sum" "$RUNNER_TEMP/tap"
+      - name: Push it to the tap
+        id: push
+        if: steps.setup.outputs.ready
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HOMEBREW_TAP_KEY: ${{ secrets.HOMEBREW_TAP_KEY }}
+        run: |
+          # The keys of GitHub itself, so that nobody else is taken for it.
+          gh api meta --jq '.ssh_keys[] | "github.com " + .' > "$RUNNER_TEMP/known_hosts"
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$HOMEBREW_TAP_KEY" > "$key"
+          export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts"
+          git -C "$RUNNER_TEMP/tap" push "git@github.com:$GITHUB_REPOSITORY_OWNER/homebrew-tap.git" HEAD
+          echo "done=true" >> "$GITHUB_OUTPUT"
+
+  winget:
+    needs: plan
+    if: needs.plan.outputs.stable == 'true' && needs.plan.outputs.version == needs.plan.outputs.newest
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Download and check the installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq minisign
+          packaging/publish/fetch.sh "$VERSION" "$RUNNER_TEMP/files" "Ream-$VERSION-windows-*-setup.exe"
+      - run: packaging/publish/winget.sh "$VERSION" "$RUNNER_TEMP/files" "$RUNNER_TEMP/winget"
+      # Kept with the run, for the first version, which is offered by hand.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: winget-${{ needs.plan.outputs.version }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/winget
+      - id: setup
+        env:
+          HAS_TOKEN: ${{ secrets.WINGET_TOKEN != '' }}
+        run: |
+          if [ "$HAS_TOKEN" != true ]; then
+            echo "::warning::No WINGET_TOKEN: winget is not offered this version, see docs/releasing.md"
+            exit 0
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - name: Open the pull request
+        if: steps.setup.outputs.ready
+        env:
+          GH_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: packaging/publish/winget-pr.sh "$VERSION" "$RUNNER_TEMP/winget"
+
+  # What people get, from where they get it.
+  try-linux:
+    needs: [plan, repositories, repositories-online]
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+        system: ["ubuntu:22.04", "ubuntu:24.04", "debian:12", "debian:13", "fedora:latest", "rockylinux:9"]
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - env:
+          SYSTEM: ${{ matrix.system }}
+          URL: ${{ needs.repositories.outputs.url }}
+          NEWEST: ${{ needs.plan.outputs.newest }}
+          PREVIOUS: ${{ needs.plan.outputs.previous }}
+        run: |
+          docker run --rm -v "$PWD/packaging/publish:/publish:ro" "$SYSTEM" \
+            sh /publish/try-linux.sh "$URL" "$NEWEST" "$PREVIOUS"
+
+  try-macos:
+    needs: [plan, homebrew]
+    if: needs.homebrew.outputs.done == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        # Apple chips and Intel.
+        runner: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - env:
+          NEWEST: ${{ needs.plan.outputs.newest }}
+        run: packaging/publish/try-macos.sh "$GITHUB_REPOSITORY_OWNER/tap" "$NEWEST"
+
+  report:
+    needs: [plan, repositories, repositories-online, homebrew, winget, try-linux, try-macos]
+    # Not for a version that was typed wrong.
+    if: ${{ !cancelled() && contains(needs.*.result, 'failure') && (needs.plan.result == 'success' || github.event_name == 'release') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ github.event.release.tag_name || inputs.version }}
+          NEEDS: ${{ toJSON(needs) }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          failed=$(jq -r '[to_entries[] | select(.value.result == "failure").key] | join(", ")' <<< "$NEEDS")
+          packaging/publish/report.sh "${VERSION#v}" "$failed" "$RUN"
