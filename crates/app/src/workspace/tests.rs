@@ -18,6 +18,7 @@ use ream_project::{Recovery, TextEdit};
 
 mod again;
 mod guests;
+mod versions;
 
 struct Fixture {
     folder: tempfile::TempDir,

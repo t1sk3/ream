@@ -37,7 +37,7 @@ Ream knows people by a key on their computer, not by their name. On another comp
 
 ## Tips
 
-- **Everyone needs the same version of Ream.** When two versions cannot share, the one who joins is told which version the host has and who needs to install which, such as "The host has Ream 0.9.0, which cannot share with this Ream 0.8.1. Install Ream 0.9.0 to join."; the host sees "Someone with Ream 0.8.1 tried to join". Ream 0.8.0 and older say only that the versions differ.
+- **Different versions of Ream** can share as long as they do it in the same way, which has been so since 0.8.0. The same version for everyone is still best. When two versions cannot share, the one who joins is told which version the host has and who needs to install which, such as "The host has Ream 0.9.0, which cannot share with this Ream 0.8.1. Install Ream 0.9.0 to join."; the host sees who tried to join with which version, and which one of the two needs an update. Ream 0.8.0 and older say only that the versions differ.
 - **The coloured circles** in the status bar are the others. Hold the mouse on one to see which file they are in, and click it to go there.
 - **New, renamed and deleted files and folders** are the same for everyone who can edit. What someone else deletes goes to your trash. If you had just typed in it, it stays open, and only saving it brings it back. Hidden files are not shared: a folder that has some stays on that computer when someone else renames or deletes it.
 - **Follow** jumps to wherever someone else is in the project, until you type or scroll yourself.
