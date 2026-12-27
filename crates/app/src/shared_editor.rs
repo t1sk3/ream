@@ -1197,12 +1197,13 @@ impl Render for SharedEditor {
                 if event.button == MouseButton::Right {
                     this.prepare_menu(event.position, cx);
                 }
-                if event.button == MouseButton::Left && event.modifiers.secondary(cx) {
-                    if let Some(line) = this.link_at(event.position, cx) {
-                        cx.stop_propagation();
-                        this.on_link = false;
-                        cx.emit(Followed(line));
-                    }
+                if event.button == MouseButton::Left
+                    && event.modifiers.secondary(cx)
+                    && let Some(line) = this.link_at(event.position, cx)
+                {
+                    cx.stop_propagation();
+                    this.on_link = false;
+                    cx.emit(Followed(line));
                 }
             }))
             // After the editor, which puts the caret there or selects the
