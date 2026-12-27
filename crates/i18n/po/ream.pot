@@ -1654,6 +1654,10 @@ msgid "Ream keeps trying. Click to try now."
 msgstr ""
 
 #: crates/app/src/workspace/again.rs crates/app/src/workspace/sharing.rs
+msgid "The session ended. Everyone keeps their copy."
+msgstr ""
+
+#: crates/app/src/workspace/again.rs crates/app/src/workspace/sharing.rs
 msgid "Stop sharing"
 msgstr ""
 
@@ -4130,10 +4134,6 @@ msgstr ""
 
 #: crates/app/src/workspace/sharing.rs crates/collab/src/network.rs
 msgid "The session ended"
-msgstr ""
-
-#: crates/app/src/workspace/sharing.rs
-msgid "The session ended. Everyone keeps their copy."
 msgstr ""
 
 #: crates/app/src/workspace/sharing.rs
