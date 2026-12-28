@@ -338,6 +338,47 @@ fn a_server_keeps_a_project_available() {
     assert_eq!(fs::read_dir(data.join("projects")).unwrap().count(), 0);
 }
 
+/// Through the real connection, and a server that has no hidden files itself.
+#[test]
+fn hidden_files_go_along_with_a_folder() {
+    let folder = tempfile::tempdir().unwrap();
+    let [data, ada, bob] = ["data", "ada", "bob"].map(|it| folder.path().join(it));
+    fs::create_dir_all(ada.join("files/parts")).unwrap();
+    fs::create_dir(&bob).unwrap();
+    fs::write(ada.join("files/parts/a.tex"), "a").unwrap();
+    let server = Running::start(&data);
+    let kept = hand_over(&ada, &server);
+    let mut at_ada = Guest::join(&ada, &kept.invite, "Ada").unwrap();
+    at_ada.until("invites", |it| it.invites.is_some());
+    let invites = at_ada.invites.clone().unwrap();
+    let mut at_bob = Guest::join(&bob, &invites.to_edit, "Bob").unwrap();
+    fs::write(at_bob.folder.join("parts/.gitignore"), "bob").unwrap();
+
+    let mut rename = |old: &str, new: &str| {
+        let (old, new) = (at_ada.folder.join(old), at_ada.folder.join(new));
+        fs::rename(&old, &new).unwrap();
+        for news in at_ada.project.moved(&old, &new) {
+            at_ada.link.send(news);
+        }
+    };
+    rename("parts", "chapters");
+    at_bob.until("the hidden file", |it| {
+        it.read("chapters/.gitignore") == "bob"
+    });
+    assert!(!at_bob.folder.join("parts").exists());
+
+    // While Bob is away, and the server restarts.
+    at_bob.leave();
+    rename("chapters", "sections");
+    at_ada.leave();
+    drop(server);
+    let _server = Running::start(&data);
+    let at_bob = Guest::join(&bob, &invites.to_edit, "Bob").unwrap();
+    assert_eq!(at_bob.read("sections/a.tex"), "a");
+    assert_eq!(at_bob.read("sections/.gitignore"), "bob");
+    assert!(!at_bob.folder.join("chapters").exists());
+}
+
 #[test]
 fn strangers_get_nothing() {
     let folder = tempfile::tempdir().unwrap();

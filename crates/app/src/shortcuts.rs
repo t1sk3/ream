@@ -1,15 +1,23 @@
-//! Which keys do what: ours, unless the user chose others.
+//! Which keys do what: ours, unless the user chose others. A shortcut can be
+//! several keys after each other.
 
 use std::rc::Rc;
 
 use gpui_kit::{
-    Action, App, Global, KeyBinding, KeyBindingContextPredicate, KeybindingKeystroke, Keystroke,
-    SharedString,
+    Action, App, Global, InvalidKeystrokeError, KeyBinding, KeyBindingContextPredicate, Keystroke,
+    NoAction, SharedString, Window,
     base::input::{Copy, Cut, Paste, SelectAll, Undo},
     component::kbd::Kbd,
 };
 
 use crate::settings::Settings;
+
+mod waiting;
+
+pub use waiting::{cancel, continues, waiting};
+
+/// More is hard to remember.
+pub const MAX_KEYS: usize = 4;
 
 /// The keys without the choices of the user.
 struct Defaults {
@@ -24,22 +32,75 @@ impl Global for Defaults {}
 /// those of the user come before.
 pub const EDITOR: &str = "Input && mode == editor";
 
+/// Runs a command that has several keys after each other. The interface shows
+/// only the first key of such a shortcut in its menus, which would be wrong, so
+/// it does not find the command itself there. `label` shows all keys instead.
+#[derive(Debug, Clone, PartialEq, Action)]
+#[action(namespace = ream, no_json)]
+pub struct Sequence {
+    name: &'static str,
+}
+
+impl Sequence {
+    /// Does what a single key would have done.
+    pub fn run(&self, window: &mut Window, cx: &mut App) {
+        if let Ok(action) = cx.build_action(self.name, None) {
+            window.dispatch_action(action, cx);
+        }
+    }
+}
+
 /// After the interface has bound its keys.
 pub fn init(ours: Vec<KeyBinding>, cx: &mut App) {
     let library = cx.key_bindings().borrow().bindings().cloned().collect();
     cx.set_global(Defaults { library, ours });
     apply(cx);
+    waiting::init(cx);
+    // Outside the workspace, such as in a dialog.
+    cx.on_action(|it: &Sequence, cx| {
+        let sequence = it.clone();
+        // The window is busy with the key.
+        cx.defer(move |cx| {
+            let window = cx.active_window();
+            window.map(|it| it.update(cx, |_, window, cx| sequence.run(window, cx)));
+        });
+    });
 }
+
+type Place = Option<Rc<KeyBindingContextPredicate>>;
 
 /// Binds all keys again.
 pub fn apply(cx: &mut App) {
     let chosen = cx.global::<Settings>().shortcuts.clone();
+    let keys: Vec<_> = chosen.values().map(|it| parse(it, cx)).collect();
     let Defaults { library, ours } = cx.global::<Defaults>();
     let mut bindings = library.clone();
-    let is_usual = |it: &&KeyBinding| !chosen.contains_key(it.action().name());
-    bindings.extend(ours.iter().filter(is_usual).cloned());
-    for (name, keys) in &chosen {
-        if keys.is_empty() {
+    let mut sequences: Vec<(String, Box<dyn Action>, Place)> = Vec::new();
+    for binding in ours {
+        let used = strokes(binding);
+        // A newer Ream may have new keys that the user already chose.
+        let is_taken =
+            is_shared(binding) && keys.iter().any(|it| Clash::between(it, &used).is_some());
+        if chosen.contains_key(binding.action().name()) || is_taken {
+            continue;
+        }
+        if used.len() > 1 {
+            let action = binding.action().boxed_clone();
+            sequences.push((unparse(&used, cx), action, binding.predicate()));
+        } else {
+            bindings.push(binding.clone());
+        }
+    }
+    for ((name, text), used) in chosen.iter().zip(&keys) {
+        if text.is_empty() {
+            continue;
+        }
+        if used.is_empty() {
+            eprintln!("ream: unknown keys for {name}: {text}");
+            continue;
+        }
+        // Only in settings that were written by hand.
+        if keys.iter().any(|it| starts_with(it, used)) {
             continue;
         }
         let Ok(action) = cx.build_action(name, None) else {
@@ -55,15 +116,78 @@ pub fn apply(cx: &mut App) {
             places.insert(0, None);
         }
         for place in places {
-            let binding = KeyBinding::load(keys, action.boxed_clone(), place, false, None, cx);
-            match binding {
+            if used.len() > 1 {
+                sequences.push((text.clone(), action.boxed_clone(), place));
+                continue;
+            }
+            match KeyBinding::load(text, action.boxed_clone(), place, false, None, cx) {
                 Ok(binding) => bindings.push(binding),
                 Err(error) => eprintln!("ream: unknown keys for {name}: {error}"),
             }
         }
     }
+    for (text, action, place) in sequences {
+        match bind_sequence(&text, action.name(), &place, cx) {
+            Ok(it) => bindings.extend(it),
+            Err(error) => eprintln!("ream: unknown keys for {}: {error}", action.name()),
+        }
+    }
     cx.clear_key_bindings();
     cx.bind_keys(bindings);
+}
+
+fn bind_sequence(
+    text: &str,
+    name: &'static str,
+    place: &Place,
+    cx: &App,
+) -> Result<Vec<KeyBinding>, InvalidKeystrokeError> {
+    let bind = |text: &str, action: Box<dyn Action>| {
+        KeyBinding::load(text, action, place.clone(), false, None, cx)
+    };
+    let parts: Vec<_> = text.split_whitespace().collect();
+    let mut bindings = Vec::new();
+    // What the first keys do in the interface itself, such as deleting to the
+    // end of the line, must not happen when the rest does not come.
+    for count in 1..parts.len() {
+        bindings.push(bind(&parts[..count].join(" "), Box::new(NoAction))?);
+    }
+    bindings.push(bind(text, Box::new(Sequence { name }))?);
+    Ok(bindings)
+}
+
+fn parse(text: &str, cx: &App) -> Vec<Keystroke> {
+    let os = cx.platform_info().os;
+    let keys = text.split_whitespace();
+    let keys: Result<Vec<_>, _> = keys.map(|it| Keystroke::parse_with_os(it, os)).collect();
+    keys.unwrap_or_default()
+}
+
+fn unparse(keys: &[Keystroke], cx: &App) -> String {
+    let os = cx.platform_info().os;
+    let keys: Vec<_> = keys.iter().map(|it| it.unparse(os)).collect();
+    keys.join(" ")
+}
+
+fn strokes(binding: &KeyBinding) -> Vec<Keystroke> {
+    let keys = binding.keystrokes().iter();
+    keys.map(|it| it.inner().clone()).collect()
+}
+
+/// The command that a binding is for.
+fn name_of(binding: &KeyBinding) -> &'static str {
+    let action = binding.action();
+    let sequence = action.as_any().downcast_ref::<Sequence>();
+    sequence.map_or(action.name(), |it| it.name)
+}
+
+/// Whether it works in the whole window or in the text, and not only in a part
+/// such as the drawing of a diagram, which has keys of its own.
+fn is_shared(binding: &KeyBinding) -> bool {
+    let editor = KeyBindingContextPredicate::parse(EDITOR).ok();
+    binding
+        .predicate()
+        .is_none_or(|it| Some(&*it) == editor.as_ref())
 }
 
 /// The keys of a command as people write them, the one that menus show first.
@@ -72,8 +196,8 @@ pub fn keys_of(name: &str, cx: &App) -> Vec<String> {
     let keymap = keymap.borrow();
     let mut all = Vec::new();
     for binding in keymap.bindings().rev() {
-        if binding.action().name() == name {
-            let keys = display(binding.keystrokes());
+        if name_of(binding) == name {
+            let keys = display(&strokes(binding));
             if !all.contains(&keys) {
                 all.push(keys);
             }
@@ -82,8 +206,22 @@ pub fn keys_of(name: &str, cx: &App) -> Vec<String> {
     all
 }
 
-fn display(keys: &[KeybindingKeystroke]) -> String {
-    let keys: Vec<_> = keys.iter().map(|it| Kbd::format(it.inner())).collect();
+/// The title of a command in a menu. The menu adds a single key by itself, but
+/// not several after each other.
+pub fn label(title: &str, action: &dyn Action, cx: &App) -> String {
+    let keymap = cx.key_bindings();
+    let keymap = keymap.borrow();
+    let mut all = keymap.bindings().rev();
+    let shown = all.find(|it| name_of(it) == action.name());
+    match shown.map(strokes) {
+        Some(keys) if keys.len() > 1 => format!("{title}  [{}]", display(&keys)),
+        _ => title.to_string(),
+    }
+}
+
+/// Such as `Ctrl+K Ctrl+C`.
+pub fn display(keys: &[Keystroke]) -> String {
+    let keys: Vec<_> = keys.iter().map(Kbd::format).collect();
     keys.join(" ")
 }
 
@@ -91,56 +229,111 @@ pub fn is_changed(name: &str, cx: &App) -> bool {
     cx.global::<Settings>().shortcuts.contains_key(name)
 }
 
-/// The other commands of ours that use these keys now.
-fn others_with(keys: &Keystroke, name: &str, cx: &App) -> Vec<&'static str> {
-    let library = cx.global::<Defaults>().library.len();
-    let keymap = cx.key_bindings();
-    let keymap = keymap.borrow();
-    let mut others = Vec::new();
-    for binding in keymap.bindings().skip(library) {
-        let action = binding.action().name();
-        let is_same = matches!(binding.keystrokes(), [it] if same(it.inner(), keys));
-        if is_same && action != name && !others.contains(&action) {
-            others.push(action);
+/// Why two shortcuts cannot both work.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Clash {
+    Same,
+    /// The other one is the beginning of the new one.
+    Beginning,
+    /// The new one is the beginning of the other one.
+    Longer,
+}
+
+impl Clash {
+    fn between(new: &[Keystroke], other: &[Keystroke]) -> Option<Self> {
+        if new.is_empty() || other.is_empty() {
+            None
+        } else if starts_with(new, other) {
+            Some(Self::Beginning)
+        } else if starts_with(other, new) {
+            Some(Self::Longer)
+        } else {
+            let mut pairs = new.iter().zip(other);
+            let is_same = new.len() == other.len() && pairs.all(|it| same(it.0, it.1));
+            is_same.then_some(Self::Same)
         }
     }
-    others
+}
+
+/// Whether there is more after the same beginning.
+fn starts_with(keys: &[Keystroke], start: &[Keystroke]) -> bool {
+    keys.len() > start.len()
+        && !start.is_empty()
+        && keys.iter().zip(start).all(|it| same(it.0, it.1))
 }
 
 fn same(a: &Keystroke, b: &Keystroke) -> bool {
     a.key == b.key && a.modifiers == b.modifiers
 }
 
+/// The other commands of ours that cannot keep their keys next to these.
+pub fn clashes(keys: &[Keystroke], name: &str, cx: &App) -> Vec<(&'static str, Clash)> {
+    let library = cx.global::<Defaults>().library.len();
+    let keymap = cx.key_bindings();
+    let keymap = keymap.borrow();
+    let mut others: Vec<(&'static str, Clash)> = Vec::new();
+    for binding in keymap.bindings().skip(library) {
+        let action = name_of(binding);
+        let is_other = action != name
+            && !binding.action().partial_eq(&NoAction)
+            && is_shared(binding)
+            && others.iter().all(|it| it.0 != action);
+        if is_other && let Some(clash) = Clash::between(keys, &strokes(binding)) {
+            others.push((action, clash));
+        }
+    }
+    others
+}
+
 /// Why these keys cannot be a shortcut.
-fn problem(keys: &Keystroke, cx: &App) -> Option<SharedString> {
-    let held = &keys.modifiers;
-    let is_function_key = keys.key.len() > 1
-        && keys.key.starts_with('f')
-        && keys.key[1..].bytes().all(|it| it.is_ascii_digit());
-    if !(held.control || held.platform || held.alt || is_function_key) {
-        let key = if cfg!(target_os = "macos") {
-            tr!("Command")
-        } else {
-            tr!("Ctrl")
-        };
+pub fn problem(keys: &[Keystroke], cx: &App) -> Option<SharedString> {
+    let first = keys.first()?;
+    let held = &first.modifiers;
+    let is_function_key = first.key.len() > 1
+        && first.key.starts_with('f')
+        && first.key[1..].bytes().all(|it| it.is_ascii_digit());
+    let key = if cfg!(target_os = "macos") {
+        tr!("Command")
+    } else {
+        tr!("Ctrl")
+    };
+    let types_nothing = held.control || held.platform || is_function_key;
+    if !types_nothing && !held.alt {
         return Some(tr!("Hold {key} or Alt too, or use a function key.", key = key).into());
+    }
+    // Alt writes letters on some keyboards, and those would have to wait.
+    if !types_nothing && keys.len() > 1 {
+        let problem = tr!(
+            "Several keys after each other start with {key} or a function key.",
+            key = key
+        );
+        return Some(problem.into());
+    }
+    if keys.len() > MAX_KEYS {
+        return Some(tr!("A shortcut has at most {most} keys.", most = MAX_KEYS).into());
     }
     let needed: [&dyn Action; 5] = [&Copy, &Cut, &Paste, &SelectAll, &Undo];
     let mut library = cx.global::<Defaults>().library.iter();
     let is_needed = library.any(|it| {
         needed.iter().any(|action| it.action().partial_eq(*action))
-            && matches!(it.keystrokes(), [it] if same(it.inner(), keys))
+            && matches!(it.keystrokes(), [it] if same(it.inner(), first))
     });
-    is_needed.then(|| format!("{} is needed for writing.", Kbd::format(keys)).into())
+    is_needed.then(|| tr!("{keys} is needed for writing.", keys = Kbd::format(first)).into())
 }
 
 /// Gives a command these keys, and returns the commands that lost them.
-pub fn set(name: &str, keys: &Keystroke, cx: &mut App) -> Result<Vec<&'static str>, SharedString> {
+pub fn set(
+    name: &str,
+    keys: &[Keystroke],
+    cx: &mut App,
+) -> Result<Vec<&'static str>, SharedString> {
     if let Some(problem) = problem(keys, cx) {
         return Err(problem);
     }
-    let others = others_with(keys, name, cx);
-    let text = keys.unparse(cx.platform_info().os);
+    let others = clashes(keys, name, cx).into_iter().map(|it| it.0);
+    let others: Vec<_> = others.collect();
+    // With spaces between the keys, which older versions of Ream read as well.
+    let text = unparse(keys, cx);
     Settings::update(cx, |settings| {
         for other in &others {
             settings.shortcuts.insert(other.to_string(), String::new());
@@ -162,13 +355,13 @@ pub fn clear(name: &str, cx: &mut App) {
 pub fn reset(name: &str, cx: &mut App) -> Vec<&'static str> {
     let ours = &cx.global::<Defaults>().ours;
     let keys = ours.iter().filter(|it| it.action().name() == name);
-    let keys: Vec<_> = keys
-        .filter_map(|it| Some(it.keystrokes().first()?.inner().clone()))
-        .collect();
-    let others: Vec<_> = keys
-        .iter()
-        .flat_map(|it| others_with(it, name, cx))
-        .collect();
+    let keys: Vec<_> = keys.map(strokes).collect();
+    let mut others = Vec::new();
+    for (other, _) in keys.iter().flat_map(|it| clashes(it, name, cx)) {
+        if !others.contains(&other) {
+            others.push(other);
+        }
+    }
     Settings::update(cx, |settings| {
         settings.shortcuts.remove(name);
         for other in &others {
