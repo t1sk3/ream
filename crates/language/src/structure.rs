@@ -537,7 +537,7 @@ pub(crate) fn group(text: &str, at: usize) -> Option<&str> {
 }
 
 /// Where the first argument in braces starts, after a star and options.
-fn argument(text: &str, mut at: usize) -> Option<usize> {
+pub(crate) fn argument(text: &str, mut at: usize) -> Option<usize> {
     let skip = |at: usize| at + text[at..].len() - text[at..].trim_start_matches([' ', '*']).len();
     at = skip(at);
     if text[at..].starts_with('[') {

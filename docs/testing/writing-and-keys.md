@@ -39,6 +39,24 @@ One computer, with a keyboard layout that you use every day; note which one. The
   **Good when** each item starts by itself, the sentence is below the list, the caret stays in view at the bottom of the window, Enter still takes a suggestion, and searching adds no item.
   **Settles:** [#112](https://github.com/t1sk3/ream/issues/112)
 
+## Short codes
+
+- [ ] **WRI-12 · Codes in a formula**
+  1. In a Typst document, type `$`, then `ff`, Tab, `xsr`, Tab, Tab, `sq`, Tab, `y`, Tab, Tab. Watch the preview.
+  2. Do the same in a LaTeX document. Type quickly, as in a lecture.
+  3. Type `sq` in a Typst formula, wait for the suggestions, and press Tab. Do it again with Down before Tab, and with Enter instead of Tab.
+  4. Undo a few times.
+
+  **Good when** you get a fraction with x² above and a root below, the caret ends behind it, Tab writes the square root whether the suggestions are open or not, a suggestion that you moved to is taken, and undo brings back what you typed.
+  **Settles:** [#113](https://github.com/t1sk3/ream/issues/113)
+- [ ] **WRI-13 · Codes in text**
+  1. In a document without blocks of its own, type `def` alone on a line and press Tab. Do it with `todo` too, and with `undef`.
+  2. In a LaTeX document with `\newtheorem{definition}{Definition}` in its preamble, do the same with `def`, and build.
+  3. Open *Insert → Short Code…*, look for `limit`, and choose it with the caret in a sentence.
+
+  **Good when** the first gives the word in bold, `undef` only gets spaces, the second gives an environment and builds, and the list shows every code and puts the limit in a formula of its own.
+  **Settles:** [#113](https://github.com/t1sk3/ream/issues/113)
+
 ## Vim keys
 
 Turn on *Vim keys* in *Settings → Writing* first. The guide is [Vim keys](https://github.com/t1sk3/ream/blob/master/docs/how-to/vim.md).

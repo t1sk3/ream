@@ -618,6 +618,10 @@ msgid "Equation…"
 msgstr "Vergelijking…"
 
 #: crates/app/src/menus.rs
+msgid "Short Code…"
+msgstr "Korte code…"
+
+#: crates/app/src/menus.rs
 msgid "Table…"
 msgstr "Tabel…"
 
@@ -6292,3 +6296,83 @@ msgstr "De instellingen zijn niet opgeslagen"
 #: crates/app/src/workspace/settings_trouble.rs
 msgid "{error}. Ream tries again when you change a setting"
 msgstr "{error}. Ream probeert het opnieuw als je een instelling wijzigt"
+
+#: crates/app/src/workspace/short_codes.rs
+msgid "Short codes"
+msgstr "Korte codes"
+
+#: crates/app/src/workspace/short_codes.rs
+msgid "on a line of its own"
+msgstr "op een eigen regel"
+
+#: crates/app/src/workspace/short_codes.rs
+msgid "in a formula"
+msgstr "in een formule"
+
+#: crates/app/src/workspace/short_codes.rs
+msgid "in a formula, right behind a letter or bracket"
+msgstr "in een formule, direct achter een letter of haakje"
+
+#: crates/language/src/blocks.rs crates/language/src/short_codes.rs
+msgid "Definition"
+msgstr "Definitie"
+
+#: crates/language/src/blocks.rs crates/language/src/short_codes.rs
+msgid "Theorem"
+msgstr "Stelling"
+
+#: crates/language/src/blocks.rs crates/language/src/short_codes.rs
+msgid "Example"
+msgstr "Voorbeeld"
+
+#: crates/language/src/blocks.rs crates/language/src/short_codes.rs
+msgid "Question"
+msgstr "Vraag"
+
+#: crates/language/src/blocks.rs crates/language/src/short_codes.rs
+msgid "To do"
+msgstr "Te doen"
+
+#: crates/language/src/blocks.rs crates/language/src/short_codes.rs
+msgid "Summary"
+msgstr "Samenvatting"
+
+#: crates/language/src/short_codes.rs
+msgid "Fraction"
+msgstr "Breuk"
+
+#: crates/language/src/short_codes.rs
+msgid "Square root"
+msgstr "Vierkantswortel"
+
+#: crates/language/src/short_codes.rs
+msgid "Sum"
+msgstr "Som"
+
+#: crates/language/src/short_codes.rs
+msgid "Integral"
+msgstr "Integraal"
+
+#: crates/language/src/short_codes.rs
+msgid "Limit"
+msgstr "Limiet"
+
+#: crates/language/src/short_codes.rs
+msgid "Vector"
+msgstr "Vector"
+
+#: crates/language/src/short_codes.rs
+msgid "Squared"
+msgstr "Kwadraat"
+
+#: crates/language/src/short_codes.rs
+msgid "Cubed"
+msgstr "Derde macht"
+
+#: crates/language/src/short_codes.rs
+msgid "Power"
+msgstr "Macht"
+
+#: crates/language/src/short_codes.rs
+msgid "Index"
+msgstr "Index"
