@@ -114,6 +114,7 @@ mod page_creator;
 mod plot_creator;
 mod server;
 mod session_chat;
+mod settings_trouble;
 mod sharing;
 mod slide_creator;
 mod start;
@@ -3228,6 +3229,7 @@ impl Workspace {
                     .child(LiveRegion::new("status", status).truncate()),
             )
             .children(self.render_edit_here(cx))
+            .children(self.render_settings_trouble(cx))
             .children(self.render_crash_offer(cx))
             .children(self.render_update_offer(cx))
             .children(self.render_waiting(window))

@@ -21,6 +21,7 @@ mod exact_word;
 mod guests;
 mod key_sequences;
 mod saving;
+mod settings_trouble;
 mod versions;
 
 struct Fixture {

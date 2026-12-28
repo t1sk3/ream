@@ -5711,3 +5711,23 @@ msgstr "niet hier, mag terugkomen om te bekijken"
 #: crates/app/src/workspace/guests.rs
 msgid "not here, may come back to edit"
 msgstr "niet hier, mag terugkomen om te bewerken"
+
+#: crates/app/src/workspace/settings_trouble.rs
+msgid "The settings file was damaged. Show the old one"
+msgstr "Het instellingenbestand was beschadigd. Toon het oude"
+
+#: crates/app/src/workspace/settings_trouble.rs
+msgid "Ream went on without it. The old one is {file}"
+msgstr "Ream ging zonder dit bestand verder. Het oude is {file}"
+
+#: crates/app/src/workspace/settings_trouble.rs
+msgid "The settings cannot be read"
+msgstr "De instellingen kunnen niet worden gelezen"
+
+#: crates/app/src/workspace/settings_trouble.rs
+msgid "The settings are not saved"
+msgstr "De instellingen zijn niet opgeslagen"
+
+#: crates/app/src/workspace/settings_trouble.rs
+msgid "{error}. Ream tries again when you change a setting"
+msgstr "{error}. Ream probeert het opnieuw als je een instelling wijzigt"

@@ -157,7 +157,9 @@ In LaTeX, SyncTeX tells Ream the line, and Ream then looks for the word itself, 
 
 The buttons above the file tree create files and folders; right-click an entry to rename it or move it to the trash. Drag a file or folder onto another folder, or onto a file in it, to move it there; onto the empty space below the list, it moves to the top of the project. Open documents go along. The tree follows what other programs do in the folder as it happens, such as the PDF that a build makes, and the Git panel follows commits and branches made in a terminal.
 
-Settings are in `ream/settings.json` in your configuration folder (`~/.config` on Linux).
+Settings are in `ream/settings.json` in your configuration folder (`~/.config` on Linux). When more than one Ream runs, each writes only what you change in it, and the last one counts where both change the same setting. A Ream that is open keeps looking as it does; it shows the settings of the other one when it starts again.
+
+If the file is damaged, Ream makes a new one and says so in the status bar. *The settings file was damaged. Show the old one* opens the folder with the old file, which is called `settings.json.bad`. If the settings cannot be saved, for example because the disk is full, the status bar says that too, and the next change of a setting saves them all.
 
 Ream completes common commands, and the labels, sources and files of your project, by itself. Better completion and help on hover come from [tinymist](https://github.com/Myriad-Dreamin/tinymist) (Typst) and [texlab](https://github.com/latex-lsp/texlab) (LaTeX). Download them under "Programs…" in the Tools menu, along with [Tectonic](https://tectonic-typesetting.github.io), which builds LaTeX if you have no LaTeX installed, and the Biber that Tectonic needs for `biblatex` (not for Linux on ARM; on Windows on ARM, Tectonic and Biber are the programs for x86-64, which Windows runs through its emulation; Fedora, RHEL and Arch Linux also need their package `libxcrypt-compat`). Node and uv are there too, for AI agents that need them. Ream also finds them on your `PATH`.
 
