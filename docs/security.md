@@ -91,9 +91,10 @@ Unlike Ream's own update, a package manager installs new versions together with 
 
 An agent is a program that runs with your rights. Some let you log in with a command in a terminal, and the agent itself says which arguments and variables that command has. Ream does not trust these:
 
-- You see the whole command first, with its variables. Nothing runs until you choose *Run in a terminal*.
+- You see the whole command first, with its variables. Nothing runs until you choose *Run in a terminal*. Only a search path (`PATH`) that Ream itself made longer, for its own Node, is shown short: the folder that Ream adds, and `$PATH` for the rest. One that the agent sends is shown whole.
 - The program is always the one that Ream starts for this agent. The agent cannot name another.
-- Each argument stays one argument, whatever is in it. Linux and Windows get the command as a list. macOS opens a small script, in which each part is quoted; it is in a folder that only you can read, and removes itself. The command that *Copy command* copies is quoted for the shell of your system, on Windows for PowerShell.
+- Each argument stays one argument, whatever is in it. Windows gets the command as a list. On Linux and macOS, the terminal runs a small script, in which each part is quoted; it is in a folder that only you can read, and removes itself before the program starts.
+- The variables, which can hold a key from your own settings, are in that script and not in the arguments of the terminal, as everyone on the computer can see those. The arguments of the agent's program itself can be seen while it runs, as those of any program. What *Copy command* copies is quoted for the shell of your system, on Windows for PowerShell.
 - Ream refuses a command with control characters or other characters that are not visible or turn text around, with an odd name of a variable, or with more than 4000 characters.
 - It starts in your home folder, not in the project.
 

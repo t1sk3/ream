@@ -1,14 +1,14 @@
 //! Runs the login of an agent in the terminal of the system.
 //!
 //! The arguments and variables come from the agent, so they are not trusted:
-//! people see the whole command first, and it is passed on as a list. Only
-//! macOS takes a text, a small script, in which every part is quoted.
+//! people see the whole command first. Windows gets it as a list. On Linux and
+//! macOS, the terminal runs a small script, in which every part is quoted:
+//! everyone on the computer can see the arguments of a program, and a variable
+//! can hold a key.
 
 use std::{
     collections::BTreeMap,
-    env,
-    ffi::OsString,
-    fs, io,
+    env, fs, io,
     path::{Path, PathBuf},
     process::{Command as Process, Stdio},
 };
@@ -19,9 +19,8 @@ use ream_agents::{Command, protocol::AuthMethodTerminal};
 /// More than this cannot be looked over before it runs.
 const MAX_LENGTH: usize = 4000;
 
-/// Keeps the window open at the end, so that an error can be read. After it
-/// come what to say then, and the program with its arguments, as they are.
-const THEN_WAIT: &str = r#"good=$0; bad=$1; shift; "$@"; code=$?; echo; if [ "$code" -eq 0 ]; then echo "$good"; else echo "$bad"; fi; read -r _"#;
+/// Between the folders of a `PATH`.
+const SEPARATOR: &str = if cfg!(windows) { ";" } else { ":" };
 
 /// Terminals for Linux, and what stands between them and a program with its
 /// arguments. Those that only take one line for a shell are left out.
@@ -48,32 +47,54 @@ pub struct Login {
     program: PathBuf,
     arguments: Vec<String>,
     environment: BTreeMap<String, String>,
+    /// What Ream puts before its own `PATH`, up to and with the separator, if
+    /// that is all there is to the `PATH` of the command.
+    before_path: Option<String>,
 }
 
 impl Login {
     /// The program is the one that Ream starts for this agent; the agent only
     /// adds arguments and variables.
     pub fn new(command: &Command, method: &AuthMethodTerminal) -> Result<Self> {
+        // In the form in which the toolbox puts it behind its own folder:
+        // Windows allows quotes in it, which then are gone.
+        let own = env::var_os("PATH").and_then(|it| {
+            let joined = env::join_paths(env::split_paths(&it)).ok()?;
+            joined.into_string().ok()
+        });
+        Self::with_path(command, method, own.as_deref())
+    }
+
+    /// `own` is the `PATH` of Ream.
+    fn with_path(
+        command: &Command,
+        method: &AuthMethodTerminal,
+        own: Option<&str>,
+    ) -> Result<Self> {
+        // One from the agent is shown whole. Windows takes any case.
+        let is_ours = !method.env.keys().any(|it| it.eq_ignore_ascii_case("PATH"));
+        let before_path = own
+            .filter(|own| is_ours && !own.is_empty())
+            .and_then(|own| command.environment.get("PATH")?.strip_suffix(own))
+            .filter(|it| it.len() > 1 && it.ends_with(SEPARATOR))
+            .map(str::to_owned);
         let mut environment = command.environment.clone();
         environment.extend(method.env.clone());
         let login = Self {
             program: command.program.clone(),
             arguments: [&command.arguments[..], &method.args].concat(),
             environment,
+            before_path,
         };
         let program = login.program.to_str().context(tr!(
             "the path of the program has characters that cannot be shown"
         ))?;
-        let names = login.environment.keys().map(String::as_str);
-        let values = login.environment.values().map(String::as_str);
-        let arguments = login.arguments.iter().map(String::as_str);
-        let mut all = names
-            .clone()
-            .chain(values)
-            .chain(arguments)
-            .chain(std::iter::once(program));
+        let is_seen = |text: &str| !text.chars().any(is_unseen);
+        let is_clear = is_seen(program)
+            && login.arguments.iter().all(|it| is_seen(it))
+            && login.shown().all(|it| is_seen(it.0) && is_seen(it.1));
         ensure!(
-            !all.any(|it| it.chars().any(is_unseen)),
+            is_clear,
             tr!("the command has characters that cannot be shown")
         );
         let is_name = |name: &str| {
@@ -85,7 +106,7 @@ impl Login {
         };
         // Windows itself has some with brackets, but none that an agent sets.
         ensure!(
-            names.clone().all(is_name),
+            login.environment.keys().all(|it| is_name(it)),
             tr!("the command sets a variable with a name that is not allowed")
         );
         ensure!(
@@ -105,19 +126,48 @@ impl Login {
         }
     }
 
+    /// The variables with what is shown of them. Of a `PATH` that Ream made
+    /// that is the start, as the rest would hide what matters.
+    fn shown(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.environment.iter().map(|(name, value)| {
+            let before = self.before_path.as_deref().filter(|_| name == "PATH");
+            (name.as_str(), before.unwrap_or(value))
+        })
+    }
+
+    fn is_short(&self, name: &str) -> bool {
+        name == "PATH" && self.before_path.is_some()
+    }
+
     fn shell_line(&self) -> String {
-        let variables = self.environment.iter();
-        let variables = variables.map(|(name, value)| format!("{name}={}", quoted(value)));
+        let variables = self.shown().map(|(name, value)| {
+            if self.is_short(name) {
+                let folders = value.trim_end_matches(SEPARATOR);
+                return format!("{name}={}:\"$PATH\"", quoted(folders));
+            }
+            format!("{name}={}", quoted(value))
+        });
+        let parts = variables.chain([self.program_line()]);
+        parts.collect::<Vec<_>>().join(" ")
+    }
+
+    /// The program with its arguments, for a POSIX shell.
+    fn program_line(&self) -> String {
         let program = quoted(&self.program.to_string_lossy());
         let arguments = self.arguments.iter().map(|it| quoted(it));
-        let parts = variables.chain([program]).chain(arguments);
+        let parts = std::iter::once(program).chain(arguments);
         parts.collect::<Vec<_>>().join(" ")
     }
 
     fn powershell_line(&self) -> String {
-        let variables = self.environment.iter();
-        let variables =
-            variables.map(|(name, value)| format!("$env:{name}={};", powershell_quoted(value)));
+        let variables = self.shown().map(|(name, value)| {
+            let rest = if self.is_short(name) {
+                "+$env:PATH"
+            } else {
+                ""
+            };
+            format!("$env:{name}={}{rest};", powershell_quoted(value))
+        });
         let program = format!("& {}", powershell_quoted(&self.program.to_string_lossy()));
         let arguments = self.arguments.iter().map(|it| powershell_quoted(it));
         let parts = variables.chain([program]).chain(arguments);
@@ -162,7 +212,7 @@ fn powershell_quoted(text: &str) -> String {
 /// How to open a terminal here.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Terminal {
-    /// This program, with these arguments before the command.
+    /// This program, with these arguments before the command that it runs.
     Program(PathBuf, Vec<String>),
     /// This program opens a file with a script, as `open` does on macOS.
     Script(PathBuf),
@@ -212,18 +262,22 @@ impl Terminal {
     /// Opens a window that runs the command. It starts in the home folder: a
     /// project from others could bring settings for the program.
     pub fn open(&self, login: &Login) -> Result<()> {
-        let mut process = match self {
-            Self::Program(program, before) => {
+        let script = match self {
+            Self::Console => None,
+            _ => Some(write_script(login)?),
+        };
+        let mut process = match (self, &script) {
+            (Self::Program(program, before), Some(script)) => {
                 let mut process = Process::new(program);
-                process.args(before).args(kept_open(login));
+                process.args(before).arg("/bin/sh").arg(script);
                 process
             }
-            Self::Script(program) => {
+            (Self::Script(program), Some(script)) => {
                 let mut process = Process::new(program);
-                process.arg(write_script(login)?);
+                process.arg(script);
                 process
             }
-            Self::Console => {
+            _ => {
                 let mut process = Process::new(&login.program);
                 process.args(&login.arguments).envs(&login.environment);
                 #[cfg(windows)]
@@ -237,29 +291,16 @@ impl Terminal {
         if !matches!(self, Self::Console) {
             process.stdin(Stdio::null());
         }
-        let mut child = process.spawn()?;
+        let mut child = process.spawn().inspect_err(|_| {
+            // Nobody else removes it, and it may hold a key.
+            if let Some(folder) = script.as_deref().and_then(Path::parent) {
+                fs::remove_dir_all(folder).ok();
+            }
+        })?;
         // Nobody else asks how it ended.
         std::thread::spawn(move || child.wait());
         Ok(())
     }
-}
-
-/// The command as a list, in a window that waits at the end. Some terminals
-/// run it in a program that was open already, without our variables, so
-/// `env` sets them.
-fn kept_open(login: &Login) -> Vec<OsString> {
-    let mut all: Vec<OsString> = Vec::new();
-    if !login.environment.is_empty() {
-        all.push("/usr/bin/env".into());
-        let variables = login.environment.iter();
-        all.extend(variables.map(|(name, value)| format!("{name}={value}").into()));
-    }
-    all.extend(["/bin/sh".into(), "-c".into(), THEN_WAIT.into()]);
-    all.push(tr!("It is finished. Press Enter to close this window.").into());
-    all.push(tr!("It ended with an error. Press Enter to close this window.").into());
-    all.push(login.program.clone().into());
-    all.extend(login.arguments.iter().map(Into::into));
-    all
 }
 
 /// A script that removes itself, in a folder that only the user can read.
@@ -271,11 +312,30 @@ fn write_script(login: &Login) -> Result<PathBuf> {
     Ok(path)
 }
 
+/// Runs the command, and keeps the window open at the end, so that an error
+/// can be read. The variables are set last, as they can change which programs
+/// the script itself would find.
 fn script(login: &Login) -> String {
-    let words = kept_open(login);
-    let words = words.iter().map(|it| quoted(&it.to_string_lossy()));
-    let line = words.collect::<Vec<_>>().join(" ");
-    format!("#!/bin/sh\nrm -f -- \"$0\"\ncd || exit\nclear\nexec {line}\n")
+    let variables = login.environment.iter();
+    let variables: String = variables
+        .map(|(name, value)| format!("export {name}={}\n", quoted(value)))
+        .collect();
+    let command = login.program_line();
+    let good = quoted(tr!("It is finished. Press Enter to close this window."));
+    let bad = quoted(tr!(
+        "It ended with an error. Press Enter to close this window."
+    ));
+    format!(
+        "#!/bin/sh\n\
+         rm -f -- \"$0\"\n\
+         rmdir -- \"${{0%/*}}\"\n\
+         cd || exit\n\
+         clear 2> /dev/null\n\
+         {variables}\
+         {command}\n\
+         if [ $? -eq 0 ]; then echo; echo {good}; else echo; echo {bad}; fi\n\
+         read -r _\n"
+    )
 }
 
 #[cfg(unix)]
@@ -328,6 +388,59 @@ mod tests {
         assert_eq!(powershell_quoted("a\u{2019}b"), "'a\u{2019}\u{2019}b'");
         assert_eq!(quoted(""), "''");
         assert_eq!(quoted("~"), "'~'");
+    }
+
+    /// With a `PATH` as Ream makes it for its own Node, and one of the agent.
+    fn login_with_path(program: &Path, own: &str, agents: Option<&str>) -> Result<Login> {
+        let command = Command {
+            name: "Agent".into(),
+            program: program.into(),
+            arguments: Vec::new(),
+            environment: BTreeMap::from([("PATH".into(), format!("/my node/bin{SEPARATOR}{own}"))]),
+        };
+        let mut method = AuthMethodTerminal::new("setup", "Log in");
+        method.env = agents
+            .iter()
+            .map(|it| ("PATH".into(), (*it).into()))
+            .collect();
+        Login::with_path(&command, &method, Some(own))
+    }
+
+    #[test]
+    fn only_a_path_that_ream_made_is_shown_short() {
+        let agent = Path::new("/agent");
+        let own = format!("/{}", "long/".repeat(1000));
+        let login = login_with_path(agent, &own, None).unwrap();
+        assert_eq!(login.shell_line(), "PATH='/my node/bin':\"$PATH\" /agent");
+        assert_eq!(
+            login.powershell_line(),
+            format!("$env:PATH='/my node/bin{SEPARATOR}'+$env:PATH; & '/agent'")
+        );
+        // What runs has all of it.
+        assert!(login.environment["PATH"].ends_with(&own));
+
+        // One from the agent counts whole, also if it looks like ours.
+        let theirs = format!("/bad{SEPARATOR}/usr/bin");
+        let login = login_with_path(agent, "/usr/bin", Some(&theirs)).unwrap();
+        assert!(login.shell_line().contains(&quoted(&theirs)));
+        assert!(login.powershell_line().contains(&theirs));
+        let theirs = format!("/bad{SEPARATOR}{own}");
+        assert!(login_with_path(agent, &own, Some(&theirs)).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_pasted_command_puts_its_folder_before_the_path_there() {
+        let folder = tempfile::tempdir().unwrap();
+        let agent = folder.path().join("agent");
+        fs::write(&agent, "printf %s \"$PATH\"\n").unwrap();
+        let mut login = login_with_path(Path::new("/bin/sh"), "/of/ream", None).unwrap();
+        login.arguments.push(agent.to_str().unwrap().into());
+        let mut shell = Process::new("/bin/sh");
+        shell.arg("-c").arg(login.shell_line());
+        let output = shell.env("PATH", "/usr/bin:/bin").output().unwrap();
+        let said = String::from_utf8(output.stdout).unwrap();
+        assert_eq!(said, "/my node/bin:/usr/bin:/bin");
     }
 
     #[test]
@@ -411,9 +524,15 @@ mod tests {
         let login = login(&agent, &odd, &env).unwrap();
         let expected = format!("x; $(id) 'y'\n--base\n{}\n", odd.join("\n"));
 
-        // One takes a list, another runs a script, as macOS does.
-        let list = program("terminal", r#"shift; "$@" < /dev/null > /dev/null"#);
-        let opener = program("open", r#""$1" < /dev/null > /dev/null"#);
+        // One gets a program to run, another opens the script, as on macOS.
+        // They write down what everyone on the computer can see of them.
+        let seen = folder.path().join("seen");
+        let note = r#"printf '%s\n' "$@" > "$(dirname "$0")/seen""#;
+        let list = program(
+            "terminal",
+            &format!("{note}\nshift; \"$@\" < /dev/null > /dev/null"),
+        );
+        let opener = program("open", &format!("{note}\n\"$1\" < /dev/null > /dev/null"));
         for terminal in [
             Terminal::Program(list, vec!["--".into()]),
             Terminal::Script(opener),
@@ -430,6 +549,11 @@ mod tests {
                 );
                 std::thread::sleep(std::time::Duration::from_millis(20));
             }
+            let seen = fs::read_to_string(&seen).unwrap();
+            assert!(!seen.contains("$(id)") && !seen.contains("ODD"), "{seen}");
+            // The script was gone before the agent ran.
+            let script = Path::new(seen.lines().last().unwrap());
+            assert!(script.is_absolute() && !script.parent().unwrap().exists());
         }
     }
 

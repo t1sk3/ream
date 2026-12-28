@@ -18,7 +18,7 @@ Each agent belongs to a company or project and uses its own account; Ream never 
 Some logins need a terminal. Ream then opens it for you:
 
 1. Click the login. Ream shows the whole command. Nothing runs yet.
-2. Look it over. The program is the one that Ream starts for this agent; what stands behind it comes in part from the agent. *Back* leaves it.
+2. Look it over. The program is the one that Ream starts for this agent; what stands behind it comes in part from the agent. The command also shows variables that you set for the agent in the settings file, such as a key, so do not post a picture of it. *Back* leaves it.
 3. Choose *Run in a terminal*, and log in there. On Linux and macOS the window stays open until you press Enter, so that you can read what it says; on Windows it closes when the program ends.
 4. Choose *Try again* in Ream. The agent starts anew, and the chat goes on; Ream itself stays open.
 
