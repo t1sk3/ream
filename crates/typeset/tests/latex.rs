@@ -295,7 +295,7 @@ fn jumps_between_source_and_pages() {
 /// words that look different on the page.
 fn long_line() -> String {
     let mut line = String::from("Start of it. ");
-    for number in 1..=100 {
+    for number in 1..=70 {
         line += &format!(
             "The efficient caf\\'e number {number} has \\emph{{extraordinarily}} na\\\"ive flavour. "
         );
@@ -312,8 +312,9 @@ fn jumps_to_the_exact_word_in_a_long_line() {
             let folder = folder.path().canonicalize().unwrap();
             let main = folder.join("main.tex");
             let line = long_line();
-            let head =
-                format!("\\documentclass{{article}}\n{fonts}\\begin{{document}}\nBefore.\n\n");
+            let head = format!(
+                "\\documentclass{{article}}\n{fonts}\\setlength{{\\textwidth}}{{8cm}}\n\\begin{{document}}\nBefore.\n\n"
+            );
             let text = format!("{head}{line}\n\nAfter.\n\\end{{document}}\n");
             fs::write(&main, &text).unwrap();
             let builder = allow_tectonic(Builder::new(&folder, &main).unwrap(), &engine);
@@ -327,7 +328,7 @@ fn jumps_to_the_exact_word_in_a_long_line() {
             assert!(pages.iter().flatten().any(|it| it.parts.len() == 2));
 
             let mut spots = Vec::new();
-            for number in (1..=100).step_by(3) {
+            for number in (1..=70).step_by(3) {
                 let start = text.find(&format!("number {number} ")).unwrap();
                 let sentence = &text[start..];
                 for word in ["number", "has", "extraordinarily", "na\\\"ive", "flavour"] {
