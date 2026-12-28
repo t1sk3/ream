@@ -3058,10 +3058,6 @@ msgstr "Nog geen koppen"
 msgid "Files"
 msgstr "Bestanden"
 
-#: crates/app/src/workspace.rs
-msgid "Open files"
-msgstr "Geopende bestanden"
-
 #: crates/app/src/workspace/panes.rs
 msgid "Preview"
 msgstr "Voorbeeld"

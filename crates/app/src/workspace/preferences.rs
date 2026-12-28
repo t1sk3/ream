@@ -146,7 +146,7 @@ fn choice(
         let chosen = get(cx.global::<Settings>());
         let name = options.iter().find(|it| it.0 == chosen);
         let name = name.map_or(chosen.clone(), |it| it.1.clone());
-        let focus = window.use_keyed_state("focus", cx, |_, cx| cx.focus_handle());
+        let focus = window.use_keyed_state(title, cx, |_, cx| cx.focus_handle());
         let focus = focus.read(cx).clone();
         let options = options.clone();
         let button = Button::new("choice")

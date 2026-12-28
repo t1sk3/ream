@@ -3449,7 +3449,7 @@ msgstr ""
 msgid "Applied the page design to {file}"
 msgstr ""
 
-#: crates/app/src/workspace.rs crates/app/src/workspace/panes.rs crates/app/src/workspace/preferences.rs
+#: crates/app/src/workspace/panes.rs crates/app/src/workspace/preferences.rs
 msgid "Files"
 msgstr ""
 
@@ -5215,10 +5215,6 @@ msgstr ""
 
 #: crates/app/src/workspace.rs
 msgid "Move to trash…"
-msgstr ""
-
-#: crates/app/src/workspace.rs
-msgid "Open files"
 msgstr ""
 
 #: crates/app/src/workspace.rs

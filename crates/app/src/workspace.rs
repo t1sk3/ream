@@ -2507,17 +2507,11 @@ impl Workspace {
             })
         });
         let tabs: Vec<_> = tabs.collect();
-        let bar = TabBar::new("tabs")
+        TabBar::new("tabs")
             .selected_index(self.active_tab())
             .children(tabs)
             .on_click(move |index, window, cx| activate(*index, window, cx))
-            .suffix(self.render_tools(cx));
-        // The bar of the library has no name of its own.
-        div()
-            .id("open-files")
-            .role(Role::Group)
-            .aria_label(tr!("Open files"))
-            .child(bar)
+            .suffix(self.render_tools(cx))
     }
 
     fn render_tools(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -2972,16 +2966,7 @@ impl Workspace {
             .flex()
             .flex_col()
             .child(self.render_folder_title(&folder, cx))
-            .child(
-                // The tree of the library has no name of its own.
-                div()
-                    .id("files")
-                    .role(Role::Group)
-                    .aria_label(tr!("Files"))
-                    .flex_1()
-                    .min_h_0()
-                    .child(self.render_files(cx)),
-            )
+            .child(div().flex_1().min_h_0().child(self.render_files(cx)))
             .into_any_element()
     }
 

@@ -263,16 +263,6 @@ fn all_fields_of_the_windows_have_names(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn the_files_and_their_tabs_have_names(cx: &mut TestAppContext) {
-    let fixture = Fixture::new(&[("a.typ", "")], cx);
-    fixture.open("a.typ", cx);
-    let names = labels(&fixture, "Group", cx);
-    for name in ["Files", "Open files"] {
-        assert!(names.iter().any(|it| it == name), "{names:?}");
-    }
-}
-
-#[gpui_kit::test]
 fn a_screen_reader_can_press_the_lists_of_the_settings(cx: &mut TestAppContext) {
     let fixture = Fixture::new(&[("a.txt", "")], cx);
     fixture.update(cx, Workspace::open_preferences);
@@ -320,4 +310,19 @@ fn a_screen_reader_can_press_the_lists_of_the_settings(cx: &mut TestAppContext) 
         fixture.press(key, cx);
     }
     cx.update(|cx| assert_eq!(cx.global::<Settings>().appearance, Appearance::Dark));
+    // Each has its own focus: the keys open the one that Tab went to.
+    let list = |cx: &mut TestAppContext| labels(&fixture, "MenuItem", cx);
+    for key in ["space", "enter"] {
+        fixture.update(cx, |_, window, cx| window.close_all_dialogs(cx));
+        fixture.update(cx, Workspace::open_preferences);
+        for _ in 0..10 {
+            fixture.press("tab", cx);
+            fixture.press(key, cx);
+            if !list(cx).is_empty() {
+                break;
+            }
+        }
+        let found = list(cx);
+        assert!(found.iter().any(|it| it == "Dark"), "{key}: {found:?}");
+    }
 }
