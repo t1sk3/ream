@@ -1,0 +1,49 @@
+name: Manual test run
+# Opens an issue with the checks of a plan, to try by hand and tick off.
+# docs/testing/README.md says how.
+on:
+  workflow_dispatch:
+    inputs:
+      plan:
+        description: Plan
+        type: choice
+        options:
+          - release
+          - working-together
+          - creators-and-slides
+          - systems-and-programs
+      version:
+        description: Version of Ream, such as 0.10.4
+        type: string
+        required: true
+      system:
+        description: System
+        type: choice
+        options: [Linux, macOS, Windows]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  issue:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Open the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAN: ${{ inputs.plan }}
+          VERSION: ${{ inputs.version }}
+          SYSTEM: ${{ inputs.system }}
+        run: |
+          scripts/manual-test-run.sh "$PLAN" "$VERSION" "$SYSTEM" > body.md
+          name=$(sed -n '1s/^# //p' "docs/testing/$PLAN.md")
+          milestone=$(gh api "repos/$GITHUB_REPOSITORY/milestones?per_page=100" --jq '.[].title' \
+            | grep -Fx -- "$VERSION" || true)
+          gh issue create \
+            --title "Test run: $name, Ream $VERSION on $SYSTEM" \
+            --body-file body.md \
+            --label "by hand" \
+            ${milestone:+--milestone "$milestone"} \
+            | tee -a "$GITHUB_STEP_SUMMARY"
