@@ -45,5 +45,5 @@ Press Enter to go on, Backspace to choose another key, or Escape to leave everyt
 ## When it does not work
 
 - **Nothing happens.** The system or the desktop may use these keys itself, and then Ream never gets them. Choose others.
-- **With Vim keys on**, normal mode takes Ctrl+D, U, F, B and R for itself, also as the first key of several.
+- **With Vim keys on**, normal mode takes Ctrl+D, U, F, B, R and V for itself, also as the first key of several. See [Vim keys](vim.md).
 - **A command has no shortcut any more.** Another one took it. Give it new keys, or use *Reset All*, which also undoes your other changes.

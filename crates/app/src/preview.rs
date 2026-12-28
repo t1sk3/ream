@@ -22,6 +22,7 @@ use ream_typeset::{
     latex::{self, Cancel, Engine, Trust},
     pdf::{Document, PageImage},
     typst, typst_program,
+    words::Clicked,
 };
 
 use crate::{
@@ -38,8 +39,9 @@ use layout::{FULL_SIZE, LIMITS, Layout};
 /// A page at a high zoom is drawn less sharply than this, to bound memory.
 const MAX_PIXELS: f32 = 24e6;
 
-/// The user wants to see the source of something in the preview.
-pub struct OpenSource(pub Place);
+/// The user wants to see the source of something in the preview. LaTeX only
+/// knows the line; the clicked word says where in it.
+pub struct OpenSource(pub Place, pub Option<Clicked>);
 
 impl EventEmitter<OpenSource> for Preview {}
 
@@ -237,10 +239,11 @@ impl Preview {
         self.folder.join(&place.file)
     }
 
-    /// Scrolls to where the text at a caret ended up.
+    /// Scrolls to where the text at a caret ended up. `text` is all of the file.
     pub fn show_text_at(
         &mut self,
         file: PathBuf,
+        text: String,
         (offset, line): (usize, usize),
         is_quiet: bool,
         cx: &mut Context<Self>,
@@ -249,6 +252,7 @@ impl Preview {
         self.marker = None;
         cx.notify();
         let compiler = self.compiler.clone();
+        let document = self.document.clone();
         self.jump = cx.spawn(async move |this, cx| {
             let spot = cx.background_spawn(async move {
                 match compiler {
@@ -256,7 +260,10 @@ impl Preview {
                         let compiler = compiler.lock().expect("compiler lock");
                         Ok(compiler.spot_of(&file, offset))
                     }
-                    Compiler::Latex(builder) => builder.spot_of(&file, line),
+                    Compiler::Latex(builder) => match document {
+                        Some(it) => builder.word_spot_of(&it, &file, &text, (offset, line)),
+                        None => builder.spot_of(&file, line),
+                    },
                     Compiler::OtherTypst(..) => bail!(NO_JUMPS),
                 }
             });
@@ -292,23 +299,29 @@ impl Preview {
         let (page, (x, y)) = self.layout.locate((position.x.into(), position.y.into()));
         let spot = Spot { page, x, y };
         let compiler = self.compiler.clone();
+        let document = self.document.clone().filter(|_| to_source);
         self.jump = cx.spawn(async move |this, cx| {
             let target = cx.background_spawn(async move {
                 match compiler {
                     Compiler::Typst(compiler) => {
                         let compiler = compiler.lock().expect("compiler lock");
-                        Ok(compiler.target_at(spot))
+                        Ok((compiler.target_at(spot), None))
                     }
-                    Compiler::Latex(builder) => builder.target_at(spot),
+                    Compiler::Latex(builder) => {
+                        let word = document.and_then(|it| it.word_at(spot));
+                        builder.target_at(spot).map(|it| (it, word))
+                    }
                     Compiler::OtherTypst(..) => bail!(NO_JUMPS),
                 }
             });
             let target = target.await;
             this.update(cx, |this, cx| match target {
-                Ok(Some(Target::Source(place))) if to_source => cx.emit(OpenSource(place)),
-                Ok(Some(Target::Spot(spot))) => this.show(spot, cx),
+                Ok((Some(Target::Source(place)), word)) if to_source => {
+                    cx.emit(OpenSource(place, word))
+                }
+                Ok((Some(Target::Spot(spot)), _)) => this.show(spot, cx),
                 // A shared document must not start other programs.
-                Ok(Some(Target::Url(url))) if is_web_address(&url) => cx.open_url(&url),
+                Ok((Some(Target::Url(url)), _)) if is_web_address(&url) => cx.open_url(&url),
                 Ok(_) => {}
                 Err(_) if is_quiet => {}
                 Err(error) => this.report(

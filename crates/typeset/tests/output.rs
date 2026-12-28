@@ -54,6 +54,35 @@ fn the_text_of_a_page_can_be_read() {
 }
 
 #[test]
+fn words_have_places_on_the_page() {
+    let pdf = std::fs::read(fixtures().join("sample.pdf")).unwrap();
+    let document = ream_typeset::pdf::Document::open(std::sync::Arc::new(pdf)).unwrap();
+    let words = document.words(0);
+    let texts: Vec<_> = words.iter().map(|it| it.plain.text.as_str()).collect();
+    let all = texts.join(" ");
+    assert!(all.starts_with("sample paper "), "{all}");
+    assert!(
+        all.contains("ligatures fi ffl accents e u o l dashes and small caps"),
+        "{all}"
+    );
+    let source =
+        "Ligatures fi ffl, accents \\'e \\\"u \\o{} \\l, dashes -- ---, and \\textsc{Small Caps}.";
+    let index = texts.iter().position(|it| *it == "dashes").unwrap();
+    let part = words[index].parts[0];
+    let spot = |x: f64, y: f64| Spot {
+        page: 0,
+        x: x as f32,
+        y: y as f32,
+    };
+    let middle = (part.left + part.right) / 2.;
+    let clicked = document.word_at(spot(middle, part.baseline - 2.)).unwrap();
+    assert_eq!(clicked.find_in(source, 1), source.find("dashes"));
+    // Not in the margin, nor on a page that is not there.
+    assert_eq!(document.word_at(spot(5., part.baseline)), None);
+    assert!(document.words(1).is_empty());
+}
+
+#[test]
 fn unreadable_pdfs_are_errors() {
     assert!(render_pages(b"not a pdf".to_vec(), 1.0).is_err());
 }

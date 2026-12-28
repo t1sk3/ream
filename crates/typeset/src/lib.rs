@@ -22,6 +22,7 @@ mod synctex;
 pub mod template;
 pub mod typst;
 pub mod typst_program;
+pub mod words;
 
 pub use packages::{Downloaded, downloaded, downloading, remove as remove_package};
 pub use problem::{Output, Place, Problem, Spot, Target, missing_font};

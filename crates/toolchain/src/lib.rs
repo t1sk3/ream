@@ -12,6 +12,7 @@ pub mod languagetool;
 pub mod lookup;
 mod node;
 pub mod path;
+pub mod repository;
 pub mod self_update;
 mod texlive;
 pub mod updates;

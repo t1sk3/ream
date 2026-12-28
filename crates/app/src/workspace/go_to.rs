@@ -75,7 +75,9 @@ impl Workspace {
             places.iter().rfind(|it| is_before(it)).or(places.last())
         };
         match found.cloned() {
-            Some((path, place)) => self.open_place(&path, &place, window, cx),
+            Some((path, place)) => {
+                self.open_place(&path, &place, window, cx);
+            }
             None => {
                 self.status = tr!("No problems").into();
                 cx.notify();
