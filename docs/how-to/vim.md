@@ -79,6 +79,7 @@ Everything else is a mistake, also what would run a program. The line does nothi
 ## What is different from Vim
 
 - Normal mode takes Ctrl+D, U, F, B, R and V for itself. On Linux and Windows, Ctrl+V only pastes in insert mode; use `"+p` in normal mode.
+- In insert mode, Enter in a [list](../guide.md#lists) starts the next item or ends the list. `o` and `O` only start a line. A macro plays the text of the items, but not the step out of a list of LaTeX.
 - Marks with capitals, which go to other files, are not there.
 - `u` inside a macro takes back all that this run of the macro did before.
 - What someone else changes while you are in replace mode, or typing in a block, splits what you did into two steps for `u`.

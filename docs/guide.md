@@ -100,6 +100,8 @@ Settings are under *File → Settings…*, or Ctrl+, (*Ream → Settings…* on 
 | Ctrl+Shift+M | Formula |
 | Ctrl+D | Select the word, then its next occurrence as well |
 | Ctrl+L, Ctrl+Shift+K | Select the line, delete it |
+| Enter in a list | Start the next item; in an empty item, end the list. [More about lists](#lists) |
+| Shift+Enter | Start a line, also in a list |
 | Ctrl+Enter | Start a line below |
 | Alt+Up, Alt+Down | Move the line |
 | Ctrl+Shift+Alt+Up, Ctrl+Shift+Alt+Down | Duplicate the line (Shift+Alt on macOS and Windows) |
@@ -177,6 +179,14 @@ Ream offers to download what is missing. Another Typst than the built-in one upd
 The same place offers the complete [TeX Live](https://tug.org/texlive/) in three sizes, from 250 MB to 1.8 GB to download. It stays in Ream's own folder, needs no administrator rights, and can be extended or removed there. Once installed, Ream uses it instead of other LaTeX installations, except one whose folder you name in the settings, and an error about a missing package gets a button that installs the package. On Linux it needs Perl.
 
 Typst packages are downloaded when a document imports them, into the same folder that the `typst` command uses.
+
+### Lists
+
+Enter in an item of a list starts the next one: `-`, `+`, a number such as `3.`, or `/` for a term in Typst, and `\item` in LaTeX. In the middle of an item, it splits the item. In a `description` of LaTeX, the caret goes between the brackets of `\item[]`.
+
+Enter in an empty item ends the list. An item of a list inside another one first moves one level out. In LaTeX the caret then goes below `\end{…}`, or to a new item of the list around it; if `\end{…}` is missing, Ream writes it. An environment whose only item is empty goes away.
+
+Enter stays a new line where a list would be a mistake: in formulas, code, comments and `verbatim`, inside of braces or bold text, before the marker of an item, and on a line of an item that is still empty. So for a second paragraph in an item, press Shift+Enter, and type on. In LaTeX, an empty `\item` with other items or text below it does not end the list either. When you add an item between numbers that are written out, the numbers below it do not change.
 
 ### Working together
 
