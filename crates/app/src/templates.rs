@@ -388,6 +388,38 @@ mod tests {
         }
     }
 
+    /// A small TeX Live does not have the package framed.
+    #[test]
+    #[ignore = "needs latexmk"]
+    fn latex_notebooks_compile_without_framed() {
+        let folder = tempfile::tempdir().unwrap();
+        let template = notebook("LaTeX");
+        template.create(folder.path(), AUTHOR, "en-gb").unwrap();
+        let style = folder.path().join("notebook.sty");
+        let text = fs::read_to_string(&style).unwrap();
+        assert!(text.contains("{framed.sty}"));
+        fs::write(&style, text.replace("{framed.sty}", "{no-framed.sty}")).unwrap();
+        let output = std::process::Command::new("latexmk")
+            .args([
+                "-pdf",
+                "-interaction=nonstopmode",
+                "-halt-on-error",
+                "main.tex",
+            ])
+            .current_dir(folder.path())
+            .output()
+            .unwrap();
+        let log = fs::read(folder.path().join("main.log")).unwrap();
+        let log = String::from_utf8_lossy(&log);
+        assert!(output.status.success(), "{log}");
+        assert!(log.contains("Package notebook Warning"), "{log}");
+        assert!(!log.contains("Overfull"), "{log}");
+        if let Ok(kept) = std::env::var("REAM_TEMPLATES") {
+            let pdf = folder.path().join("main.pdf");
+            fs::copy(pdf, Path::new(&kept).join("without-framed.pdf")).unwrap();
+        }
+    }
+
     fn notebook(language: &str) -> &'static Template {
         let title = format!("Notebook in {language}");
         TEMPLATES.iter().find(|it| it.title == title).unwrap()

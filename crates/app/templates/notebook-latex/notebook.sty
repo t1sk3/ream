@@ -12,7 +12,24 @@
 \NeedsTeXFormat{LaTeX2e}
 \ProvidesPackage{notebook}[2026/12/28 Blocks for notes]
 \RequirePackage{xcolor}
-\RequirePackage{framed} % Lets a block continue on the next page.
+
+% The package framed lets a block continue on the next page. A small TeX Live
+% does not have it: a block then stays on one page, and all else is the same.
+\IfFileExists{framed.sty}{\RequirePackage{framed}}{%
+  \PackageWarning{notebook}{Install the package framed, so that long blocks
+    can continue on the next page}%
+  \newsavebox{\notebook@box}%
+  \newcommand{\MakeFramed}[1]{%
+    \par\addvspace{\topsep}%
+    \lrbox{\notebook@box}\minipage{\dimexpr\linewidth-18.5pt\relax}%
+    \setlength{\parskip}{\notebook@parskip}%
+  }%
+  \newcommand{\endMakeFramed}{%
+    \endminipage\endlrbox
+    \noindent\FrameCommand{\usebox{\notebook@box}}%
+    \par\addvspace{\topsep}%
+  }%
+}
 
 % \notebookblock{name}{word}{colour}
 \newcommand{\notebookblock}[3]{%
@@ -32,6 +49,7 @@
     {\color{#1}\vrule width 2.5pt}%
     {\setlength{\fboxsep}{8pt}\colorbox{#1!7!white}{##1}}%
   }%
+  \edef\notebook@parskip{\the\parskip}%
   \MakeFramed{\advance\hsize-\width \FrameRestore}%
   \noindent
   {\color{#1}\bfseries #2\if\relax\detokenize{#3}\relax\else: #3\fi}%
@@ -57,6 +75,17 @@
 \newcommand{\notebook@putnotes}{%
   \notebook@notes
   \gdef\notebook@notes{}%
+}
+
+% The heading of a course on one line, at the top of its page.
+\@ifundefined{chapter}{}{%
+  \renewcommand{\@makechapterhead}[1]{%
+    \notebook@heading{\ifnum\c@secnumdepth>\m@ne\thechapter\quad\fi #1}}%
+  \renewcommand{\@makeschapterhead}[1]{\notebook@heading{#1}}%
+}
+\newcommand{\notebook@heading}[1]{%
+  {\setlength{\parindent}{0pt}\raggedright
+    \normalfont\huge\bfseries\interlinepenalty\@M #1\par\nobreak\vskip 0.5cm}%
 }
 
 \notebookblock{definition}{Definition}{1F4E9C}

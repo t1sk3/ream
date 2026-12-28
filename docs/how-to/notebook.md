@@ -41,7 +41,7 @@ LaTeX:
 ```latex
 \chapter{Calculus}
 
-@INCLUDE@{calculus/2026-09-09-limits}
+\input{calculus/2026-09-09-limits}
 ```
 
 ## 3. Add a note
@@ -64,6 +64,12 @@ LaTeX:
    ```
 
 3. In the main file, add a line for it below the other notes of the course, as in step 2.
+
+In LaTeX, a note is a part of the main file, so:
+
+- Packages and your own commands go in `main.tex` or `notebook.sty`, not in a note.
+- Paths in a note, such as those of pictures, start from the folder of `main.tex`: `\includegraphics{linear-algebra/plane.png}`.
+- A label may be used only once in the whole notebook.
 
 The preview shows the whole notebook from any note. The order of the lines in the main file is the order in the PDF.
 
@@ -101,4 +107,4 @@ Each block has its word above it, so a print without colour is clear too. To cha
 - **A note is not in the PDF.** Its line is missing in the main file; see step 3.
 - **"unknown variable: definition" in Typst.** The first line of the note, `#import "../notebook.typ": *`, is missing.
 - **LaTeX says that `\todo` or another command is already defined.** A package makes a command of the same name, such as `todonotes` with `\todo`, or `amsthm` with your own `\newtheorem{theorem}`. Use one of the two: leave out the package or your own definition, or delete the block's line in `notebook.sty`.
-- **LaTeX misses `framed.sty`.** The blocks use the packages `framed` and `xcolor`. See [Getting LaTeX to build](latex.md) for installing packages.
+- **A long block in LaTeX does not continue on the next page.** That needs the package `framed`. *Small* and *Medium* of TeX Live in Ream do not have it: a block then stays on one page, and the build warns about it. To get it, add `\usepackage{framed}` to `main.tex` above `\usepackage{notebook}` and save; the error has an *Install the package* button. For other LaTeX, see [Getting LaTeX to build](latex.md).
