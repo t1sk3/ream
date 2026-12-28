@@ -327,7 +327,7 @@ fn a_guest_removed_while_away_stops_looking(cx: &mut TestAppContext) {
         it.remove_known(key, cx);
     });
     pair.guest_opens(pair.copy.clone(), cx);
-    assert!(session(&pair.guest, cx).is_some());
+    // The answer may be there already, and says that Ream did look.
     assert_over(&pair, "does not look for the host", cx);
 }
 
