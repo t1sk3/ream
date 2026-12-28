@@ -75,6 +75,26 @@ fn two_reams_keep_what_the_other_changed(cx: &mut TestAppContext) {
     assert!(saved(&path).vim && saved(&path).autosave);
 }
 
+/// A Ream that was open before must not turn the popup on again, nor bring
+/// back the version that was skipped.
+#[gpui_kit::test]
+fn what_was_said_about_new_versions_stays(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("settings.json");
+    let (mut one, mut two) = (start(cx, &path), start(cx, &path));
+    change(&mut one, |it| it.no_update_popup = true);
+    change(&mut one, |it| it.skipped_version = "9.1.0".into());
+    change(&mut two, |it| it.vim = true);
+    let next = saved(&path);
+    assert!(next.vim && next.no_update_popup);
+    assert_eq!(next.skipped_version, "9.1.0");
+    // On again, by one that started since.
+    let mut three = start(cx, &path);
+    change(&mut three, |it| it.no_update_popup = false);
+    change(&mut one, |it| it.autosave = true);
+    assert!(!saved(&path).no_update_popup && saved(&path).autosave);
+}
+
 #[gpui_kit::test]
 fn what_a_newer_ream_wrote_stays(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();

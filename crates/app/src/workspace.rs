@@ -124,6 +124,7 @@ mod start;
 mod table_creator;
 mod unneeded;
 mod update_notice;
+mod update_popup;
 mod viewers;
 
 use comments::ProjectComments;
@@ -283,6 +284,7 @@ pub struct Workspace {
     updates_itself: bool,
     /// The package manager that brings the newer version instead.
     updated_by: Option<PackageManager>,
+    update_popup: update_popup::UpdatePopup,
     scanning: Task<()>,
     /// Changes other programs make in the folder.
     watch: Option<watch::Watch>,
@@ -378,6 +380,7 @@ impl Workspace {
             updating: None,
             updates_itself: false,
             updated_by: None,
+            update_popup: Default::default(),
             scanning: Task::ready(()),
             watch: None,
             asking: false,
@@ -681,7 +684,7 @@ impl Workspace {
     }
 
     /// Asks GitHub in the background whether a newer Ream is out.
-    pub fn look_for_updates(&mut self, cx: &mut Context<Self>) {
+    pub fn look_for_updates(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let settings = cx.global::<Settings>();
         let program = std::env::current_exe().unwrap_or_default();
         if settings.no_updates {
@@ -697,8 +700,9 @@ impl Workspace {
         let skipped = settings.skipped_version.clone();
         self.updates_itself = Installation::current().updates_itself();
         self.updated_by = PackageManager::of(&program);
+        self.update_popup.folder = dirs::data_local_dir().map(|it| it.join("ream"));
         let asking = cx.background_spawn(async { updates::newer_than(about::VERSION) });
-        cx.spawn(async move |this, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             // Not worth bothering anyone about when offline.
             let Ok(Some(newer)) = asking.await else {
                 return;
@@ -706,8 +710,9 @@ impl Workspace {
             if newer.version.to_string() == skipped {
                 return;
             }
-            this.update(cx, |this, cx| {
+            this.update_in(cx, |this, window, cx| {
                 this.newer = Some(newer);
+                this.tell_of_update(window, cx);
                 cx.notify();
             })
             .ok();
@@ -770,43 +775,7 @@ impl Workspace {
             .icon(IconName::Close)
             .tooltip(tr!("Not this version"))
             .on_click(cx.listener(|this, _, _, cx| this.skip_update(cx)));
-        let update = match &self.updating {
-            None if self.updates_itself => Some(
-                Button::new("update-ream")
-                    .ghost()
-                    .xsmall()
-                    .label(tr!("Update and Restart"))
-                    .tooltip(tr!(
-                        "Downloads it, checks that it was signed by Ream, and puts it in place"
-                    ))
-                    .on_click(cx.listener(|this, _, _, cx| this.update_ream(cx)))
-                    .into_any_element(),
-            ),
-            None => self
-                .updated_by
-                .map(|it| update_notice::with_the_system(it).into_any_element()),
-            Some(Updating::Downloading) => Some(
-                div()
-                    .text_xs()
-                    .child(tr!("Downloading…"))
-                    .into_any_element(),
-            ),
-            Some(Updating::Ready) => Some(
-                Button::new("restart-ream")
-                    .ghost()
-                    .xsmall()
-                    .label(tr!("Restart Now"))
-                    .tooltip(tr!("The new version starts when Ream quits"))
-                    .on_click(|_, _, cx| quit_all(cx))
-                    .into_any_element(),
-            ),
-            Some(Updating::Failed(error)) => Some(
-                div()
-                    .text_xs()
-                    .child(tr!("Not updated: {error}", error = error))
-                    .into_any_element(),
-            ),
-        };
+        let update = self.render_update_step(false, cx);
         let is_busy = self.updating.is_some();
         Some(
             div()
@@ -2920,6 +2889,7 @@ impl Render for Workspace {
             )
             .children(problems.map(|it| self.panes.wrap(Pane::Problems, it)))
             .children(self.render_comment_popup(cx))
+            .children(self.render_update_popup(window, cx))
             .children(log)
             .child(self.render_status_bar(preview.as_ref(), window, cx))
     }
