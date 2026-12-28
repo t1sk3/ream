@@ -4,16 +4,26 @@
 use std::{collections::BTreeMap, ops::Range};
 
 use ream_project::TextEdit;
-use regex::{Captures, Regex, RegexBuilder};
+use regex::{Captures, Regex};
 
 use crate::text_commands::{Selection, line_at};
 
+mod block;
+mod insert;
 mod keys;
+mod macros;
+mod marks;
+mod patterns;
 mod places;
 
 pub use places::on_a_letter;
 
+use block::rows_from;
+use insert::{Inserting, Replacing};
 use keys::{Action, Operator, Place, Target, What, parse};
+use macros::{Limits, MOST_TEXT, Queue, letter_of};
+use marks::{BEFORE_JUMP, LAST_CHANGE, Marks, SELECTION};
+use patterns::{Deadline, TooLong};
 use places::{Motion, after, before, char_at, first_letter, indent_of, object, search};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,11 +49,13 @@ pub enum Mode {
     Insert,
     Visual,
     VisualLine,
+    VisualBlock,
+    Replace,
 }
 
 impl Mode {
     fn is_visual(self) -> bool {
-        matches!(self, Self::Visual | Self::VisualLine)
+        matches!(self, Self::Visual | Self::VisualLine | Self::VisualBlock)
     }
 }
 
@@ -60,11 +72,21 @@ pub enum Command {
     SaveAndClose,
 }
 
+/// What kind of text a register holds, which says how it is pasted.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Shape {
+    #[default]
+    Letters,
+    /// Whole lines, which go between lines.
+    Lines,
+    /// A part of each line, which goes next to each other.
+    Block,
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Register {
     pub text: String,
-    /// Whole lines, which go between lines.
-    pub is_lines: bool,
+    pub shape: Shape,
 }
 
 /// What was deleted or copied. `"` is the usual one, `+` the clipboard.
@@ -74,24 +96,19 @@ pub type Registers = BTreeMap<char, Register>;
 pub struct Outcome {
     /// Each in terms of the text after the ones before.
     pub edits: Vec<TextEdit>,
-    /// In the text after all edits.
-    pub selection: Selection,
+    /// In the text after all edits. The first one has the caret.
+    pub selections: Vec<Selection>,
     pub commands: Vec<Command>,
 }
 
 /// What the keys work on.
 pub struct Around<'a> {
     pub text: &'a str,
-    pub selection: Selection,
+    /// The first one has the caret.
+    pub selections: Vec<Selection>,
     /// Lines on the screen.
     pub page: usize,
     pub read_only: bool,
-}
-
-struct Inserting {
-    before: String,
-    at: usize,
-    count: usize,
 }
 
 #[derive(Default)]
@@ -104,7 +121,7 @@ pub struct Vim {
     /// Where the selection starts and where the caret is, both on a letter.
     visual: (usize, usize),
     /// The selection we left behind. Another one comes from the mouse.
-    shown: Selection,
+    shown: Vec<Selection>,
     /// The column that going up and down tries to keep.
     goal: Option<usize>,
     find: Option<Motion>,
@@ -112,6 +129,13 @@ pub struct Vim {
     /// The last change, and what was typed in it.
     last: Option<(Action, String)>,
     inserting: Option<Inserting>,
+    replacing: Replacing,
+    marks: Marks,
+    /// The register that a macro goes to, and its keys so far.
+    recording: Option<(char, String)>,
+    last_macro: Option<char>,
+    queue: Queue,
+    limits: Option<Limits>,
     message: String,
 }
 
@@ -123,25 +147,68 @@ struct Run<'a> {
     commands: Vec<Command>,
     registers: &'a mut Registers,
     page: usize,
+    /// The command could not do its work, which also ends a macro.
+    has_failed: bool,
+}
+
+impl Shape {
+    fn of(is_lines: bool) -> Self {
+        if is_lines { Self::Lines } else { Self::Letters }
+    }
 }
 
 impl Run<'_> {
     fn replace(&mut self, range: Range<usize>, new: &str) {
-        self.text.replace_range(range.clone(), new);
-        let edit = TextEdit::new(range, new);
+        // Without what stays the same, marks and the carets of others are
+        // where they were.
+        let edit = TextEdit::new(range.clone(), new).trimmed(&self.text[range]);
         if !edit.is_empty() {
+            self.text.replace_range(edit.range.clone(), &edit.new_text);
             self.edits.push(edit);
         }
     }
 
-    fn keep(&mut self, register: char, text: String, is_lines: bool) {
-        // This one is for throwing away.
-        if register == '_' {
-            return;
+    /// The same text many times, unless that would be too much.
+    fn repeated(&mut self, text: &str, times: usize) -> Option<String> {
+        if text.len().saturating_mul(times) > MOST_TEXT {
+            self.has_failed = true;
+            return None;
         }
-        let kept = Register { text, is_lines };
-        self.registers.insert('"', kept.clone());
-        self.registers.insert(register, kept);
+        Some(text.repeat(times))
+    }
+
+    fn keep(&mut self, register: char, text: String, shape: Shape) {
+        // This one is for throwing away.
+        if register != '_' {
+            let kept = self.store(register, text, shape);
+            self.registers.insert('"', kept);
+        }
+    }
+
+    /// Without the usual register.
+    fn store(&mut self, register: char, text: String, shape: Shape) -> Register {
+        let mut kept = Register { text, shape };
+        // A capital adds to what is there.
+        let name = register.to_ascii_lowercase();
+        if register != name
+            && let Some(old) = self.registers.get(&name).filter(|it| !it.text.is_empty())
+        {
+            let needs_break = shape != Shape::Letters || old.shape != Shape::Letters;
+            let line_break = if needs_break && !old.text.ends_with('\n') {
+                "\n"
+            } else {
+                ""
+            };
+            kept.text = format!("{}{line_break}{}", old.text, kept.text);
+            if old.shape == Shape::Lines && !kept.text.ends_with('\n') {
+                kept.text.push('\n');
+            }
+            if old.shape != Shape::Letters {
+                kept.shape = old.shape;
+            }
+        }
+        self.registers.insert(name, kept.clone());
+        kept
     }
 
     /// Whole lines, with the line break that belongs to them.
@@ -165,22 +232,40 @@ impl Vim {
     /// Whether the next key may need the clipboard.
     pub fn uses_clipboard(&self) -> bool {
         let mut pairs = self.typed.windows(2);
-        pairs.any(|it| it[0] == '"' && matches!(it[1], '+' | '*'))
+        // A macro can do anything.
+        self.typed.contains(&'@') || pairs.any(|it| it[0] == '"' && matches!(it[1], '+' | '*'))
+    }
+
+    /// Whether what happens now is undone as a whole, however long it takes.
+    pub fn is_in_one_step(&self) -> bool {
+        let has_rows = self
+            .inserting
+            .as_ref()
+            .is_some_and(|it| !it.rows.is_empty());
+        self.mode == Mode::Replace || has_rows || self.is_busy()
+    }
+
+    /// Whether there are keys left, which wait for the commands of the last
+    /// [`Outcome`]. Then [`Self::resume`] goes on.
+    pub fn is_busy(&self) -> bool {
+        !self.queue.is_empty()
     }
 
     /// The letter the caret is on, to draw a block there.
-    pub fn block(&self, text: &str, selection: &Selection) -> Option<Range<usize>> {
-        if self.mode == Mode::Insert {
-            return None;
-        }
-        let at = if self.mode.is_visual() && *selection == self.shown {
-            self.visual.1
-        } else if selection.0.is_empty() || selection.1 {
-            selection.0.start
-        } else {
-            before(text, selection.0.end).unwrap_or(0)
+    pub fn block(&self, text: &str, selections: &[Selection]) -> Option<Range<usize>> {
+        let selection = selections.first()?;
+        let at = match self.mode {
+            Mode::Insert => return None,
+            Mode::Replace => selection.0.end.min(text.len()),
+            _ if self.mode.is_visual() && *selections == self.shown => self.visual.1,
+            _ if selection.0.is_empty() || selection.1 => selection.0.start,
+            _ => before(text, selection.0.end).unwrap_or(0),
         };
-        let at = on_a_letter(text, at);
+        let at = if self.mode == Mode::Replace {
+            at
+        } else {
+            on_a_letter(text, at)
+        };
         let is_letter = char_at(text, at).is_some_and(|it| it != '\n');
         Some(at..if is_letter { after(text, at) } else { at })
     }
@@ -195,14 +280,18 @@ impl Vim {
             Mode::Insert => "INSERT",
             Mode::Visual => "VISUAL",
             Mode::VisualLine => "VISUAL LINE",
+            Mode::VisualBlock => "VISUAL BLOCK",
+            Mode::Replace => "REPLACE",
         };
-        let typed: String = self.typed.iter().collect();
+        let recording = self.recording.as_ref();
+        let recording = recording.map_or(String::new(), |it| format!("@{} ", it.0));
+        let typed: String = self.typed.iter().filter(|it| !it.is_control()).collect();
         let more = if typed.is_empty() {
             &self.message
         } else {
             &typed
         };
-        format!("{mode} {more}").trim_end().to_string()
+        format!("{mode} {recording}{more}").trim_end().to_string()
     }
 
     /// `None` if the key is not for us.
@@ -212,34 +301,104 @@ impl Vim {
         around: Around,
         registers: &mut Registers,
     ) -> Option<Outcome> {
-        let Around {
-            text,
-            selection,
-            page,
-            read_only,
-        } = around;
         let is_escape = matches!(key, Key::Escape | Key::Ctrl('['));
         if self.mode == Mode::Insert && !is_escape {
+            self.note_move(key, around.text);
             return None;
         }
-        self.sync(text, &selection);
-        let caret = match self.mode {
-            Mode::Visual | Mode::VisualLine => self.visual.1,
-            _ if selection.1 => selection.0.start,
-            _ => selection.0.end,
+        self.queue.clear();
+        self.limits = Some(Limits::new(around.text.len()));
+        let was_recording = self.recording.is_some();
+        let mut run = self.start(&around, registers);
+        if !self.step(key, true, around.read_only, &mut run) {
+            return None;
+        }
+        // Not the key that starts or ends it.
+        if was_recording && let Some((_, keys)) = &mut self.recording {
+            keys.extend(letter_of(key));
+        }
+        Some(self.work(around.read_only, run))
+    }
+
+    /// Goes on with a macro, after its command was carried out.
+    pub fn resume(&mut self, around: Around, registers: &mut Registers) -> Outcome {
+        let run = self.start(&around, registers);
+        self.work(around.read_only, run)
+    }
+
+    fn start<'r>(&mut self, around: &Around, registers: &'r mut Registers) -> Run<'r> {
+        self.sync(around.text, &around.selections);
+        let (range, is_reversed) = around.selections.first().cloned().unwrap_or_default();
+        let caret = if self.mode.is_visual() {
+            self.visual.1
+        } else if is_reversed {
+            range.start
+        } else {
+            range.end
         };
-        let mut run = Run {
-            text: text.to_string(),
+        Run {
+            text: around.text.to_string(),
             edits: Vec::new(),
             caret,
             commands: Vec::new(),
             registers,
-            page: page.max(2),
-        };
+            page: around.page.max(2),
+            has_failed: false,
+        }
+    }
+
+    /// Plays the keys that are left, as far as that goes without the editor.
+    fn work(&mut self, read_only: bool, mut run: Run) -> Outcome {
+        let mut is_playing = false;
+        while run.commands.is_empty() && !run.has_failed {
+            let Some(key) = self.queue.next() else { break };
+            is_playing = true;
+            let limits = self.limits.as_mut();
+            if !limits.is_some_and(|it| it.allow(run.text.len())) {
+                self.message = tr!("The macro was stopped: it goes on for too long").into();
+                run.has_failed = true;
+                break;
+            }
+            self.step(key, false, read_only, &mut run);
+        }
+        if run.has_failed && is_playing {
+            self.queue.clear();
+            // It may have stopped in the middle of a command.
+            self.typed.clear();
+            self.line = None;
+        }
+        if self.queue.is_empty() {
+            self.hand_over();
+        }
+        Outcome {
+            edits: run.edits,
+            selections: self.shown.clone(),
+            commands: run.commands,
+        }
+    }
+
+    /// One key, of the user or of a macro. Returns whether it is for us.
+    fn step(&mut self, key: Key, is_typed: bool, read_only: bool, run: &mut Run) -> bool {
+        let is_escape = matches!(key, Key::Escape | Key::Ctrl('['));
+        if self.mode.is_visual() {
+            let (anchor, caret) = self.visual;
+            self.marks.set(SELECTION[0], anchor.min(caret));
+            self.marks.set(SELECTION[1], anchor.max(caret));
+        }
+        let before = run.edits.len();
+        let untouched = read_only.then(|| (run.text.clone(), run.caret));
         if self.mode == Mode::Insert {
-            self.leave_insert(&mut run);
+            if is_escape {
+                self.leave_insert(run);
+            } else {
+                self.type_key(key, run);
+            }
         } else if self.line.is_some() {
-            self.type_line(key, &mut run);
+            self.type_line(key, run);
+        } else if self.mode == Mode::Replace {
+            if !self.type_over(key, run) {
+                return false;
+            }
         } else if is_escape {
             self.typed.clear();
             self.message.clear();
@@ -247,8 +406,8 @@ impl Vim {
         } else {
             let key = match key {
                 Key::Char(it) => it,
-                Key::Ctrl(it @ ('d' | 'u' | 'f' | 'b' | 'r')) => control(it),
-                Key::Ctrl(_) | Key::Escape => return None,
+                Key::Ctrl(it @ ('d' | 'u' | 'f' | 'b' | 'r' | 'v')) => control(it),
+                Key::Ctrl(_) | Key::Escape => return false,
                 Key::Enter => '\r',
                 Key::Backspace | Key::Left => 'h',
                 Key::Right => 'l',
@@ -259,66 +418,102 @@ impl Vim {
                 Key::End => '$',
             };
             self.message.clear();
-            self.typed.push(key);
-            match parse(&self.typed, self.mode.is_visual()) {
-                Ok(action) => {
-                    self.typed.clear();
-                    self.run(action, &mut run);
-                }
-                Err(keys::Stop::More) => {}
-                Err(keys::Stop::Bad) => self.typed.clear(),
-            }
+            self.command_key(key, is_typed, run);
         }
-        if read_only && (!run.edits.is_empty() || self.mode == Mode::Insert) {
+        if let Some((text, caret)) = untouched
+            && (run.edits.len() > before || self.is_typing())
+        {
             self.mode = Mode::Normal;
             self.inserting = None;
             self.message = tr!("You can only view this file").into();
-            run.edits.clear();
-            run.caret = caret;
-            run.text = text.to_string();
+            run.edits.truncate(before);
+            (run.text, run.caret) = (text, caret);
+            run.has_failed = true;
         }
-        Some(self.finish(run))
+        for edit in &run.edits[before..] {
+            self.marks.follow(edit);
+            self.marks.set(LAST_CHANGE, edit.range.start);
+        }
+        self.settle(run);
+        true
     }
 
-    fn finish(&mut self, run: Run) -> Outcome {
+    fn is_typing(&self) -> bool {
+        matches!(self.mode, Mode::Insert | Mode::Replace)
+    }
+
+    fn command_key(&mut self, key: char, is_typed: bool, run: &mut Run) {
+        if key == 'q' && self.typed.is_empty() && self.recording.is_some() {
+            if is_typed && let Some((register, keys)) = self.recording.take() {
+                let name = register.to_ascii_lowercase();
+                run.store(register, keys, Shape::Letters);
+                self.last_macro = Some(name);
+            }
+            return;
+        }
+        self.typed.push(key);
+        match parse(&self.typed, self.mode) {
+            Ok(action) => {
+                self.typed.clear();
+                self.run(action, run);
+            }
+            Err(keys::Stop::More) => {}
+            Err(keys::Stop::Bad) => {
+                self.typed.clear();
+                run.has_failed = true;
+            }
+        }
+    }
+
+    /// Puts the caret where the mode allows it.
+    fn settle(&mut self, run: &mut Run) {
         let text = &run.text;
         let caret = run.caret.min(text.len());
         self.shown = match self.mode {
-            Mode::Insert => (caret..caret, false),
+            Mode::Insert | Mode::Replace => vec![(caret..caret, false)],
             Mode::Normal => {
                 let caret = on_a_letter(text, caret);
-                (caret..caret, false)
+                run.caret = caret;
+                vec![(caret..caret, false)]
             }
-            Mode::Visual | Mode::VisualLine => {
-                self.visual.1 = on_a_letter(text, caret);
-                let is_reversed = self.visual.1 < self.visual.0;
-                (self.selected(text), is_reversed)
+            _ => {
+                run.caret = on_a_letter(text, caret);
+                self.visual.1 = run.caret;
+                self.visual.0 = on_a_letter(text, self.visual.0);
+                if self.mode == Mode::VisualBlock {
+                    self.block_selections(text)
+                } else {
+                    let is_reversed = self.visual.1 < self.visual.0;
+                    vec![(self.selected(text), is_reversed)]
+                }
             }
         };
-        Outcome {
-            edits: run.edits,
-            selection: self.shown.clone(),
-            commands: run.commands,
-        }
     }
 
     /// The mouse, a search or another person may have moved things.
-    fn sync(&mut self, text: &str, selection: &Selection) {
-        if *selection == self.shown {
+    fn sync(&mut self, text: &str, selections: &[Selection]) {
+        if *selections == self.shown {
             let end = text.len();
             self.visual = (self.visual.0.min(end), self.visual.1.min(end));
             return;
         }
         self.goal = None;
-        let (range, is_reversed) = selection;
         if self.mode == Mode::Insert {
             return;
         }
+        if self.mode == Mode::Replace {
+            // Backspace only brings back what was typed here.
+            self.replacing.letters.clear();
+            return;
+        }
+        let Some((range, is_reversed)) = selections.first() else {
+            return;
+        };
         if range.is_empty() {
             self.mode = Mode::Normal;
             return;
         }
-        if self.mode == Mode::Normal {
+        if matches!(self.mode, Mode::Normal | Mode::VisualBlock) {
             self.mode = Mode::Visual;
         }
         let last = before(text, range.end).unwrap_or(0);
@@ -339,41 +534,22 @@ impl Vim {
         }
     }
 
-    fn start_insert(&mut self, run: &Run, count: usize) {
-        self.mode = Mode::Insert;
-        self.inserting = Some(Inserting {
-            before: run.text.clone(),
-            at: run.caret,
-            count,
-        });
-    }
-
-    fn leave_insert(&mut self, run: &mut Run) {
-        self.mode = Mode::Normal;
-        if let Some(it) = self.inserting.take() {
-            let (start, end) = it.before.split_at(it.at);
-            // Someone else may have changed something, or the user went
-            // elsewhere with the arrow keys.
-            let typed = run.text.strip_prefix(start);
-            let typed = typed.and_then(|it| it.strip_suffix(end));
-            let typed = typed.unwrap_or_default().to_string();
-            if it.count > 1 && run.caret == it.at + typed.len() {
-                let more = typed.repeat(it.count - 1);
-                run.replace(run.caret..run.caret, &more);
-                run.caret += more.len();
-            }
-            if let Some(last) = &mut self.last {
-                last.1 = typed;
-            }
-        }
-        if run.caret > line_at(&run.text, run.caret).start {
-            run.caret = before(&run.text, run.caret).unwrap_or(0);
-        }
-    }
-
     fn run(&mut self, action: Action, run: &mut Run) {
+        let was_block = self.mode == Mode::VisualBlock;
+        self.carry_out(action, run);
+        // The end of a block is not a column to keep.
+        if was_block && self.mode != Mode::VisualBlock {
+            self.goal = None;
+        }
+    }
+
+    fn carry_out(&mut self, action: Action, run: &mut Run) {
         let is_visual = self.mode.is_visual();
-        if !is_visual && action.what.is_change() || matches!(action.what, What::Operate(..)) {
+        let is_remembered = matches!(
+            action.what,
+            What::Operate(..) | What::InsertAtBlock { .. } | What::ToLineEnds(_)
+        );
+        if !is_visual && action.what.is_change() || is_remembered {
             self.remember(&action, run);
         }
         let Action {
@@ -382,46 +558,77 @@ impl Vim {
             what,
         } = action;
         let times = count.unwrap_or(1);
-        let is_up_or_down = matches!(
+        let keeps_goal = matches!(
             what,
             What::Move(Motion::Up | Motion::Down | Motion::LineEnd | Motion::Scroll { .. })
-        );
-        if !is_up_or_down {
+        ) || self.mode == Mode::VisualBlock && !matches!(what, What::Move(_));
+        if !keeps_goal {
             self.goal = None;
         }
         match what {
-            What::Move(motion) => {
-                if let Some(to) = self.go(motion, count, run) {
+            What::Move(motion) => match self.go(motion, count, run) {
+                Some(to) => {
+                    if motion.is_jump() {
+                        self.marks.set(BEFORE_JUMP, run.caret);
+                    }
                     run.caret = to;
                 }
-            }
+                None => run.has_failed = true,
+            },
             What::Rows(down) => {
                 let times = times as isize;
                 run.commands
                     .push(Command::Rows(if down { times } else { -times }));
             }
             What::Center => run.commands.push(Command::Center),
+            What::Operate(operator, Target::Block(size)) => {
+                let rows = rows_from(&run.text, run.caret, size);
+                self.operate_on_block(operator, &rows, register, run);
+            }
+            What::Operate(operator, Target::Selection) if self.mode == Mode::VisualBlock => {
+                let rows = self.block_rows(&run.text);
+                self.mode = Mode::Normal;
+                self.operate_on_block(operator, &rows, register, run);
+            }
+            What::ToLineEnds(operator) => {
+                self.goal = Some(usize::MAX);
+                let rows = self.block_rows(&run.text);
+                self.mode = Mode::Normal;
+                self.operate_on_block(operator, &rows, register, run);
+            }
             What::Operate(operator, target) => {
                 let covered = self.covered(operator, &target, count, run);
                 if is_visual {
                     self.mode = Mode::Normal;
                 }
-                if let Some((range, is_lines)) = covered {
-                    self.operate(operator, range, is_lines, register, run);
+                match covered {
+                    Some((range, shape)) => self.operate(operator, range, shape, register, run),
+                    None => run.has_failed = true,
                 }
             }
             What::Object(kind, around) => {
-                if let Some((range, is_lines)) = object(&run.text, run.caret, kind, around) {
-                    if is_lines {
-                        self.mode = Mode::VisualLine;
-                    }
-                    self.visual.0 = range.start;
-                    run.caret = before(&run.text, range.end.max(range.start + 1))
-                        .unwrap_or(0)
-                        .max(range.start);
+                let Some((range, is_lines)) = object(&run.text, run.caret, kind, around) else {
+                    run.has_failed = true;
+                    return;
+                };
+                if is_lines {
+                    self.mode = Mode::VisualLine;
                 }
+                self.visual.0 = range.start;
+                run.caret = before(&run.text, range.end.max(range.start + 1))
+                    .unwrap_or(0)
+                    .max(range.start);
             }
             What::Insert(place) => self.insert(place, times, run),
+            What::InsertAtBlock { behind, size } => {
+                let rows = match size {
+                    Some(size) => rows_from(&run.text, run.caret, size),
+                    None => self.block_rows(&run.text),
+                };
+                self.mode = Mode::Normal;
+                self.insert_at_block(&rows, behind, run);
+            }
+            What::Overwrite => self.start_replace(times),
             What::Put { before } => self.put(before, times, register, run),
             What::Replace(new) => self.replace(new, times, run),
             What::FlipCase => {
@@ -462,6 +669,17 @@ impl Vim {
                 run.caret = self.visual.0;
                 self.visual.0 = self.visual.1;
             }
+            What::SwapColumns => self.swap_columns(run),
+            What::Mark(name) => self.marks.set(name, run.caret),
+            What::Record(register) => {
+                // A macro does not make another one.
+                if self.queue.is_empty() {
+                    self.recording = Some((register, String::new()));
+                } else {
+                    run.has_failed = true;
+                }
+            }
+            What::Play(register) => self.play(register, times, run),
             What::Prompt(sign) => {
                 let range = if is_visual && sign == ':' {
                     "'<,'>"
@@ -473,17 +691,34 @@ impl Vim {
         }
     }
 
+    fn play(&mut self, register: Option<char>, times: usize, run: &mut Run) {
+        let register = register.map(|it| it.to_ascii_lowercase());
+        let kept = register.or(self.last_macro);
+        let kept = kept.and_then(|it| Some((it, run.registers.get(&it)?)));
+        let Some((name, kept)) = kept.filter(|it| !it.1.text.is_empty()) else {
+            self.message = tr!("There is no macro in this register").into();
+            run.has_failed = true;
+            return;
+        };
+        self.last_macro = Some(name);
+        if !self.queue.play(macros::keys_of(&kept.text), times) {
+            self.message = tr!("The macro was stopped: it goes on for too long").into();
+            run.has_failed = true;
+        }
+    }
+
     /// For `.`
     fn remember(&mut self, action: &Action, run: &Run) {
         let mut action = action.clone();
-        if let What::Operate(operator, target) = &mut action.what {
-            if *operator == Operator::Copy {
-                return;
-            }
+        let is_block = self.mode == Mode::VisualBlock;
+        match &mut action.what {
+            What::Operate(Operator::Copy, _) => return,
             // Later there is no selection, but as much text.
-            if *target == Target::Selection {
+            What::Operate(_, target @ Target::Selection) => {
                 let selected = &run.text[self.selected(&run.text)];
-                *target = if self.mode == Mode::VisualLine {
+                *target = if is_block {
+                    Target::Block(self.block_size(&run.text))
+                } else if self.mode == Mode::VisualLine {
                     action.count = Some(selected.matches('\n').count() + 1);
                     Target::Lines
                 } else {
@@ -491,6 +726,15 @@ impl Vim {
                     Target::Letters
                 };
             }
+            What::InsertAtBlock { size, .. } if is_block => {
+                *size = Some(self.block_size(&run.text));
+            }
+            What::ToLineEnds(operator) => {
+                let mut size = self.block_size(&run.text);
+                size.columns = None;
+                action.what = What::Operate(*operator, Target::Block(size));
+            }
+            _ => {}
         }
         self.last = Some((action, String::new()));
     }
@@ -501,16 +745,28 @@ impl Vim {
         };
         action.count = count.or(action.count);
         let times = match action.what {
-            What::Insert(_) => action.count.take().unwrap_or(1),
+            What::Insert(_) | What::Overwrite => action.count.take().unwrap_or(1),
             _ => 1,
         };
         self.run(action.clone(), run);
-        if self.mode == Mode::Insert {
-            self.inserting = None;
-            let new = typed.repeat(times);
-            run.replace(run.caret..run.caret, &new);
-            run.caret += new.len();
-            self.leave_insert(run);
+        if matches!(self.mode, Mode::Insert | Mode::Replace) {
+            let Some(new) = run.repeated(&typed, times) else {
+                self.mode = Mode::Normal;
+                self.inserting = None;
+                return;
+            };
+            if self.mode == Mode::Replace {
+                self.write_all_over(&new, run);
+                self.type_over(Key::Escape, run);
+            } else {
+                let edit = TextEdit::new(run.caret..run.caret, new);
+                if let Some(it) = &mut self.inserting {
+                    it.follow_own(&edit, &run.text);
+                }
+                run.replace(edit.range, &edit.new_text);
+                run.caret += edit.new_text.len();
+                self.leave_insert(run);
+            }
         }
         if count.is_some() {
             action.count = count;
@@ -518,6 +774,11 @@ impl Vim {
             action.count = Some(times);
         }
         self.last = Some((action, typed));
+    }
+
+    fn line_beside(&mut self, run: &Run, down: bool) -> Option<usize> {
+        let motion = if down { Motion::Down } else { Motion::Up };
+        self.go(motion, None, run)
     }
 
     fn go(&mut self, motion: Motion, count: Option<usize>, run: &Run) -> Option<usize> {
@@ -561,22 +822,22 @@ impl Vim {
             }
             Motion::SearchAgain { reverse } => {
                 let (what, back) = self.search.clone()?;
-                let mut at = caret;
-                for _ in 0..times {
-                    at = search(text, &what, at, back != reverse)?;
-                }
-                Some(at)
+                self.search_for(&what, text, caret, back != reverse, times)
             }
             Motion::SearchWord { back } => {
                 let word = places::word_near(text, caret)?;
-                let what = Regex::new(&format!(r"\b{}\b", regex::escape(&text[word.clone()])));
-                let what = what.ok()?;
+                let what = regex::escape(&text[word.clone()]);
+                let what = patterns::compile(&format!(r"\b{what}\b"), false)?;
                 self.search = Some((what.clone(), back));
-                let mut at = word.start;
-                for _ in 0..times {
-                    at = search(text, &what, at, back)?;
-                }
-                Some(at)
+                self.search_for(&what, text, word.start, back, times)
+            }
+            Motion::Mark { name, line } => {
+                let Some(at) = self.marks.get(name) else {
+                    self.message = tr!("The mark {name} is not set", name = name);
+                    return None;
+                };
+                let at = on_a_letter(text, at);
+                Some(if line { first_letter(text, at) } else { at })
             }
             Motion::LineEnd => {
                 self.goal = Some(usize::MAX);
@@ -593,22 +854,31 @@ impl Vim {
         target: &Target,
         count: Option<usize>,
         run: &Run,
-    ) -> Option<(Range<usize>, bool)> {
+    ) -> Option<(Range<usize>, Shape)> {
         let (text, caret) = (&run.text, run.caret);
         let times = count.unwrap_or(1);
         let motion = match target {
             Target::Selection => {
-                return Some((self.selected(text), self.mode == Mode::VisualLine));
+                let is_lines = self.mode == Mode::VisualLine;
+                return Some((self.selected(text), Shape::of(is_lines)));
             }
             Target::Letters => {
                 let end = (0..times).fold(caret, |it, _| after(text, it));
-                return Some((caret..end, false));
+                return Some((caret..end, Shape::Letters));
             }
             Target::Lines => {
                 let last = places::lines_away(text, caret, times - 1, true).unwrap_or(caret);
-                return Some((line_at(text, caret).start..line_at(text, last).end, true));
+                return Some((
+                    line_at(text, caret).start..line_at(text, last).end,
+                    Shape::Lines,
+                ));
             }
-            Target::Object(kind, around) => return object(text, caret, *kind, *around),
+            Target::Object(kind, around) => {
+                let (range, is_lines) = object(text, caret, *kind, *around)?;
+                return Some((range, Shape::of(is_lines)));
+            }
+            // Those are not one range.
+            Target::Block(_) => return None,
             Target::Motion(motion) => *motion,
         };
         let line = line_at(text, caret);
@@ -620,7 +890,7 @@ impl Vim {
                 for _ in 1..times {
                     last = places::go(Motion::WordEnd { big }, None, text, last)?;
                 }
-                return Some((caret..after(text, last), false));
+                return Some((caret..after(text, last), Shape::Letters));
             }
             let mut end = self.go(motion, count, run)?;
             // The last word of a line does not take the line break along.
@@ -632,38 +902,45 @@ impl Vim {
                 }
                 end = last.start - 1;
             }
-            return Some((caret..end, false));
+            return Some((caret..end, Shape::Letters));
         }
         let to = self.go(motion, count, run)?;
         let (start, mut end) = (caret.min(to), caret.max(to));
         if motion.is_for_lines() {
-            return Some((line_at(text, start).start..line_at(text, end).end, true));
+            return Some((
+                line_at(text, start).start..line_at(text, end).end,
+                Shape::Lines,
+            ));
         }
         if motion == Motion::LineEnd {
-            return Some((start..line_at(text, end).end, false));
+            return Some((start..line_at(text, end).end, Shape::Letters));
         }
         if motion.is_inclusive() {
             end = after(text, end).min(line_at(text, end).end.max(end));
-            return Some((start..end, false));
+            return Some((start..end, Shape::Letters));
         }
         // To the start of a line means to the end of the one before it.
         if end > line_at(text, start).end && line_at(text, end).start == end {
             end -= 1;
             if text[line_at(text, start).start..start].trim().is_empty() {
-                return Some((line_at(text, start).start..line_at(text, end).end, true));
+                return Some((
+                    line_at(text, start).start..line_at(text, end).end,
+                    Shape::Lines,
+                ));
             }
         }
-        Some((start..end, false))
+        Some((start..end, Shape::Letters))
     }
 
     fn operate(
         &mut self,
         operator: Operator,
         range: Range<usize>,
-        is_lines: bool,
+        shape: Shape,
         register: char,
         run: &mut Run,
     ) {
+        let is_lines = shape == Shape::Lines;
         let covered = run.text[range.clone()].to_string();
         let kept = if is_lines {
             format!("{covered}\n")
@@ -672,13 +949,13 @@ impl Vim {
         };
         match operator {
             Operator::Copy => {
-                run.keep(register, kept, is_lines);
+                run.keep(register, kept, shape);
                 if !is_lines || line_at(&run.text, run.caret).start != range.start {
                     run.caret = range.start;
                 }
             }
             Operator::Delete => {
-                run.keep(register, kept, is_lines);
+                run.keep(register, kept, shape);
                 if is_lines {
                     run.delete_lines(range);
                 } else {
@@ -687,7 +964,7 @@ impl Vim {
                 }
             }
             Operator::Change => {
-                run.keep(register, kept, is_lines);
+                run.keep(register, kept, shape);
                 let indent = if is_lines { indent_of(&covered) } else { 0 };
                 run.caret = range.start + indent;
                 run.replace(range.start + indent..range.end, "");
@@ -751,10 +1028,33 @@ impl Vim {
         let kept = run.registers.get(&register).cloned().unwrap_or_default();
         if kept.text.is_empty() {
             self.message = tr!("Nothing to paste").into();
+            run.has_failed = true;
             return;
         }
-        let Register { text, is_lines } = kept;
-        let text = text.repeat(times);
+        if self.mode == Mode::VisualBlock {
+            let old = self.block_rows(&run.text);
+            let old: Vec<_> = old.iter().map(|it| &run.text[it.range.clone()]).collect();
+            let old = old.join("\n");
+            if run
+                .repeated(&kept.text, times * (old.matches('\n').count() + 1))
+                .is_none()
+            {
+                return;
+            }
+            self.put_over_block(&kept, times, run);
+            if !is_before {
+                run.keep('"', old, Shape::Block);
+            }
+            return;
+        }
+        let Some(text) = run.repeated(&kept.text, times) else {
+            return;
+        };
+        let is_lines = kept.shape == Shape::Lines;
+        if kept.shape == Shape::Block && !self.mode.is_visual() {
+            self.put_block(&kept.text, !is_before, times, run);
+            return;
+        }
         if self.mode.is_visual() {
             let range = self.selected(&run.text);
             let replaces_lines = self.mode == Mode::VisualLine;
@@ -762,7 +1062,7 @@ impl Vim {
             self.mode = Mode::Normal;
             if !is_before {
                 let end = if replaces_lines { "\n" } else { "" };
-                run.keep('"', old + end, replaces_lines);
+                run.keep('"', old + end, Shape::of(replaces_lines));
             }
             let new = match (replaces_lines, is_lines) {
                 (true, _) => text.strip_suffix('\n').unwrap_or(&text).to_string(),
@@ -800,6 +1100,10 @@ impl Vim {
 
     fn replace(&mut self, new: char, times: usize, run: &mut Run) {
         let new = if new == '\r' { '\n' } else { new };
+        if self.mode == Mode::VisualBlock {
+            self.replace_in_block(new, run);
+            return;
+        }
         if self.mode.is_visual() {
             let range = self.selected(&run.text);
             let covered = run.text[range.clone()].chars();
@@ -813,6 +1117,7 @@ impl Vim {
         let line = line_at(&run.text, run.caret);
         let rest = &run.text[run.caret..line.end];
         let Some((last, letter)) = rest.char_indices().nth(times - 1) else {
+            run.has_failed = true;
             return;
         };
         let range = run.caret..run.caret + last + letter.len_utf8();
@@ -851,22 +1156,65 @@ impl Vim {
         }
     }
 
+    /// Text is a pattern. If nothing matches it, the text itself is meant, such
+    /// as the command `\section`, where a pattern has other plans with `\s`.
     fn start_search(&mut self, what: &str, back: bool, run: &mut Run) {
-        // Commands have backslashes, so these are not patterns. Only capitals
-        // make a difference between small letters and capitals.
-        let pattern = RegexBuilder::new(&regex::escape(what))
-            .case_insensitive(!what.chars().any(char::is_uppercase))
-            .build();
-        match pattern {
-            Ok(it) if !what.is_empty() => self.search = Some((it, back)),
-            _ => self.search = self.search.take().map(|it| (it.0, back)),
+        self.marks.set(BEFORE_JUMP, run.caret);
+        if what.is_empty() {
+            self.search = self.search.take().map(|it| (it.0, back));
+            let search = self.search.clone();
+            let found = search.and_then(|it| self.search_for(&it.0, &run.text, run.caret, back, 1));
+            self.show_found(found, what, run);
+            return;
         }
-        let found = self.search.as_ref();
-        let found = found.and_then(|it| search(&run.text, &it.0, run.caret, back));
+        let any_case = !patterns::has_capitals(what);
+        let pattern = patterns::compile(what, any_case);
+        let is_valid = pattern.is_some();
+        let plain = patterns::plain(what, !what.chars().any(char::is_uppercase));
+        let mut found = None;
+        for pattern in [pattern, plain].into_iter().flatten() {
+            found = self.search_for(&pattern, &run.text, run.caret, back, 1);
+            if found.is_some() {
+                self.search = Some((pattern, back));
+                break;
+            }
+        }
+        if found.is_none() && !is_valid {
+            self.message = tr!("This is not a valid pattern").into();
+            run.has_failed = true;
+            return;
+        }
+        self.show_found(found, what, run);
+    }
+
+    fn show_found(&mut self, found: Option<usize>, what: &str, run: &mut Run) {
         match found {
-            Some(at) => run.caret = at,
-            None => self.message = tr!("Not found: {what}", what = what),
+            Some(at) => {
+                self.message.clear();
+                run.caret = at;
+            }
+            None => {
+                // Unless there already is a better reason.
+                if self.message.is_empty() {
+                    self.message = tr!("Not found: {what}", what = what);
+                }
+                run.has_failed = true;
+            }
         }
+    }
+
+    fn search_for(
+        &mut self,
+        what: &Regex,
+        text: &str,
+        at: usize,
+        back: bool,
+        times: usize,
+    ) -> Option<usize> {
+        search(text, what, at, back, times).unwrap_or_else(|TooLong| {
+            self.message = tr!("This pattern takes too long here").into();
+            None
+        })
     }
 
     fn command(&mut self, line: &str, run: &mut Run) {
@@ -895,19 +1243,33 @@ impl Vim {
                 } else {
                     Operator::Copy
                 };
-                self.operate(operator, range, true, '"', run);
+                self.operate(operator, range, Shape::Lines, '"', run);
             }
-            _ => match substitution(name) {
+            _ => match substitution(name, self.search.as_ref().map(|it| &it.0)) {
                 Some(Ok(it)) => {
+                    self.search = Some((it.what.clone(), false));
                     let here = line_at(&run.text, run.caret).start;
                     let (first, last) = lines.unwrap_or((here, here));
                     self.message = match it.run(first, last, run) {
-                        0 => tr!("Not found").to_string(),
-                        count => trn!(count, "{n} change", "{n} changes"),
+                        Err(TooLong) => {
+                            run.has_failed = true;
+                            tr!("This pattern takes too long here").to_string()
+                        }
+                        Ok(0) => {
+                            run.has_failed = true;
+                            tr!("Not found").to_string()
+                        }
+                        Ok(count) => trn!(count, "{n} change", "{n} changes"),
                     };
                 }
-                Some(Err(problem)) => self.message = problem,
-                None => self.message = tr!("Not a command here: {name}", name = name),
+                Some(Err(problem)) => {
+                    run.has_failed = true;
+                    self.message = problem;
+                }
+                None => {
+                    run.has_failed = true;
+                    self.message = tr!("Not a command here: {name}", name = name);
+                }
             },
         }
     }
@@ -919,18 +1281,18 @@ impl Vim {
         if let Some(rest) = line.strip_prefix('%') {
             return (Some((0, last_line)), rest);
         }
-        if let Some(rest) = line.strip_prefix("'<,'>") {
-            let range = self.selected(text);
-            let start = |at| line_at(text, at).start;
-            let last = start(before(text, range.end).unwrap_or(0).max(range.start));
-            return (Some((start(range.start), last)), rest);
-        }
         let address = |it: &'l str| -> (Option<usize>, &'l str) {
             if let Some(rest) = it.strip_prefix('$') {
                 return (Some(last_line), rest);
             }
             if let Some(rest) = it.strip_prefix('.') {
                 return (Some(line_at(text, run.caret).start), rest);
+            }
+            if let Some(rest) = it.strip_prefix('\'') {
+                let name = rest.chars().next();
+                let at = name.and_then(|it| self.marks.get(it));
+                let start = at.map(|it| line_at(text, it.min(text.len())).start);
+                return (start, name.map_or(rest, |it| &rest[it.len_utf8()..]));
             }
             let digits = it.bytes().take_while(u8::is_ascii_digit).count();
             let Ok(number) = it[..digits].parse::<usize>() else {
@@ -992,7 +1354,7 @@ struct Substitution {
 }
 
 /// From `s/what/new/flags`. `None` if it is another command.
-fn substitution(command: &str) -> Option<Result<Substitution, String>> {
+fn substitution(command: &str, last: Option<&Regex>) -> Option<Result<Substitution, String>> {
     let rest = command.strip_prefix('s')?;
     let sign = rest.chars().next().filter(char::is_ascii_punctuation)?;
     let mut parts = vec![String::new()];
@@ -1014,39 +1376,63 @@ fn substitution(command: &str) -> Option<Result<Substitution, String>> {
     let what = parts.next()?;
     let new = parts.next().unwrap_or_default();
     let flags = parts.next().unwrap_or_default();
-    let what = RegexBuilder::new(&what)
-        .case_insensitive(flags.contains('i'))
-        .build();
+    let what = match last {
+        Some(last) if what.is_empty() => Some(last.clone()),
+        _ => patterns::compile(&what, flags.contains('i')),
+    };
     Some(match what {
-        Ok(what) => Ok(Substitution {
+        Some(what) => Ok(Substitution {
             what,
             new,
             everywhere: flags.contains('g'),
         }),
-        Err(_) => Err(tr!("This is not a valid pattern").into()),
+        None => Err(tr!("This is not a valid pattern").into()),
     })
 }
 
 impl Substitution {
-    fn run(&self, first: usize, last: usize, run: &mut Run) -> usize {
+    /// Returns how many there were. All of them change, or none.
+    fn run(&self, first: usize, last: usize, run: &mut Run) -> Result<usize, TooLong> {
+        let untouched = (run.text.clone(), run.edits.len(), run.caret);
+        self.try_run(first, last, run).inspect_err(|_| {
+            let edits;
+            (run.text, edits, run.caret) = untouched;
+            run.edits.truncate(edits);
+        })
+    }
+
+    fn try_run(&self, first: usize, last: usize, run: &mut Run) -> Result<usize, TooLong> {
+        let deadline = Deadline::new();
         let mut count = 0;
+        let before = run.edits.len();
         let mut at = last;
         loop {
             let line = line_at(&run.text, at);
-            let limit = if self.everywhere { 0 } else { 1 };
             let old = run.text[line.clone()].to_string();
-            let new = self.what.replacen(&old, limit, |found: &Captures| {
+            let mut new = String::new();
+            let mut done = 0;
+            let limit = if self.everywhere { usize::MAX } else { 1 };
+            for found in self.what.captures_iter(&old).take(limit) {
+                let range = found.get_match().range();
+                new += &old[done..range.start];
+                new += &self.expand(&found);
+                done = range.end;
                 count += 1;
-                self.expand(found)
-            });
-            if *new != old {
-                if count > 0 && run.edits.is_empty() {
-                    run.caret = line.start;
-                }
+                deadline.check()?;
+            }
+            deadline.check()?;
+            new += &old[done..];
+            if new != old {
+                // On the last line that changed, which those above it move.
+                run.caret = if run.edits.len() == before {
+                    line.start
+                } else {
+                    run.caret + new.len() - old.len()
+                };
                 run.replace(line.clone(), &new);
             }
             if line.start <= first {
-                return count;
+                return Ok(count);
             }
             at = line.start - 1;
         }

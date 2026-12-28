@@ -165,6 +165,8 @@ pub struct SharedEditor {
     builtin: Option<Builtin>,
     mistakes: Mistakes,
     vim: Vim,
+    /// Edits by Vim whose editor events have not come back yet.
+    by_vim: usize,
     _keys: Subscription,
     _subscriptions: [Subscription; 3],
 }
@@ -238,6 +240,7 @@ impl SharedEditor {
             builtin: None,
             mistakes,
             vim: Vim::default(),
+            by_vim: 0,
             _keys: Self::listen_for_vim(window, cx),
             _subscriptions: subscriptions,
         };
@@ -921,6 +924,8 @@ impl SharedEditor {
     }
 
     fn record(&mut self, mut edit: TextEdit) -> Result<()> {
+        let is_by_vim = self.by_vim > 0;
+        self.by_vim = self.by_vim.saturating_sub(1);
         // A finished input method composition arrives as a replacement of the
         // whole document.
         if !edit.range.is_empty() && !edit.new_text.is_empty() {
@@ -934,6 +939,9 @@ impl SharedEditor {
             return Ok(());
         }
         self.move_peers(&edit);
+        if !is_by_vim {
+            self.vim.follow(&edit, true, || self.doc.text());
+        }
         self.doc.apply_local(&[edit])
     }
 
@@ -1044,6 +1052,7 @@ impl SharedEditor {
         self.replayed += edits.len();
         for edit in &edits {
             self.move_peers(edit);
+            self.vim.follow(edit, false, String::new);
         }
         self.show_peer_selections(cx);
         if !self.comments.is_empty() {
@@ -1110,10 +1119,13 @@ fn paint_name(
 /// What to change in which lines, from the first to the last. All places are
 /// those in `old`.
 fn line_edits(old: &str, new: &str) -> Vec<TextEdit> {
+    // The difference of lines would also end one at a carriage return.
+    let old_lines: Vec<_> = old.split_inclusive('\n').collect();
+    let new_lines: Vec<_> = new.split_inclusive('\n').collect();
     let difference = TextDiff::configure()
         // A rough result is better than a window that hangs.
         .timeout(Duration::from_millis(500))
-        .diff_lines(old, new);
+        .diff_slices(&old_lines, &new_lines);
     let starts = |text: &str| {
         let mut end = 0;
         let ends = text.split_inclusive('\n').map(move |line| {

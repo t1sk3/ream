@@ -23,6 +23,8 @@ pub struct SharedText {
     undo: UndoManager,
     /// Whether the next change is a step of its own for undoing.
     starts_step: bool,
+    /// All changes are one step now.
+    is_grouping: bool,
     deltas: Arc<Mutex<Vec<Vec<TextDelta>>>>,
     _subscription: Subscription,
 }
@@ -63,6 +65,7 @@ impl SharedText {
             text,
             undo,
             starts_step: false,
+            is_grouping: false,
             deltas,
             _subscription: subscription,
         })
@@ -76,6 +79,21 @@ impl SharedText {
     /// follows them.
     pub fn start_undo_step(&mut self) {
         self.starts_step = true;
+    }
+
+    /// All changes from now on are undone together, until
+    /// [`Self::end_undo_group`]. If others change the text in between, it
+    /// becomes two steps.
+    pub fn start_undo_group(&mut self) {
+        if !self.is_grouping {
+            self.is_grouping = self.undo.group_start().is_ok();
+        }
+    }
+
+    pub fn end_undo_group(&mut self) {
+        if std::mem::take(&mut self.is_grouping) {
+            self.undo.group_end();
+        }
     }
 
     /// Records edits the local user already made in the editor.
@@ -142,14 +160,21 @@ impl SharedText {
 
     /// Merges a peer's update and returns the edits the editor must mirror.
     pub fn import(&mut self, update: &[u8]) -> Result<Vec<TextEdit>> {
-        self.capture(|this| {
+        let edits = self.capture(|this| {
             this.doc.import(update).context("merging an update")?;
             Ok(())
-        })
+        });
+        // That ended the group.
+        if self.is_grouping {
+            self.end_undo_group();
+            self.start_undo_group();
+        }
+        edits
     }
 
     /// Reverts the last local change and returns the edits to mirror.
     pub fn undo(&mut self) -> Result<Vec<TextEdit>> {
+        self.end_undo_group();
         self.capture(|this| {
             this.undo.undo()?;
             Ok(())
@@ -157,6 +182,7 @@ impl SharedText {
     }
 
     pub fn redo(&mut self) -> Result<Vec<TextEdit>> {
+        self.end_undo_group();
         self.capture(|this| {
             this.undo.redo()?;
             Ok(())
