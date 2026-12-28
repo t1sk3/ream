@@ -199,13 +199,13 @@ impl Preview {
         self.reading.place = None;
     }
 
-    /// Whether a screen reader is at the page itself, before its text.
-    pub(super) fn is_at_page(&self, page: usize) -> bool {
-        let place = Place {
-            page,
-            paragraph: None,
-        };
-        self.reading_place() == place
+    /// The page that a screen reader is at itself, before its text.
+    pub(super) fn page_read(&self, window: &Window) -> Option<usize> {
+        if !window.is_a11y_active() {
+            return None;
+        }
+        let place = self.reading_place();
+        place.paragraph.is_none().then_some(place.page)
     }
 
     /// The text over the picture of a page. It cannot be seen.

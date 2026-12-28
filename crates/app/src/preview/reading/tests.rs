@@ -1,8 +1,7 @@
 use std::{fs, time::Duration};
 
 use gpui_kit::{
-    AppContext as _, Entity, TestAppContext, VisualTestContext, base::Root, size,
-    test::TestWindowExt as _,
+    Entity, TestAppContext, VisualTestContext, base::Root, size, test::TestWindowExt as _,
 };
 use ream_toolchain::Versions;
 use ream_typeset::latex::Trust;
@@ -101,7 +100,10 @@ fn pages_say_their_text(cx: &mut TestAppContext) {
     let (fixture, mut cx) = Fixture::new(TWO_PAGES, cx);
     cx.simulate_accessibility_activation();
     fixture.draw(&mut cx);
-    assert_eq!(fixture.found("Group", &mut cx), ["Page 1", "Page 2"]);
+    assert_eq!(
+        fixture.found("Article", &mut cx),
+        ["Page 1 of 2", "Page 2 of 2"]
+    );
     assert_eq!(
         fixture.found("Label", &mut cx),
         [
@@ -113,7 +115,7 @@ fn pages_say_their_text(cx: &mut TestAppContext) {
     );
     // The old text goes with the build that it is from.
     fixture.build("Other words.", &mut cx);
-    assert_eq!(fixture.found("Group", &mut cx), ["Page 1"]);
+    assert_eq!(fixture.found("Article", &mut cx), ["Page 1 of 1"]);
     assert_eq!(fixture.found("Label", &mut cx), ["Other words."]);
 }
 
@@ -127,7 +129,7 @@ fn the_keyboard_reads_on(cx: &mut TestAppContext) {
     assert_eq!(place, None);
     cx.simulate_accessibility_activation();
     fixture.draw(&mut cx);
-    assert_eq!(fixture.place(&mut cx), "Page 1");
+    assert_eq!(fixture.place(&mut cx), "Page 1 of 2");
     let mut seen = Vec::new();
     for _ in 0..6 {
         fixture.press("ctrl-down", &mut cx);
@@ -152,7 +154,7 @@ fn the_keyboard_reads_on(cx: &mut TestAppContext) {
     assert_eq!(fixture.place(&mut cx), "Formula: x = 1");
     // It is shorter than where the reader was.
     fixture.build("One.", &mut cx);
-    assert_eq!(fixture.place(&mut cx), "Page 1");
+    assert_eq!(fixture.place(&mut cx), "Page 1 of 1");
 }
 
 #[gpui_kit::test]

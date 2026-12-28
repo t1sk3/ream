@@ -5731,3 +5731,22 @@ msgstr "De instellingen zijn niet opgeslagen"
 #: crates/app/src/workspace/settings_trouble.rs
 msgid "{error}. Ream tries again when you change a setting"
 msgstr "{error}. Ream probeert het opnieuw als je een instelling wijzigt"
+
+#: crates/app/src/preview/reading.rs
+msgid "There is no text on this page, only a picture or nothing"
+msgstr "Op deze pagina staat geen tekst, alleen een afbeelding of niets"
+
+#: crates/app/src/preview/reading.rs
+#, ream-format
+msgid "Formula: {formula}"
+msgstr "Formule: {formula}"
+
+#: crates/app/src/preview.rs
+#, ream-format
+msgid "Page {number} of {count}"
+msgstr "Pagina {number} van {count}"
+
+#: crates/app/src/preview.rs
+#, ream-format
+msgid "Preview, pages: {count}"
+msgstr "Voorbeeld, pagina's: {count}"

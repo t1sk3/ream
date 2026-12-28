@@ -766,7 +766,9 @@ impl Render for Preview {
         self.render_pages(window, cx);
         self.read_pages(window, cx);
         let dim = cx.theme().is_dark() && cx.global::<Settings>().dim_pages;
+        let page_read = self.page_read(window);
         let layout = &self.layout;
+        let count = self.pages.len();
         let zoom = layout.zoom;
         let pages = self.pages.iter().enumerate().map(|(index, page)| {
             let marker = self.marker.filter(|spot| spot.page == index);
@@ -775,9 +777,13 @@ impl Render for Preview {
             let image = page.image.clone();
             div()
                 .id(("page", index))
-                .role(Role::Group)
-                .aria_label(tr!("Page {number}", number = index + 1))
-                .when(self.is_at_page(index), |it| it.aria_active_descendant())
+                .role(Role::Article)
+                .aria_label(tr!(
+                    "Page {number} of {count}",
+                    number = index + 1,
+                    count = count
+                ))
+                .when(page_read == Some(index), |it| it.aria_active_descendant())
                 .absolute()
                 .left(px(layout.left_of(index)))
                 .top(px(layout.top_of(index)))
@@ -812,7 +818,6 @@ impl Render for Preview {
                 .children(self.render_text(index, cx))
         });
         let pages: Vec<_> = pages.collect();
-        let count = self.pages.len();
         // Covers everything, to get zoom gestures before they scroll.
         let content = div()
             .relative()
@@ -857,8 +862,10 @@ impl Render for Preview {
                     .size_full()
                     .overflow_scroll()
                     .track_scroll(&self.scroll)
+                    // As a document, Orca takes the arrows and Home and End for
+                    // itself. As a group, it reads all pages at once.
                     .reachable(
-                        Role::Document,
+                        Role::Section,
                         tr!("Preview, pages: {count}", count = count),
                         cx,
                     )

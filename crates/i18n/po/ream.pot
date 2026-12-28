@@ -840,6 +840,15 @@ msgstr ""
 msgid "Ream: Rehearsal"
 msgstr ""
 
+#: crates/app/src/preview/reading.rs
+msgid "There is no text on this page, only a picture or nothing"
+msgstr ""
+
+#: crates/app/src/preview/reading.rs
+#, ream-format
+msgid "Formula: {formula}"
+msgstr ""
+
 #: crates/app/src/preview.rs
 #, ream-format
 msgid "Preview failed: {error}"
@@ -882,6 +891,16 @@ msgstr ""
 
 #: crates/app/src/preview.rs
 msgid "latexmkrc allowed"
+msgstr ""
+
+#: crates/app/src/preview.rs
+#, ream-format
+msgid "Page {number} of {count}"
+msgstr ""
+
+#: crates/app/src/preview.rs
+#, ream-format
+msgid "Preview, pages: {count}"
 msgstr ""
 
 #: crates/app/src/print.rs

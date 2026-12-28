@@ -213,7 +213,13 @@ fn lines(pieces: &[Piece]) -> Vec<Line> {
             // Over the letter, not a mark of its own in the text.
             if piece.left < right {
                 line.text.pop();
-                line.text.push_str(&piece.text);
+                // The letter under an accent has no dot of its own.
+                let letter = match piece.text.as_str() {
+                    "ı" => "i",
+                    "ȷ" => "j",
+                    other => other,
+                };
+                line.text.push_str(letter);
                 line.text.push(mark);
                 before = Some(piece);
                 continue;
@@ -284,4 +290,45 @@ fn has_words(text: &str) -> bool {
     let is_letter = |it: char| it.is_alphabetic() && !matches!(it, '\u{1d400}'..='\u{1d7ff}');
     let mut words = text.split(|it| !is_letter(it));
     words.any(|word| word.chars().count() > 2 && !FUNCTIONS.contains(&word))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn piece(text: &str, left: f64) -> Piece {
+        Piece {
+            left,
+            right: left + 5.0,
+            top: 92.0,
+            bottom: 100.0,
+            y: 100.0,
+            size: 10.0,
+            text: text.into(),
+        }
+    }
+
+    #[test]
+    fn accents_go_to_their_letters() {
+        // As the older fonts of TeX draw "aï é".
+        let pieces = [
+            piece("a", 0.0),
+            piece("¨", 5.0),
+            piece("ı", 5.5),
+            piece("´", 14.0),
+            piece("e", 14.0),
+        ];
+        assert_eq!(paragraphs(&pieces)[0].text, "aï é");
+        // An accent on its own stays.
+        let pieces = [piece("`", 0.0), piece("a", 5.0)];
+        assert_eq!(paragraphs(&pieces)[0].text, "`a");
+    }
+
+    #[test]
+    fn only_formulas_are_formulas() {
+        assert!(is_formula("x = 1"));
+        assert!(is_formula("𝑎𝑏𝑐 → sin 𝑥"));
+        assert!(!is_formula("where x = 1"));
+        assert!(!is_formula("1.0 2.5"));
+    }
 }

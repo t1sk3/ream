@@ -7,7 +7,7 @@ This was tried with Orca on Linux. VoiceOver on macOS and NVDA on Windows get th
 ## Go through the pages
 
 1. Start your screen reader, and then open a document.
-2. Press F6 until you hear that you are in the preview. It says how many pages there are, and which page you are on.
+2. Press F6 until you hear that you are in the preview. It says which page you are on, and how many there are.
 3. Press Ctrl+Down for the first paragraph, and again for each next one. After the last paragraph of a page comes the next page, with its number.
 4. Press Ctrl+Up to go back.
 5. Press F6 until you are in the text again.
@@ -37,4 +37,4 @@ When you change the document, the pages change with it. Nothing is read again by
 ## When it does not work
 
 - **The keys do nothing.** Ream may not have noticed the screen reader. Start the screen reader first, and then Ream.
-- **You hear only the number of the page.** The text of a page is read in the background. Wait a moment, and press the key again.
+- **You hear the number of the page, but no text.** The text of a page is read in the background. Wait a moment, and press the key again.
