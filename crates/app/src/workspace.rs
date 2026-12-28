@@ -57,7 +57,9 @@ use crate::{
     settings::{
         Appearance, NewDocuments, Settings, apply_appearance, set_appearance, toggle_appearance,
     },
-    shared_editor::{Changed, DraggedFile, Dropped, Followed, Located, PastedPicture, Pointed},
+    shared_editor::{
+        Changed, DraggedFile, Dropped, Followed, Located, PastedPicture, Pointed, SharedEditor,
+    },
     shortcuts,
     spelling::{self, Dictionary, Spelling},
     tools::{self, Tools, ToolsChanged},
@@ -112,6 +114,7 @@ mod page_creator;
 mod plot_creator;
 mod server;
 mod session_chat;
+mod settings_trouble;
 mod sharing;
 mod slide_creator;
 mod start;
@@ -1045,7 +1048,7 @@ impl Workspace {
         place: &Place,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> Option<Entity<SharedEditor>> {
         // Documents that are not saved yet have no file to open.
         let untitled = self.tabs.documents.iter().position(|it| {
             let document = it.document.read(cx);
@@ -1054,16 +1057,14 @@ impl Workspace {
         if let Some(index) = untitled {
             self.activate(index, window, cx);
         } else if !self.open_as_text(path, window, cx) {
-            return;
+            return None;
         }
-        let Some(document) = self.active_document() else {
-            return;
-        };
-        let editor = document.read(cx).editor.clone();
+        let editor = self.active_document()?.read(cx).editor.clone();
         editor.update(cx, |editor, cx| match &place.range {
             Some(range) => editor.go_to_offset(range.start, window, cx),
             None => editor.go_to_line(place.line, window, cx),
         });
+        Some(editor)
     }
 
     fn show_in_preview(&mut self, cx: &mut Context<Self>) {
@@ -1087,12 +1088,13 @@ impl Workspace {
             return;
         };
         let path = document.read(cx).place();
+        let text = document.read(cx).text(cx);
         if !is_quiet {
             // Makes room for what the preview says.
             self.status = "".into();
         }
         preview.update(cx, |preview, cx| {
-            preview.show_text_at(path, place, is_quiet, cx);
+            preview.show_text_at(path, text, place, is_quiet, cx);
         });
     }
 
@@ -1350,9 +1352,12 @@ impl Workspace {
             cx.subscribe_in(
                 &preview,
                 window,
-                |this, preview, OpenSource(place), window, cx| {
+                |this, preview, OpenSource(place, word), window, cx| {
                     let path = preview.read(cx).path_of(place);
-                    this.open_place(&path, place, window, cx);
+                    let editor = this.open_place(&path, place, window, cx);
+                    if let (Some(editor), Some(word)) = (editor, word) {
+                        editor.update(cx, |it, cx| it.go_to_word(word, place.line, window, cx));
+                    }
                 },
             ),
         ];
@@ -3194,6 +3199,7 @@ impl Workspace {
                     .child(LiveRegion::new("status", status).truncate()),
             )
             .children(self.render_edit_here(cx))
+            .children(self.render_settings_trouble(cx))
             .children(self.render_crash_offer(cx))
             .children(self.render_update_offer(cx))
             .children(self.render_waiting(window))

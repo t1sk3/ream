@@ -1,0 +1,159 @@
+//! Two running Reams with one settings file, and files that go wrong.
+
+use std::fs;
+
+use gpui_kit::TestAppContext;
+
+use super::*;
+
+/// Another Ream that uses the same file.
+fn start(cx: &TestAppContext, path: &Path) -> TestAppContext {
+    let other = cx.new_app();
+    other.update(|cx| {
+        let (settings, trouble) = Settings::load(Some(path.to_path_buf()));
+        cx.set_global(settings);
+        cx.set_global(Troubles(trouble));
+    });
+    other
+}
+
+fn change(ream: &mut TestAppContext, change: impl FnOnce(&mut Settings)) {
+    ream.update(|cx| Settings::update(cx, change));
+}
+
+fn trouble(ream: &mut TestAppContext) -> Option<Trouble> {
+    ream.update(|cx| cx.default_global::<Troubles>().0.clone())
+}
+
+fn saved(path: &Path) -> Settings {
+    let (settings, trouble) = Settings::load(Some(path.to_path_buf()));
+    assert_eq!(trouble, None);
+    settings
+}
+
+#[gpui_kit::test]
+fn two_reams_keep_what_the_other_changed(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("new").join("settings.json");
+    let project = |name: &str| ServerProject {
+        invite: name.into(),
+        folder: name.into(),
+    };
+    let mut one = start(cx, &path);
+    change(&mut one, |it| it.server_projects.push(project("a")));
+    let mut two = start(cx, &path);
+    change(&mut one, |it| {
+        it.appearance = Appearance::Dark;
+        it.shared_shell_escape = true;
+        it.server_projects.push(project("b"));
+        it.words.insert("one".into());
+    });
+    change(&mut two, |it| {
+        it.vim = true;
+        it.server_projects.push(project("c"));
+        it.words.insert("two".into());
+    });
+    let now = saved(&path);
+    assert!(now.vim && now.appearance == Appearance::Dark);
+    let folders: BTreeSet<_> = now.server_projects.iter().map(|it| &it.folder).collect();
+    assert_eq!(folders, ["a", "b", "c"].map(PathBuf::from).iter().collect());
+    assert_eq!(now.words.len(), 2);
+    // The second one knows about the projects now, but looks as it did, and
+    // does not allow what was allowed in a session of the first.
+    two.update(|cx| {
+        let settings = cx.global::<Settings>();
+        assert_eq!(settings.server_projects.len(), 3);
+        assert_eq!(settings.appearance, Appearance::System);
+        assert!(!settings.shared_shell_escape);
+    });
+    // Taking away works as well, and does not come back.
+    change(&mut two, |it| {
+        it.server_projects.retain(|it| it.folder != Path::new("a"));
+    });
+    change(&mut one, |it| it.autosave = true);
+    assert_eq!(saved(&path).server_projects.len(), 2);
+    assert!(saved(&path).vim && saved(&path).autosave);
+}
+
+/// A Ream that was open before must not turn the popup on again, nor bring
+/// back the version that was skipped.
+#[gpui_kit::test]
+fn what_was_said_about_new_versions_stays(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("settings.json");
+    let (mut one, mut two) = (start(cx, &path), start(cx, &path));
+    change(&mut one, |it| it.no_update_popup = true);
+    change(&mut one, |it| it.skipped_version = "9.1.0".into());
+    change(&mut two, |it| it.vim = true);
+    let next = saved(&path);
+    assert!(next.vim && next.no_update_popup);
+    assert_eq!(next.skipped_version, "9.1.0");
+    // On again, by one that started since.
+    let mut three = start(cx, &path);
+    change(&mut three, |it| it.no_update_popup = false);
+    change(&mut one, |it| it.autosave = true);
+    assert!(!saved(&path).no_update_popup && saved(&path).autosave);
+}
+
+#[gpui_kit::test]
+fn what_a_newer_ream_wrote_stays(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("settings.json");
+    fs::write(&path, r#"{ "from_the_future": [1, 2], "vim": false }"#).unwrap();
+    let mut ream = start(cx, &path);
+    change(&mut ream, |it| it.vim = true);
+    let text = fs::read_to_string(&path).unwrap();
+    let all: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(all["from_the_future"], serde_json::json!([1, 2]));
+    assert_eq!(all["vim"], true);
+}
+
+#[gpui_kit::test]
+fn a_damaged_file_is_put_aside_and_said(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("settings.json");
+    fs::write(&path, "{ nonsense").unwrap();
+    let mut ream = start(cx, &path);
+    let old = path.with_extension("json.bad");
+    assert_eq!(trouble(&mut ream), Some(Trouble::Damaged(old.clone())));
+    assert_eq!(fs::read_to_string(&old).unwrap(), "{ nonsense");
+    // It is still said after a change, which writes a new file.
+    change(&mut ream, |it| it.vim = true);
+    assert_eq!(trouble(&mut ream), Some(Trouble::Damaged(old.clone())));
+    // Damaged while Ream runs: it writes all that it knows, and the first
+    // damaged one stays too.
+    fs::write(&path, "").unwrap();
+    change(&mut ream, |it| it.autosave = true);
+    let second = path.with_extension("json.bad2");
+    assert_eq!(trouble(&mut ream), Some(Trouble::Damaged(second)));
+    assert!(old.exists());
+    assert!(saved(&path).vim && saved(&path).autosave);
+}
+
+#[gpui_kit::test]
+fn what_could_not_be_saved_goes_with_the_next_change(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let place = folder.path().join("ream");
+    let path = place.join("settings.json");
+    let mut ream = start(cx, &path);
+    // A file where the folder should be.
+    fs::write(&place, "").unwrap();
+    change(&mut ream, |it| it.vim = true);
+    assert!(matches!(trouble(&mut ream), Some(Trouble::NotSaved(_))));
+    fs::remove_file(&place).unwrap();
+    // Another Ream was quicker.
+    let mut other = start(cx, &path);
+    change(&mut other, |it| it.name = "Ada".into());
+    change(&mut ream, |it| it.autosave = true);
+    assert_eq!(trouble(&mut ream), None);
+    let now = saved(&path);
+    assert!(now.vim && now.autosave);
+    assert_eq!(now.name, "Ada");
+    // Nothing else is left behind.
+    let mut names: Vec<_> = fs::read_dir(&place)
+        .unwrap()
+        .map(|it| it.unwrap().file_name())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["settings.json", "settings.json.lock"]);
+}

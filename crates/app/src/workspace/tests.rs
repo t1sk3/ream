@@ -17,9 +17,11 @@ use ream_collab::{
 };
 use ream_project::{Recovery, TextEdit};
 
+mod exact_word;
 mod guests;
 mod key_sequences;
 mod saving;
+mod settings_trouble;
 mod versions;
 
 struct Fixture {
