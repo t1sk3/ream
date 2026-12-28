@@ -5728,6 +5728,14 @@ msgstr "Gekopieerd"
 msgid "Looking up the versions of programs…"
 msgstr "De versies van programma's worden opgezocht…"
 
+#: crates/app/src/workspace/update_notice.rs
+msgid "Update it with your system"
+msgstr "Bijwerken met je systeem"
+
+#: crates/app/src/workspace/update_notice.rs
+msgid "It comes with the updates of your system. Click to copy the command for a terminal: {command}"
+msgstr "Het komt met de updates van je systeem. Klik om de opdracht voor een terminal te kopiëren: {command}"
+
 #: crates/app/src/workspace/sharing.rs
 msgid "The invite you sent stops working for good. Those already in stay, and need the new one to come back"
 msgstr "De uitnodiging die je stuurde werkt voorgoed niet meer. Wie al binnen is blijft, en heeft de nieuwe nodig om terug te komen"
@@ -5779,3 +5787,23 @@ msgstr "niet hier, mag terugkomen om te bekijken"
 #: crates/app/src/workspace/guests.rs
 msgid "not here, may come back to edit"
 msgstr "niet hier, mag terugkomen om te bewerken"
+
+#: crates/app/src/workspace/settings_trouble.rs
+msgid "The settings file was damaged. Show the old one"
+msgstr "Het instellingenbestand was beschadigd. Toon het oude"
+
+#: crates/app/src/workspace/settings_trouble.rs
+msgid "Ream went on without it. The old one is {file}"
+msgstr "Ream ging zonder dit bestand verder. Het oude is {file}"
+
+#: crates/app/src/workspace/settings_trouble.rs
+msgid "The settings cannot be read"
+msgstr "De instellingen kunnen niet worden gelezen"
+
+#: crates/app/src/workspace/settings_trouble.rs
+msgid "The settings are not saved"
+msgstr "De instellingen zijn niet opgeslagen"
+
+#: crates/app/src/workspace/settings_trouble.rs
+msgid "{error}. Ream tries again when you change a setting"
+msgstr "{error}. Ream probeert het opnieuw als je een instelling wijzigt"
