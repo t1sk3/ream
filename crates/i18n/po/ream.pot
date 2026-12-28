@@ -1257,6 +1257,56 @@ msgstr ""
 msgid "Your Name"
 msgstr ""
 
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "{file}, line {line}: {problem}"
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "{file}: {problem}"
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "another theme is also called \"{name}\""
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+msgid "this is a link or a folder, not a file"
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+msgid "this file is too large for a theme"
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+msgid "this is not text in UTF-8"
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+msgid "this is not right in JSON; look for a missing comma, quote or bracket here or in the line above"
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+msgid "a text between quotes"
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "the name must have between 1 and {count} characters on one line"
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "\"{color}\" is not a colour; write it as #1f6fa8"
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "there is no colour called \"{name}\" here; there are {names}"
+msgstr ""
+
 #: crates/app/src/tools.rs
 #, ream-format
 msgid "No list of versions: {error}"
@@ -3704,6 +3754,26 @@ msgstr ""
 msgid "Settings"
 msgstr ""
 
+#: crates/app/src/workspace.rs crates/app/src/workspace/preferences.rs
+msgid "Open folder"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Files with colours, one for each theme. A changed file shows at once."
+msgstr ""
+
+#. {n} is the number.
+#: crates/app/src/workspace/preferences.rs
+#, ream-format
+msgid "{n} more file has a mistake."
+msgid_plural "{n} more files have mistakes."
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Your own themes"
+msgstr ""
+
 #: crates/app/src/workspace/preferences.rs
 msgid "Same as system"
 msgstr ""
@@ -5167,10 +5237,6 @@ msgstr ""
 
 #: crates/app/src/workspace.rs
 msgid "Dark mode"
-msgstr ""
-
-#: crates/app/src/workspace.rs
-msgid "Open folder"
 msgstr ""
 
 #: crates/app/src/workspace.rs

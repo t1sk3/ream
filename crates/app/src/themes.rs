@@ -1,12 +1,16 @@
 //! Colour themes besides the two that the interface library has.
 
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 
 use gpui_kit::{
     App, SharedString,
     component::{ThemeMode, ThemeRegistry},
 };
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
+
+pub mod own;
+
+pub use own::OwnThemes;
 
 /// The colours that everything else follows from.
 struct Palette {
@@ -205,62 +209,177 @@ const PALETTES: &[Palette] = &[
     },
 ];
 
+/// The colours that a theme can set, by the names in its file.
+const COLORS: &[&str] = &[
+    "background",
+    "bar",
+    "raised",
+    "border",
+    "text",
+    "muted",
+    "accent",
+    "on_accent",
+    "selection",
+    "red",
+    "green",
+    "yellow",
+    "blue",
+    "magenta",
+    "cyan",
+];
+
+/// What the interface library calls its colours, and which of ours each is.
+/// It finds the others from these.
+const INTERFACE: &[(&str, &str)] = &[
+    ("background", "background"),
+    ("foreground", "text"),
+    ("border", "border"),
+    ("input.border", "border"),
+    ("muted.background", "raised"),
+    ("muted.foreground", "muted"),
+    ("accent.background", "raised"),
+    ("accent.foreground", "text"),
+    ("primary.background", "accent"),
+    ("primary.foreground", "on_accent"),
+    ("secondary.background", "raised"),
+    ("secondary.foreground", "text"),
+    ("danger.background", "red"),
+    ("danger.foreground", "background"),
+    ("success.background", "green"),
+    ("success.foreground", "background"),
+    ("warning.background", "yellow"),
+    ("warning.foreground", "background"),
+    ("info.background", "cyan"),
+    ("info.foreground", "background"),
+    ("caret", "text"),
+    ("ring", "accent"),
+    ("link", "blue"),
+    ("list.active.background", "selection"),
+    ("list.active.border", "accent"),
+    ("list.highlight.foreground", "blue"),
+    ("selection.background", "selection"),
+    ("scrollbar.thumb.background", "border"),
+    ("scrollbar.thumb.hover.background", "muted"),
+    ("sidebar.background", "bar"),
+    ("switch.background", "border"),
+    ("tab.foreground", "muted"),
+    ("tab.active.background", "background"),
+    ("tab.active.foreground", "text"),
+    ("tab_bar.background", "bar"),
+    ("tab_bar.segmented.background", "bar"),
+    ("title_bar.background", "bar"),
+    ("title_bar.border", "border"),
+    ("status_bar.background", "bar"),
+    ("window.border", "border"),
+    ("base.red", "red"),
+    ("base.green", "green"),
+    ("base.yellow", "yellow"),
+    ("base.blue", "blue"),
+    ("base.magenta", "magenta"),
+    ("base.cyan", "cyan"),
+];
+
+/// What lets the things below it show, in every theme.
+const SEE_THROUGH: &[(&str, &str)] = &[
+    ("scrollbar.background", "#00000000"),
+    ("tab.background", "#00000000"),
+    ("overlay", "#00000040"),
+];
+
+/// The same for the source text and its marks. Those that end in
+/// `.background` are faint.
+const EDITOR: &[(&str, &str)] = &[
+    ("editor.foreground", "text"),
+    ("editor.active_line.background", "bar"),
+    ("editor.line_number", "muted"),
+    ("editor.active_line_number", "text"),
+    ("editor.invisible", "border"),
+    ("conflict", "yellow"),
+    ("created", "green"),
+    ("created.background", "green"),
+    ("deleted", "red"),
+    ("deleted.background", "red"),
+    ("modified", "yellow"),
+    ("modified.background", "yellow"),
+    ("error", "red"),
+    ("error.background", "red"),
+    ("error.border", "red"),
+    ("warning", "yellow"),
+    ("warning.background", "yellow"),
+    ("warning.border", "yellow"),
+    ("info", "blue"),
+    ("info.background", "blue"),
+    ("info.border", "blue"),
+    ("hint", "magenta"),
+    ("hint.background", "magenta"),
+    ("hint.border", "magenta"),
+    ("success", "green"),
+    ("success.background", "green"),
+    ("hidden", "muted"),
+    ("predictive", "muted"),
+];
+
+/// The colours of the library for those of a theme, as far as it gives them:
+/// for the interface, and for the source text.
+fn derive<'a>(
+    given: impl Fn(&'static str) -> Option<&'a str>,
+) -> (Map<String, Value>, Map<String, Value>) {
+    let interface = INTERFACE
+        .iter()
+        .filter_map(|(name, ours)| Some(((*name).to_owned(), given(ours)?.into())))
+        .collect();
+    let mut editor: Map<String, Value> = EDITOR
+        .iter()
+        .filter_map(|(name, ours)| {
+            let color = given(ours)?;
+            let is_faint = name.ends_with(".background") && !name.starts_with("editor.");
+            let color = if is_faint { faint(color) } else { color.into() };
+            Some(((*name).to_owned(), color.into()))
+        })
+        .collect();
+    if let Some(color) = given("background") {
+        editor.insert("editor.background".into(), color.into());
+    }
+    (interface, editor)
+}
+
+/// The colour with little of it showing.
+fn faint(color: &str) -> String {
+    let digits = color.trim_start_matches('#');
+    let digits = match digits.len() {
+        // One digit for each part stands for two equal ones.
+        3 | 4 => digits.chars().take(3).flat_map(|it| [it, it]).collect(),
+        _ => digits.chars().take(6).collect::<String>(),
+    };
+    format!("#{digits}26")
+}
+
 impl Palette {
+    fn color(&self, name: &str) -> &'static str {
+        match name {
+            "background" => self.background,
+            "bar" => self.bar,
+            "raised" => self.raised,
+            "border" => self.border,
+            "text" => self.text,
+            "muted" => self.muted,
+            "accent" => self.accent,
+            "on_accent" => self.on_accent,
+            "selection" => self.selection,
+            "red" => self.red,
+            "green" => self.green,
+            "yellow" => self.yellow,
+            "blue" => self.blue,
+            "magenta" => self.magenta,
+            _ => self.cyan,
+        }
+    }
+
     fn theme(&self) -> Value {
-        // Adds how much of it shows.
-        let faint = |color: &str| format!("{color}26");
         let color = |color: &str| json!({ "color": color });
-        let colors = BTreeMap::from([
-            ("background", self.background),
-            ("foreground", self.text),
-            ("border", self.border),
-            ("input.border", self.border),
-            ("muted.background", self.raised),
-            ("muted.foreground", self.muted),
-            ("accent.background", self.raised),
-            ("accent.foreground", self.text),
-            ("primary.background", self.accent),
-            ("primary.foreground", self.on_accent),
-            ("secondary.background", self.raised),
-            ("secondary.foreground", self.text),
-            ("danger.background", self.red),
-            ("danger.foreground", self.background),
-            ("success.background", self.green),
-            ("success.foreground", self.background),
-            ("warning.background", self.yellow),
-            ("warning.foreground", self.background),
-            ("info.background", self.cyan),
-            ("info.foreground", self.background),
-            ("caret", self.text),
-            ("ring", self.accent),
-            ("link", self.blue),
-            ("list.active.background", self.selection),
-            ("list.active.border", self.accent),
-            ("list.highlight.foreground", self.blue),
-            ("selection.background", self.selection),
-            ("scrollbar.background", "#00000000"),
-            ("scrollbar.thumb.background", self.border),
-            ("scrollbar.thumb.hover.background", self.muted),
-            ("sidebar.background", self.bar),
-            ("switch.background", self.border),
-            ("tab.background", "#00000000"),
-            ("tab.foreground", self.muted),
-            ("tab.active.background", self.background),
-            ("tab.active.foreground", self.text),
-            ("tab_bar.background", self.bar),
-            ("tab_bar.segmented.background", self.bar),
-            ("title_bar.background", self.bar),
-            ("title_bar.border", self.border),
-            ("status_bar.background", self.bar),
-            ("overlay", "#00000040"),
-            ("window.border", self.border),
-            ("base.red", self.red),
-            ("base.green", self.green),
-            ("base.yellow", self.yellow),
-            ("base.blue", self.blue),
-            ("base.magenta", self.magenta),
-            ("base.cyan", self.cyan),
-        ]);
+        let (mut colors, mut highlight) = derive(|name| Some(self.color(name)));
+        let clear = SEE_THROUGH.iter();
+        colors.extend(clear.map(|(name, color)| ((*name).to_owned(), (*color).into())));
         let syntax = json!({
             "attribute": color(self.blue),
             "boolean": color(self.magenta),
@@ -289,38 +408,7 @@ impl Palette {
             "type": color(self.yellow),
             "variable.special": color(self.cyan),
         });
-        let highlight = json!({
-                        "editor.foreground": self.text,
-                        "editor.background": self.background,
-                        "editor.active_line.background": self.bar,
-                        "editor.line_number": self.muted,
-                        "editor.active_line_number": self.text,
-                        "editor.invisible": self.border,
-                        "conflict": self.yellow,
-                        "created": self.green,
-                        "created.background": faint(self.green),
-                        "deleted": self.red,
-                        "deleted.background": faint(self.red),
-                        "modified": self.yellow,
-                        "modified.background": faint(self.yellow),
-                        "error": self.red,
-                        "error.background": faint(self.red),
-                        "error.border": self.red,
-                        "warning": self.yellow,
-                        "warning.background": faint(self.yellow),
-                        "warning.border": self.yellow,
-                        "info": self.blue,
-                        "info.background": faint(self.blue),
-                        "info.border": self.blue,
-                        "hint": self.magenta,
-                        "hint.background": faint(self.magenta),
-                        "hint.border": self.magenta,
-                        "success": self.green,
-                        "success.background": faint(self.green),
-                        "hidden": self.muted,
-                        "predictive": self.muted,
-                        "syntax": syntax,
-        });
+        highlight.insert("syntax".into(), syntax);
         json!({
             "name": self.name,
             "mode": if self.is_dark { "dark" } else { "light" },
@@ -337,6 +425,13 @@ pub fn load(cx: &mut App) {
     if let Err(error) = loaded {
         eprintln!("ream: cannot load the themes: {error}");
     }
+}
+
+/// The names that Ream has already, in small letters. Files cannot use them.
+fn built_in() -> BTreeSet<String> {
+    let usual = ["Ream Light", "Ream Dark", "Default Light", "Default Dark"];
+    let ours = PALETTES.iter().map(|it| it.name);
+    ours.chain(usual).map(str::to_lowercase).collect()
 }
 
 /// Their names, with ours after the usual one, which has no name of its own.
@@ -366,6 +461,24 @@ mod tests {
         };
         let (a, b) = (light(a), light(b));
         a.max(b) / a.min(b)
+    }
+
+    #[test]
+    fn faint_colours_come_from_every_form() {
+        for color in ["#123", "#1234", "#112233", "#11223344"] {
+            assert_eq!(faint(color), "#11223326");
+        }
+        // So that `Palette::color` knows every name.
+        let palette = &PALETTES[0];
+        let others = COLORS.iter().filter(|it| **it != "cyan");
+        for name in others {
+            let is_link = palette.color(name) == palette.cyan;
+            assert!(!is_link, "{name}");
+        }
+        let ours = INTERFACE.iter().chain(EDITOR).map(|it| it.1);
+        for name in ours {
+            assert!(COLORS.contains(&name), "{name}");
+        }
     }
 
     #[test]

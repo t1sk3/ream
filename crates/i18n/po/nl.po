@@ -1174,6 +1174,56 @@ msgstr "Met adressen, een onderwerp en een datum"
 msgid "Your Name"
 msgstr "Je naam"
 
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "{file}, line {line}: {problem}"
+msgstr "{file}, regel {line}: {problem}"
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "{file}: {problem}"
+msgstr "{file}: {problem}"
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "another theme is also called \"{name}\""
+msgstr "een ander thema heet ook \"{name}\""
+
+#: crates/app/src/themes/own.rs
+msgid "this is a link or a folder, not a file"
+msgstr "dit is een koppeling of een map, geen bestand"
+
+#: crates/app/src/themes/own.rs
+msgid "this file is too large for a theme"
+msgstr "dit bestand is te groot voor een thema"
+
+#: crates/app/src/themes/own.rs
+msgid "this is not text in UTF-8"
+msgstr "dit is geen tekst in UTF-8"
+
+#: crates/app/src/themes/own.rs
+msgid "this is not right in JSON; look for a missing comma, quote or bracket here or in the line above"
+msgstr "dit klopt niet in JSON; zoek een ontbrekende komma, aanhalingsteken of haakje hier of in de regel erboven"
+
+#: crates/app/src/themes/own.rs
+msgid "a text between quotes"
+msgstr "een tekst tussen aanhalingstekens"
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "the name must have between 1 and {count} characters on one line"
+msgstr "de naam moet 1 tot {count} tekens op één regel hebben"
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "\"{color}\" is not a colour; write it as #1f6fa8"
+msgstr "\"{color}\" is geen kleur; schrijf het als #1f6fa8"
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "there is no colour called \"{name}\" here; there are {names}"
+msgstr "er is hier geen kleur met de naam \"{name}\"; er zijn {names}"
+
 #: crates/app/src/tools.rs
 #, ream-format
 msgid "No list of versions: {error}"
@@ -4390,6 +4440,22 @@ msgstr "Donkere modus"
 #: crates/app/src/workspace.rs
 msgid "Open folder"
 msgstr "Map openen"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Files with colours, one for each theme. A changed file shows at once."
+msgstr "Bestanden met kleuren, één per thema. Een gewijzigd bestand is meteen te zien."
+
+#. {n} is the number.
+#: crates/app/src/workspace/preferences.rs
+#, ream-format
+msgid "{n} more file has a mistake."
+msgid_plural "{n} more files have mistakes."
+msgstr[0] "Nog {n} bestand heeft een fout."
+msgstr[1] "Nog {n} bestanden hebben een fout."
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Your own themes"
+msgstr "Je eigen thema's"
 
 #: crates/app/src/workspace.rs
 msgid "Build now. Not needed: the preview follows while you type."
