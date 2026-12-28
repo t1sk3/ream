@@ -25,6 +25,16 @@ msgid_plural "{n} more lines are not shown"
 msgstr[0] "Nog {n} regel wordt niet getoond"
 msgstr[1] "Nog {n} regels worden niet getoond"
 
+#: crates/app/src/chat/login.rs
+#, ream-format
+msgid "Ream does not run this login: {error}"
+msgstr "Ream voert deze aanmelding niet uit: {error}"
+
+#: crates/app/src/chat/login.rs
+#, ream-format
+msgid "Ream could not open a terminal: {error}"
+msgstr "Ream kon geen terminal openen: {error}"
+
 #: crates/app/src/chat.rs
 msgid "Ask or describe a change"
 msgstr "Vraag iets of beschrijf een wijziging"
@@ -159,6 +169,39 @@ msgstr "Naamloos"
 #: crates/app/src/chat.rs
 msgid "Try again"
 msgstr "Opnieuw proberen"
+
+#: crates/app/src/chat/login.rs
+#, ream-format
+msgid "{agent} needs you to log in. If no button here works, log in with its own program in a terminal, then try again."
+msgstr "Je moet inloggen bij {agent}. Werkt geen knop hier, log dan in met het eigen programma in een terminal, en probeer het opnieuw."
+
+#: crates/app/src/chat/login.rs
+msgid "Shows the command first, and then opens a terminal."
+msgstr "Toont eerst de opdracht en opent daarna een terminal."
+
+#: crates/app/src/chat/login.rs
+msgid "Log in there. When that is done, choose \"Try again\"."
+msgstr "Log daar in. Kies daarna \"Opnieuw proberen\"."
+
+#: crates/app/src/chat/login.rs
+msgid "This login needs a terminal. Ream opens one with the command below, which comes in part from the agent. Run it only if you trust the agent."
+msgstr "Dit inloggen heeft een terminal nodig. Ream opent er een met de opdracht hieronder, die deels van de agent komt. Voer die alleen uit als je de agent vertrouwt."
+
+#: crates/app/src/chat/login.rs
+msgid "This login needs a terminal, and Ream knows none here. Open one yourself and paste the command below, which comes in part from the agent. Run it only if you trust the agent."
+msgstr "Dit inloggen heeft een terminal nodig, en Ream kent er hier geen. Open er zelf een en plak de opdracht hieronder, die deels van de agent komt. Voer die alleen uit als je de agent vertrouwt."
+
+#: crates/app/src/chat/login.rs
+msgid "Run in a terminal"
+msgstr "Uitvoeren in een terminal"
+
+#: crates/app/src/chat/login.rs
+msgid "Copy command"
+msgstr "Opdracht kopiëren"
+
+#: crates/app/src/chat/login.rs
+msgid "Back"
+msgstr "Terug"
 
 #: crates/app/src/chat.rs crates/app/src/workspace/git_panel.rs
 msgid "Undone"
@@ -1173,6 +1216,30 @@ msgstr "Met adressen, een onderwerp en een datum"
 #: crates/app/src/templates.rs
 msgid "Your Name"
 msgstr "Je naam"
+
+#: crates/app/src/terminal.rs
+msgid "the path of the program has characters that cannot be shown"
+msgstr "het pad van het programma heeft tekens die niet te tonen zijn"
+
+#: crates/app/src/terminal.rs
+msgid "the command has characters that cannot be shown"
+msgstr "de opdracht heeft tekens die niet te tonen zijn"
+
+#: crates/app/src/terminal.rs
+msgid "the command sets a variable with a name that is not allowed"
+msgstr "de opdracht zet een variabele met een naam die niet mag"
+
+#: crates/app/src/terminal.rs
+msgid "the command is too long to look over"
+msgstr "de opdracht is te lang om na te kijken"
+
+#: crates/app/src/terminal.rs
+msgid "It is finished. Press Enter to close this window."
+msgstr "Het is klaar. Druk op Enter om dit venster te sluiten."
+
+#: crates/app/src/terminal.rs
+msgid "It ended with an error. Press Enter to close this window."
+msgstr "Het eindigde met een fout. Druk op Enter om dit venster te sluiten."
 
 #: crates/app/src/tools.rs
 #, ream-format

@@ -87,6 +87,18 @@ Ream updates itself only with files that are signed with its own key: a [minisig
 
 Unlike Ream's own update, a package manager installs new versions together with those of other programs, without asking about Ream. Whoever gets the GPG key and can also publish on GitHub Pages can sign a version that these systems install.
 
+## The login of an AI agent
+
+An agent is a program that runs with your rights. Some let you log in with a command in a terminal, and the agent itself says which arguments and variables that command has. Ream does not trust these:
+
+- You see the whole command first, with its variables. Nothing runs until you choose *Run in a terminal*.
+- The program is always the one that Ream starts for this agent. The agent cannot name another.
+- Each argument stays one argument, whatever is in it. Linux and Windows get the command as a list. macOS opens a small script, in which each part is quoted; it is in a folder that only you can read, and removes itself. The command that *Copy command* copies is quoted for the shell of your system, on Windows for PowerShell.
+- Ream refuses a command with control characters or other characters that are not visible or turn text around, with an odd name of a variable, or with more than 4000 characters.
+- It starts in your home folder, not in the project.
+
+This does not protect you from the agent itself: what its program does with these arguments is up to its makers.
+
 ## What is in a report
 
 *Help → Report a Problem…*, and the offer after a crash, show the details that help to solve a problem before your browser opens a new issue on GitHub, which everyone can read. `ream --report` prints them in a terminal. Ream sends them nowhere: you see the text and decide what to do with it. It is a list of what may go in, not of what is left out, so something new in Ream, such as a setting, is not in a report until someone adds it.

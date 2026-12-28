@@ -50,11 +50,13 @@ use ream_toolchain::InstalledAgent;
 use crate::{
     settings::Settings,
     shared_editor::DraggedFile,
+    terminal::Terminal,
     tools::{Tools, ToolsChanged, open_agents},
     workspace::{ChatFocus, Workspace},
 };
 
 pub mod changes;
+mod login;
 mod mention;
 
 use changes::{Line, compare, render_changes};
@@ -166,6 +168,12 @@ pub struct Chat {
     name: SharedString,
     agent: Option<Agent>,
     login_methods: Vec<AuthMethod>,
+    /// How the agent was started.
+    command: Option<Command>,
+    /// The login that the user is about to run in a terminal.
+    in_terminal: Option<login::InTerminal>,
+    /// `None` if there is none that Ream knows.
+    terminal: Option<Terminal>,
     can_load: bool,
     /// The agent can look at pictures sent with a message.
     takes_images: bool,
@@ -282,6 +290,9 @@ impl Chat {
             name: "".into(),
             agent: None,
             login_methods: Vec::new(),
+            command: None,
+            in_terminal: None,
+            terminal: login::terminal(),
             can_load: false,
             takes_images: false,
             earlier: None,
@@ -355,6 +366,7 @@ impl Chat {
         match started {
             Ok(((agent, events), command)) => {
                 self.offer_tools(window, cx);
+                self.command = Some(command.clone());
                 self.begin(command.name.clone().into(), agent, events, window, cx);
             }
             Err(error) => self.problem = format!("{error:#}").into(),
@@ -598,6 +610,8 @@ impl Chat {
         self.task = Task::ready(());
         self.answering = Task::ready(());
         self.agent = None;
+        self.command = None;
+        self.forget_login();
         self.tools = None;
         self.state = State::Choosing;
         cx.notify();
@@ -1463,42 +1477,6 @@ impl Chat {
             .text_sm()
             .child(div().px_2().pb_2().text_color(muted).child(hint))
             .children(rows)
-            .into_any_element()
-    }
-
-    fn render_login(&self, methods: &[AuthMethod], cx: &mut Context<Self>) -> AnyElement {
-        let buttons = methods.iter().enumerate().filter_map(|(index, method)| {
-            // Others need a terminal, which we do not offer to agents.
-            let AuthMethod::Agent(method) = method else {
-                return None;
-            };
-            let id = method.id.clone();
-            Some(
-                Button::new(("login", index))
-                    .label(method.name.clone())
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.log_in(id.clone(), window, cx);
-                    })),
-            )
-        });
-        let hint = format!(
-            "{} needs you to log in. If no button here works, log in with its own \
-             program in a terminal, then try again.",
-            self.name
-        );
-        div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .p_3()
-            .text_sm()
-            .child(hint)
-            .children(buttons)
-            .child(
-                Button::new("try-again")
-                    .label(tr!("Try again"))
-                    .on_click(cx.listener(|this, _, window, cx| this.open_session(window, cx))),
-            )
             .into_any_element()
     }
 

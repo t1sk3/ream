@@ -27,6 +27,7 @@ mod shortcuts;
 mod spelling;
 mod table;
 mod templates;
+mod terminal;
 mod text_commands;
 mod themes;
 mod tools;
