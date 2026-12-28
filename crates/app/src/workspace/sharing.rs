@@ -18,7 +18,7 @@ use gpui_kit::{
 use ream_collab::{Friend, Person, Reach, Role, relay_address};
 
 use super::{
-    Workspace, friends, server,
+    Workspace, friends, guests, server,
     session_chat::{SessionChat, Talk},
 };
 use crate::{
@@ -822,6 +822,13 @@ impl SharingPanel {
                     "Receiving the project: {n} files"
                 )
             }
+            (Stage::Live, true) if state.returning().is_some() && state.renewed_invites() == 0 => {
+                tr!(
+                    "Send this invite only to people you trust: they can read and change every \
+                     file. It contains the network address of this computer."
+                )
+                .into()
+            }
             (Stage::Live, true) if state.renewed_invites() > 0 => tr!(
                 "This is a new invite ({number}), and the one before no longer works. Those already \
                  in stay.",
@@ -862,7 +869,8 @@ impl SharingPanel {
                         .small()
                         .label(tr!("New invite"))
                         .tooltip(tr!(
-                            "The invite you sent stops working. Those already in stay"
+                            "The invite you sent stops working for good. Those already in stay, and need \
+                             the new one to come back"
                         ))
                         .on_click(move |_, _, cx| {
                             session.update(cx, |session, cx| {
@@ -947,6 +955,8 @@ impl SharingPanel {
             .children(server::render_invites(state))
             .children(asking)
             .children(people)
+            .children(guests::render_away(session, cx))
+            .children(guests::render_choice(session, cx))
             .children(
                 problem.map(|problem| div().text_sm().text_color(cx.theme().danger).child(problem)),
             )
