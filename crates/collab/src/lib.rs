@@ -13,6 +13,7 @@ mod network;
 pub mod node;
 mod private;
 mod project;
+mod renames;
 mod shared_text;
 pub mod vault;
 pub mod version;
@@ -30,5 +31,6 @@ pub use network::{
 };
 pub use private::write_secret;
 pub use project::{Change, SharedProject, Taken, is_safe_path};
+pub use renames::FolderRename;
 pub use shared_text::{SharedText, merge_texts};
 pub use wire::{Caret, FileId, Invites, Manage, Message, Person, Place, Remark, Role};
