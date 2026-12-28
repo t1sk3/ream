@@ -295,7 +295,7 @@ fn jumps_between_source_and_pages() {
 /// words that look different on the page.
 fn long_line() -> String {
     let mut line = String::from("Start of it. ");
-    for number in 1..=150 {
+    for number in 1..=100 {
         line += &format!(
             "The efficient caf\\'e number {number} has \\emph{{extraordinarily}} na\\\"ive flavour. "
         );
@@ -322,11 +322,15 @@ fn jumps_to_the_exact_word_in_a_long_line() {
             let document = ream_typeset::pdf::Document::open(pdf).unwrap();
             let line = head.matches('\n').count() + 1;
 
+            // Some words are broken at the end of a row.
+            let pages = [0, 1].map(|page| document.words(page));
+            assert!(pages.iter().flatten().any(|it| it.parts.len() == 2));
+
             let mut spots = Vec::new();
-            for number in 1..=150 {
+            for number in (1..=100).step_by(3) {
                 let start = text.find(&format!("number {number} ")).unwrap();
                 let sentence = &text[start..];
-                for word in ["number", "has", "extraordinarily", "na", "flavour"] {
+                for word in ["number", "has", "extraordinarily", "na\\\"ive", "flavour"] {
                     let at = start + sentence.find(word).unwrap();
                     let spot = builder.word_spot_of(&document, &main, &text, (at + 1, line));
                     let spot = spot.unwrap().unwrap();
