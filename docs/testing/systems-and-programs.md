@@ -93,14 +93,27 @@ Each check needs something of its own. Do those that you have the things for, an
   1. Without a mouse, open a folder, change a file, go to the preview with F6, and change a setting.
 
   **Good when** you always see where you are, and can get everywhere.
-- [ ] **SYS-13 · A screen reader**
-  1. Do the same with Orca on Linux, VoiceOver on macOS, or NVDA on Windows, and with the screen off or covered.
+- [ ] **SYS-13 · A screen reader: writing and menus**
+  1. Start Orca on Linux (Super+Alt+S), VoiceOver on macOS (Command+F5) or NVDA on Windows (Ctrl+Alt+N), and then Ream, with a folder. Cover the screen. Open a document and write a paragraph.
+  2. Use *File → Settings…*, a project in *File → Open Recent*, and *File → Quit*. Press them once with Enter, and once with the keys of the screen reader itself, such as NVDA+Enter or VO+Space.
 
-  2. Press *File → Settings…*, a project in *File → Open Recent*, and *File → Quit* with the keys of the screen reader itself.
-
-  **Good when** you hear what each button and field is, and what you type, and each item of the menu does what it says.
+  **Good when** you hear what each button and field is, and each item of the menu once, and it does what it says. Speech does not get in the way of typing, and each letter comes only once.
   **Settles:** [#107](https://github.com/t1sk3/ream/issues/107), [#108](https://github.com/t1sk3/ream/issues/108)
-  **Known:** [#109](https://github.com/t1sk3/ream/issues/109) (the preview is not read out)
+  **Known:** [#202](https://github.com/t1sk3/ream/issues/202) (some fields have no name), [#203](https://github.com/t1sk3/ream/issues/203) (suggestions say nothing), [#204](https://github.com/t1sk3/ream/issues/204) (the *Find* bar)
+- [ ] **SYS-18 · A screen reader: the preview**
+  1. Open a document of at least two pages, with a formula and a list. Press F6 until you hear "Page 1 of …".
+  2. Press Ctrl+Down (Option+Down on macOS) until you are past the end of the page, and go back with Ctrl+Up (Option+Up).
+  3. Go back to the text with Shift+F6, change a word, wait, and press F6.
+
+  **Good when** you hear whole words in the right order, "Formula" before a formula on a line of its own, and the number of each new page. After the change you are at the same paragraph, and nothing was read by itself.
+  **Settles:** [#109](https://github.com/t1sk3/ream/issues/109)
+- [ ] **SYS-19 · A screen reader: problems and settings**
+  1. In a Typst document, type `#nosuch ` and wait two seconds. Go to another line and press F8. Remove it, and wait. Write on for a while.
+  2. Open the settings with Ctrl+, (Command+, on macOS). Press Tab, Down, Enter and Tab.
+  3. Choose *Table…* in the *Insert* menu, and press Tab until you are in the cells.
+
+  **Good when** you hear the error with its line, again after F8, and "No problems" once. The settings stay open after Enter, and a cell says "Row 1, column 1".
+  **Settles:** [#108](https://github.com/t1sk3/ream/issues/108)
 - [ ] **SYS-15 · The menus in the window** *(only Linux, Windows)*
   1. Make the window low, so that *File* does not fit in it. Open it with the mouse, scroll to the end, and choose something there.
   2. Open a project from *File → Open Recent*. Move the mouse to it straight and at an angle.
