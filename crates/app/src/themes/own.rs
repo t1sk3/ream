@@ -29,6 +29,9 @@ use crate::settings::{Settings, apply_appearance};
 const MAX_SIZE: u64 = 64 * 1024;
 const MAX_FILES: usize = 200;
 const MAX_NAME: usize = 60;
+/// Of what a file says in a message about it.
+const MAX_QUOTE: usize = 40;
+const MAX_MESSAGE: usize = 300;
 /// Editors write a file in steps.
 const SETTLE: Duration = Duration::from_millis(200);
 
@@ -209,7 +212,7 @@ fn read_folder(folder: &Path) -> Found {
     let mut names: BTreeSet<String> = super::built_in();
     for path in files.iter().take(MAX_FILES) {
         let file = path.file_name().unwrap_or_default();
-        let file = file.to_string_lossy().into_owned();
+        let file = shortened(&file.to_string_lossy(), MAX_NAME);
         let read = read_text(path).and_then(|text| parse(&text));
         let read = read.and_then(|theme| {
             if names.insert(theme.name.0.to_lowercase()) {
@@ -264,7 +267,9 @@ fn parse(text: &str) -> Result<Theme, Wrong> {
         }
         let text = error.to_string();
         let end = format!(" at line {} column {}", error.line(), error.column());
-        (line, text.strip_suffix(&end).unwrap_or(&text).to_owned())
+        let text = text.strip_suffix(&end).unwrap_or(&text);
+        // It can quote the file, which may hold anything.
+        (line, shortened(text, MAX_MESSAGE))
     })
 }
 
@@ -383,10 +388,15 @@ impl<T> Visitor<'_> for Checked<T> {
     }
 }
 
-/// What a file says, short enough to be shown.
-fn shortened(text: &str) -> String {
-    let short = text.chars().filter(|it| !it.is_control()).take(40);
-    short.collect()
+/// What a file says, short enough to be shown, and without what would break
+/// or turn the line.
+fn shortened(text: &str, length: usize) -> String {
+    let mut seen = text.chars().filter(|it| !is_unseen(*it));
+    let mut short: String = seen.by_ref().take(length).collect();
+    if seen.next().is_some() {
+        short.push('…');
+    }
+    short
 }
 
 impl<'de> Deserialize<'de> for Name {
@@ -424,7 +434,7 @@ impl<'de> Deserialize<'de> for Color {
             }
             Err(tr!(
                 "\"{color}\" is not a colour; write it as #1f6fa8",
-                color = shortened(text)
+                color = shortened(text, MAX_QUOTE)
             ))
         }))
     }
@@ -437,7 +447,7 @@ fn known(
     names.clone().find(|it| *it == text).ok_or_else(|| {
         tr!(
             "there is no colour called \"{name}\" here; there are {names}",
-            name = shortened(text),
+            name = shortened(text, MAX_QUOTE),
             names = names.collect::<Vec<_>>().join(", ")
         )
     })
@@ -523,6 +533,19 @@ mod tests {
         ] {
             assert!(!mistake(text).1.is_empty());
         }
+        // What it says is not repeated at length, nor can it turn the line.
+        let long = "a\u{202e}".repeat(20_000);
+        for text in [
+            format!(r#"{{"{long}": 1}}"#),
+            format!(r#"{{"name": "A", "mode": "{long}"}}"#),
+            format!(r##"{{"name": "A", "mode": "dark", "colors": {{"{long}": "#fff"}}}}"##),
+            format!(r#"{{"name": "A", "mode": "dark", "colors": {{"text": "{long}"}}}}"#),
+            format!(r#"{{"name": "A", "mode": "dark", "colors": "{long}"}}"#),
+        ] {
+            let text = mistake(&text).1;
+            assert!(text.chars().count() <= MAX_MESSAGE + 1, "{text}");
+            assert!(!text.chars().any(is_unseen), "{text}");
+        }
         let name = "a".repeat(MAX_NAME + 1);
         mistake(&format!("{{\"name\": \"{name}\", \"mode\": \"dark\"}}"));
         assert!(parse("\u{feff}{\"name\": \"A\", \"mode\": \"dark\"}").is_ok());
@@ -550,13 +573,19 @@ mod tests {
         let outside = temporary.path().join("outside.json");
         fs::write(&outside, theme("Outside")).unwrap();
         #[cfg(unix)]
-        std::os::unix::fs::symlink(&outside, folder.join("link.json")).unwrap();
+        {
+            std::os::unix::fs::symlink(&outside, folder.join("link.json")).unwrap();
+            // Reading one would wait for ever.
+            let pipe = folder.join("pipe.json");
+            let made = std::process::Command::new("mkfifo").arg(pipe).status();
+            assert!(made.unwrap().success());
+        }
 
         let found = read_folder(&folder);
         let names: Vec<_> = found.themes.iter().map(|it| it.1.name.0.as_str()).collect();
         assert_eq!(names, ["Mine", "Other"]);
         let mut wrong: Vec<_> = found.mistakes.iter().map(|it| it.file.as_str()).collect();
-        wrong.retain(|it| *it != "link.json");
+        wrong.retain(|it| !["link.json", "pipe.json"].contains(it));
         assert_eq!(
             wrong,
             [
@@ -569,7 +598,9 @@ mod tests {
             ]
         );
         if cfg!(unix) {
-            assert!(found.mistakes.iter().any(|it| it.file == "link.json"));
+            for name in ["link.json", "pipe.json"] {
+                assert!(found.mistakes.iter().any(|it| it.file == name));
+            }
         }
     }
 
