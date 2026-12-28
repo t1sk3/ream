@@ -6,6 +6,7 @@ With *Share through a folder…*, a project reaches the others through a folder 
 
 - What you save, and your comments, reach the others once the folder has synced. Ream looks every 20 seconds while the project is open. Changes made by two people at once are merged, never overwritten.
 - You see each other's carets, and can chat, only while you are connected straight to each other (see below). Otherwise one of you can start a live session (*Work Together…*) while you work at the same time; the folder keeps everyone's copy up to date the rest of the time.
+- Hidden files, such as `.gitignore`, are not shared. When someone renames or moves a folder, those in your copy of it go along, unless the new folder has a file of that name already. This needs Ream 0.11 or newer on both sides; otherwise they stay in the old folder.
 
 ## Faster while you both have it open
 
@@ -35,4 +36,8 @@ Any program that keeps an ordinary folder the same on every computer works. Ream
 
 - *"The project is not in this folder"*: the sync program has not brought it yet, or you chose another folder. Wait, then try again.
 - Changes arrive late: the sync program decides when it syncs. Check that it runs and is not paused.
+- *"Not synced"* in the status bar: hold the mouse on it to see why. If someone has a newer Ream whose changes yours cannot read, it says which version to install. What you save still reaches the others, and after the update you get what was waiting. Ream says this since 0.11; an older one says nothing.
+- *"Someone with Ream … has the project open too, but cannot connect"*: the two versions cannot connect straight to each other. The message says who needs which version. What you both save still goes through the folder.
+- The disk with the shared folder was full or away: what you saved is not lost. Ream tries again until the folder has it, also after you start Ream again.
+- Your copies differ, although everyone's Ream says *Shared through a folder*: Ream before 0.11 could lose a change this way after an error. Install 0.11 or newer on every computer and open the project there once, with the shared folder synced. Each Ream then sends everything it has once more and reads everything again, and the copies become the same. Nothing that someone wrote goes away; if Ream took one edit for two, a line can be there twice, which you remove by hand. If someone cannot update yet, *Change the key…* on the computer that has the missing text sends all of it again as well; then everyone needs the new invite.
 - Someone should no longer get changes: *Change the key…* makes a new invite. Send it to everyone except them.

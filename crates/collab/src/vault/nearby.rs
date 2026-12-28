@@ -11,10 +11,10 @@
 //! other side has shown that it has the key too.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Mutex, PoisonError},
     thread,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -22,7 +22,7 @@ use std::{
 use anyhow::{Context as _, Result, ensure};
 use futures_channel::mpsc as events;
 use iroh::{
-    Endpoint, EndpointAddr,
+    Endpoint, EndpointAddr, EndpointId,
     endpoint::{Connection, RecvStream, SendStream},
 };
 use serde::{Deserialize, Serialize};
@@ -35,7 +35,8 @@ use super::{Keyring, is_plain};
 use crate::{
     Reach,
     identity::Identity,
-    network::{bind_for, wait_until_reachable},
+    network::{bind_for, is_other_version, wait_until_reachable},
+    version,
     wire::{self, MAX_MESSAGE},
 };
 
@@ -104,6 +105,9 @@ pub enum NearbyEvent {
         name: String,
         text: String,
     },
+    /// Someone with this version of Ream has it open too, but the two cannot
+    /// connect. The folder still brings what they save.
+    OtherVersion(String),
     /// Someone closed the project, or cannot be reached any more.
     Left(u64),
     Ended(String),
@@ -161,6 +165,7 @@ pub fn nearby(mailbox: &Path, keys: Keyring, writer: u64, reach: Reach) -> (Near
             keys,
             writer,
             events,
+            strangers: Mutex::default(),
         };
         let result = match runtime {
             Ok(runtime) => runtime.block_on(work.run(reach, inbox, on_close)),
@@ -187,6 +192,9 @@ struct Work {
     keys: Keyring,
     writer: u64,
     events: EventSender,
+    /// Those with another version, whom we do not call again. After an
+    /// update they have another address.
+    strangers: Mutex<HashSet<EndpointId>>,
 }
 
 type Peers = HashMap<u64, mpsc::UnboundedSender<Arc<Passed>>>;
@@ -235,8 +243,9 @@ impl Work {
                     tasks.spawn(async move {
                         let answer = async {
                             let connection = incoming.await?;
-                            if connection.alpn() == crate::version::ALPN {
-                                crate::version::answer(&connection).await?;
+                            if connection.alpn() == version::ALPN {
+                                let theirs = version::answer(&connection).await?;
+                                work.tell(NearbyEvent::OtherVersion(theirs));
                                 anyhow::bail!("only asked for the version");
                             }
                             work.answer(connection).await
@@ -361,8 +370,23 @@ impl Work {
         writer: u64,
         address: EndpointAddr,
     ) -> Result<(u64, Connection, SendStream, RecvStream)> {
-        let connecting = endpoint.connect(address, ALPN);
-        let connection = timeout(Duration::from_secs(30), connecting).await??;
+        let id = address.id;
+        let is_stranger = self.strangers().contains(&id);
+        ensure!(!is_stranger, "they have another version");
+        let connecting = endpoint.connect(address.clone(), ALPN);
+        let connection = match timeout(Duration::from_secs(30), connecting).await? {
+            Ok(connection) => connection,
+            Err(error) => {
+                // Two calls may be on their way; one of them tells it.
+                if is_other_version(&error)
+                    && let Some(theirs) = version::ask(endpoint, address).await
+                    && self.strangers().insert(id)
+                {
+                    self.tell(NearbyEvent::OtherVersion(theirs));
+                }
+                return Err(error.into());
+            }
+        };
         let (mut send, mut recv) = connection.open_bi().await?;
         wire::write(&mut send, &self.hello()?).await?;
         let theirs: Hello = wire::read(&mut recv, MAX_HELLO).await?;
@@ -431,12 +455,71 @@ impl Work {
         result
     }
 
+    fn strangers(&self) -> std::sync::MutexGuard<'_, HashSet<EndpointId>> {
+        self.strangers
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn tell(&self, event: NearbyEvent) {
+        self.events.unbounded_send(event).ok();
+    }
+
     fn tell_people(&self, count: usize) {
-        self.events.unbounded_send(NearbyEvent::People(count)).ok();
+        self.tell(NearbyEvent::People(count));
     }
 }
 
 fn now() -> u64 {
     let since = SystemTime::now().duration_since(UNIX_EPOCH);
     since.map_or(0, |it| it.as_millis() as u64)
+}
+
+#[cfg(test)]
+mod tests {
+    use futures_util::StreamExt as _;
+
+    use super::*;
+    use crate::{
+        vault::Key,
+        version::tests::{ask_as, stranger},
+    };
+
+    #[tokio::test]
+    async fn both_hear_that_the_other_has_another_version() {
+        let mailbox = tempfile::tempdir().unwrap();
+        let keys = Keyring::new(Key::new().unwrap());
+        let (theirs, task) = stranger("99.1.2").await;
+        let (sender, _receiver) = events::unbounded();
+        let work = Work {
+            notes: mailbox.path().join("here"),
+            keys: keys.clone(),
+            writer: 2,
+            events: sender,
+            strangers: Mutex::default(),
+        };
+        work.write_note(&theirs).unwrap();
+        // The one with the lower number calls.
+        let (_nearby, mut events) = nearby(mailbox.path(), keys, 1, Reach::LocalNetwork);
+        let mut next = async || {
+            let event = timeout(Duration::from_secs(60), events.next()).await;
+            event.expect("an event").expect("still open")
+        };
+        let event = next().await;
+        assert!(matches!(&event, NearbyEvent::OtherVersion(it) if it == "99.1.2"));
+
+        // And the other way round.
+        let notes = work.read_notes();
+        let (_, address) = notes.into_iter().find(|it| it.0 == 1).unwrap();
+        assert_eq!(ask_as("0.8.1", &theirs, address).await, version::THIS);
+        let event = next().await;
+        assert!(matches!(&event, NearbyEvent::OtherVersion(it) if it == "0.8.1"));
+        task.abort();
+
+        let newer = version::cannot_connect("99.1.2");
+        assert!(newer.contains("Install Ream 99.1.2"), "{newer}");
+        let older = version::cannot_connect("0.8.1");
+        let expected = format!("They need Ream {}", version::THIS);
+        assert!(older.contains(&expected), "{older}");
+    }
 }

@@ -7,7 +7,7 @@ use std::{
 };
 
 use gpui_kit::{
-    App, Global, SharedString, Window, WindowAppearance,
+    App, Global, MouseDownEvent, SharedString, Window, WindowAppearance,
     component::{ActiveTheme as _, Theme, ThemeConfig, ThemeMode, ThemeRegistry},
     px,
 };
@@ -41,6 +41,29 @@ impl NewDocuments {
     }
 }
 
+/// The click that leads from the text to the preview, and back.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum JumpClick {
+    Double,
+    /// With Cmd on macOS.
+    #[default]
+    Ctrl,
+    None,
+}
+
+impl JumpClick {
+    /// Which of them this press is, if any. The second press of a
+    /// double-click with Ctrl is neither, as the first one did the work.
+    pub fn of(event: &MouseDownEvent, cx: &App) -> Self {
+        match (event.click_count, event.modifiers.secondary(cx)) {
+            (2, false) => Self::Double,
+            (1, true) => Self::Ctrl,
+            _ => Self::None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -67,6 +90,7 @@ pub struct Settings {
     pub dim_pages: bool,
     /// Edit text with the keys of Vim.
     pub vim: bool,
+    pub jump_click: JumpClick,
     /// Save shortly after each change.
     pub autosave: bool,
     pub new_documents: NewDocuments,
@@ -444,6 +468,7 @@ impl Settings {
             skipped_version: text(),
             dim_pages: true,
             vim: false,
+            jump_click: JumpClick::Double,
             autosave: true,
             new_documents: NewDocuments::Latex,
             own_shell_escape: true,

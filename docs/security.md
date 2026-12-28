@@ -7,6 +7,7 @@
 Some easy checks still apply to everything that others send, so that a mistake or a broken copy cannot reach the rest of your computer:
 
 - File names stay inside the project: no `..`, no absolute paths, no hidden files or folders such as `.git`, and no names that Windows reserves.
+- When someone renames a folder, files in it that are not shared, such as hidden ones, go along on each computer, as they would if its owner renamed it. The others only hear the two names of the folder and which shared files moved, never what else is in it. Ream moves such files only if shared files really moved that way, only between two folders of the project, never through a link, and never over a file that is there. The last 100 renames are remembered with the project for people who were away, so someone who joins later can learn earlier names of its folders.
 - Nothing is written through a link, which could lead out of the project.
 - Files have a size limit, and so does every message.
 - Spreadsheets of Excel and LibreOffice are only read, never written, and only if they are at most 50 MB, and 400 MB once unpacked. Ream reads the values of their cells; it runs no macros and calculates no formulas.
@@ -25,13 +26,28 @@ Ream shares projects in three ways. They protect against different things.
 
 People edit together while they are online. One of them, the host, has the project; the others join with an invite.
 
-**Connections.** [iroh](https://iroh.computer) connects the computers directly, or through a relay when they cannot reach each other. Every connection is QUIC with TLS 1.3, between keys (Ed25519) that each computer makes for itself, so relays only pass on what they cannot read. The protocol is named `ream/session/6`. Every Ream since 0.8.1 also answers `ream/version/1`, which only exchanges the version numbers of the two programs, so that two versions that cannot share can say which one is needed. Anyone who knows the network address of a host, a server or a sealed project's open copy can therefore learn which version of Ream runs there, and nothing more.
+**Connections.** [iroh](https://iroh.computer) connects the computers directly, or through a relay when they cannot reach each other. Every connection is QUIC with TLS 1.3, between keys (Ed25519) that each computer makes for itself, so relays only pass on what they cannot read. The protocol is named `ream/session/6`. Every Ream since 0.8.1 also answers `ream/version/1`, which only exchanges the version numbers of the two programs, so that two versions that cannot share can say which one is needed. Anyone who knows the network address of a host, a server or a sealed project's open copy can therefore learn which version of Ream runs there, and nothing more. Of what the other side says, Ream shows only the three numbers of a version.
 
-**Getting in.** An invite holds the host's address and a secret of 16 random bytes. The host lets in whoever shows a secret it knows, compared in constant time, or a friend: someone whose key the user added before. The host is asked about everyone who knocks and decides who comes in; only the server they hand the project to is let in by itself. An invite works until the session ends, or until the host makes a new one, which makes the old one useless; those already in stay. Waiting people, names and messages have limits (`MAX_WAITING`, `MAX_NAME`, `MAX_HELLO`, `MAX_MESSAGE` in `network.rs` and `wire.rs`), so that a stranger with the address cannot exhaust the host.
+**Getting in.** An invite holds the host's address and a secret of 16 random bytes. Whoever shows a secret that the host knows, compared in constant time, may knock, and so may a friend: someone whose key the user added before. The host is asked about everyone who knocks, except those it let in before (below), the server it hands the project to, and those who follow a session to its new host. Waiting people, names and messages have limits (`MAX_WAITING`, `MAX_NAME`, `MAX_HELLO`, `MAX_MESSAGE` in `network.rs` and `wire.rs`), so that a stranger with the address cannot exhaust the host.
+
+**Coming back.** An invite does not end with the session. As long as the host shares the project, now or later, it works, until the host makes a new one or chooses otherwise under *Who can come back later*:
+
+| Choice | The invite | Who comes in without a question |
+| --- | --- | --- |
+| *Everyone with the invite*, the usual one | stays valid | those whom the host let in before |
+| *Only friends* | ends with the session | those whom the host let in before and who are friends |
+| *Nobody* | ends with the session | nobody |
+
+- "Let in before" goes by the key, which the connection proves, never by the name or by the invite alone. They get the role that they had last: if the host changed it, the changed one. Whoever has no lasting key, because another session on their computer has it, is always asked about.
+- *Remove* also stops someone from coming back: Ream refuses their key without asking, until the host makes a new invite. After that the host is asked about them. This also works for people who are not there at the moment. A removed person can make a new key and knock with the old invite, but is a stranger then: the host is asked.
+- *New invite* makes the old one useless for good. Those who came with it are still known, but need the new invite to knock, unless they are friends.
+- **What a leaked invite allows:** to knock whenever the project is shared, to learn the network address of the host, and to see that the host is online. It does not let anyone in without the host agreeing. *New invite* stops it.
+- The secret, the choice, and the names, keys and roles of those who were let in are in a file for each project in Ream's data folder (`hosting` in `~/.local/share/ream`, `~/Library/Application Support/ream` or `%LOCALAPPDATA%\ream`), not in the project, so they do not travel with it. On Linux and macOS only the user can read it; on Windows it is as private as the user's profile. It is written before a decision is carried out. It belongs to one folder: a copy of the project, or another folder put in its place, starts with a new invite and knows nobody. The same goes if the file is damaged. If it cannot be written, Ream says so and deletes it, so that it does not allow more than what was decided.
+- Handing the project over, to someone else or to a server, deletes it.
 
 **Roles.** The host decides who edits and who only views, and drops changes from viewers. Someone who was just made a viewer has a few seconds in which their last changes still count.
 
-**What it does not protect against.** Everyone in a session sees the whole project. The host can see and change everything, and guests trust what the host sends: a dishonest host can change their text. Someone who had the invite and was removed keeps what they already received. Whoever has an invite can pass it on, until the host makes a new one; the host still has to let them in.
+**What it does not protect against.** Everyone in a session sees the whole project. The host can see and change everything, and guests trust what the host sends: a dishonest host can change their text. Someone who had the invite and was removed keeps what they already received. Whoever has an invite can pass it on, until the host makes a new one; the host still has to let in whoever they give it to. Whoever can read the files of the host's or a guest's account can take their key and pass for them.
 
 ## 2. A server of one's own, readable
 
@@ -47,9 +63,9 @@ The server, or a folder that a sync service such as Nextcloud, Syncthing or Drop
 
 **Keys.** A project has a key of 32 random bytes and an 8-byte id. From the key, HMAC-SHA256 derives a separate key for each purpose: encryption, names of contents, and access to a server. The key is only in the invite (`ream-sealed-…`) and on the computers of the people in the project. The invite must be passed on privately.
 
-**Encryption.** Every change and every file content is sealed with ChaCha20-Poly1305 (from `ring`), with a random 96-bit nonce, and with the key's id as associated data. What is stored is the id, the nonce and the sealed bytes. Changes are mergeable documents (Loro); file names are kept in one of them as well, so the storage never sees a name.
+**Encryption.** Every change and every file content is sealed with ChaCha20-Poly1305 (from `ring`), with a random 96-bit nonce, and with the key's id as associated data. What is stored is the id, the nonce and the sealed bytes. Changes are mergeable documents (Loro); file names are kept in one of them as well, so the storage never sees a name. Behind each change, inside the seal, stands the version of Ream that wrote it, so that an older one can say which version it needs.
 
-**Names in storage.** Changes are called `{writer}-{count}`, with a random number for each copy and a counter. File contents are named by an HMAC of their SHA-256, so that equal contents are stored once without revealing what they are.
+**Names in storage.** Changes are called `{writer}-{count}-{mark}`: a random number for each copy, a counter, and an HMAC of what is in the change, so that no two different changes get the same name. Before 0.11 there was no mark. File contents are named by an HMAC of their SHA-256, so that equal contents are stored once without revealing what they are.
 
 **Server access.** The server learns a 16-byte value derived from the key, and lets in those who show it. It cannot derive the key from it. Only the server's code can put a sealed project on it; only the project's owner secret can change its access value. It refuses to overwrite a change that exists.
 
@@ -57,7 +73,7 @@ The server, or a folder that a sync service such as Nextcloud, Syncthing or Drop
 
 **Connecting to those who have it open.** This is optional, per project and per person. A note in `here/` holds the writer number, network address and time, sealed with the project key; it is written again every minute and removed on closing. Those who read it connect over iroh (QUIC, TLS 1.3, protocol `ream/nearby/2`) and both first send a hello sealed with the key, with a label of its own so that a note copied from storage is no hello. Only then are changes passed on: the same sealed changes that go into storage, which merge the same way however often they arrive. Storage then also learns that someone has the project open, and when.
 
-**What storage and others can still learn or do.** It sees how many copies write (the writer numbers), when, how much, how many files there are, and how large they are, roughly. It can delete or hold back changes and contents, which the others then do not get; it cannot change them unnoticed. Replaying old changes does nothing, because merging the same change again changes nothing. Everyone with the key can write and can pretend to be another writer: there is no signature per person. Old keys stay on the computers of those in the project, so that older changes can still be opened.
+**What storage and others can still learn or do.** It sees how many copies write (the writer numbers), when, how much, how many files there are, and how large they are, roughly. It can delete or hold back changes and contents, which the others then do not get; it cannot change them unnoticed. Replaying old changes does nothing, because merging the same change again changes nothing. Everyone with the key can write and can pretend to be another writer: there is no signature per person. Old keys stay on the computers of those in the project, so that older changes can still be opened. A change under a key that a copy does not have is kept in mind, and read once the new invite is pasted.
 
 ## Updates
 

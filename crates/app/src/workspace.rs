@@ -58,6 +58,7 @@ use crate::{
         Appearance, NewDocuments, Settings, apply_appearance, set_appearance, toggle_appearance,
     },
     shared_editor::{Changed, DraggedFile, Dropped, Followed, Located, PastedPicture, Pointed},
+    shortcuts,
     spelling::{self, Dictionary, Spelling},
     tools::{self, Tools, ToolsChanged},
     viewer::Kind,
@@ -73,6 +74,7 @@ mod fonts_offer;
 mod friends;
 mod git_panel;
 mod go_to;
+mod guests;
 mod history;
 mod import;
 mod insert_code;
@@ -284,7 +286,7 @@ pub struct Workspace {
     /// Has the focus when nothing else does, because shortcuts need one.
     focus: FocusHandle,
     panes: Panes,
-    _subscriptions: [Subscription; 6],
+    _subscriptions: [Subscription; 7],
 }
 
 /// What to open first.
@@ -315,7 +317,14 @@ impl Workspace {
                 if window.is_window_active() {
                     this.look_for_outside_changes(window, cx);
                     this.sync_sealed(cx);
+                } else {
+                    shortcuts::cancel(window, cx);
                 }
+            }),
+            cx.observe_pending_input(window, |_, window, cx| {
+                // The user gets the time that is needed for the next key.
+                window.set_pending_input_timeout_paused(&cx.entity(), true, cx);
+                cx.notify();
             }),
             cx.observe(&tools, |_, _, cx| cx.notify()),
             cx.observe(&Spelling::shared(cx), |this, _, cx| {
@@ -435,9 +444,10 @@ impl Workspace {
             }),
             cx.subscribe(&editor, {
                 let document = document.downgrade();
-                move |this, _, &Located(offset, line), cx| {
+                move |this, _, located: &Located, cx| {
                     if let Some(document) = document.upgrade() {
-                        this.show_place_in_preview(&document, (offset, line), cx);
+                        let is_quiet = located.is_double;
+                        this.show_place_in_preview(&document, located.place, is_quiet, cx);
                     }
                 }
             }),
@@ -863,6 +873,13 @@ impl Workspace {
         .detach();
     }
 
+    /// The first keys of a shortcut, while Ream waits for the rest.
+    fn render_waiting(&self, window: &Window) -> Option<impl IntoElement + use<>> {
+        let keys = shortcuts::waiting(window)?;
+        let label = tr!("{keys}, and then? Escape stops.", keys = keys);
+        Some(LiveRegion::new("waiting-keys", label).flex_none())
+    }
+
     /// The mode of Vim, and what is typed for it.
     fn render_vim(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
         let document = self
@@ -1054,22 +1071,29 @@ impl Workspace {
             return;
         };
         let caret = document.read(cx).editor.read(cx).caret(cx);
-        self.show_place_in_preview(&document, caret, cx);
+        self.show_place_in_preview(&document, caret, false, cx);
     }
 
     /// `place` is an offset in the text of `document`, and its line from 1.
+    /// With `is_quiet`, nothing is said if it is not in the preview.
     fn show_place_in_preview(
         &mut self,
         document: &Entity<Document>,
         place: (usize, usize),
+        is_quiet: bool,
         cx: &mut Context<Self>,
     ) {
         let Some(preview) = self.preview_of(document, cx) else {
             return;
         };
         let path = document.read(cx).place();
-        self.status = "".into();
-        preview.update(cx, |preview, cx| preview.show_text_at(path, place, cx));
+        if !is_quiet {
+            // Makes room for what the preview says.
+            self.status = "".into();
+        }
+        preview.update(cx, |preview, cx| {
+            preview.show_text_at(path, place, is_quiet, cx);
+        });
     }
 
     fn close_untouched_welcome(&mut self, cx: &App) {
@@ -1575,19 +1599,22 @@ impl Workspace {
                 if is_open.unwrap_or(true) {
                     return false;
                 }
-                // What the creators put into it moves to files of its own.
-                this.update_in(cx, |this, window, cx| {
-                    this.move_out_created(&document, &path, window, cx)
-                })
-                .ok();
-                match TextFile::create(&path) {
-                    Ok(file) => document.update(cx, |document, cx| document.set_file(file, cx)),
+                // First, so that a disk that is full changes nothing at all.
+                let written = document.read_with(cx, |document, cx| document.write_to(&path, cx));
+                let (file, text) = match written {
+                    Ok(written) => written,
                     Err(error) => {
                         this.update(cx, |this, cx| this.report_save(Err(error), cx))
                             .ok();
                         return false;
                     }
-                }
+                };
+                // What the creators put into it moves to files of its own.
+                this.update_in(cx, |this, window, cx| {
+                    this.move_out_created(&document, &path, window, cx)
+                })
+                .ok();
+                document.update(cx, |document, cx| document.set_file(file, text, cx));
             } else if document.update(cx, |document, cx| document.conflicts_with_disk(cx)) {
                 let question = cx.update(|window, cx| {
                     let name = document.read(cx).title();
@@ -1610,7 +1637,12 @@ impl Workspace {
                 }
             }
             this.update_in(cx, |this, window, cx| {
-                let result = document.update(cx, |document, cx| document.save(cx));
+                let result = document.update(cx, |document, cx| {
+                    if needs_place && !document.is_dirty() {
+                        return Ok(());
+                    }
+                    document.save(cx)
+                });
                 let saved = result.is_ok();
                 this.report_save(result, cx);
                 if saved {
@@ -2812,6 +2844,9 @@ impl Render for Workspace {
             .on_drop(cx.listener(|this, files: &ExternalPaths, window, cx| {
                 this.open_dropped(files, window, cx);
             }))
+            .on_action(|it: &shortcuts::Sequence, window, cx| it.run(window, cx))
+            // Who goes on with the mouse does not want the rest of a shortcut.
+            .capture_any_mouse_down(|_, window, cx| shortcuts::cancel(window, cx))
             // A click beside the text does not stop the user from typing.
             .on_any_mouse_down(|_, window, _| window.prevent_default())
             .size_full()
@@ -2832,7 +2867,7 @@ impl Render for Workspace {
             .children(self.render_comment_popup(cx))
             .children(self.render_update_popup(window, cx))
             .children(log)
-            .child(self.render_status_bar(preview.as_ref(), cx))
+            .child(self.render_status_bar(preview.as_ref(), window, cx))
     }
 }
 
@@ -3106,6 +3141,7 @@ impl Workspace {
     fn render_status_bar(
         &self,
         preview: Option<&Entity<Preview>>,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let has_log = preview.is_some_and(|it| it.read(cx).log.is_some());
@@ -3160,6 +3196,7 @@ impl Workspace {
             .children(self.render_edit_here(cx))
             .children(self.render_crash_offer(cx))
             .children(self.render_update_offer(cx))
+            .children(self.render_waiting(window))
             .children(self.render_vim(cx))
             .children(self.render_insert(cx))
             .children(self.render_version_offer(cx))
