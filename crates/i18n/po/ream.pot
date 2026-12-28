@@ -733,6 +733,10 @@ msgid "Build Now"
 msgstr ""
 
 #: crates/app/src/menus.rs
+msgid "Build Only the Open Note"
+msgstr ""
+
+#: crates/app/src/menus.rs
 msgid "Show in Preview"
 msgstr ""
 
@@ -926,6 +930,14 @@ msgstr ""
 #: crates/app/src/preview.rs
 #, ream-format
 msgid "Built in {seconds} s"
+msgstr ""
+
+#: crates/app/src/preview.rs
+msgid "Only this note"
+msgstr ""
+
+#: crates/app/src/preview.rs
+msgid "The whole document"
 msgstr ""
 
 #: crates/app/src/preview.rs
@@ -3531,6 +3543,19 @@ msgstr ""
 
 #: crates/app/src/workspace/news.rs
 msgid "Warning"
+msgstr ""
+
+#: crates/app/src/workspace/one_note.rs
+msgid "the whole document could not be built"
+msgstr ""
+
+#: crates/app/src/workspace/one_note.rs
+msgid "Building the whole document…"
+msgstr ""
+
+#: crates/app/src/workspace/one_note.rs
+#, ream-format
+msgid "Cannot go on: {error}"
 msgstr ""
 
 #: crates/app/src/workspace/outline.rs

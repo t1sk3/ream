@@ -978,8 +978,16 @@ fn builds_one_note_with_the_numbers_of_the_whole() {
     for (engine, program) in all {
         println!("{engine:?} with {program}");
         let notebook = Notebook::new(&engine, program);
-        let (is_alone, text) = notebook.build("two");
-        assert!(is_alone);
+        let built = notebook.output("two", &[]);
+        assert!(built.is_alone);
+        let name = match program {
+            "pdflatex" => "This is pdfTeX",
+            "xelatex" => "This is XeTeX",
+            _ => "This is LuaHBTeX",
+        };
+        let log = built.output.log.unwrap();
+        assert!(log.starts_with(name) || matches!(engine, Engine::Tectonic { .. }));
+        let text = text_of(built.output.pdf.unwrap());
         assert!(!text.contains("LectureLimits") && !text.contains("LectureSpaces"));
         assert!(
             text.contains("1.2SeriesLectureSeries[2]before1.3.1."),

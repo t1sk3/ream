@@ -384,8 +384,16 @@ impl Builder {
             return build_all();
         }
         let name = folder.join(notebook.files().nth(index).expect("found above"));
+        let Some(texts) = self.text_files(&unsaved) else {
+            return build_all();
+        };
+        if !notebook
+            .files()
+            .all(|it| texts.contains_key(&folder.join(it)))
+        {
+            return build_all();
+        }
         let mut record = self.record.lock().expect("record lock");
-        let texts = self.text_files(&unsaved);
         let mut is_new = false;
         let mut last = None;
         loop {
@@ -522,15 +530,19 @@ impl Builder {
         Ok(Vec::new())
     }
 
-    /// What is in each file of the project that LaTeX reads as text.
-    fn text_files(&self, unsaved: &Texts) -> HashMap<PathBuf, u64> {
+    /// What is in each file of the project that LaTeX reads as text. `None`
+    /// if that is too much to look at each time, or not all in the project.
+    fn text_files(&self, unsaved: &Texts) -> Option<HashMap<PathBuf, u64>> {
         let mut found = HashMap::new();
+        let mut count = 0;
         let mut folders = vec![PathBuf::new()];
         while let Some(inside) = folders.pop() {
-            let Ok(entries) = fs::read_dir(self.root.join(&inside)) else {
-                continue;
-            };
-            for entry in entries.flatten() {
+            for entry in fs::read_dir(self.root.join(&inside)).ok()? {
+                let entry = entry.ok()?;
+                count += 1;
+                if count > mirror::MAX_FILES {
+                    return None;
+                }
                 let name = entry.file_name();
                 let path = inside.join(&name);
                 if entry.file_type().is_ok_and(|it| it.is_dir()) {
@@ -539,9 +551,17 @@ impl Builder {
                     }
                     continue;
                 }
+                // A link to a folder.
+                if self.root.join(&path).is_dir() {
+                    return None;
+                }
                 let ending = path.extension().and_then(|it| it.to_str()).unwrap_or("");
                 if !TEXT_FILES.contains(&ending) {
                     continue;
+                }
+                // Reading a pipe or a device might never end.
+                if !self.root.join(&path).is_file() {
+                    return None;
                 }
                 let mut hasher = DefaultHasher::new();
                 match unsaved.get(&path) {
@@ -551,7 +571,7 @@ impl Builder {
                 found.insert(path, hasher.finish());
             }
         }
-        found
+        Some(found)
     }
 
     /// Builds the saved files. Returns `None` if cancelled.

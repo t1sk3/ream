@@ -14,7 +14,7 @@ use std::{
 use anyhow::{Result, ensure};
 
 /// More files than a document project has; a home folder opened by mistake.
-const MAX_FILES: usize = 20_000;
+pub const MAX_FILES: usize = 20_000;
 
 pub struct Mirror {
     folder: tempfile::TempDir,

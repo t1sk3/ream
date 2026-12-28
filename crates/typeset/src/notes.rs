@@ -25,8 +25,8 @@ pub(crate) const OTHERS: &str = "ream-others.tex";
 /// Starts the lines about the counters in the log.
 const RECORD: &str = "ream-note:";
 
-/// The changes go in front of the first line, so that all lines keep their
-/// numbers, for errors and for jumps.
+/// The changes go in front of a line, so that all lines keep their numbers,
+/// for errors and for jumps.
 const RECORDING: &str = r"\makeatletter\def\reamnote#1{\begingroup\def\@elt##1{\immediate\write-1{ream-note:#1:##1=\the\csname c@##1\endcsname}}\cl@@ckpt\endgroup}\makeatother ";
 
 /// A label of the open note itself wins. Signs that a language may have made
@@ -134,8 +134,13 @@ impl<'a> Notebook<'a> {
         })
     }
 
-    fn changed(&self, mut text: String, line: impl Fn(usize, &str) -> String) -> String {
-        let mut done = 0;
+    /// With `start` in front of the first line of code: comments before it
+    /// may be for Ream, such as the one that chooses the program.
+    fn changed(&self, start: String, line: impl Fn(usize, &str) -> String) -> String {
+        let is_code = |it: &&str| !without_comment(it).trim().is_empty();
+        let lines = self.main.split_inclusive('\n');
+        let mut done = lines.take_while(|it| !is_code(it)).map(str::len).sum();
+        let mut text = self.main[..done].to_string() + &start;
         for (index, note) in self.notes.iter().enumerate() {
             text += &self.main[done..note.range.start];
             text += &line(index, &self.main[note.range.clone()]);
@@ -370,6 +375,7 @@ mod tests {
         );
         let recording = notebook.recording();
         assert_eq!(recording.lines().count(), MAIN.lines().count());
+        assert!(recording.starts_with("% !TEX program = pdflatex\n\\makeatletter"));
         assert!(recording.contains("\\chapter{A}\n\\reamnote{0}\\input{a/one}\n"));
         assert!(recording.contains("\n  \\reamnote{1}\\input{./a/two.tex} % the second\n"));
 

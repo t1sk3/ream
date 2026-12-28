@@ -52,6 +52,7 @@ Your files stay as they are: Ream builds from a copy of the main file that leave
 - when the note refers to a label or source that Ream does not know yet;
 - always, for a note after one that defines commands or sets something for the rest, such as `\newcommand` or `\appendix`. Put those in the main file or a style file;
 - always, for parts brought in with `\include`, or by a file that is not the main file, and when the main file contains `\includeonly`, `verbatim`, a listing or a comment block;
+- always, when a folder in the project is a link to another place;
 - always, with Tectonic and `biblatex`. `\bibliography` with BibTeX works.
 
 Numbers of the notes after the open one, and page numbers, can be a little behind until the whole is built again. A mistake in another note shows when the whole is built.
