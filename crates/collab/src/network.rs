@@ -43,7 +43,9 @@ const MAX_WAITING: usize = 16;
 /// Messages to one member that are not sent yet. Whoever falls behind this far
 /// is disconnected, so that memory stays bounded.
 const MAX_QUEUE: usize = 20_000;
-/// How long to wait in all for the ports that old invites name.
+/// How long to wait in all for the ports that old invites name. The session
+/// before this one leaves whichever it had in this time, so the ports after
+/// the first one need no time of their own.
 const PORT_PATIENCE: Duration = Duration::from_secs(3);
 
 /// Reads the address of a relay as people write it.
@@ -1034,42 +1036,68 @@ mod tests {
         accepting.abort();
     }
 
+    /// Takes a port as soon as whoever has it is gone.
+    async fn take_port(port: u16) -> UdpSocket {
+        for _ in 0..20 {
+            if let Ok(socket) = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port)) {
+                return socket;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        panic!("port {port} stays taken");
+    }
+
+    /// Gives a port back later.
+    fn leave_after(millis: u64, taken: UdpSocket) {
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(millis)).await;
+            drop(taken);
+        });
+    }
+
+    /// Someone whose first two ports nobody has, with these ports taken. Other
+    /// tests may use any port, and Windows keeps whole blocks for itself.
+    async fn with_free_ports(folder: &std::path::Path) -> (Identity, [UdpSocket; 2]) {
+        for number in 0..100 {
+            let file = folder.join(number.to_string());
+            let me = Identity::take(Some(&file)).await.unwrap();
+            let [first, second, ..] = ports_of(me.key.public());
+            let take = |port| UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port));
+            if let (Ok(first), Ok(second)) = (take(first), take(second)) {
+                return (me, [first, second]);
+            }
+        }
+        panic!("no free ports");
+    }
+
     #[tokio::test]
     async fn the_port_of_old_invites_is_waited_for() {
         let folder = tempfile::tempdir().unwrap();
-        let me = Identity::take(Some(&folder.path().join("identity")))
-            .await
-            .unwrap();
-        let [port, second, ..] = ports_of(me.key.public());
+        let (me, [first, mut second]) = with_free_ports(folder.path()).await;
+        let port_of = |socket: &UdpSocket| socket.local_addr().unwrap().port();
+        let (first_port, second_port) = (port_of(&first), port_of(&second));
         let ports = |endpoint: &Endpoint| {
             let sockets = endpoint.bound_sockets();
             sockets.iter().map(|it| it.port()).collect::<Vec<_>>()
         };
         // Whoever had it before is a moment late.
-        let taken = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port)).unwrap();
-        let leaving = tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(500)).await;
-            drop(taken);
-        });
+        leave_after(500, first);
         let endpoint = bind(Reach::LocalNetwork, &me, true).await.unwrap();
-        assert!(ports(&endpoint).contains(&port));
-        leaving.await.unwrap();
+        assert!(ports(&endpoint).contains(&first_port));
         endpoint.close().await;
         drop(endpoint);
         // If someone keeps it, the next one is as good, and the same each time.
-        let mut taken = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port));
-        for _ in 0..20 {
-            if taken.is_ok() {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
-            taken = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port));
-        }
-        let _taken = taken.unwrap();
+        // Whoever had that one can be late too: the wait for the first port is
+        // time for all of them.
+        let _first = take_port(first_port).await;
         for _ in 0..2 {
+            leave_after(2000, second);
             let endpoint = bind(Reach::LocalNetwork, &me, true).await.unwrap();
-            assert!(ports(&endpoint).contains(&second));
+            let now = ports(&endpoint);
+            assert!(now.contains(&second_port), "{now:?}, not {second_port}");
             endpoint.close().await;
+            drop(endpoint);
+            second = take_port(second_port).await;
         }
     }
 
