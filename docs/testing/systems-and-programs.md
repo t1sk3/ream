@@ -99,7 +99,7 @@ Each check needs something of its own. Do those that you have the things for, an
 
   **Good when** you hear what each button and field is, and each item of the menu once, and it does what it says. Speech does not get in the way of typing, and each letter comes only once.
   **Settles:** [#107](https://github.com/t1sk3/ream/issues/107), [#108](https://github.com/t1sk3/ream/issues/108)
-  **Known:** [#202](https://github.com/t1sk3/ream/issues/202) (some fields have no name), [#203](https://github.com/t1sk3/ream/issues/203) (suggestions say nothing), [#204](https://github.com/t1sk3/ream/issues/204) (the *Find* bar)
+  **Known:** [#205](https://github.com/t1sk3/ream/issues/205) (fold buttons and numbers in the settings have no name), [#203](https://github.com/t1sk3/ream/issues/203) (suggestions say nothing), [#204](https://github.com/t1sk3/ream/issues/204) (the *Find* bar)
 - [ ] **SYS-18 · A screen reader: the preview**
   1. Open a document of at least two pages, with a formula and a list. Press F6 until you hear "Page 1 of …".
   2. Press Ctrl+Down (Option+Down on macOS) until you are past the end of the page, and go back with Ctrl+Up (Option+Up).
@@ -109,11 +109,11 @@ Each check needs something of its own. Do those that you have the things for, an
   **Settles:** [#109](https://github.com/t1sk3/ream/issues/109)
 - [ ] **SYS-19 · A screen reader: problems and settings**
   1. In a Typst document, type `#nosuch ` and wait two seconds. Go to another line and press F8. Remove it, and wait. Write on for a while.
-  2. Open the settings with Ctrl+, (Command+, on macOS). Press Tab, Down, Enter and Tab.
+  2. Open the settings with Ctrl+, (Command+, on macOS). Press Tab, Down, Enter and Tab. Go to *Appearance*, press its list with the keys of the screen reader itself, and choose another.
   3. Choose *Table…* in the *Insert* menu, and press Tab until you are in the cells.
 
-  **Good when** you hear the error with its line, again after F8, and "No problems" once. The settings stay open after Enter, and a cell says "Row 1, column 1".
-  **Settles:** [#108](https://github.com/t1sk3/ream/issues/108)
+  **Good when** you hear the error with its line, again after F8, and "No problems" once. The settings stay open after Enter, the list says its name and its choices, and a cell says "Row 1, column 1".
+  **Settles:** [#108](https://github.com/t1sk3/ream/issues/108), [#202](https://github.com/t1sk3/ream/issues/202)
 - [ ] **SYS-15 · The menus in the window** *(only Linux, Windows)*
   1. Make the window low, so that *File* does not fit in it. Open it with the mouse, scroll to the end, and choose something there.
   2. Open a project from *File → Open Recent*. Move the mouse to it straight and at an angle.
