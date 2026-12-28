@@ -4,6 +4,7 @@ use std::ops::Range;
 
 use regex::Regex;
 
+use super::patterns::{Deadline, TooLong};
 use crate::text_commands::line_at;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,6 +53,11 @@ pub enum Motion {
     SearchWord {
         back: bool,
     },
+    Mark {
+        name: char,
+        /// The first letter of its line, for whole lines.
+        line: bool,
+    },
     Scroll {
         half: bool,
         down: bool,
@@ -71,6 +77,21 @@ impl Motion {
                 | Self::FirstLine
                 | Self::LastLine
                 | Self::Scroll { .. }
+                | Self::Mark { line: true, .. }
+        )
+    }
+
+    /// Far enough that people want to go back.
+    pub fn is_jump(self) -> bool {
+        matches!(
+            self,
+            Self::FirstLine
+                | Self::LastLine
+                | Self::Paragraph { .. }
+                | Self::Partner
+                | Self::SearchAgain { .. }
+                | Self::SearchWord { .. }
+                | Self::Mark { .. }
         )
     }
 
@@ -257,17 +278,42 @@ pub fn word_near(text: &str, at: usize) -> Option<Range<usize>> {
     Some(start..after(text, run_end(text, start, false)))
 }
 
-/// Goes around the end of the text.
-pub fn search(text: &str, what: &Regex, at: usize, back: bool) -> Option<usize> {
-    let mut found = what.find_iter(text).map(|it| it.start()).peekable();
-    let first = *found.peek()?;
-    if back {
-        let all: Vec<_> = found.collect();
-        let last = all.iter().rev().find(|it| **it < at);
-        last.or(all.last()).copied()
-    } else {
-        Some(found.find(|it| *it > at).unwrap_or(first))
+/// Where a pattern matches, the given number of times further. Goes around the
+/// end of the text.
+pub fn search(
+    text: &str,
+    what: &Regex,
+    at: usize,
+    back: bool,
+    times: usize,
+) -> Result<Option<usize>, TooLong> {
+    // The end of a line is where the caret can be, on its last letter.
+    let place = |at: usize| {
+        let is_end = at == text.len() || text.as_bytes()[at] == b'\n';
+        match before(text, at) {
+            Some(last) if is_end && !text[..at].ends_with('\n') => last,
+            _ => at,
+        }
+    };
+    let deadline = Deadline::new();
+    let mut all = Vec::new();
+    for found in what.find_iter(text) {
+        all.push(place(found.start()));
+        deadline.check()?;
     }
+    all.dedup();
+    let steps = times.max(1) - 1;
+    let count = all.len();
+    if count == 0 {
+        return Ok(None);
+    }
+    let index = if back {
+        let first = all.partition_point(|it| *it < at) + count - 1;
+        (first + count - steps % count) % count
+    } else {
+        (all.partition_point(|it| *it <= at) + steps) % count
+    };
+    Ok(Some(all[index]))
 }
 
 fn repeated(

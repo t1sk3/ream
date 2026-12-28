@@ -122,7 +122,8 @@ fn main() -> ExitCode {
         opened.unbounded_send(urls).ok();
     });
     app.run(move |cx: &mut App| {
-        let settings = Settings::load(Settings::default_path());
+        let (settings, trouble) = Settings::load(Settings::default_path());
+        cx.set_global(settings::Troubles(trouble));
         // Before any text is shown.
         ream_i18n::set_language(Some(settings.language.as_str()).filter(|it| !it.is_empty()));
         settings::follow_language();

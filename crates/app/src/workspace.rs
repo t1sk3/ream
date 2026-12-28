@@ -34,6 +34,7 @@ use ream_language::{Builtin, Server, structure};
 use ream_project::{Entry, TextFile, Unsaved, scan};
 use ream_toolchain::{
     Tool, Versions,
+    repository::PackageManager,
     self_update::{self, Installation, Then},
     updates,
 };
@@ -57,7 +58,9 @@ use crate::{
     settings::{
         Appearance, NewDocuments, Settings, apply_appearance, set_appearance, toggle_appearance,
     },
-    shared_editor::{Changed, DraggedFile, Dropped, Followed, Located, PastedPicture, Pointed},
+    shared_editor::{
+        Changed, DraggedFile, Dropped, Followed, Located, PastedPicture, Pointed, SharedEditor,
+    },
     shortcuts,
     spelling::{self, Dictionary, Spelling},
     tools::{self, Tools, ToolsChanged},
@@ -112,11 +115,13 @@ mod page_creator;
 mod plot_creator;
 mod server;
 mod session_chat;
+mod settings_trouble;
 mod sharing;
 mod slide_creator;
 mod start;
 mod table_creator;
 mod unneeded;
+mod update_notice;
 mod viewers;
 
 use comments::ProjectComments;
@@ -273,6 +278,8 @@ pub struct Workspace {
     updating: Option<Updating>,
     /// Ream can put the newer version in place itself.
     updates_itself: bool,
+    /// The package manager that brings the newer version instead.
+    updated_by: Option<PackageManager>,
     scanning: Task<()>,
     /// Changes other programs make in the folder.
     watch: Option<watch::Watch>,
@@ -365,6 +372,7 @@ impl Workspace {
             newer: None,
             updating: None,
             updates_itself: false,
+            updated_by: None,
             scanning: Task::ready(()),
             watch: None,
             asking: false,
@@ -683,6 +691,7 @@ impl Workspace {
         }
         let skipped = settings.skipped_version.clone();
         self.updates_itself = Installation::current().updates_itself();
+        self.updated_by = PackageManager::of(&program);
         let asking = cx.background_spawn(async { updates::newer_than(about::VERSION) });
         cx.spawn(async move |this, cx| {
             // Not worth bothering anyone about when offline.
@@ -768,7 +777,9 @@ impl Workspace {
                     .on_click(cx.listener(|this, _, _, cx| this.update_ream(cx)))
                     .into_any_element(),
             ),
-            None => None,
+            None => self
+                .updated_by
+                .map(|it| update_notice::with_the_system(it).into_any_element()),
             Some(Updating::Downloading) => Some(
                 div()
                     .text_xs()
@@ -1069,7 +1080,7 @@ impl Workspace {
         place: &Place,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> Option<Entity<SharedEditor>> {
         // Documents that are not saved yet have no file to open.
         let untitled = self.tabs.documents.iter().position(|it| {
             let document = it.document.read(cx);
@@ -1078,16 +1089,14 @@ impl Workspace {
         if let Some(index) = untitled {
             self.activate(index, window, cx);
         } else if !self.open_as_text(path, window, cx) {
-            return;
+            return None;
         }
-        let Some(document) = self.active_document() else {
-            return;
-        };
-        let editor = document.read(cx).editor.clone();
+        let editor = self.active_document()?.read(cx).editor.clone();
         editor.update(cx, |editor, cx| match &place.range {
             Some(range) => editor.go_to_offset(range.start, window, cx),
             None => editor.go_to_line(place.line, window, cx),
         });
+        Some(editor)
     }
 
     fn show_in_preview(&mut self, cx: &mut Context<Self>) {
@@ -1111,12 +1120,13 @@ impl Workspace {
             return;
         };
         let path = document.read(cx).place();
+        let text = document.read(cx).text(cx);
         if !is_quiet {
             // Makes room for what the preview says.
             self.status = "".into();
         }
         preview.update(cx, |preview, cx| {
-            preview.show_text_at(path, place, is_quiet, cx);
+            preview.show_text_at(path, text, place, is_quiet, cx);
         });
     }
 
@@ -1374,9 +1384,12 @@ impl Workspace {
             cx.subscribe_in(
                 &preview,
                 window,
-                |this, preview, OpenSource(place), window, cx| {
+                |this, preview, OpenSource(place, word), window, cx| {
                     let path = preview.read(cx).path_of(place);
-                    this.open_place(&path, place, window, cx);
+                    let editor = this.open_place(&path, place, window, cx);
+                    if let (Some(editor), Some(word)) = (editor, word) {
+                        editor.update(cx, |it, cx| it.go_to_word(word, place.line, window, cx));
+                    }
                 },
             ),
         ];
@@ -3226,6 +3239,7 @@ impl Workspace {
                     .child(LiveRegion::new("status", status).truncate()),
             )
             .children(self.render_edit_here(cx))
+            .children(self.render_settings_trouble(cx))
             .children(self.render_crash_offer(cx))
             .children(self.render_update_offer(cx))
             .children(self.render_waiting(window))
