@@ -104,7 +104,8 @@ impl Render for NoteForm {
             .child(label(tr!("Course")))
             .child(group(border).children(targets))
             .when(self.target == Target::New, |it| {
-                it.child(Input::new(&self.course).aria_label(tr!("Name of the course")))
+                it.child(label(tr!("Name of the course")))
+                    .child(Input::new(&self.course).aria_label(tr!("Name of the course")))
             })
             .children(
                 self.problem
@@ -206,7 +207,7 @@ impl Workspace {
             window,
             cx,
         );
-        let course = input(tr!("Name of the course"), window, cx);
+        let course = input("", window, cx);
         let first = match target {
             Target::New => course.clone(),
             Target::Course { .. } => title.clone(),
