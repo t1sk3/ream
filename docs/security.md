@@ -7,6 +7,7 @@
 Some easy checks still apply to everything that others send, so that a mistake or a broken copy cannot reach the rest of your computer:
 
 - File names stay inside the project: no `..`, no absolute paths, no hidden files or folders such as `.git`, and no names that Windows reserves.
+- When someone renames a folder, files in it that are not shared, such as hidden ones, go along on each computer, as they would if its owner renamed it. The others only hear the two names of the folder and which shared files moved, never what else is in it. Ream moves such files only if shared files really moved that way, only between two folders of the project, never through a link, and never over a file that is there. The last 100 renames are remembered with the project for people who were away, so someone who joins later can learn earlier names of its folders.
 - Nothing is written through a link, which could lead out of the project.
 - Files have a size limit, and so does every message.
 - Spreadsheets of Excel and LibreOffice are only read, never written, and only if they are at most 50 MB, and 400 MB once unpacked. Ream reads the values of their cells; it runs no macros and calculates no formulas.
@@ -80,6 +81,14 @@ The server, or a folder that a sync service such as Nextcloud, Syncthing or Drop
 
 Ream updates itself only with files that are signed with its own key: a [minisign](https://jedisct1.github.io/minisign/) key of Ed25519, whose public half is part of Ream (`PUBLIC_KEY` in `crates/toolchain/src/self_update.rs`) and whose secret half is a secret of the repository, used only by the job that drafts a release. Each file of a release has a `.minisig` beside it, whose trusted comment names the file, version included, so that an older or another file cannot pass for the one asked for. Ream downloads only from the releases of `t1sk3/ream` on GitHub, checks the size and the signature before anything is written in place, and leaves everything as it was when either does not match. This takes the place of the paid certificates of macOS and Windows, which Ream does not have: those systems still warn about an unknown publisher the first time, and the signature only protects updates. Whoever gets the secret key, or the GitHub account that runs the releases, can sign a version that every Ream installs when asked; Ream never updates without being asked.
 
+**Package managers.** What comes from `apt`, `dnf`, Homebrew or winget is made from the files of the same release. The [workflow](../.github/workflows/package-managers.yml) that publishes them checks the checksum and the minisign signature of each file before it uses it, and uses each key only in the step that needs it.
+
+- `apt` and `dnf` check a GPG key of their own, since they cannot use minisign. Its secret half is a secret of the repository, `PACKAGES_GPG_KEY`, with a backup outside GitHub. For apt, it signs the list of packages, which holds the checksum of each; for dnf, each package, and the list too, which dnf checks if you add `repo_gpgcheck=1` to `/etc/yum.repos.d/ream.repo`. apt trusts the key only for Ream's repository. The `.deb` files are the same as those of the release; the `.rpm` files have the GPG signature added. The repository is on GitHub Pages, so whoever controls it without the key can hold new versions back, but not make your computer accept another program.
+- The Homebrew tap is a repository of its own, `t1sk3/homebrew-tap`. The workflow writes to it with a key that opens nothing else, `HOMEBREW_TAP_KEY`. The cask holds the checksum of the disk image; who controls the tap can change both.
+- For winget, the workflow opens a pull request at Microsoft, which checks the files again. Its token, `WINGET_TOKEN`, can write to every public repository of the account that it belongs to, so that should be an account without anything else.
+
+Unlike Ream's own update, a package manager installs new versions together with those of other programs, without asking about Ream. Whoever gets the GPG key and can also publish on GitHub Pages can sign a version that these systems install.
+
 ## What is in a report
 
 *Help → Report a Problem…*, and the offer after a crash, show the details that help to solve a problem before your browser opens a new issue on GitHub, which everyone can read. `ream --report` prints them in a terminal. Ream sends them nowhere: you see the text and decide what to do with it. It is a list of what may go in, not of what is left out, so something new in Ream, such as a setting, is not in a report until someone adds it.
@@ -115,5 +124,5 @@ None of this has had an independent review yet, and the sealed-project protocol 
 - Paths: files arrive with names from others. `is_safe_path` in `project.rs`, used for live sessions and sealed projects alike, checks that they stay inside the project and are not hidden or device names; whether that holds on Windows and macOS file systems that ignore case is one of the things to check.
 - Merging: `random_changes_end_the_same` in `vault/tests.rs` and the tests in `project.rs` run random series of changes between several copies.
 - The server, `crates/node`: which requests need which secret, and what an attacker with only the server's address can do.
-- Updates: `self_update.rs` in `crates/toolchain`, how a file is checked and put in place.
+- Updates: `self_update.rs` in `crates/toolchain`, how a file is checked and put in place; and `packaging/publish` with `package-managers.yml`, how a release reaches the package managers.
 - Reports: `report.rs` and `report/` in `crates/app/src`, and whether something that is not in the list above can get in.

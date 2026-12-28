@@ -11,7 +11,7 @@ use anyhow::{Context as _, Result};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 
-use crate::{FileId, project::Hash};
+use crate::{FileId, FolderRename, project::Hash};
 
 /// Differs between projects, and is the same in all copies of one.
 pub type ProjectId = [u8; 16];
@@ -26,6 +26,9 @@ pub(crate) struct Saved {
     /// nobody knows whether this or the disk is newer.
     pub clean: bool,
     pub files: Vec<SavedFile>,
+    /// Stands behind the rest, where versions before 0.11 do not look.
+    #[serde(skip)]
+    pub renames: Vec<FolderRename>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -101,7 +104,7 @@ impl Memory {
     }
 
     pub fn save(&self, saved: &Saved) -> Result<()> {
-        let bytes = postcard::to_stdvec(saved)?;
+        let bytes = postcard::to_extend(&saved.renames, postcard::to_stdvec(saved)?)?;
         let new = self.file.with_extension("new");
         fs::write(&new, bytes)
             .and_then(|()| fs::rename(&new, &self.file))
@@ -122,12 +125,40 @@ pub(crate) fn find(store: &Path, project: ProjectId) -> Option<(Memory, Saved)> 
 
 fn read(file: &Path) -> Option<Saved> {
     let bytes: io::Result<Vec<u8>> = fs::read(file);
-    postcard::from_bytes(&bytes.ok()?).ok()
+    let bytes = bytes.ok()?;
+    let (saved, rest) = postcard::take_from_bytes::<Saved>(&bytes).ok()?;
+    Some(Saved {
+        renames: postcard::from_bytes(rest).unwrap_or_default(),
+        ..saved
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn versions_before_and_after_the_renames_read_each_other() {
+        let folder = tempfile::tempdir().unwrap();
+        let memory = Memory::open(folder.path(), Path::new("/a")).unwrap();
+        let memory = memory.unwrap();
+        let mut saved = Saved {
+            project: [1; 16],
+            root: "/a".into(),
+            clean: true,
+            files: Vec::new(),
+            renames: vec![FolderRename::new("a", "b", [1]).unwrap()],
+        };
+        memory.save(&saved).unwrap();
+        assert_eq!(memory.load().unwrap().renames, saved.renames);
+        // As an older one reads and writes it.
+        let bytes = fs::read(&memory.file).unwrap();
+        let old: Saved = postcard::from_bytes(&bytes).unwrap();
+        assert_eq!((old.project, old.clean), ([1; 16], true));
+        saved.renames.clear();
+        fs::write(&memory.file, postcard::to_stdvec(&saved).unwrap()).unwrap();
+        assert_eq!(memory.load().unwrap().renames, []);
+    }
 
     #[test]
     fn folders_in_a_session_are_remembered() {
@@ -143,6 +174,7 @@ mod tests {
                 root: shared.to_path_buf(),
                 clean: true,
                 files: Vec::new(),
+                renames: Vec::new(),
             })
             .unwrap();
         drop(memory);
