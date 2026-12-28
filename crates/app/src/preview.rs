@@ -14,7 +14,7 @@ use gpui_kit::{
     KeyDownEvent, MouseButton, MouseDownEvent, ParentElement as _, PinchEvent, Pixels, Point,
     Render, RenderImage, Role, ScrollEvent, ScrollHandle, SharedString,
     StatefulInteractiveElement as _, Styled as _, Task, Window, black, canvas,
-    component::ActiveTheme as _, div, img, px, rgba, white,
+    component::ActiveTheme as _, div, img, prelude::FluentBuilder as _, px, rgba, white,
 };
 use ream_toolchain::{Tool, Version, Versions};
 use ream_typeset::{
@@ -32,6 +32,7 @@ use crate::{
 };
 
 mod layout;
+mod reading;
 
 use layout::{FULL_SIZE, LIMITS, Layout};
 
@@ -111,6 +112,8 @@ pub struct Preview {
     /// Tells images of different builds apart.
     build: u64,
     drawing: Option<Task<()>>,
+    /// What a screen reader gets to read.
+    reading: reading::Reading,
     /// The document the pages show.
     pub pdf: Option<Arc<Vec<u8>>>,
     /// Lines of the raw LaTeX log.
@@ -165,6 +168,7 @@ impl Preview {
             document: None,
             build: 0,
             drawing: None,
+            reading: reading::Reading::default(),
             pdf: None,
             log: None,
             bibliography: None,
@@ -470,7 +474,11 @@ impl Preview {
         }));
     }
 
-    fn on_key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.read_on(event, window, cx) {
+            cx.stop_propagation();
+            return;
+        }
         let keys = &event.keystroke;
         if keys.modifiers.modified() {
             return;
@@ -488,6 +496,7 @@ impl Preview {
             _ => return,
         };
         cx.stop_propagation();
+        self.stop_reading();
         let top = px(-top.clamp(0., end));
         self.scroll
             .set_offset(Point::new(self.scroll.offset().x, top));
@@ -501,6 +510,7 @@ impl Preview {
         self.scroll
             .set_offset(Point::new(self.scroll.offset().x, px(-y)));
         self.marker = Some(spot);
+        self.stop_reading();
         cx.notify();
         self.jump = cx.spawn(async move |this, cx| {
             cx.background_executor()
@@ -754,8 +764,11 @@ impl Preview {
 impl Render for Preview {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.render_pages(window, cx);
+        self.read_pages(window, cx);
         let dim = cx.theme().is_dark() && cx.global::<Settings>().dim_pages;
+        let page_read = self.page_read(window);
         let layout = &self.layout;
+        let count = self.pages.len();
         let zoom = layout.zoom;
         let pages = self.pages.iter().enumerate().map(|(index, page)| {
             let marker = self.marker.filter(|spot| spot.page == index);
@@ -764,8 +777,13 @@ impl Render for Preview {
             let image = page.image.clone();
             div()
                 .id(("page", index))
-                .role(Role::Image)
-                .aria_label(format!("Page {}", index + 1))
+                .role(Role::Article)
+                .aria_label(tr!(
+                    "Page {number} of {count}",
+                    number = index + 1,
+                    count = count
+                ))
+                .when(page_read == Some(index), |it| it.aria_active_descendant())
                 .absolute()
                 .left(px(layout.left_of(index)))
                 .top(px(layout.top_of(index)))
@@ -797,8 +815,9 @@ impl Render for Preview {
                         .h(px(16. * zoom))
                         .bg(rgba(0xffc80055))
                 }))
+                .children(self.render_text(index, cx))
         });
-        let count = self.pages.len();
+        let pages: Vec<_> = pages.collect();
         // Covers everything, to get zoom gestures before they scroll.
         let content = div()
             .relative()
@@ -808,6 +827,7 @@ impl Render for Preview {
             .min_h_full()
             .on_scroll(cx.listener(|this, event: &ScrollEvent, window, cx| {
                 if !event.modifiers.secondary(cx) {
+                    this.stop_reading();
                     return;
                 }
                 cx.stop_propagation();
@@ -842,7 +862,13 @@ impl Render for Preview {
                     .size_full()
                     .overflow_scroll()
                     .track_scroll(&self.scroll)
-                    .reachable(Role::Document, format!("Preview, pages: {count}"), cx)
+                    // As a document, Orca takes the arrows and Home and End for
+                    // itself. As a group, it reads all pages at once.
+                    .reachable(
+                        Role::Section,
+                        tr!("Preview, pages: {count}", count = count),
+                        cx,
+                    )
                     .on_key_down(cx.listener(Self::on_key))
                     .child(content),
             )

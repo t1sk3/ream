@@ -779,6 +779,25 @@ msgstr "Vorig deel van het venster"
 msgid "Preview failed: {error}"
 msgstr "Voorbeeld mislukt: {error}"
 
+#: crates/app/src/preview/reading.rs
+msgid "There is no text on this page, only a picture or nothing"
+msgstr "Op deze pagina staat geen tekst, alleen een afbeelding of niets"
+
+#: crates/app/src/preview/reading.rs
+#, ream-format
+msgid "Formula: {formula}"
+msgstr "Formule: {formula}"
+
+#: crates/app/src/preview.rs
+#, ream-format
+msgid "Page {number} of {count}"
+msgstr "Pagina {number} van {count}"
+
+#: crates/app/src/preview.rs
+#, ream-format
+msgid "Preview, pages: {count}"
+msgstr "Voorbeeld, pagina's: {count}"
+
 #: crates/app/src/preview.rs
 msgid "This text is not in the preview"
 msgstr "Deze tekst staat niet in het voorbeeld"

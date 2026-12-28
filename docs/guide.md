@@ -139,7 +139,7 @@ Every shortcut can be changed in the settings, under Shortcuts, also to several 
 
 "Vim keys" in the settings, under Writing, edits the text as in Vim. Normal mode takes Ctrl+D, U, F, B, R and V for itself; in insert mode all shortcuts work as usual. `"+y` and `"+p` use the clipboard. Macros, marks from `a` to `z`, blocks with Ctrl+V and replace mode are there too. Searches take patterns, in the way of the regex library of Rust and not quite that of Vim. A vimrc with keys and a few options of your own opens from the settings; it cannot run programs. See [Vim keys](how-to/vim.md).
 
-Everything works without a mouse: F6 goes around the parts of the window, Tab to the next thing in it, and Enter or Space presses it. Screen readers get names for all of it, but none has been tried with Ream yet.
+Everything works without a mouse: F6 goes around the parts of the window, Tab to the next thing in it, and Enter or Space presses it. Screen readers get names for all of it, and the text of the pages in the preview, paragraph by paragraph. This was tried with Orca on Linux, not yet with VoiceOver and NVDA. See [reading the preview with a screen reader](how-to/screen-reader.md) for the keys and the limits.
 
 "Citation from Zotero…" in the Insert menu needs a running Zotero with "Allow other applications on this computer to communicate with Zotero" turned on, in its settings under Advanced. The source is copied into the project's bibliography, so others do not need Zotero.
 
