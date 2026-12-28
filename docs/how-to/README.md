@@ -15,7 +15,7 @@ New to Ream, Typst or LaTeX? **[Your first document](first-document.md)**: from 
 - [Moving a project from Overleaf](from-overleaf.md)
 - [A colour theme of your own](themes.md), from a file that you can pass on
 - [Keys of your own](keys.md): other shortcuts, also of several keys after each other
-- [Reading the preview with a screen reader](screen-reader.md): the pages, paragraph by paragraph
+- [Using Ream with a screen reader](screen-reader.md): the pages, paragraph by paragraph, and what is wrong in the text
 
 ## Tables, diagrams, plots, figures, code and slides, without code
 

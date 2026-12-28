@@ -1,3 +1,5 @@
+use gpui_kit::Action;
+
 use super::*;
 
 /// What a screen reader was told last, and how often it was told something.
@@ -146,4 +148,233 @@ fn the_fields_of_a_table_have_names(cx: &mut TestAppContext) {
         "{labels:?}"
     );
     assert!(labels.iter().all(|it| !it.is_empty()), "{labels:?}");
+}
+
+/// The names of the fields to type in, with a mark if they have none.
+fn fields(fixture: &Fixture, cx: &mut TestAppContext) -> Vec<String> {
+    // An empty field without a name is read by its hint, which is a name in
+    // these. Others only give an example.
+    let hints = [
+        "A DOI, ISBN or arXiv number, or a link to one",
+        "Author",
+        "Line number",
+        "Name in the legend",
+        "Paste or type the code, or the steps of the algorithm",
+        "Search",
+        "Search...",
+        "Search, for example: diagram, thesis, chart",
+        "Subtitle",
+        "Text on the picture",
+        "Title",
+        "Your name, as others see it",
+    ];
+    let names = nodes(fixture, cx).into_iter().filter_map(|it| {
+        let aria = |name: &str| it["aria"][name].as_str().unwrap_or_default().to_string();
+        let role = aria("role");
+        if !["TextInput", "MultilineTextInput", "SpinButton"].contains(&role.as_str()) {
+            return None;
+        }
+        let (name, hint) = (aria("label"), aria("placeholder"));
+        // In the settings, the box around a number has the name.
+        if name.is_empty() && aria("value").parse::<f64>().is_ok() {
+            return None;
+        }
+        let is_name = !name.is_empty() && (name != hint || hints.contains(&name.as_str()));
+        Some(if is_name { name } else { format!("? {hint}") })
+    });
+    names.collect()
+}
+
+#[gpui_kit::test]
+fn all_fields_of_the_windows_have_names(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.typ", "= One\n"), ("b.bib", "")], cx);
+    fixture.open("a.typ", cx);
+    // With what to click for more fields, and one of those.
+    let windows: [(Box<dyn Action>, &[&str], &str); 16] = [
+        (Box::new(InsertTable), &["advanced"], "Notes"),
+        (
+            Box::new(InsertDiagram),
+            &["add", "advanced"],
+            "Distance down, in cm",
+        ),
+        (
+            Box::new(InsertPlot),
+            &["advanced", "kind-0-Both"],
+            "Size of the marks",
+        ),
+        (Box::new(InsertPlot), &["kind-0-Histogram"], "Bins"),
+        (
+            Box::new(InsertFigure),
+            &["advanced"],
+            "Width in % of the text",
+        ),
+        (Box::new(InsertListing), &[], "First line"),
+        (Box::new(InsertEquation), &["place-Numbered"], "Label"),
+        (Box::new(DesignPages), &["title-page"], "Supervisor"),
+        (Box::new(NewSource), &[], "Authors"),
+        (Box::new(InsertSlides), &["add-slide"], "Text"),
+        (Box::new(ShowPackages), &[], "Search"),
+        (Box::new(ShowFonts), &[], "Search"),
+        (Box::new(ShowHistory), &[], "Name of the version"),
+        (
+            Box::new(ShowSharing),
+            &["relay"],
+            "Address of your own relay",
+        ),
+        (
+            Box::new(ShowSpelling),
+            &[],
+            "Address of a LanguageTool server",
+        ),
+        (Box::new(ShowSettings), &[], "Size of the source text"),
+    ];
+    let mut nameless = Vec::new();
+    for (action, clicks, expected) in windows {
+        let name = action.name();
+        cx.update_window(fixture.window, |_, window, cx| {
+            window.dispatch_action(action, cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        for click in clicks {
+            cx.update_window(fixture.window, |_, window, cx| {
+                window.render_frame(cx);
+                window.click(*click, cx);
+            })
+            .unwrap();
+            cx.run_until_parked();
+        }
+        let found = fields(&fixture, cx);
+        assert!(
+            found.iter().any(|it| it.starts_with(expected)),
+            "{name}: {found:?}"
+        );
+        let found = found.into_iter().filter(|it| it.starts_with('?'));
+        nameless.extend(found.map(|it| format!("{name}{it}")));
+        nameless.extend(unreachable(&fixture, cx));
+        fixture.update(cx, |_, window, cx| window.close_all_dialogs(cx));
+    }
+    let new_file = files::Naming::NewFile(fixture.folder.path().into());
+    fixture.update(cx, |it, window, cx| it.ask_for_name(new_file, window, cx));
+    cx.run_until_parked();
+    let found = fields(&fixture, cx);
+    assert!(found.iter().any(|it| it == "Name"), "{found:?}");
+    assert!(nameless.is_empty(), "{nameless:#?}");
+}
+
+#[gpui_kit::test]
+fn a_screen_reader_can_press_the_lists_of_the_settings(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.txt", "")], cx);
+    fixture.update(cx, Workspace::open_preferences);
+    let names = [
+        "Appearance: Same as system",
+        "Light theme: Ream Light",
+        "Dark theme: Ream Dark",
+        "Font of the source text: Usual",
+    ];
+    let nodes = nodes(&fixture, cx);
+    for name in names {
+        let node = nodes.iter().find(|it| it["aria"]["label"] == name);
+        let actions = node.unwrap()["aria"]["on_action"].as_array().unwrap();
+        assert!(actions.iter().any(|it| it == "Click"), "{name}");
+    }
+    // The mouse and the keyboard still open them.
+    let has_dark = |cx: &mut TestAppContext| {
+        let labels = labels(&fixture, "MenuItem", cx);
+        labels.iter().any(|it| it.contains("Dark"))
+    };
+    assert!(!has_dark(cx));
+    cx.update_window(fixture.window, |_, window, cx| {
+        window.render_frame(cx);
+        let place = window.find_all("choice")[0].bounds().center();
+        let (button, click_count) = (MouseButton::Left, 1);
+        let down = MouseDownEvent {
+            button,
+            position: place,
+            click_count,
+            ..Default::default()
+        };
+        let up = MouseUpEvent {
+            button,
+            position: place,
+            click_count,
+            ..Default::default()
+        };
+        window.dispatch_event(PlatformInput::MouseDown(down), cx);
+        window.dispatch_event(PlatformInput::MouseUp(up), cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    assert!(has_dark(cx), "{:?}", labels(&fixture, "MenuItem", cx));
+    for key in ["down", "down", "down", "enter"] {
+        fixture.press(key, cx);
+    }
+    cx.update(|cx| assert_eq!(cx.global::<Settings>().appearance, Appearance::Dark));
+    // Each has its own focus: the keys open the one that Tab went to.
+    let list = |cx: &mut TestAppContext| labels(&fixture, "MenuItem", cx);
+    for key in ["space", "enter"] {
+        fixture.update(cx, |_, window, cx| window.close_all_dialogs(cx));
+        fixture.update(cx, Workspace::open_preferences);
+        for _ in 0..10 {
+            fixture.press("tab", cx);
+            fixture.press(key, cx);
+            if !list(cx).is_empty() {
+                break;
+            }
+        }
+        let found = list(cx);
+        assert!(found.iter().any(|it| it == "Dark"), "{key}: {found:?}");
+    }
+}
+
+#[gpui_kit::test]
+fn a_theme_from_a_file_is_in_the_list(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.txt", "")], cx);
+    let themes = tempfile::tempdir().unwrap();
+    let dusk = r#"{"name": "Dusk", "mode": "dark"}"#;
+    fs::write(themes.path().join("dusk.json"), dusk).unwrap();
+    fs::write(themes.path().join("wrong.json"), "{\n\"txt\": 1}").unwrap();
+    cx.update(|cx| crate::themes::own::init(Some(themes.path().into()), cx));
+    fixture.update(cx, Workspace::open_preferences);
+    // What is wrong is text below the setting, which a search finds.
+    let shown = |cx: &mut TestAppContext| {
+        let nodes = nodes(&fixture, cx).into_iter();
+        let texts = nodes.filter_map(|it| Some(it["aria"]["value"].as_str()?.to_string()));
+        texts.collect::<Vec<_>>()
+    };
+    assert!(shown(cx).iter().any(|it| it == "Dark theme"));
+    fixture.type_text("wrong.json", cx);
+    let found = shown(cx);
+    assert!(found.iter().any(|it| it == "Your own themes"), "{found:?}");
+    assert!(!found.iter().any(|it| it == "Dark theme"), "{found:?}");
+    fixture.update(cx, |_, window, cx| window.close_all_dialogs(cx));
+    fixture.update(cx, Workspace::open_preferences);
+    let list = |cx: &mut TestAppContext| labels(&fixture, "MenuItem", cx);
+    let mut lists = Vec::new();
+    // Tab goes from one list to the next.
+    for _ in 0..12 {
+        fixture.press("tab", cx);
+        fixture.press("space", cx);
+        let found = list(cx);
+        if !found.is_empty() {
+            if found.iter().any(|it| it == "Ream Dark") {
+                assert!(found.iter().any(|it| it == "Dusk"), "{found:?}");
+                // It is the last one.
+                for _ in 0..found.len() {
+                    fixture.press("down", cx);
+                }
+                fixture.press("enter", cx);
+                let chosen = cx.update(|cx| cx.global::<Settings>().dark_theme.clone());
+                assert_eq!(chosen, "Dusk");
+                let is_shown = labels(&fixture, "Button", cx);
+                let name = "Dark theme: Dusk";
+                assert!(is_shown.iter().any(|it| it == name), "{is_shown:?}");
+                return;
+            }
+            assert!(!found.iter().any(|it| it == "Dusk"), "{found:?}");
+            fixture.press("escape", cx);
+            lists.push(found);
+        }
+    }
+    panic!("{lists:?}");
 }

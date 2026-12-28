@@ -99,7 +99,7 @@ Each check needs something of its own. Do those that you have the things for, an
 
   **Good when** you hear what each button and field is, and each item of the menu once, and it does what it says. Speech does not get in the way of typing, and each letter comes only once.
   **Settles:** [#107](https://github.com/t1sk3/ream/issues/107), [#108](https://github.com/t1sk3/ream/issues/108)
-  **Known:** [#205](https://github.com/t1sk3/ream/issues/205) (fold buttons and numbers in the settings have no name), [#203](https://github.com/t1sk3/ream/issues/203) (suggestions say nothing), [#204](https://github.com/t1sk3/ream/issues/204) (the *Find* bar)
+  **Known:** [#205](https://github.com/t1sk3/ream/issues/205) (fold buttons, and numbers and explanations in the settings), [#203](https://github.com/t1sk3/ream/issues/203) (suggestions say nothing), [#204](https://github.com/t1sk3/ream/issues/204) (the *Find* bar)
 - [ ] **SYS-18 · A screen reader: the preview**
   1. Open a document of at least two pages, with a formula and a list. Press F6 until you hear "Page 1 of …".
   2. Press Ctrl+Down (Option+Down on macOS) until you are past the end of the page, and go back with Ctrl+Up (Option+Up).

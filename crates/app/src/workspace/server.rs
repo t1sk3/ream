@@ -12,7 +12,7 @@ use gpui_kit::{
     div,
 };
 use ream_collab::{
-    REFUSED, Reach,
+    Reach,
     node::{Kept, Reply, Request, ask, is_code},
     relay_address,
 };
@@ -23,7 +23,7 @@ use super::{
     sharing::{SharingPanel, Start},
 };
 use crate::{
-    session::{Door, Session},
+    session::{Door, Expected, Session},
     settings::{ServerProject, Settings},
 };
 
@@ -71,11 +71,17 @@ impl Workspace {
             return;
         };
         remember(kept.invite.clone(), folder, cx);
-        self.return_to_server(window, cx);
+        self.return_to_server(false, window, cx);
     }
 
     /// Joins again if the open folder is a copy of a project on a server.
-    pub(super) fn return_to_server(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// `is_again` after a connection was lost, when the user is at work in it.
+    pub(super) fn return_to_server(
+        &mut self,
+        is_again: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Settings {
             server_projects,
             name,
@@ -92,7 +98,13 @@ impl Workspace {
         self.sharing
             .returning
             .get_or_insert_with(|| Return::new(Way::Server));
-        if let Err(error) = self.join_project(&door, &name, window, cx) {
+        let expected = self.folder.clone().filter(|_| is_again);
+        let expected = expected.map(|root| Expected {
+            root,
+            project: None,
+        });
+        let setup = self.setup(&name, is_again);
+        if let Err(error) = self.join_with(&door, setup, expected, window, cx) {
             self.sharing.returning = None;
             self.status = tr!(
                 "Cannot go to the server: {error}",
@@ -106,17 +118,40 @@ impl Workspace {
     /// After the connection to a server was lost, or if there was none.
     pub(super) fn come_back_later(
         &mut self,
-        reason: &str,
+        is_refused: bool,
+        (reason, before): (&SharedString, SharedString),
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if reason == ream_i18n::text(REFUSED) {
-            self.sharing.returning = None;
+        if is_refused {
+            let returning = self.sharing.returning.take();
+            if returning.is_some_and(|it| it.way == Way::Joined) {
+                self.status = tr!(
+                    "{reason}. Ream does not look for the host any more.",
+                    reason = reason.trim_end_matches('.')
+                )
+                .into();
+            }
             return;
         }
-        let way = self.try_later(window, cx);
-        if way != Some(Way::Server) {
-            return;
+        match self.try_later(window, cx) {
+            Some(Way::Server) => {}
+            Some(Way::Joined) => {
+                // Once is enough while Ream looks again and again.
+                let returning = self.sharing.returning.as_mut();
+                self.status = if returning.is_some_and(|it| it.tells(reason)) {
+                    tr!(
+                        "Waiting for the host. You can go on, and what you change is merged \
+                         later. ({reason})",
+                        reason = reason
+                    )
+                    .into()
+                } else {
+                    before
+                };
+                return;
+            }
+            _ => return,
         }
         self.status = tr!(
             "The server cannot be reached. You can go on, and what you change is \
@@ -303,7 +338,12 @@ impl SharingPanel {
             div()
                 .flex()
                 .gap_2()
-                .child(div().flex_1().child(Input::new(&self.server.code)))
+                .child(
+                    div().flex_1().child(
+                        Input::new(&self.server.code)
+                            .aria_label(tr!("Code of the server")),
+                    ),
+                )
                 .child(
                     Button::new("use-server")
                         .label(tr!("Use"))

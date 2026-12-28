@@ -1229,8 +1229,18 @@ impl FigureCreator {
                                     })),
                             ),
                     )
-                    .child(Input::new(&row.caption).small())
-                    .when(self.advanced, |it| it.child(Input::new(&row.label).small()))
+                    .child(
+                        Input::new(&row.caption)
+                            .aria_label(tr!("Caption of picture {number}", number = index + 1))
+                            .small(),
+                    )
+                    .when(self.advanced, |it| {
+                        it.child(
+                            Input::new(&row.label)
+                                .aria_label(tr!("Label of picture {number}", number = index + 1))
+                                .small(),
+                        )
+                    })
             })
             .collect();
         div()
@@ -1364,7 +1374,13 @@ impl Render for FigureCreator {
                     .items_center()
                     .gap_2()
                     .child(div().w(px(80.)).text_sm().child(tr!("Text")))
-                    .child(div().flex_1().child(Input::new(&self.text).small())),
+                    .child(
+                        div().flex_1().child(
+                            Input::new(&self.text)
+                                .aria_label(tr!("Text on the picture"))
+                                .small(),
+                        ),
+                    ),
             )
             .child(
                 div()
@@ -1380,7 +1396,13 @@ impl Render for FigureCreator {
                         .items_center()
                         .gap_1()
                         .child(div().w(px(80.)).text_sm().child(tr!("Width")))
-                        .child(div().w(px(70.)).child(Input::new(&self.width).small()))
+                        .child(
+                            div().w(px(70.)).child(
+                                Input::new(&self.width)
+                                    .aria_label(tr!("Width in % of the text"))
+                                    .small(),
+                            ),
+                        )
                         .child(
                             div()
                                 .text_xs()

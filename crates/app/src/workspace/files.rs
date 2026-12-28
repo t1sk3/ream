@@ -73,7 +73,7 @@ impl Workspace {
                 let on_enter = submit.clone();
                 dialog
                     .title(title)
-                    .child(Input::new(&input))
+                    .child(Input::new(&input).aria_label(tr!("Name")))
                     .child(
                         div()
                             .h_5()

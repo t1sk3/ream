@@ -40,12 +40,12 @@ use crate::preview::to_image;
 
 const PREVIEW_DELAY: Duration = Duration::from_millis(300);
 /// The colours headings can have, and none.
-const COLORS: [Option<&str>; 5] = [
-    None,
-    Some("1F4E79"),
-    Some("2E7D32"),
-    Some("A4262C"),
-    Some("595959"),
+const COLORS: [(&str, Option<&str>); 5] = [
+    (tr_mark!("Black"), None),
+    (tr_mark!("Blue"), Some("1F4E79")),
+    (tr_mark!("Green"), Some("2E7D32")),
+    (tr_mark!("Red"), Some("A4262C")),
+    (tr_mark!("Grey"), Some("595959")),
 ];
 
 /// A header or footer: what goes left, in the middle and right.
@@ -313,7 +313,13 @@ impl Render for PageCreator {
                     .items_center()
                     .gap_1()
                     .child(div().text_xs().text_color(muted).child(name))
-                    .child(div().w(px(52.)).child(Input::new(field).small())),
+                    .child(
+                        div().w(px(52.)).child(
+                            Input::new(field)
+                                .aria_label(format!("{}: {name}", tr!("Margins (cm)")))
+                                .small(),
+                        ),
+                    ),
             );
         }
         let mut fonts = group(border);
@@ -361,13 +367,20 @@ impl Render for PageCreator {
         }
         let line = |name: &'static str, fields: &LineFields| {
             let mut out = row(name);
-            for field in &fields.0 {
-                out = out.child(div().w(px(118.)).child(Input::new(field).small()));
+            let places = [tr!("Left"), tr!("Middle"), tr!("Right")];
+            for (place, field) in places.into_iter().zip(&fields.0) {
+                out = out.child(
+                    div().w(px(118.)).child(
+                        Input::new(field)
+                            .aria_label(format!("{name}: {place}"))
+                            .small(),
+                    ),
+                );
             }
             out
         };
         let mut colors = group(border);
-        for (index, color) in COLORS.into_iter().enumerate() {
+        for (index, (name, color)) in COLORS.into_iter().enumerate() {
             let selected = self.heading_color.as_deref() == color;
             let swatch = match color {
                 Some(hex) => div()
@@ -378,6 +391,7 @@ impl Render for PageCreator {
             };
             colors = colors.child(
                 Button::new(("heading-color", index))
+                    .accessibility_label(ream_i18n::text(name))
                     .small()
                     .outline()
                     .child(swatch)
@@ -807,7 +821,7 @@ mod tests {
                 spacing: Spacing::ALL[index],
                 header: header.clone(),
                 sans_headings: index > 0,
-                heading_color: COLORS[index + 1].map(str::to_owned),
+                heading_color: COLORS[index + 1].1.map(str::to_owned),
                 title_page: (index != 2).then(TitlePage::default),
                 ..PageDesign::default()
             };
