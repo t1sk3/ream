@@ -106,7 +106,11 @@ pub struct Action {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Stop {
-    /// The command is not complete.
+    /// There is no command yet, at most a count and a register.
+    Command,
+    /// There is an operator, but not what it works on.
+    Motion,
+    /// The command is not complete in another way.
     More,
     Bad,
 }
@@ -151,7 +155,7 @@ pub fn parse(typed: &[char], mode: Mode) -> Result<Action, Stop> {
         }
         count = times(count, keys.count());
     }
-    let first = keys.next()?;
+    let first = keys.next().map_err(|_| Stop::Command)?;
     let what = match operator(first, &mut keys)? {
         Some((operator, name)) => {
             if is_visual {
@@ -204,7 +208,7 @@ fn operator(first: char, keys: &mut Keys) -> Result<Option<(Operator, char)>, St
 }
 
 fn target(name: char, keys: &mut Keys) -> Result<Target, Stop> {
-    let first = keys.next()?;
+    let first = keys.next().map_err(|_| Stop::Motion)?;
     if first == name {
         return Ok(Target::Lines);
     }

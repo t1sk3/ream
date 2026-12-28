@@ -1463,7 +1463,7 @@ impl Chat {
                 .hover(|row| row.bg(hover))
                 .child(div().flex_1().min_w_0().truncate().child(title))
                 .children(day.map(|day| div().text_color(muted).child(day.to_string())))
-                .on_click(cx.listener(move |this, _, window, cx| {
+                .on_press(cx.listener(move |this, _, window, cx| {
                     this.load_session(id.clone(), window, cx);
                 }))
         });
@@ -1569,7 +1569,7 @@ impl Chat {
                             } else {
                                 tr!("Changes")
                             })
-                            .on_click(cx.listener(move |this, _, _, cx| {
+                            .on_press(cx.listener(move |this, _, _, cx| {
                                 this.toggle_changes(index, cx);
                             }))
                     }),

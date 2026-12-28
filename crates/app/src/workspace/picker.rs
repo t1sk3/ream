@@ -23,6 +23,7 @@ use ream_language::{
 };
 
 use super::{Workspace, new_project::Start};
+use crate::access::Reachable as _;
 use crate::{languages::language_of, menus::commands, shortcuts};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -397,7 +398,7 @@ impl Render for PickList {
                             .text_color(muted)
                             .child(choice.detail),
                     )
-                    .on_click(move |_, window, cx| {
+                    .on_press(move |_, window, cx| {
                         let is_done = this.update(cx, |this, cx| {
                             this.selected = index;
                             this.choose(window, cx)

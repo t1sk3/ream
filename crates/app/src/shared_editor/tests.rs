@@ -431,6 +431,40 @@ fn vim_keeps_a_copied_block_a_block(cx: &mut TestAppContext) {
     session.expect("x\nyaba\ncdc", cx);
 }
 
+fn use_vimrc(text: &str, cx: &mut TestAppContext) -> tempfile::TempDir {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("vimrc");
+    std::fs::write(&path, text).unwrap();
+    cx.update(|cx| crate::vimrc::init(Some(path), cx));
+    folder
+}
+
+#[gpui_kit::test]
+fn vim_uses_the_keys_of_the_vimrc(cx: &mut TestAppContext) {
+    let mut session = vim_session("one\ntwo", cx);
+    let _folder = use_vimrc("inoremap jk <Esc>dd\nnmap Q x\nnmap QQ dd\n!ls", cx);
+    session.press("i", cx);
+    session.type_text("ab", cx);
+    session.keys("j", cx);
+    session.expect("abjone\ntwo", cx);
+    session.keys("k", cx);
+    session.expect("two", cx);
+    // The letters that stood for something else do not come back.
+    session.keys("u", cx);
+    session.expect("abone\ntwo", cx);
+    session.keys("u", cx);
+    session.expect("one\ntwo", cx);
+
+    session.keys("shift-q", cx);
+    session.expect("one\ntwo", cx);
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(2));
+    cx.run_until_parked();
+    session.expect("ne\ntwo", cx);
+    session.keys("shift-q shift-q", cx);
+    session.expect("two", cx);
+}
+
 #[gpui_kit::test]
 fn chosen_suggestions_bring_their_other_changes(cx: &mut TestAppContext) {
     let mut session = Session::start("x\n\nend", cx);

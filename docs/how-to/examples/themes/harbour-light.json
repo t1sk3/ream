@@ -1,0 +1,13 @@
+{
+  "name": "Harbour Light",
+  "mode": "light",
+  "colors": {
+    "accent": "#1c5f86",
+    "on_accent": "#ffffff",
+    "selection": "#1c5f8633"
+  },
+  "code": {
+    "keyword": "#a3470a",
+    "comment": "#56707d"
+  }
+}

@@ -436,6 +436,10 @@ msgstr ""
 msgid "no data folder"
 msgstr ""
 
+#: crates/app/src/menu_bar.rs crates/app/src/workspace/panes.rs
+msgid "Menus"
+msgstr ""
+
 #: crates/app/src/menus.rs crates/app/src/workspace/about.rs
 msgid "About Ream"
 msgstr ""
@@ -1050,6 +1054,10 @@ msgid "The server gave no useful answer"
 msgstr ""
 
 #: crates/app/src/session.rs
+msgid "Another project of yours is shared now, so this one is not"
+msgstr ""
+
+#: crates/app/src/session.rs
 msgid "Another session of yours is open. Friends and people with an earlier invite only find you in that one."
 msgstr ""
 
@@ -1149,7 +1157,7 @@ msgstr ""
 msgid "Stop using it"
 msgstr ""
 
-#: crates/app/src/spelling.rs crates/app/src/workspace.rs crates/app/src/workspace/fonts_offer.rs
+#: crates/app/src/spelling.rs crates/app/src/workspace/fonts_offer.rs crates/app/src/workspace/update_notice.rs
 msgid "Downloading…"
 msgstr ""
 
@@ -1314,6 +1322,56 @@ msgstr ""
 
 #: crates/app/src/terminal.rs
 msgid "It ended with an error. Press Enter to close this window."
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "{file}, line {line}: {problem}"
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "{file}: {problem}"
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "another theme is also called \"{name}\""
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+msgid "this is a link or a folder, not a file"
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+msgid "this file is too large for a theme"
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+msgid "this is not text in UTF-8"
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+msgid "this is not right in JSON; look for a missing comma, quote or bracket here or in the line above"
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+msgid "a text between quotes"
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "the name must have between 1 and {count} characters on one line"
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "\"{color}\" is not a colour; write it as #1f6fa8"
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "there is no colour called \"{name}\" here; there are {names}"
 msgstr ""
 
 #: crates/app/src/tools.rs
@@ -1652,6 +1710,52 @@ msgstr ""
 msgid "The compiler cannot read this format"
 msgstr ""
 
+#: crates/app/src/vim/mapping.rs
+msgid "A mapping in your vimrc stands for itself"
+msgstr ""
+
+#: crates/app/src/vim/rc.rs
+msgid "There are too many mappings"
+msgstr ""
+
+#: crates/app/src/vim/rc.rs
+#, ream-format
+msgid "Ream does not know {command} here. It reads only mappings, mapleader and set."
+msgstr ""
+
+#: crates/app/src/vim/rc.rs
+msgid "A mapping needs the keys, a space, and what they stand for"
+msgstr ""
+
+#: crates/app/src/vim/rc.rs
+msgid "In insert mode, several keys can only be letters and signs"
+msgstr ""
+
+#: crates/app/src/vim/rc.rs
+#, ream-format
+msgid "Write {name} for this sign: {sign}"
+msgstr ""
+
+#: crates/app/src/vim/rc.rs
+#, ream-format
+msgid "Ream does not know the key {name}"
+msgstr ""
+
+#: crates/app/src/vim/rc.rs
+#, ream-format
+msgid "Only this can be set with let: {example}"
+msgstr ""
+
+#: crates/app/src/vim/rc.rs
+#, ream-format
+msgid "Ream does not know the option {name}"
+msgstr ""
+
+#: crates/app/src/vim/rc.rs
+#, ream-format
+msgid "{name} is a number from {least} to {most}"
+msgstr ""
+
 #: crates/app/src/vim.rs
 msgid "The macro was stopped: it goes on for too long"
 msgstr ""
@@ -1703,6 +1807,28 @@ msgstr[1] ""
 msgid "Not a command here: {name}"
 msgstr ""
 
+#: crates/app/src/vimrc.rs
+#, ream-format
+msgid "Your vimrc: {problem}"
+msgstr ""
+
+#. {n} is the number.
+#: crates/app/src/vimrc.rs
+#, ream-format
+msgid "Your vimrc: {problem} (and {n} more, see the settings)"
+msgid_plural "Your vimrc: {problem} (and {n} more, see the settings)"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/app/src/vimrc.rs
+#, ream-format
+msgid "line {line}: {problem}"
+msgstr ""
+
+#: crates/app/src/vimrc.rs
+msgid "Your own keys for Vim keys in Ream. Take the quote away to use a line."
+msgstr ""
+
 #: crates/app/src/workbook.rs
 msgid "It cannot be read"
 msgstr ""
@@ -1725,6 +1851,39 @@ msgstr ""
 #: crates/app/src/workbook.rs
 #, ream-format
 msgid "Unpacked it would be larger than {size} MB, too large to read"
+msgstr ""
+
+#: crates/app/src/workspace/again.rs
+#, ream-format
+msgid "This project is not shared again: {error}"
+msgstr ""
+
+#: crates/app/src/workspace/again.rs
+msgid "This project is shared again, as last time. Stop sharing in the status bar ends that."
+msgstr ""
+
+#: crates/app/src/workspace/again.rs
+msgid "Server not reached"
+msgstr ""
+
+#: crates/app/src/workspace/again.rs
+msgid "Not shared at the moment"
+msgstr ""
+
+#: crates/app/src/workspace/again.rs
+msgid "Ream keeps trying. Click to try now."
+msgstr ""
+
+#: crates/app/src/workspace/again.rs crates/app/src/workspace/sharing.rs
+msgid "The session ended. Everyone keeps their copy."
+msgstr ""
+
+#: crates/app/src/workspace/again.rs crates/app/src/workspace/sharing.rs
+msgid "Stop sharing"
+msgstr ""
+
+#: crates/app/src/workspace/again.rs
+msgid "Nobody can join any more, until you share the project again"
 msgstr ""
 
 #: crates/app/src/workspace/agent.rs
@@ -2368,7 +2527,7 @@ msgstr ""
 msgid "There is no text to compare in this file."
 msgstr ""
 
-#: crates/app/src/workspace/git_panel.rs
+#: crates/app/src/workspace/git_panel.rs crates/app/src/workspace/preferences.rs
 msgid "Open"
 msgstr ""
 
@@ -2586,6 +2745,18 @@ msgstr ""
 
 #: crates/app/src/workspace/guests.rs
 msgid "Who can come back later"
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "Share this project again when I open it"
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "The settings turn this off for all projects."
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "Closing the project or Ream only pauses. Stop sharing ends it."
 msgstr ""
 
 #: crates/app/src/workspace/guests.rs
@@ -3398,10 +3569,6 @@ msgstr ""
 msgid "Open files and tools"
 msgstr ""
 
-#: crates/app/src/workspace/panes.rs
-msgid "Menus"
-msgstr ""
-
 #: crates/app/src/workspace/picker.rs
 msgid "This only works in LaTeX and Typst documents that you can change"
 msgstr ""
@@ -3645,8 +3812,33 @@ msgstr ""
 msgid "Plot"
 msgstr ""
 
+#: crates/app/src/workspace.rs crates/app/src/workspace/preferences.rs crates/app/src/workspace/table_creator.rs
+#, ream-format
+msgid "Cannot open {path}: {error}"
+msgstr ""
+
 #: crates/app/src/workspace/preferences.rs
 msgid "Settings"
+msgstr ""
+
+#: crates/app/src/workspace.rs crates/app/src/workspace/preferences.rs
+msgid "Open folder"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Files with colours, one for each theme. A changed file shows at once."
+msgstr ""
+
+#. {n} is the number.
+#: crates/app/src/workspace/preferences.rs
+#, ream-format
+msgid "{n} more file has a mistake."
+msgid_plural "{n} more files have mistakes."
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Your own themes"
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
@@ -3742,6 +3934,15 @@ msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
 msgid "Makes menus, buttons and lists larger too."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "A file with keys and options of your own, for Vim keys. It cannot run programs."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+#, ream-format
+msgid "Ream leaves out {problems}"
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
@@ -3929,6 +4130,14 @@ msgid "Look for new versions"
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
+msgid "Show a popup for a new version"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Once for each version, when nothing else is open. Without it, only the status bar says so."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
 #, ream-format
 msgid "This is Ream {version}."
 msgstr ""
@@ -3951,6 +4160,14 @@ msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
 msgid "The address of your own relay, for projects that you share. Leave it empty to use public ones."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Share projects again when they are opened"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Only projects that you shared yourself and did not stop sharing. Each project can be left out under Work Together…"
 msgstr ""
 
 #: crates/app/src/workspace/printing.rs
@@ -4112,14 +4329,6 @@ msgid "The server cannot be reached. You can go on, and what you change is merge
 msgstr ""
 
 #: crates/app/src/workspace/server.rs
-msgid "Server not reached"
-msgstr ""
-
-#: crates/app/src/workspace/server.rs
-msgid "Ream keeps trying. Click to try now."
-msgstr ""
-
-#: crates/app/src/workspace/server.rs
 msgid "A server keeps this project available. Whoever has an invite can come in at any time, without you, so send invites only to people you trust. Removing someone makes old invites useless. The others who were here can still come back."
 msgstr ""
 
@@ -4252,10 +4461,6 @@ msgstr ""
 
 #: crates/app/src/workspace/sharing.rs crates/collab/src/network.rs
 msgid "The session ended"
-msgstr ""
-
-#: crates/app/src/workspace/sharing.rs
-msgid "The session ended. Everyone keeps their copy."
 msgstr ""
 
 #: crates/app/src/workspace/sharing.rs
@@ -4417,10 +4622,6 @@ msgstr ""
 
 #: crates/app/src/workspace/sharing.rs
 msgid "Let in"
-msgstr ""
-
-#: crates/app/src/workspace/sharing.rs
-msgid "Stop sharing"
 msgstr ""
 
 #: crates/app/src/workspace/sharing.rs
@@ -4677,11 +4878,6 @@ msgstr ""
 msgid "Tables can only go into LaTeX and Typst documents"
 msgstr ""
 
-#: crates/app/src/workspace.rs crates/app/src/workspace/table_creator.rs
-#, ream-format
-msgid "Cannot open {path}: {error}"
-msgstr ""
-
 #: crates/app/src/workspace/table_creator.rs
 msgid "Table"
 msgstr ""
@@ -4815,12 +5011,69 @@ msgid "Remove them"
 msgstr ""
 
 #: crates/app/src/workspace/update_notice.rs
+msgid "Update and Restart"
+msgstr ""
+
+#: crates/app/src/workspace/update_notice.rs
+msgid "Downloads it, checks that it was signed by Ream, and puts it in place"
+msgstr ""
+
+#: crates/app/src/workspace/update_notice.rs
+msgid "Restart Now"
+msgstr ""
+
+#: crates/app/src/workspace/update_notice.rs
+msgid "The new version starts when Ream quits"
+msgstr ""
+
+#: crates/app/src/workspace/update_notice.rs
+#, ream-format
+msgid "Not updated: {error}"
+msgstr ""
+
+#: crates/app/src/workspace/update_notice.rs
 msgid "Update it with your system"
 msgstr ""
 
 #: crates/app/src/workspace/update_notice.rs
 #, ream-format
 msgid "It comes with the updates of your system. Click to copy the command for a terminal: {command}"
+msgstr ""
+
+#: crates/app/src/workspace.rs crates/app/src/workspace/update_popup.rs
+#, ream-format
+msgid "Ream {version} is out"
+msgstr ""
+
+#: crates/app/src/workspace/update_popup.rs
+msgid "Close. The notice in the status bar stays"
+msgstr ""
+
+#: crates/app/src/workspace/update_popup.rs
+#, ream-format
+msgid "You have {version}. Ream can update itself."
+msgstr ""
+
+#: crates/app/src/workspace/update_popup.rs
+#, ream-format
+msgid "You have {version}. The new one comes with the updates of your system."
+msgstr ""
+
+#: crates/app/src/workspace/update_popup.rs
+#, ream-format
+msgid "You have {version}. Download the new one from its page, and install it as before."
+msgstr ""
+
+#: crates/app/src/workspace/update_popup.rs
+msgid "Open its page"
+msgstr ""
+
+#: crates/app/src/workspace.rs crates/app/src/workspace/update_popup.rs
+msgid "Opens its page, with what changed and the files to download"
+msgstr ""
+
+#: crates/app/src/workspace.rs crates/app/src/workspace/update_popup.rs
+msgid "Not this version"
 msgstr ""
 
 #: crates/app/src/workspace.rs crates/app/src/workspace/viewers.rs
@@ -4866,40 +5119,6 @@ msgstr ""
 
 #: crates/app/src/workspace.rs
 msgid "Do not offer this again. It stays available in Tools"
-msgstr ""
-
-#: crates/app/src/workspace.rs
-#, ream-format
-msgid "Ream {version} is out"
-msgstr ""
-
-#: crates/app/src/workspace.rs
-msgid "Opens its page, with what changed and the files to download"
-msgstr ""
-
-#: crates/app/src/workspace.rs
-msgid "Not this version"
-msgstr ""
-
-#: crates/app/src/workspace.rs
-msgid "Update and Restart"
-msgstr ""
-
-#: crates/app/src/workspace.rs
-msgid "Downloads it, checks that it was signed by Ream, and puts it in place"
-msgstr ""
-
-#: crates/app/src/workspace.rs
-msgid "Restart Now"
-msgstr ""
-
-#: crates/app/src/workspace.rs
-msgid "The new version starts when Ream quits"
-msgstr ""
-
-#: crates/app/src/workspace.rs
-#, ream-format
-msgid "Not updated: {error}"
 msgstr ""
 
 #: crates/app/src/workspace.rs
@@ -5085,10 +5304,6 @@ msgstr ""
 
 #: crates/app/src/workspace.rs
 msgid "Dark mode"
-msgstr ""
-
-#: crates/app/src/workspace.rs
-msgid "Open folder"
 msgstr ""
 
 #: crates/app/src/workspace.rs

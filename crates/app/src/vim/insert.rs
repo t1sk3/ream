@@ -154,7 +154,7 @@ impl Vim {
     }
 
     /// Text goes into a macro as it became, with what completion made of it.
-    fn record_typed(&mut self, text: &str) {
+    pub(super) fn record_typed(&mut self, text: &str) {
         let Some(inserting) = &mut self.inserting else {
             return;
         };

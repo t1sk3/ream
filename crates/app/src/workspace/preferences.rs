@@ -28,8 +28,9 @@ use crate::{
     },
     shortcuts::{self, Clash},
     spelling::{self, Spelling},
-    themes,
+    themes::{self, OwnThemes},
     tools::Tools,
+    vimrc,
 };
 
 pub(super) struct Preferences {
@@ -47,8 +48,32 @@ pub(super) struct Preferences {
 }
 
 impl Workspace {
+    fn open_vimrc(
+        &mut self,
+        created: std::io::Result<std::path::PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match created {
+            Ok(path) => {
+                self.open_path(&path, window, cx);
+            }
+            Err(error) => {
+                self.status = tr!(
+                    "Cannot open {path}: {error}",
+                    path = "vimrc",
+                    error = crate::problem::explain(&error)
+                )
+                .into();
+                cx.notify();
+            }
+        }
+    }
+
     pub(super) fn open_preferences(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let workspace = cx.weak_entity();
+        // In case the system did not tell about changes.
+        themes::own::look_again(cx).detach();
         let view = cx.new(|cx| Preferences::new(workspace, cx));
         window.open_dialog(cx, move |dialog, window, _| {
             let room = window.viewport_size();
@@ -73,6 +98,49 @@ fn show_appearance(cx: &mut App) {
                 .ok();
         }
     });
+}
+
+/// Ream's themes, those from files, and the chosen one if its file is gone or
+/// has a mistake, so that the choice does not look empty.
+fn theme_names(mode: ThemeMode, chosen: &str, cx: &App) -> Vec<SharedString> {
+    let mut names = themes::names(mode);
+    names.extend(OwnThemes::names(mode, cx));
+    if !chosen.is_empty() && !names.iter().any(|it| it == chosen) {
+        names.push(chosen.to_owned().into());
+    }
+    names
+}
+
+/// Where the user's own themes are, and what is wrong with them.
+fn own_themes(cx: &App) -> SettingItem {
+    /// More would push everything else away.
+    const SHOWN: usize = 5;
+    let field = SettingField::<SharedString>::render(|_, _, _| {
+        Button::new("theme-folder")
+            .small()
+            .label(tr!("Open folder"))
+            .on_click(|_, _, cx| {
+                if let Some(folder) = OwnThemes::folder(cx) {
+                    // It may have been removed.
+                    std::fs::create_dir_all(&folder).ok();
+                    cx.open_with_system(&folder);
+                }
+            })
+    });
+    let mistakes = OwnThemes::mistakes(cx);
+    let mut lines = vec![
+        tr!("Files with colours, one for each theme. A changed file shows at once.").to_owned(),
+    ];
+    lines.extend(mistakes.iter().take(SHOWN).map(ToString::to_string));
+    let more = mistakes.len().saturating_sub(SHOWN);
+    if more > 0 {
+        lines.push(trn!(
+            more,
+            "{n} more file has a mistake.",
+            "{n} more files have mistakes."
+        ));
+    }
+    SettingItem::new(tr!("Your own themes"), field).description(lines.join("\n"))
 }
 
 /// A choice from names.
@@ -169,6 +237,7 @@ impl Preferences {
         // Whether LaTeX is in the folder that is typed.
         cx.observe(&Tools::shared(cx), |_, _, cx| cx.notify())
             .detach();
+        cx.observe_global::<OwnThemes>(|_, cx| cx.notify()).detach();
         let mut fonts = cx.text_system().all_font_names();
         fonts.retain(|it| is_for_code(it));
         fonts.sort();
@@ -402,7 +471,7 @@ impl Preferences {
             .groups(groups.into_iter().map(|it| it.1))
     }
 
-    fn appearance_page(&self) -> SettingPage {
+    fn appearance_page(&self, cx: &App) -> SettingPage {
         let mode = SettingField::dropdown(
             vec![
                 ("system".into(), tr!("Same as system").into()),
@@ -429,13 +498,20 @@ impl Preferences {
             options.extend(names.into_iter().map(|it| (it.clone(), it)));
             options
         };
+        let settings = cx.global::<Settings>();
         let light = choice(
-            with_usual("Ream Light", themes::names(ThemeMode::Light)),
+            with_usual(
+                "Ream Light",
+                theme_names(ThemeMode::Light, &settings.light_theme, cx),
+            ),
             |it| it.light_theme.clone().into(),
             |it, value| it.light_theme = value,
         );
         let dark = choice(
-            with_usual("Ream Dark", themes::names(ThemeMode::Dark)),
+            with_usual(
+                "Ream Dark",
+                theme_names(ThemeMode::Dark, &settings.dark_theme, cx),
+            ),
             |it| it.dark_theme.clone().into(),
             |it, value| it.dark_theme = value,
         );
@@ -450,6 +526,7 @@ impl Preferences {
                 SettingItem::new(tr!("Appearance"), mode),
                 SettingItem::new(tr!("Light theme"), light),
                 SettingItem::new(tr!("Dark theme"), dark),
+                own_themes(cx),
                 SettingItem::new(tr!("Dim pages in dark mode"), {
                     switch(|it| &mut it.dim_pages, false, |cx| cx.refresh_windows())
                 }),
@@ -470,7 +547,37 @@ impl Preferences {
             )
     }
 
-    fn writing_page(&self) -> SettingPage {
+    /// The file with the user's own keys for Vim.
+    fn vimrc_item(&self, cx: &App) -> SettingItem {
+        let workspace = self.workspace.clone();
+        let field = SettingField::<SharedString>::render(move |_, _, _| {
+            let workspace = workspace.clone();
+            Button::new("vimrc")
+                .small()
+                .label(tr!("Open"))
+                .on_click(move |_, window, cx| {
+                    window.close_dialog(cx);
+                    let created = vimrc::create(cx);
+                    workspace
+                        .update(cx, |it, cx| it.open_vimrc(created, window, cx))
+                        .ok();
+                })
+        });
+        let about =
+            tr!("A file with keys and options of your own, for Vim keys. It cannot run programs.");
+        let problems = vimrc::problems(cx);
+        let about = if problems.is_empty() {
+            about.to_string()
+        } else {
+            // A long file by mistake would fill the window.
+            let shown: Vec<_> = problems.into_iter().take(10).collect();
+            let problems = tr!("Ream leaves out {problems}", problems = shown.join("; "));
+            format!("{about} {problems}")
+        };
+        SettingItem::new("vimrc", field).description(about)
+    }
+
+    fn writing_page(&self, cx: &App) -> SettingPage {
         let workspace = self.workspace.clone();
         let dictionaries = {
             let workspace = workspace.clone();
@@ -534,11 +641,20 @@ impl Preferences {
                     )),
                     SettingItem::new(
                         tr!("Vim keys"),
-                        switch(|it| &mut it.vim, false, |cx| cx.refresh_windows()),
+                        switch(
+                            |it| &mut it.vim,
+                            false,
+                            |cx| {
+                                // Its mistakes show right below.
+                                vimrc::news(cx);
+                                cx.refresh_windows();
+                            },
+                        ),
                     )
                     .description(tr!(
                         "Edit text as in Vim, with normal, insert and visual mode."
                     )),
+                    self.vimrc_item(cx),
                     SettingItem::new(
                         tr!("Jump between text and preview"),
                         choice(
@@ -783,12 +899,21 @@ impl Preferences {
             tr!("Look for new versions"),
             switch(|it| &mut it.no_updates, true, |_| {}),
         );
+        let popup = SettingItem::new(
+            tr!("Show a popup for a new version"),
+            switch(|it| &mut it.no_update_popup, true, |_| {}),
+        );
+        let once = tr!(
+            "Once for each version, when nothing else is open. Without it, only the status bar \
+             says so."
+        );
         // A description without a title is not shown.
         let version = tr!("This is Ream {version}.", version = super::about::VERSION);
         SettingPage::new(tr!("Updates")).group(
             SettingGroup::new()
                 .title(version)
-                .item(look.description(about)),
+                .item(look.description(about))
+                .item(popup.description(once)),
         )
     }
 
@@ -815,6 +940,14 @@ impl Preferences {
                 .description(tr!(
                     "The address of your own relay, for projects that you share. Leave it empty \
                      to use public ones."
+                )),
+                SettingItem::new(
+                    tr!("Share projects again when they are opened"),
+                    switch(|it| &mut it.no_sharing_again, true, |_| {}),
+                )
+                .description(tr!(
+                    "Only projects that you shared yourself and did not stop sharing. Each \
+                     project can be left out under Work Together…"
                 )),
             ]),
         )
@@ -849,8 +982,8 @@ impl Render for Preferences {
                 SettingsView::new("settings")
                     .sidebar_width(px(200.))
                     .pages([
-                        self.appearance_page(),
-                        self.writing_page(),
+                        self.appearance_page(cx),
+                        self.writing_page(cx),
                         shortcuts,
                         Self::sharing_page(),
                         self.programs_page(cx),

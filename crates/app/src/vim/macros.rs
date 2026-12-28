@@ -38,7 +38,18 @@ impl Limits {
     }
 }
 
+/// Where keys come from that the user does not press.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Origin {
+    Macro,
+    /// `again` if they can stand for others once more.
+    Vimrc {
+        again: bool,
+    },
+}
+
 struct Playing {
+    origin: Origin,
     keys: Rc<[Key]>,
     at: usize,
     times: usize,
@@ -58,20 +69,30 @@ impl Queue {
     }
 
     /// Returns whether there was room for them.
-    pub fn play(&mut self, keys: Rc<[Key]>, times: usize) -> bool {
+    pub fn play(&mut self, keys: Rc<[Key]>, times: usize, origin: Origin) -> bool {
         self.drop_finished();
         if self.0.len() >= DEEPEST {
             return false;
         }
         if !keys.is_empty() && times > 0 {
-            self.0.push(Playing { keys, at: 0, times });
+            self.0.push(Playing {
+                origin,
+                keys,
+                at: 0,
+                times,
+            });
         }
         true
     }
 
-    pub fn next(&mut self) -> Option<Key> {
+    /// Whether keys of a macro are left.
+    pub fn has_macro(&self) -> bool {
+        self.0.iter().any(|it| it.origin == Origin::Macro)
+    }
+
+    pub fn next(&mut self) -> Option<(Key, Origin)> {
         let playing = self.0.last_mut()?;
-        let key = playing.keys[playing.at];
+        let key = (playing.keys[playing.at], playing.origin);
         playing.at += 1;
         if playing.at == playing.keys.len() {
             playing.at = 0;
