@@ -300,7 +300,7 @@ fn calls(body: &str) -> Vec<(&str, &str)> {
 }
 
 /// A part of the file itself or another file in its place.
-enum Part {
+pub(crate) enum Part {
     Heading(u8, String),
     File(String),
 }
@@ -451,7 +451,7 @@ fn tidy(path: &Path) -> PathBuf {
     tidy
 }
 
-fn parts(text: &str, language: &str, own: &OwnCommands) -> Vec<(usize, Part)> {
+pub(crate) fn parts(text: &str, language: &str, own: &OwnCommands) -> Vec<(usize, Part)> {
     let code = only_code(text, language);
     match language {
         "latex" => latex_parts(&code, own),
@@ -537,7 +537,7 @@ pub(crate) fn group(text: &str, at: usize) -> Option<&str> {
 }
 
 /// Where the first argument in braces starts, after a star and options.
-fn argument(text: &str, mut at: usize) -> Option<usize> {
+pub(crate) fn argument(text: &str, mut at: usize) -> Option<usize> {
     let skip = |at: usize| at + text[at..].len() - text[at..].trim_start_matches([' ', '*']).len();
     at = skip(at);
     if text[at..].starts_with('[') {
@@ -612,7 +612,7 @@ fn typst_parts(text: &str) -> Vec<(usize, Part)> {
                 Some((title, label)) if label.ends_with('>') => title.trim(),
                 _ => title,
             };
-            let title = title.replace(['*', '_', '$'], "");
+            let title = plain_typst(title);
             parts.push((at, Part::Heading(level.min(250) as u8, title)));
         } else if let Some((_, rest)) = line.split_once("include \"")
             && let Some((file, _)) = rest.split_once('"')
@@ -622,6 +622,23 @@ fn typst_parts(text: &str) -> Vec<(usize, Part)> {
         start += line.len();
     }
     parts
+}
+
+/// Roughly how Typst markup reads on paper.
+fn plain_typst(code: &str) -> String {
+    let mut plain = String::new();
+    let mut chars = code.chars().peekable();
+    while let Some(char) = chars.next() {
+        match char {
+            // A sign that is only text.
+            '\\' if chars.peek().is_some_and(char::is_ascii_punctuation) => {
+                plain.extend(chars.next());
+            }
+            '*' | '_' | '$' => {}
+            _ => plain.push(char),
+        }
+    }
+    plain
 }
 
 /// Roughly how LaTeX code reads on paper.
@@ -960,6 +977,13 @@ mod tests {
         fs::write(root.join("one.tex"), b"\\section{\xc9t\xe9}\n").unwrap();
         let mains = main_files(&root);
         assert_eq!(mains[&root.join("one.tex")], root.join("main.tex"));
+    }
+
+    #[test]
+    fn signs_in_typst_headings_are_text() {
+        let text = "= Bases \\[2\\] \\#1 \\_a\\_ *b* a \\ b <x>\n";
+        let titles = titles(&[("main.typ", text)], "typst");
+        assert_eq!(titles, ["1 Bases [2] #1 _a_ b a \\ b"]);
     }
 
     #[test]

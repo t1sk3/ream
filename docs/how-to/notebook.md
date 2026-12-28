@@ -26,25 +26,32 @@ One notebook holds all your courses. If you rather have a PDF for each course, s
 1. In the file list, right-click a course folder and choose *Rename…*. Use a name without spaces, such as `calculus`.
 2. In the main file, change the heading of the course and the folder in the lines below it.
 
-For another course, add a heading and lines in the same way:
-
-Typst:
-
-```typst
-= Calculus
-
-#include "calculus/2026-09-09-limits.typ"
-```
-
-LaTeX:
-
-```latex
-\chapter{Calculus}
-
-\input{calculus/2026-09-09-limits}
-```
+For another course, choose *New course…* when you make its first note, as in the next step.
 
 ## 3. Add a note
+
+1. Choose *File → New Note…*, or right-click the folder of a course in the file list and choose *New note…*.
+2. Type what the lecture is about. You can leave it empty: the note then has the date as its heading.
+3. Check the course under *Course*. It is that of the open note, or else the one with the newest note. For another course, click it, or click *New course…* and type its name.
+4. Press Enter.
+
+Ream makes a file such as `linear-algebra/2026-09-21-bases.typ`, with today's date, the title, and the line that brings in the blocks. It adds the note to the main file, below the last note of the course, and puts the caret below the title. A new course gets a folder, and a heading behind the other courses.
+
+Good to know:
+
+- The name of the file has only the letters a to z, digits and hyphens, so that it works in every LaTeX and on every system: *Größe* becomes `grosse`. A title in another script, such as Greek or Chinese, gives a name with only the date. The title in the note keeps your text.
+- If a name is taken, the new file gets a number. Ream never replaces a note.
+- Signs such as `$` and `#` in a title are text, not code. For a formula in the title, change the heading in the note.
+- The date in the note is in the language of the document for English, Dutch, German, French, Spanish and Italian, and in English for others.
+- If the main file is open with changes that you have not saved, the new line is not saved yet either.
+- With Vim keys, the note opens in normal mode.
+- In a shared project, the note and its line reach the others too. Someone who may only view cannot make notes.
+
+**Your own main file.** You can change the main file as you like. Ream finds the courses by their headings and the lines of the notes below them. When it finds no place that is certainly right, for example because the last note stands inside a block, it makes the note, leaves the main file alone, and shows the line for you to add.
+
+*New Note…* also works in notebooks that do not come from the template, if the main file lists notes that are in folders and have names that start with a date, such as `algebra/2026-09-21.tex`, or if there is a `notebook.typ` or `notebook.sty` beside it. *New note…* is in the menu of a folder only when the main file lists such a note in it.
+
+### By hand
 
 1. Right-click the folder of the course, choose *New file…*, and type a name. With the date in front, such as `2026-09-21-bases.typ`, the notes stay in order.
 2. Start the note with its heading:
@@ -63,7 +70,25 @@ LaTeX:
    \section{Bases}
    ```
 
-3. In the main file, add a line for it below the other notes of the course, as in step 2.
+3. In the main file, add a line for it below the other notes of the course. A new course starts with a heading:
+
+   Typst:
+
+   ```typst
+   = Calculus
+
+   #include "calculus/2026-09-09-limits.typ"
+   ```
+
+   LaTeX:
+
+   ```latex
+   \chapter{Calculus}
+
+   \input{calculus/2026-09-09-limits}
+   ```
+
+### Notes in LaTeX
 
 In LaTeX, a note is a part of the main file, so:
 
@@ -104,6 +129,7 @@ Each block has its word above it, so a print without colour is clear too. To cha
 
 ## When it does not work
 
+- **"No notebook here" when you choose *New Note…*.** Open the folder of the notebook with *File → Open Folder…*. For a notebook that you made yourself, see [Your own main file](#3-add-a-note).
 - **A note is not in the PDF.** Its line is missing in the main file; see step 3.
 - **"unknown variable: definition" in Typst.** The first line of the note, `#import "../notebook.typ": *`, is missing.
 - **LaTeX says that `\todo` or another command is already defined.** A package makes a command of the same name, such as `todonotes` with `\todo`, or `amsthm` with your own `\newtheorem{theorem}`. Use one of the two: leave out the package or your own definition, or delete the block's line in `notebook.sty`.

@@ -133,7 +133,7 @@ Settings are under *File → Settings…*, or Ctrl+, (*Ream → Settings…* on 
 | Ctrl+0 | Fit the preview to its pane |
 | Ctrl+Shift+D | Switch between light and dark mode |
 
-"New from Template…" in the File menu starts a paper, thesis, [notebook for lecture notes](how-to/notebook.md), presentation or letter in LaTeX or Typst, or any template from Typst Universe, in a folder of its own.
+"New from Template…" in the File menu starts a paper, thesis, [notebook for lecture notes](how-to/notebook.md), presentation or letter in LaTeX or Typst, or any template from Typst Universe, in a folder of its own. In a notebook, "New Note…" in the same menu makes a note for today's lecture and adds it to the main file.
 
 "Versions with Git" in the View menu shows what changed since the last commit, also in documents that are not saved yet, and commits, pushes and pulls. It uses the Git that is installed, with your keys and settings. "History" lists the latest commits: "Uncommit" takes away the newest one while it is not pushed, and keeps its changes in the files; "Revert" makes a new commit that takes an older or pushed one back. The branch button lists the branches, switches to one, and starts a new one from where you are. The File menu also exports the pages as PNG or SVG, and prints the document: choose the printer, the number of copies, which pages and whether to use both sides of the paper. On Linux and macOS this goes through CUPS, which both have; printers are set up in the settings of the system. On Windows, the document goes to the program that prints PDF files there, or opens in your PDF reader to print it from there.
 

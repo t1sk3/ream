@@ -8,6 +8,7 @@ mod chat;
 mod chats;
 mod component_texts;
 mod crash;
+mod dates;
 mod document;
 mod insert;
 mod language_server;

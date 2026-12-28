@@ -243,7 +243,7 @@ msgstr ""
 msgid "Change"
 msgstr ""
 
-#: crates/app/src/chat.rs crates/app/src/workspace/files.rs
+#: crates/app/src/chat.rs crates/app/src/workspace/files.rs crates/app/src/workspace/new_note.rs
 msgid "Create"
 msgstr ""
 
@@ -311,11 +311,11 @@ msgstr ""
 msgid "OK"
 msgstr ""
 
-#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/encodings.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/files.rs crates/app/src/workspace/listing_creator.rs crates/app/src/workspace/new_source.rs crates/app/src/workspace/page_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/printing.rs crates/app/src/workspace/report_window.rs crates/app/src/workspace/slide_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/encodings.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/files.rs crates/app/src/workspace/listing_creator.rs crates/app/src/workspace/new_note.rs crates/app/src/workspace/new_source.rs crates/app/src/workspace/page_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/printing.rs crates/app/src/workspace/report_window.rs crates/app/src/workspace/slide_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Cancel"
 msgstr ""
 
-#: crates/app/src/component_texts.rs crates/app/src/menus.rs crates/app/src/workspace/about.rs crates/app/src/workspace/report_window.rs
+#: crates/app/src/component_texts.rs crates/app/src/menus.rs crates/app/src/workspace/about.rs crates/app/src/workspace/new_note.rs crates/app/src/workspace/report_window.rs
 msgid "Copy"
 msgstr ""
 
@@ -403,7 +403,7 @@ msgstr ""
 msgid "Restore"
 msgstr ""
 
-#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace/about.rs crates/app/src/workspace/history.rs crates/app/src/workspace/settings_trouble.rs
+#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace/about.rs crates/app/src/workspace/history.rs crates/app/src/workspace/new_note.rs crates/app/src/workspace/settings_trouble.rs
 msgid "Close"
 msgstr ""
 
@@ -462,6 +462,10 @@ msgstr ""
 
 #: crates/app/src/menus.rs
 msgid "New from Template…"
+msgstr ""
+
+#: crates/app/src/menus.rs
+msgid "New Note…"
 msgstr ""
 
 #: crates/app/src/menus.rs
@@ -2284,7 +2288,7 @@ msgstr ""
 msgid "{encoding}: convert to UTF-8…"
 msgstr ""
 
-#: crates/app/src/workspace/encodings.rs crates/app/src/workspace/files.rs crates/app/src/workspace/insert_files.rs crates/app/src/workspace/rename.rs
+#: crates/app/src/workspace/encodings.rs crates/app/src/workspace/files.rs crates/app/src/workspace/insert_files.rs crates/app/src/workspace/new_note.rs crates/app/src/workspace/rename.rs
 msgid "You can only view this project"
 msgstr ""
 
@@ -3435,6 +3439,66 @@ msgstr ""
 msgid "Share through a folder…"
 msgstr ""
 
+#: crates/app/src/workspace/new_note.rs
+msgid "New course…"
+msgstr ""
+
+#: crates/app/src/workspace/new_note.rs crates/app/src/workspace/new_source.rs crates/app/src/workspace/page_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/slide_creator.rs
+msgid "Title"
+msgstr ""
+
+#: crates/app/src/workspace/new_note.rs
+msgid "Course"
+msgstr ""
+
+#: crates/app/src/workspace/new_note.rs
+msgid "Name of the course"
+msgstr ""
+
+#: crates/app/src/workspace/new_note.rs
+msgid "No notebook here. Start one with File → New from Template…, or open the folder of yours."
+msgstr ""
+
+#: crates/app/src/workspace/new_note.rs
+msgid "What the lecture is about, or leave it empty"
+msgstr ""
+
+#: crates/app/src/workspace/new_note.rs
+msgid "New note"
+msgstr ""
+
+#: crates/app/src/workspace/new_note.rs
+#, ream-format
+msgid "The note is not in {file} yet"
+msgstr ""
+
+#: crates/app/src/workspace/new_note.rs
+#, ream-format
+msgid ""
+"Ream found no safe place for it there. Add this yourself, where the note belongs:\n"
+"\n"
+"{lines}"
+msgstr ""
+
+#: crates/app/src/workspace/new_note.rs
+#, ream-format
+msgid "{course} is no longer in the main file"
+msgstr ""
+
+#: crates/app/src/workspace/new_note.rs
+msgid "Give the course a name"
+msgstr ""
+
+#: crates/app/src/workspace/new_note.rs
+#, ream-format
+msgid "Added {note} to {main}. Happy Pi Day!"
+msgstr ""
+
+#: crates/app/src/workspace/new_note.rs
+#, ream-format
+msgid "Added {note} to {main}"
+msgstr ""
+
 #: crates/app/src/workspace/new_project.rs
 msgid "New project from a template"
 msgstr ""
@@ -3498,10 +3562,6 @@ msgstr ""
 
 #: crates/app/src/workspace/new_source.rs
 msgid "Authors"
-msgstr ""
-
-#: crates/app/src/workspace/new_source.rs crates/app/src/workspace/page_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/slide_creator.rs
-msgid "Title"
 msgstr ""
 
 #: crates/app/src/workspace/new_source.rs
@@ -5574,6 +5634,10 @@ msgstr ""
 
 #: crates/app/src/workspace.rs
 msgid "Discard"
+msgstr ""
+
+#: crates/app/src/workspace.rs
+msgid "New note…"
 msgstr ""
 
 #: crates/app/src/workspace.rs

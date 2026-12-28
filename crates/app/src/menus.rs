@@ -73,6 +73,7 @@ fn menus(state: &MenuState) -> Vec<Menu> {
         MenuItem::action(tr!("New Typst Document"), ws::NewTypstDocument),
         MenuItem::action(tr!("New LaTeX Document"), ws::NewLatexDocument),
         MenuItem::action(tr!("New from Template…"), ws::NewFromTemplate),
+        folder(MenuItem::action(tr!("New Note…"), ws::NewNote)),
         MenuItem::action(tr!("Open File…"), ws::OpenFile),
         MenuItem::action(tr!("Open Folder…"), ws::OpenFolder),
         MenuItem::submenu(Menu::new(tr!("Open Recent")).items(open_recent(state))),
