@@ -21,11 +21,11 @@
   \newsavebox{\notebook@box}%
   \newcommand{\MakeFramed}[1]{%
     \par\addvspace{\topsep}%
-    \lrbox{\notebook@box}\minipage{\dimexpr\linewidth-18.5pt\relax}%
+    \setbox\notebook@box\hbox\bgroup\color@begingroup\minipage{\dimexpr\linewidth-18.5pt\relax}%
     \setlength{\parskip}{\notebook@parskip}%
   }%
-  \newcommand{\endMakeFramed}{%
-    \endminipage\endlrbox
+  \def\endMakeFramed{%
+    \endminipage\color@endgroup\egroup
     \noindent\FrameCommand{\usebox{\notebook@box}}%
     \par\addvspace{\topsep}%
   }%
