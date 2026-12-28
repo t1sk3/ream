@@ -41,9 +41,11 @@ For each release, on each system, with the files that people download.
 - [ ] **REL-07 · Between text and preview**
   1. In a document of several pages, Ctrl+click (⌘+click on macOS) a word in the text.
   2. Double-click a paragraph in the preview.
+  3. Do both in LaTeX too, in a long paragraph on one line of the source: a word that occurs several times, one with an accent, and one that is broken at the end of a row. Change the text without saving, and double-click a word again.
+  4. Try the other two choices of *Settings → Writing → Jump between text and preview*.
 
-  **Good when** each goes to the right place: to the word in Typst, to the line in LaTeX.
-  **Known:** [#169](https://github.com/t1sk3/ream/issues/169) (LaTeX is exact to the line only)
+  **Good when** each goes to that very word. For a formula in LaTeX, the line or a word beside it is enough. Only the click that you chose jumps from the text, and a double-click there still selects the word.
+  **Settles:** [#168](https://github.com/t1sk3/ream/issues/168) and [#169](https://github.com/t1sk3/ream/issues/169)
 - [ ] **REL-08 · A larger project**
   1. *File → New from Template…*, and choose a thesis.
   2. Change a chapter and save. Click a heading in the outline. Insert a reference with *Insert → Reference…*.
@@ -74,12 +76,18 @@ Use copies of files here, never your only one.
   1. Make a copy of a file. *File → Save As…* over that copy, and open it in another program.
 
   **Good when** it holds the whole new text.
-  **Known:** [#179](https://github.com/t1sk3/ream/issues/179) (the old file is lost if the save fails)
 - [ ] **REL-13 · Go back to a version**
   1. *File → History…*, type a name, and click *Keep this version*.
   2. Change two files. In the same window, click *Compare*, then *Go back…*, and confirm.
 
   **Good when** both files are as they were, and the history also has the project from just before.
+
+- [ ] **REL-20 · Save on a full disk**
+  1. Use a USB stick or a small partition that is almost full, with a text file of some pages on it.
+  2. *File → Save As…* over that file with a much longer text.
+
+  **Good when** Ream says that there is no space, the old file is still whole, and the new text is still open in Ream.
+  **Settles:** [#179](https://github.com/t1sk3/ream/issues/179), and a part of [#129](https://github.com/t1sk3/ream/issues/129)
 
 ## The system around it
 
@@ -122,3 +130,40 @@ Ream only sees published versions, so do these after the release is out.
   2. Install the new package over it.
 
   **Good when** the notice has no *Update and Restart*, and the new version starts with your settings.
+- [ ] **REL-21 · The popup for a new version**
+  1. Start the version before this one, but 0.11.0 or later, and wait without touching anything. If a new document or a window is open, close it first.
+  2. Close the popup, and start Ream again. Go on with REL-18 or REL-23 from there.
+  3. At the next version, click the buttons in the popup instead of closing it.
+  4. Turn off *Settings → Updates → Show a popup for a new version*, and start the older version when another one is out.
+
+  **Good when** the popup comes once, does not take the keys while you type, offers what fits how Ream was installed, and each button does what it says. Afterwards, and with the setting off, only the notice in the status bar is there.
+  **Settles:** [#161](https://github.com/t1sk3/ream/issues/161)
+
+## Package managers
+
+From 0.11 on, after publishing. Wait until the workflow *Package managers* is green.
+
+- [ ] **REL-22 · Install with apt or dnf** *(only Linux)*
+  1. On a computer or virtual machine without Ream, follow [the guide](https://github.com/t1sk3/ream/blob/master/docs/guide.md#linux) for its system.
+  2. Start Ream from the menu of the desktop.
+
+  **Good when** the lines work as they are, the system does not warn about a missing signature, and Ream starts.
+  **Settles:** a part of [#89](https://github.com/t1sk3/ream/issues/89)
+- [ ] **REL-23 · Upgrade with apt or dnf** *(only Linux)*
+  1. With the version before from the repository, start Ream when the new one is out. Click *Update it with your system*, and run the command in a terminal.
+  2. Start Ream again.
+
+  **Good when** the command is on the clipboard, it installs the new version, and your settings are still there.
+  **Settles:** [#93](https://github.com/t1sk3/ream/issues/93), and a part of [#86](https://github.com/t1sk3/ream/issues/86)
+- [ ] **REL-24 · Homebrew** *(only macOS)*
+  1. Install Ream with the line in [the guide](https://github.com/t1sk3/ream/blob/master/docs/guide.md#macos-and-windows). Open it, also past the warning of macOS.
+  2. At the next version, run `brew upgrade`. At another one, let Ream update itself, and run `brew upgrade` after that.
+
+  **Good when** it installs, macOS asks what the guide says, and after both ways the new version starts.
+  **Settles:** [#90](https://github.com/t1sk3/ream/issues/90), and a part of [#86](https://github.com/t1sk3/ream/issues/86)
+- [ ] **REL-25 · winget** *(only Windows)*
+  1. Once Microsoft accepted Ream, run `winget install t1sk3.Ream`.
+  2. At the next version, run `winget upgrade t1sk3.Ream`. At another one, let Ream update itself, and run it after that.
+
+  **Good when** it installs without administrator rights, any warning of Windows is one that the guide names, both ways end with the new version, and winget does not go back to an older one.
+  **Settles:** [#91](https://github.com/t1sk3/ream/issues/91), and a part of [#86](https://github.com/t1sk3/ream/issues/86)
