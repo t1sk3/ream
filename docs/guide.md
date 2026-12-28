@@ -100,6 +100,8 @@ Settings are under *File → Settings…*, or Ctrl+, (*Ream → Settings…* on 
 | Ctrl+Shift+M | Formula |
 | Ctrl+D | Select the word, then its next occurrence as well |
 | Ctrl+L, Ctrl+Shift+K | Select the line, delete it |
+| Enter in a list | Start the next item; in an empty item, end the list. [More about lists](#lists) |
+| Shift+Enter | Start a line, also in a list |
 | Ctrl+Enter | Start a line below |
 | Alt+Up, Alt+Down | Move the line |
 | Ctrl+Shift+Alt+Up, Ctrl+Shift+Alt+Down | Duplicate the line (Shift+Alt on macOS and Windows) |
@@ -131,7 +133,7 @@ Settings are under *File → Settings…*, or Ctrl+, (*Ream → Settings…* on 
 | Ctrl+0 | Fit the preview to its pane |
 | Ctrl+Shift+D | Switch between light and dark mode |
 
-"New from Template…" in the File menu starts a paper, thesis, presentation or letter in LaTeX or Typst, or any template from Typst Universe, in a folder of its own.
+"New from Template…" in the File menu starts a paper, thesis, [notebook for lecture notes](how-to/notebook.md), presentation or letter in LaTeX or Typst, or any template from Typst Universe, in a folder of its own.
 
 "Versions with Git" in the View menu shows what changed since the last commit, also in documents that are not saved yet, and commits, pushes and pulls. It uses the Git that is installed, with your keys and settings. "History" lists the latest commits: "Uncommit" takes away the newest one while it is not pushed, and keeps its changes in the files; "Revert" makes a new commit that takes an older or pushed one back. The branch button lists the branches, switches to one, and starts a new one from where you are. The File menu also exports the pages as PNG or SVG, and prints the document: choose the printer, the number of copies, which pages and whether to use both sides of the paper. On Linux and macOS this goes through CUPS, which both have; printers are set up in the settings of the system. On Windows, the document goes to the program that prints PDF files there, or opens in your PDF reader to print it from there.
 
@@ -179,6 +181,14 @@ Ream offers to download what is missing. Another Typst than the built-in one upd
 The same place offers the complete [TeX Live](https://tug.org/texlive/) in three sizes, from 250 MB to 1.8 GB to download. It stays in Ream's own folder, needs no administrator rights, and can be extended or removed there. Once installed, Ream uses it instead of other LaTeX installations, except one whose folder you name in the settings, and an error about a missing package gets a button that installs the package. On Linux it needs Perl.
 
 Typst packages are downloaded when a document imports them, into the same folder that the `typst` command uses.
+
+### Lists
+
+Enter in an item of a list starts the next one: `-`, `+`, a number such as `3.`, or `/` for a term in Typst, and `\item` in LaTeX. In the middle of an item, it splits the item. In a `description` of LaTeX, the caret goes between the brackets of `\item[]`.
+
+Enter in an empty item ends the list. An item of a list inside another one first moves one level out. In LaTeX the caret then goes below `\end{…}`, or to a new item of the list around it; if `\end{…}` is missing, Ream writes it. An environment whose only item is empty goes away.
+
+Enter stays a new line where a list would be a mistake: in formulas, code, comments and `verbatim`, inside of braces or bold text, before the marker of an item, and on a line of an item that is still empty. So for a second paragraph in an item, press Shift+Enter, and type on. In LaTeX, an empty `\item` with other items or text below it does not end the list either. When you add an item between numbers that are written out, the numbers below it do not change.
 
 ### Working together
 

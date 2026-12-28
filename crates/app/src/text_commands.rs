@@ -2,6 +2,7 @@
 
 use std::ops::Range;
 
+use ream_language::lists::{Lists, Step};
 use ream_project::TextEdit;
 
 /// A selection and whether its caret is at the start.
@@ -297,6 +298,76 @@ pub fn close_environment(text: &str, at: usize) -> Option<Change> {
     })
 }
 
+/// Enter in a list: starts the next item, or ends the list. A selection is
+/// replaced. `None` if no caret is in a list; next to one that is, the others
+/// get their new line here as well.
+pub fn go_on_with_lists(text: &str, selections: &[Selection], language: &str) -> Option<Change> {
+    let mut order: Vec<_> = selections.iter().map(|it| it.0.clone()).collect();
+    order.sort_by_key(|it| it.start);
+    // What is selected goes first, so everything is about the text without it.
+    let mut rest = String::with_capacity(text.len());
+    let mut end = 0;
+    for range in &order {
+        rest += text.get(end..range.start)?;
+        end = range.end;
+    }
+    rest += &text[end..];
+    let caret_of = |range: &Range<usize>| {
+        let before = order.iter().take_while(|it| it.start < range.start);
+        range.start - before.map(Range::len).sum::<usize>()
+    };
+    let lists = Lists::read(&rest, language)?;
+    let found: Vec<_> = selections
+        .iter()
+        .map(|(range, _)| (caret_of(range), lists.enter(caret_of(range))))
+        .collect();
+    if found.iter().all(|(_, step)| step.is_none()) {
+        return None;
+    }
+    let steps = found.into_iter().map(|(at, step)| {
+        step.unwrap_or_else(|| {
+            let before = &rest[line_at(&rest, at).start..at];
+            let new = format!("\n{}", &before[..indent_of(before)]);
+            Step {
+                caret: (at, new.len()),
+                edits: vec![TextEdit::new(at..at, new)],
+            }
+        })
+    });
+    let steps: Vec<_> = steps.collect();
+    let mut edits: Vec<_> = steps.iter().flat_map(|it| it.edits.clone()).collect();
+    edits.sort_by_key(|it| (it.range.start, it.range.end));
+    // Such as two carets in one empty item.
+    if edits
+        .windows(2)
+        .any(|it| it[0].range.end > it[1].range.start || it[0].range == it[1].range)
+    {
+        return None;
+    }
+    let selections = steps.iter().map(|step| {
+        let (at, more) = step.caret;
+        let before = || edits.iter().filter(|it| it.range.start < at);
+        let new: usize = before().map(|it| it.new_text.len()).sum();
+        let old: usize = before().map(|it| it.range.len()).sum();
+        caret(at + new - old + more)
+    });
+    let selections = selections.collect();
+    // Back to the text as it is, with what was selected inside of the edits.
+    let place = |at: usize, is_end: bool| {
+        let mut place = at;
+        for range in &order {
+            if range.start < place || is_end && range.start == place {
+                place += range.len();
+            }
+        }
+        place
+    };
+    for edit in &mut edits {
+        edit.range = place(edit.range.start, false)..place(edit.range.end, true);
+    }
+    Some(Change { edits, selections })
+}
+
 #[cfg(test)]
 mod tests {
     use ream_project::apply_edits;
@@ -391,6 +462,33 @@ mod tests {
         assert!(select_next(" ", &[caret(0)]).is_none());
         assert_eq!(select_lines("a\nb\nc", &[caret(2)]), [(2..4, false)]);
         assert_eq!(select_lines("a\nb\nc", &[(2..4, false)]), [(2..5, false)]);
+    }
+
+    #[test]
+    fn lists_go_on() {
+        let typst = |text: &str, it: &[Selection]| go_on_with_lists(text, it, "typst");
+        check("- é|", "- é\n- |", typst);
+        check("- a⟦b⟧ c", "- a\n- |c", typst);
+        check("- a⟦b\n- c⟧d\n- e", "- a\n- |d\n- e", typst);
+        check("- a\n- ⟦b⟧", "- a\n|", typst);
+        check("⟦x⟧- a|", "\n|- a\n- |", typst);
+        // Several carets, also outside of the list.
+        check(
+            "- a|\n- ⟦bc⟧d\n\nx\n  e|",
+            "- a\n- |\n- \n- |d\n\nx\n  e\n  |",
+            typst,
+        );
+        check("- a\n- |\n\nb\n\n+ c|", "- a\n|\n\nb\n\n+ c\n+ |", typst);
+        let latex = |text: &str, it: &[Selection]| go_on_with_lists(text, it, "latex");
+        check(
+            "\\begin{itemize}\n\\item a\n\\item ⟦b⟧\n\\end{itemize}\n\nc|",
+            "\\begin{itemize}\n\\item a\n\\end{itemize}\n|\n\nc\n|",
+            latex,
+        );
+        for (text, language) in [("a|", "typst"), ("- a|", "text"), ("- a\n- | | ", "typst")] {
+            let (text, selections) = read(text);
+            assert_eq!(go_on_with_lists(&text, &selections, language), None);
+        }
     }
 
     #[test]
