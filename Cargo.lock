@@ -10894,6 +10894,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.3",
+ "similar",
  "tempfile",
  "trash",
  "zip 9.10.0",

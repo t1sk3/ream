@@ -236,10 +236,9 @@ impl Host {
 
     /// Replaces the first invite, so that the one people had stops working.
     /// Others, such as that of a server, stay.
-    pub fn renew_invite(&self) -> Result<String> {
+    pub fn renew_invite(&self, secret: Secret) -> Result<String> {
         {
             let mut members = lock(&self.members);
-            let secret = new_secret()?;
             match members.secrets.first_mut() {
                 Some(first) => *first = secret,
                 None => members.secrets.push(secret),
@@ -1019,7 +1018,7 @@ mod tests {
             other => panic!("{other:?}"),
         };
         let (_, kept) = host.new_invite().unwrap();
-        let new = host.renew_invite().unwrap();
+        let new = host.renew_invite([5; 16]).unwrap();
         assert_ne!(new, old);
         let ended = |mut events: Events| match next(&mut events) {
             Event::Ended(reason) => reason,
@@ -1031,6 +1030,87 @@ mod tests {
         for invite in [new, kept] {
             let (_link, _events) = join(&invite, "Ada", Reach::Internet, None).unwrap();
             assert!(matches!(next(&mut at_host), Event::Asks { .. }));
+        }
+        runtime.block_on(server.shutdown()).ok();
+    }
+
+    /// One session of a host who goes by the guestbook, and one guest who
+    /// tries this invite. Returns whether they came in without a question, or
+    /// what they were told, and the invite of this session.
+    fn try_to_come_back(
+        reach: &Reach,
+        folder: &std::path::Path,
+        guest: &str,
+        invite: Option<&str>,
+    ) -> (Result<crate::Verdict, String>, String) {
+        let book = crate::Guestbook::open(&folder.join("hosting"), folder).unwrap();
+        book.save().unwrap();
+        let (host, mut at_host) = host_with(
+            reach.clone(),
+            Some(folder.join("host")),
+            vec![book.secret()],
+        );
+        let Event::Invite(now) = next(&mut at_host) else {
+            panic!("no invite");
+        };
+        let identity = Some(folder.join(guest));
+        let invite = invite.unwrap_or(&now);
+        let (_link, mut at_guest) = join(invite, "Ada", Reach::Internet, identity).unwrap();
+        // Whichever comes first: the host hears of them, or they are refused.
+        for _ in 0..6000 {
+            if let Ok(Event::Asks { key, peer, .. }) = at_host.try_recv() {
+                let verdict = book.verdict(key, false);
+                host.refuse(peer);
+                return (Ok(verdict), now);
+            }
+            if let Ok(Event::Ended(reason)) = at_guest.try_recv() {
+                return (Err(reason), now);
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        panic!("nothing happens");
+    }
+
+    #[test]
+    fn an_old_invite_works_after_a_restart_until_there_is_a_new_one() {
+        use crate::{Guestbook, Known, Returning, Role, Verdict};
+
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let (server, relay) = start_relay(&runtime);
+        let reach = Reach::Relay(relay);
+        let folder = tempfile::tempdir().unwrap();
+        let folder = folder.path();
+        let open = || Guestbook::open(&folder.join("hosting"), folder).unwrap();
+        let key = |name: &str| {
+            let file = folder.join(name);
+            let me = Identity::take(Some(&file));
+            runtime.block_on(me).unwrap().key.public()
+        };
+
+        let (first, invite) = try_to_come_back(&reach, folder, "ada", None);
+        assert_eq!(first, Ok(Verdict::Ask));
+        let ada = Known {
+            key: key("ada"),
+            name: "Ada".into(),
+            role: Role::Viewer,
+        };
+        open().let_in(ada.clone()).unwrap();
+        let again = |guest| try_to_come_back(&reach, folder, guest, Some(&invite)).0;
+        assert_eq!(again("ada"), Ok(Verdict::LetIn(Role::Viewer)));
+        // Someone else with the same invite.
+        assert_eq!(again("eve"), Ok(Verdict::Ask));
+
+        open().renew(new_secret().unwrap()).unwrap();
+        assert!(again("ada").unwrap_err().contains("no longer valid"));
+        let (with_new, _) = try_to_come_back(&reach, folder, "ada", None);
+        assert_eq!(with_new, Ok(Verdict::LetIn(Role::Viewer)));
+
+        for returning in [Returning::Friends, Returning::Nobody] {
+            open().set_returning(Returning::Everyone, vec![]).unwrap();
+            let invite = try_to_come_back(&reach, folder, "ada", None).1;
+            open().set_returning(returning, vec![]).unwrap();
+            let (result, _) = try_to_come_back(&reach, folder, "ada", Some(&invite));
+            assert!(result.unwrap_err().contains("no longer valid"));
         }
         runtime.block_on(server.shutdown()).ok();
     }
