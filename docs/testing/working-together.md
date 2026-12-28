@@ -95,9 +95,10 @@ With two computers on two networks, if you can. The guide [Working together live
   1. Share a project with a `.tex` file in Latin-1. Open it on A and B, type an ü on one, and save.
   2. On A, click *Windows-1252: convert to UTF-8…* in the status bar and *Convert*. Then type on both, in different lines.
   3. Do the same with another such file in a sealed project, and wait each time until both have the changes.
+  4. Share a project with a third such file, and close it on both. On A, turn off sharing again for this project and open it. Convert the file, share the project, and join on B. Type on both at the same time.
 
   **Good when** the letters are right on both, the change arrives after saving, you see each other type after converting, and no second copy of the file appears.
-  **Settles:** [#178](https://github.com/t1sk3/ream/issues/178)
+  **Settles:** [#178](https://github.com/t1sk3/ream/issues/178), [#95](https://github.com/t1sk3/ream/issues/95)
 
 ## Without being online together
 
