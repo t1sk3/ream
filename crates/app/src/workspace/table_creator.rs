@@ -1142,7 +1142,11 @@ impl Render for TableCreator {
                 .items_center()
                 .gap_2()
                 .child(div().w(px(80.)).text_sm().child(name))
-                .child(div().flex_1().child(Input::new(input).small()))
+                .child(
+                    div()
+                        .flex_1()
+                        .child(Input::new(input).aria_label(name).small()),
+                )
         };
 
         div()
@@ -2001,8 +2005,13 @@ impl TableCreator {
                 .on_click(cx.listener(move |this, _, _, cx| this.cycle_align(column, cx)))
         });
         let aligns: Vec<_> = aligns.collect();
-        let widths: Vec<_> = (self.widths.iter())
-            .map(|input| div().w(px(CELL)).child(Input::new(input).small()))
+        let widths: Vec<_> = (self.widths.iter().enumerate())
+            .map(|(column, input)| {
+                let label = tr!("Width of column {column}", column = column + 1);
+                div()
+                    .w(px(CELL))
+                    .child(Input::new(input).aria_label(label).small())
+            })
             .collect();
         let layout = self.layout();
         let accent = theme.primary;
@@ -2041,6 +2050,11 @@ impl TableCreator {
                     .when(is_covered, |it| it.opacity(0.4))
                     .child(
                         Input::new(input)
+                            .aria_label(tr!(
+                                "Row {row}, column {column}",
+                                row = index + 1,
+                                column = column + 1
+                            ))
                             .appearance(false)
                             .disabled(is_covered || is_linked),
                     )

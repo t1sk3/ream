@@ -4743,6 +4743,16 @@ msgid "Alignment of this column. Click to change it. “At the point” lines nu
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
+#, ream-format
+msgid "Width of column {column}"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+#, ream-format
+msgid "Row {row}, column {column}"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
 msgid "Align"
 msgstr ""
 

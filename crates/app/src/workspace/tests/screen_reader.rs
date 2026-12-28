@@ -43,3 +43,46 @@ fn problems_are_told_when_they_come_and_go(cx: &mut TestAppContext) {
     wait(cx);
     assert_eq!(told(&fixture, cx), ("No problems".to_string(), 3));
 }
+
+fn labels(fixture: &Fixture, role: &str, cx: &mut TestAppContext) -> Vec<String> {
+    let nodes = nodes(fixture, cx).into_iter();
+    let nodes = nodes.filter(|it| it["aria"]["role"] == role);
+    nodes
+        .map(|it| it["aria"]["label"].as_str().unwrap_or_default().to_string())
+        .collect()
+}
+
+#[gpui_kit::test]
+fn enter_goes_to_a_page_of_the_settings(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.txt", "")], cx);
+    fixture.update(cx, Workspace::open_preferences);
+    let is_there = |cx: &mut TestAppContext| {
+        let labels = labels(&fixture, "Switch", cx);
+        labels.iter().any(|it| it == "Look for new versions")
+    };
+    assert!(!is_there(cx));
+    for key in ["tab", "end", "enter"] {
+        cx.update_window(fixture.window, |_, window, cx| window.render_frame(cx))
+            .unwrap();
+        fixture.press(key, cx);
+    }
+    assert!(fixture.update(cx, |_, window, cx| window.has_active_dialog(cx)));
+    assert!(is_there(cx), "{:?}", labels(&fixture, "Switch", cx));
+}
+
+#[gpui_kit::test]
+fn the_fields_of_a_table_have_names(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.typ", "\n")], cx);
+    fixture.open("a.typ", cx);
+    cx.update_window(fixture.window, |_, window, cx| {
+        window.dispatch_action(Box::new(InsertTable), cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    let labels = labels(&fixture, "TextInput", cx);
+    assert!(
+        labels.iter().any(|it| it == "Row 1, column 2"),
+        "{labels:?}"
+    );
+    assert!(labels.iter().all(|it| !it.is_empty()), "{labels:?}");
+}

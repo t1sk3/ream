@@ -1,8 +1,8 @@
 //! The dialog with all settings.
 
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, IntoElement, Keystroke, ParentElement as _, Render,
-    SharedString, Styled as _, Subscription, WeakEntity, Window,
+    AnyElement, App, AppContext as _, Context, InteractiveElement as _, IntoElement, Keystroke,
+    ParentElement as _, Render, SharedString, Styled as _, Subscription, WeakEntity, Window,
     component::{
         ActiveTheme as _, Selectable as _, Sizable as _, ThemeMode, WindowExt as _,
         button::{Button, ButtonVariants as _},
@@ -32,6 +32,9 @@ use crate::{
     tools::Tools,
 };
 
+/// Where the keys of the settings work.
+pub const KEY_CONTEXT: &str = "Preferences";
+
 pub(super) struct Preferences {
     workspace: WeakEntity<Workspace>,
     /// Names of fonts, for the source text.
@@ -57,6 +60,7 @@ impl Workspace {
                 .w((room.width - px(40.)).min(px(860.)))
                 .child(
                     div()
+                        .key_context(KEY_CONTEXT)
                         .h((room.height - px(200.)).clamp(px(200.), px(560.)))
                         .child(view.clone()),
                 )

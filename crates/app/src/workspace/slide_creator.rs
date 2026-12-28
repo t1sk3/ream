@@ -385,7 +385,11 @@ impl Render for SlideCreator {
                 .items_center()
                 .gap_2()
                 .child(div().w(px(90.)).text_sm().child(name))
-                .child(div().flex_1().child(Input::new(input).small()))
+                .child(
+                    div()
+                        .flex_1()
+                        .child(Input::new(input).aria_label(name).small()),
+                )
         };
         let label = |name: &'static str| div().text_sm().child(name);
 

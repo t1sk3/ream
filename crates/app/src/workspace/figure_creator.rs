@@ -1265,7 +1265,11 @@ impl Render for FigureCreator {
                 .gap_2()
                 .flex_1()
                 .child(div().w(px(80.)).text_sm().child(name))
-                .child(div().flex_1().child(Input::new(input).small()))
+                .child(
+                    div()
+                        .flex_1()
+                        .child(Input::new(input).aria_label(name).small()),
+                )
         };
         let tools = [
             (Tool::Arrow, IconName::MoveUpRight, tr!("Arrow")),

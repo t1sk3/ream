@@ -421,7 +421,11 @@ impl Render for PageCreator {
                         .into_iter()
                         .zip(&self.title_page)
                         .map(|(name, field)| {
-                            row(name).child(div().flex_1().child(Input::new(field).small()))
+                            row(name).child(
+                                div()
+                                    .flex_1()
+                                    .child(Input::new(field).aria_label(name).small()),
+                            )
                         }),
                 )
             });

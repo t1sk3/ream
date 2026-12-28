@@ -20,8 +20,8 @@ use ream_project::{Recovery, TextEdit};
 mod exact_word;
 mod guests;
 mod key_sequences;
-mod news;
 mod saving;
+mod screen_reader;
 mod settings_trouble;
 mod versions;
 

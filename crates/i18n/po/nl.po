@@ -2371,6 +2371,13 @@ msgstr "Regelnummer"
 msgid "Go to line"
 msgstr "Ga naar regel"
 
+#: crates/app/src/workspace/news.rs
+#, ream-format
+msgid "{n} problem. {first}"
+msgid_plural "{n} problems. {first}"
+msgstr[0] "{n} probleem. {first}"
+msgstr[1] "{n} problemen. {first}"
+
 #: crates/app/src/workspace/go_to.rs
 msgid "No problems"
 msgstr "Geen problemen"
@@ -3929,6 +3936,16 @@ msgstr "Rechts"
 #: crates/app/src/workspace/table_creator.rs
 msgid "At the point"
 msgstr "Op de komma"
+
+#: crates/app/src/workspace/table_creator.rs
+#, ream-format
+msgid "Width of column {column}"
+msgstr "Breedte van kolom {column}"
+
+#: crates/app/src/workspace/table_creator.rs
+#, ream-format
+msgid "Row {row}, column {column}"
+msgstr "Rij {row}, kolom {column}"
 
 #: crates/app/src/workspace/table_creator.rs
 msgid "Alignment of this column. Click to change it. “At the point” lines numbers up at their decimal point."
@@ -5731,10 +5748,3 @@ msgstr "De instellingen zijn niet opgeslagen"
 #: crates/app/src/workspace/settings_trouble.rs
 msgid "{error}. Ream tries again when you change a setting"
 msgstr "{error}. Ream probeert het opnieuw als je een instelling wijzigt"
-
-#: crates/app/src/workspace/news.rs
-#, ream-format
-msgid "{n} problem. {first}"
-msgid_plural "{n} problems. {first}"
-msgstr[0] "{n} probleem. {first}"
-msgstr[1] "{n} problemen. {first}"
