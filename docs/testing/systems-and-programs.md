@@ -14,8 +14,8 @@ Each check needs something of its own. Do those that you have the things for, an
   1. With Ream open, open a `.typ` file from the file manager, so that a second Ream starts.
   2. Change the theme in the first one, then another setting in the second one. Quit both, and start Ream.
 
-  **Good when** both changes are still there.
-  **Known:** [#177](https://github.com/t1sk3/ream/issues/177) (the last one to write wins)
+  **Good when** both changes are still there. While both were open, each kept its own theme.
+  **Settles:** [#177](https://github.com/t1sk3/ream/issues/177)
 - [ ] **SYS-03 · A refused update**
   1. This needs a test build that reads its updates from another place, with a changed file or a wrong signature there. Never put a broken file in a real release. Without such a build, skip this check.
   2. Click *Update and Restart*.
