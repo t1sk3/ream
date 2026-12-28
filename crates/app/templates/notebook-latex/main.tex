@@ -1,0 +1,47 @@
+\documentclass[11pt, a4paper]{report}
+
+\usepackage{iftex}
+\ifPDFTeX % Other engines have all letters by default.
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\fi
+% The language decides on hyphenation, dates and headings such as "Chapter".
+\usepackage[@BABEL@]{babel}
+\usepackage{geometry}
+\usepackage{microtype}
+\usepackage{setspace}
+\usepackage{fancyhdr}
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{notebook} % The blocks for definitions and so on: notebook.sty.
+\usepackage[hidelinks]{hyperref}
+
+% Paragraphs are set apart by some space, which is easier to scan in notes.
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.6em plus 0.1em}
+
+% Paper, margins, spacing, page numbers and the title page are in
+% created/page.tex: change them with Document → Page Design….
+\input{created/page}
+
+\begin{document}
+\reamtitlepage
+
+\setcounter{tocdepth}{1}
+{\setlength{\parskip}{0pt}\tableofcontents}
+
+% Each course has a chapter here and a folder with its notes. A new note gets
+% a line below the other notes of its course.
+
+\chapter{Linear Algebra}
+
+\include{linear-algebra/2026-09-07-vector-spaces}
+\include{linear-algebra/2026-09-14-linear-maps}
+
+\chapter{Mechanics}
+
+\include{mechanics/2026-09-08-motion}
+
+\end{document}

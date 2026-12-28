@@ -1,5 +1,5 @@
-//! New projects that already have the usual parts of a paper, thesis, talk or
-//! letter.
+//! New projects that already have the usual parts of a paper, thesis, notebook,
+//! talk or letter.
 
 use std::{
     fs,
@@ -96,6 +96,20 @@ fn thesis_design(font: Font) -> PageDesign {
     }
 }
 
+/// Notes of lectures: a title page and the page number below.
+fn notebook_design(font: Font) -> PageDesign {
+    PageDesign {
+        font,
+        title_page: Some(TitlePage {
+            title: "The Title of Your Notebook".into(),
+            kind: "Lecture notes".into(),
+            institution: "Name of Your University".into(),
+            ..TitlePage::default()
+        }),
+        ..PageDesign::default()
+    }
+}
+
 macro_rules! files {
     ($folder:literal: $($file:literal),+ $(; $($shared:literal),+)?) => {
         &[
@@ -148,6 +162,36 @@ pub const TEMPLATES: &[Template] = &[
             "thesis-typst": "main.typ", "chapters/introduction.typ", "chapters/background.typ",
             "chapters/method.typ", "chapters/results.typ", "chapters/conclusion.typ",
             "chapters/appendix.typ"; "references.bib"
+        ),
+    },
+    Template {
+        title: tr_mark!("Notebook in LaTeX"),
+        about: tr_mark!(
+            "Lecture notes with a folder for each course, and blocks for definitions, questions and to-dos"
+        ),
+        name: "notebook",
+        design: Some(|| notebook_design(Font::Modern)),
+        deck: None,
+        files: files!(
+            "notebook-latex": "main.tex", "notebook.sty",
+            "linear-algebra/2026-09-07-vector-spaces.tex",
+            "linear-algebra/2026-09-14-linear-maps.tex",
+            "mechanics/2026-09-08-motion.tex"
+        ),
+    },
+    Template {
+        title: tr_mark!("Notebook in Typst"),
+        about: tr_mark!(
+            "Lecture notes with a folder for each course, and blocks for definitions, questions and to-dos"
+        ),
+        name: "notebook",
+        design: Some(|| notebook_design(Font::Libertinus)),
+        deck: None,
+        files: files!(
+            "notebook-typst": "main.typ", "notebook.typ",
+            "linear-algebra/2026-09-07-vector-spaces.typ",
+            "linear-algebra/2026-09-14-linear-maps.typ",
+            "mechanics/2026-09-08-motion.typ"
         ),
     },
     Template {
@@ -324,6 +368,98 @@ mod tests {
         }
     }
 
+    #[test]
+    #[ignore = "needs Tectonic, in REAM_TECTONIC"]
+    fn latex_templates_compile_with_tectonic() {
+        let Some(tectonic) = std::env::var_os("REAM_TECTONIC") else {
+            return;
+        };
+        for template in TEMPLATES.iter().filter(|it| it.title.ends_with("LaTeX")) {
+            let folder = tempfile::tempdir().unwrap();
+            template.create(folder.path(), AUTHOR, "en-gb").unwrap();
+            let output = std::process::Command::new(&tectonic)
+                .arg("main.tex")
+                .current_dir(folder.path())
+                .output()
+                .unwrap();
+            let log = String::from_utf8_lossy(&output.stderr);
+            assert!(output.status.success(), "{}: {log}", template.title);
+            assert!(folder.path().join("main.pdf").exists());
+        }
+    }
+
+    fn notebook(language: &str) -> &'static Template {
+        let title = format!("Notebook in {language}");
+        TEMPLATES.iter().find(|it| it.title == title).unwrap()
+    }
+
+    /// The name, word and colour of each block of a style file.
+    fn blocks(style: &str, pattern: &str) -> Vec<[String; 3]> {
+        let pattern = regex::Regex::new(pattern).unwrap();
+        let found = pattern.captures_iter(style);
+        found
+            .map(|it| [1, 2, 3].map(|n| it[n].to_lowercase()))
+            .collect()
+    }
+
+    /// Creators, codes and lists of open questions rely on these names.
+    #[test]
+    fn notebooks_have_the_same_blocks_in_both_languages() {
+        let typst = blocks(
+            include_str!("../templates/notebook-typst/notebook.typ"),
+            r##"#let (\w+) = note-block\.with\("([^"]+)", rgb\("#(\w{6})"\)\)"##,
+        );
+        let latex = blocks(
+            include_str!("../templates/notebook-latex/notebook.sty"),
+            r"(?m)^\\notebookblock\{(\w+)\}\{([^}]+)\}\{(\w{6})\}",
+        );
+        assert_eq!(typst, latex);
+        let names: Vec<_> = typst.iter().map(|it| it[0].as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "definition",
+                "theorem",
+                "example",
+                "question",
+                "todo",
+                "summary"
+            ]
+        );
+    }
+
+    /// The preview of a note finds the notebook, and the notebook every note.
+    #[test]
+    fn notebooks_join_all_their_notes() {
+        for language in ["Typst", "LaTeX"] {
+            let folder = tempfile::tempdir().unwrap();
+            let folder = folder.path().canonicalize().unwrap();
+            let template = notebook(language);
+            let main = template.create(&folder, AUTHOR, "en-gb").unwrap();
+            let mains = ream_language::structure::main_files(&folder);
+            let notes = template.files.iter().filter(|it| it.0.contains('/'));
+            let notes: Vec<_> = notes.map(|it| folder.join(it.0)).collect();
+            assert_eq!(notes.len(), 3);
+            for note in notes {
+                assert_eq!(mains.get(&note), Some(&main), "{}", note.display());
+            }
+        }
+    }
+
+    #[test]
+    fn a_typst_note_compiles_alone() {
+        let folder = tempfile::tempdir().unwrap();
+        let template = notebook("Typst");
+        template.create(folder.path(), AUTHOR, "en-gb").unwrap();
+        for (name, _) in template.files.iter().filter(|it| it.0.contains('/')) {
+            let note = folder.path().join(name);
+            let mut compiler = ream_typeset::typst::Compiler::new(folder.path(), &note).unwrap();
+            let output = compiler.compile(&[]);
+            assert!(output.problems.is_empty(), "{name}: {:?}", output.problems);
+            assert!(output.pdf.is_some());
+        }
+    }
+
     /// For looking at them.
     fn keep(template: &Template, ending: &str, data: &[u8]) {
         if let Ok(folder) = std::env::var("REAM_TEMPLATES") {
@@ -336,7 +472,7 @@ mod tests {
     fn templates_have_no_mistakes() {
         let grammar = ream_language::grammar::Grammar::for_language("en-gb").unwrap();
         for (name, text) in TEMPLATES.iter().flat_map(|it| it.files) {
-            let language = if name.ends_with(".tex") {
+            let language = if name.ends_with(".tex") || name.ends_with(".sty") {
                 "latex"
             } else {
                 "typst"
