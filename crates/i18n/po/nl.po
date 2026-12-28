@@ -5731,3 +5731,10 @@ msgstr "De instellingen zijn niet opgeslagen"
 #: crates/app/src/workspace/settings_trouble.rs
 msgid "{error}. Ream tries again when you change a setting"
 msgstr "{error}. Ream probeert het opnieuw als je een instelling wijzigt"
+
+#: crates/app/src/workspace/news.rs
+#, ream-format
+msgid "{n} problem. {first}"
+msgid_plural "{n} problems. {first}"
+msgstr[0] "{n} probleem. {first}"
+msgstr[1] "{n} problemen. {first}"

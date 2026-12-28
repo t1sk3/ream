@@ -4,7 +4,8 @@
 use std::time::Duration;
 
 use gpui_kit::{
-    Context, Entity, IntoElement, SharedString, Styled as _, Task, component::live_region::LiveRegion,
+    Context, Entity, IntoElement, SharedString, Styled as _, Task,
+    component::live_region::LiveRegion,
 };
 use ream_typeset::Problem;
 
@@ -16,11 +17,26 @@ const PAUSE: Duration = Duration::from_millis(1500);
 
 #[derive(Default)]
 pub(super) struct News {
-    /// What was said last.
-    said: SharedString,
-    /// What is said next, unless something newer comes before that.
-    next: SharedString,
+    text: SharedString,
+    /// Counts what was said, so that the same text can be said again.
+    count: usize,
+    /// The problems that were told or will be, without their places: a line
+    /// more above them is no news.
+    known: String,
     task: Option<Task<()>>,
+}
+
+impl News {
+    pub(super) fn say(&mut self, text: impl Into<SharedString>) {
+        self.text = text.into();
+        self.count += 1;
+        self.task = None;
+    }
+
+    #[cfg(test)]
+    pub(super) fn last(&self) -> (String, usize) {
+        (self.text.to_string(), self.count)
+    }
 }
 
 impl Workspace {
@@ -28,19 +44,27 @@ impl Workspace {
         if self.active_preview(cx).as_ref() != Some(preview) {
             return;
         }
-        let mut news: SharedString = describe(&preview.read(cx).problems).into();
-        if news.is_empty() && !self.news.said.is_empty() {
-            news = tr!("No problems").into();
-        }
-        if news == self.news.next {
+        let problems = &preview.read(cx).problems;
+        let known = problems.iter().map(|it| it.message.as_str());
+        let known = known.collect::<Vec<_>>().join("\n");
+        if known == self.news.known {
             return;
         }
-        self.news.next = news;
+        self.news.known = known;
+        let preview = preview.downgrade();
         self.news.task = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(PAUSE).await;
             this.update(cx, |this, cx| {
-                this.news.said = this.news.next.clone();
-                cx.notify();
+                let Some(preview) = preview.upgrade() else {
+                    return;
+                };
+                let news = describe(&preview.read(cx).problems);
+                // Gone before it was told.
+                if news.is_some() || !this.news.text.is_empty() {
+                    this.news
+                        .say(news.unwrap_or_else(|| tr!("No problems").into()));
+                    cx.notify();
+                }
             })
             .ok();
         }));
@@ -48,7 +72,7 @@ impl Workspace {
 
     /// Cannot be seen: the problems are in the list already.
     pub(super) fn render_news(&self) -> impl IntoElement + use<> {
-        LiveRegion::new("problem-news", self.news.said.clone())
+        LiveRegion::new(("problem-news", self.news.count), self.news.text.clone())
             .absolute()
             .size_0()
             .overflow_hidden()
@@ -56,16 +80,18 @@ impl Workspace {
 }
 
 /// The first error, or else the first warning, and how many there are.
-fn describe(problems: &[Problem]) -> String {
+fn describe(problems: &[Problem]) -> Option<String> {
     let error = problems.iter().find(|it| it.is_error);
-    let Some(first) = error.or(problems.first()) else {
-        return String::new();
-    };
-    let text = label(first);
-    match problems.len() {
+    let text = label(error.or(problems.first())?);
+    Some(match problems.len() {
         1 => text,
-        count => trn!(count, "{n} problem. {first}", "{n} problems. {first}", first = text),
-    }
+        count => trn!(
+            count,
+            "{n} problem. {first}",
+            "{n} problems. {first}",
+            first = text
+        ),
+    })
 }
 
 /// A problem in words, with where it is.
@@ -98,9 +124,9 @@ mod tests {
 
     #[test]
     fn errors_come_before_warnings() {
-        assert_eq!(describe(&[]), "");
-        assert_eq!(describe(&[problem(false, "a")]), "Warning: a");
+        assert_eq!(describe(&[]), None);
+        assert_eq!(describe(&[problem(false, "a")]).unwrap(), "Warning: a");
         let both = [problem(false, "a"), problem(true, "b")];
-        assert_eq!(describe(&both), "2 problems. Error: b");
+        assert_eq!(describe(&both).unwrap(), "2 problems. Error: b");
     }
 }
