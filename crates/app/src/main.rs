@@ -13,6 +13,7 @@ mod insert;
 mod language_server;
 mod languages;
 mod logo;
+mod menu_bar;
 mod menus;
 mod player;
 mod preview;
