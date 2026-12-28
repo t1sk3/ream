@@ -91,6 +91,14 @@ With two computers on two networks, if you can. The guide [Working together live
   **Good when** B says that it waits for the host and how old the last changes are, nothing disturbs the writing, and the changes are merged within five minutes, or at once with *Look now*.
   **Settles:** [#98](https://github.com/t1sk3/ream/issues/98)
 
+- [ ] **TOG-21 · An older LaTeX file**
+  1. Share a project with a `.tex` file in Latin-1. Open it on A and B, type an ü on one, and save.
+  2. On A, click *Windows-1252: convert to UTF-8…* in the status bar and *Convert*. Then type on both, in different lines.
+  3. Do the same with another such file in a sealed project, and wait each time until both have the changes.
+
+  **Good when** the letters are right on both, the change arrives after saving, you see each other type after converting, and no second copy of the file appears.
+  **Settles:** [#178](https://github.com/t1sk3/ream/issues/178)
+
 ## Without being online together
 
 Do TOG-10 to TOG-12 for each sync program: Dropbox, Google Drive and Syncthing.

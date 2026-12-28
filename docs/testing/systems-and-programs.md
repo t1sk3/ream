@@ -5,17 +5,25 @@ Each check needs something of its own. Do those that you have the things for, an
 ## Files and settings
 
 - [ ] **SYS-01 · Older and mixed files**
-  1. Open a `.tex` file in Latin-1 with an é in it, and build it.
-  2. Open a file in which some lines end as on Windows and others as on Linux. Change one line, save, and look at the changes with Git.
+  1. Open a `.tex` file in Latin-1 with an é in it and `\usepackage[latin1]{inputenc}`, and build it.
+  2. Type a → in it and save. Take it out, type an ü, and save again.
+  3. Click *Windows-1252: convert to UTF-8…* in the status bar, read the question, and choose *Convert*. Build again.
+  4. Open a file in which some lines end as on Windows and others as on Linux. Change one line, save, and look at the changes with Git.
 
-  **Good when** the first opens and builds, and Git shows only the line that you changed. Make both files yourself.
-  **Known:** [#178](https://github.com/t1sk3/ream/issues/178) (files that are not UTF-8)
+  **Good when** both builds have the right letters, the first save names the → and leaves the file on disk as it was, the question names the right file, the document says `utf8` after it, and Git shows only the line that you changed. Make both files yourself.
+  **Settles:** [#178](https://github.com/t1sk3/ream/issues/178), [#180](https://github.com/t1sk3/ream/issues/180)
 - [ ] **SYS-02 · Two windows, one settings file** *(only Linux, Windows)*
   1. With Ream open, open a `.typ` file from the file manager, so that a second Ream starts.
   2. Change the theme in the first one, then another setting in the second one. Quit both, and start Ream.
 
   **Good when** both changes are still there. While both were open, each kept its own theme.
   **Settles:** [#177](https://github.com/t1sk3/ream/issues/177)
+- [ ] **SYS-16 · Opening from outside** *(only Linux, Windows)*
+  1. Close Ream, and open a `.tex` file in Latin-1 from the file manager.
+  2. Close Ream, and start it in a terminal with the name of a file that does not exist.
+
+  **Good when** the first shows its text, and the second opens a window with a message that names the file.
+  **Settles:** [#178](https://github.com/t1sk3/ream/issues/178)
 - [ ] **SYS-03 · A refused update**
   1. This needs a test build that reads its updates from another place, with a changed file or a wrong signature there. Never put a broken file in a real release. Without such a build, skip this check.
   2. Click *Update and Restart*.
