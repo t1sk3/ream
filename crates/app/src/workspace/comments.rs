@@ -568,7 +568,7 @@ impl CommentPanel {
                 tr!("Comment on “{quote}”", quote = quote),
                 cx,
             )
-            .on_click(cx.listener(move |this, _, window, cx| {
+            .on_press(cx.listener(move |this, _, window, cx| {
                 this.workspace
                     .update(cx, |it, cx| it.show_comment(id, window, cx))
                     .ok();

@@ -57,7 +57,7 @@ On Windows, run `Ream-…-windows-x86_64-setup.exe`, or on a computer with an AR
 
 ### Updates
 
-Ream asks GitHub at each start whether a newer version is out and says so in the status bar; "Updates" in the settings turns that off. The version you have is at the top of that page, and under *Help → About Ream*, or *Ream → About Ream* on macOS.
+Ream asks GitHub at each start whether a newer version is out and says so in the status bar; "Look for new versions" on the page *Updates* of the settings turns that off. A popup in the corner tells it too, once for each version and only when nothing else is open; closing it leaves the notice in the status bar. "Not this version" removes both until a later version is out. To have only the notice, turn off "Show a popup for a new version" on the same page. The version you have is at the top of that page, and under *Help → About Ream*, or *Ream → About Ream* on macOS.
 
 Installed from the AppImage, the tarball, the disk image on macOS or the installer on Windows, Ream can update itself: click "Update and Restart" beside the notice. It downloads the new version, checks that it was signed with Ream's key, and puts it in place; "Restart Now" then closes Ream, asking about unsaved changes, and starts the new version. On Windows the installer of the new version runs without questions after Ream has closed, and starts it. A file whose signature does not match is refused with "Not updated" and the reason, and nothing changes. The AppImage and the tarball must be in a folder you can write to, such as your home folder; a tarball in `/usr/local` is updated by hand. Versions before 0.10.0, and on Windows before 0.10.1, cannot update themselves: install a newer one by hand. In 0.10.0 and 0.10.1 "Restart Now" does nothing: close Ream yourself, and the new version starts.
 
@@ -137,7 +137,7 @@ The menu bar holds all commands. Settings are in its View and File menus, such a
 
 Every shortcut can be changed in the settings, under Shortcuts, also to several keys after each other, such as Ctrl+K and then D. While Ream waits for the next key, the bar at the bottom shows the ones so far, and Escape stops. The settings say which other command loses its keys before you save. See [keys of your own](how-to/keys.md).
 
-"Vim keys" in the settings, under Writing, edits the text as in Vim. Normal mode takes Ctrl+D, U, F, B, R and V for itself; in insert mode all shortcuts work as usual. `"+y` and `"+p` use the clipboard. Macros, marks from `a` to `z`, blocks with Ctrl+V and replace mode are there too. Searches take patterns, in the way of the regex library of Rust and not quite that of Vim. See [Vim keys](how-to/vim.md).
+"Vim keys" in the settings, under Writing, edits the text as in Vim. Normal mode takes Ctrl+D, U, F, B, R and V for itself; in insert mode all shortcuts work as usual. `"+y` and `"+p` use the clipboard. Macros, marks from `a` to `z`, blocks with Ctrl+V and replace mode are there too. Searches take patterns, in the way of the regex library of Rust and not quite that of Vim. A vimrc with keys and a few options of your own opens from the settings; it cannot run programs. See [Vim keys](how-to/vim.md).
 
 Everything works without a mouse: F6 goes around the parts of the window, Tab to the next thing in it, and Enter or Space presses it. Screen readers get names for all of it, but none has been tried with Ream yet.
 
