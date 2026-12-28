@@ -32,6 +32,7 @@ use ream_creators::{
     Creator as _, Language,
     slides::{ACCENT, Deck, FOLDER, Layout, Slide},
 };
+use ream_project::encoding::read_text;
 use ream_typeset::{pdf::Document as Pdf, typst::Compiler};
 
 use super::{
@@ -385,7 +386,11 @@ impl Render for SlideCreator {
                 .items_center()
                 .gap_2()
                 .child(div().w(px(90.)).text_sm().child(name))
-                .child(div().flex_1().child(Input::new(input).small()))
+                .child(
+                    div()
+                        .flex_1()
+                        .child(Input::new(input).aria_label(name).small()),
+                )
         };
         let label = |name: &'static str| div().text_sm().child(name);
 
@@ -706,7 +711,7 @@ impl Workspace {
             let text = if Some(main.as_path()) == document.path() {
                 document.text(cx)
             } else {
-                fs::read_to_string(&main).unwrap_or_default()
+                read_text(&main).unwrap_or_default()
             };
             if !text.contains("{beamer}") {
                 self.status = tr!(
@@ -888,7 +893,7 @@ fn notes_of(main_text: &str, main: &Path) -> Option<Vec<String>> {
         if path.extension().is_none() {
             path.set_extension("tex");
         }
-        let opened = ream_creators::open(&fs::read_to_string(path).ok()?).ok()?;
+        let opened = ream_creators::open(&read_text(&path).ok()?).ok()?;
         opened.model::<Deck>().ok()
     });
     let deck = decks.next()?;

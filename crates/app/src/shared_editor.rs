@@ -5,8 +5,8 @@ use gpui_kit::{
     App, AppContext as _, Bounds, ClipboardEntry, ContentMask, Context, DragMoveEvent, Entity,
     EventEmitter, ExternalPaths, FocusHandle, Focusable, Hsla, Image, InteractiveElement as _,
     IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement as _, Pixels, Point,
-    Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, TextAlign,
-    TextRun, Window,
+    Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task,
+    TextAlign, TextRun, Window,
     base::input::{
         Diagnostic, DiagnosticSeverity, Enter, Escape, IndentInline, InputEditsEvent,
         OutdentInline, Paste, Position, RangeDecoration, RangeDecorationCollection,
@@ -25,7 +25,7 @@ use gpui_kit::{
 use ream_collab::SharedText;
 use ream_language::{Builtin, Snippet};
 use ream_project::TextEdit;
-use ream_typeset::Problem;
+use ream_typeset::{Problem, words::Clicked};
 use similar::{DiffTag, TextDiff};
 
 use crate::vim::Vim;
@@ -165,6 +165,10 @@ pub struct SharedEditor {
     builtin: Option<Builtin>,
     mistakes: Mistakes,
     vim: Vim,
+    /// Edits by Vim whose editor events have not come back yet.
+    by_vim: usize,
+    /// Until keys do what they can without the ones that could follow.
+    vim_wait: Option<Task<()>>,
     _keys: Subscription,
     _subscriptions: [Subscription; 3],
 }
@@ -238,6 +242,8 @@ impl SharedEditor {
             builtin: None,
             mistakes,
             vim: Vim::default(),
+            by_vim: 0,
+            vim_wait: None,
             _keys: Self::listen_for_vim(window, cx),
             _subscriptions: subscriptions,
         };
@@ -526,6 +532,19 @@ impl SharedEditor {
     pub fn go_to_offset(&mut self, offset: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.show_offset(offset, window, cx);
         self.state.update(cx, |state, cx| state.focus(window, cx));
+    }
+
+    /// Goes to a word clicked in the preview, if it is near this line.
+    pub fn go_to_word(
+        &mut self,
+        word: &Clicked,
+        line: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(offset) = word.find_in(&self.text(), line) {
+            self.go_to_offset(offset, window, cx);
+        }
     }
 
     /// Moves the caret and scrolls to it, and leaves the focus where it is.
@@ -908,6 +927,8 @@ impl SharedEditor {
     }
 
     fn record(&mut self, mut edit: TextEdit) -> Result<()> {
+        let is_by_vim = self.by_vim > 0;
+        self.by_vim = self.by_vim.saturating_sub(1);
         // A finished input method composition arrives as a replacement of the
         // whole document.
         if !edit.range.is_empty() && !edit.new_text.is_empty() {
@@ -921,6 +942,9 @@ impl SharedEditor {
             return Ok(());
         }
         self.move_peers(&edit);
+        if !is_by_vim {
+            self.vim.follow(&edit, true, || self.doc.text());
+        }
         self.doc.apply_local(&[edit])
     }
 
@@ -1031,6 +1055,7 @@ impl SharedEditor {
         self.replayed += edits.len();
         for edit in &edits {
             self.move_peers(edit);
+            self.vim.follow(edit, false, String::new);
         }
         self.show_peer_selections(cx);
         if !self.comments.is_empty() {
@@ -1097,10 +1122,13 @@ fn paint_name(
 /// What to change in which lines, from the first to the last. All places are
 /// those in `old`.
 fn line_edits(old: &str, new: &str) -> Vec<TextEdit> {
+    // The difference of lines would also end one at a carriage return.
+    let old_lines: Vec<_> = old.split_inclusive('\n').collect();
+    let new_lines: Vec<_> = new.split_inclusive('\n').collect();
     let difference = TextDiff::configure()
         // A rough result is better than a window that hangs.
         .timeout(Duration::from_millis(500))
-        .diff_lines(old, new);
+        .diff_slices(&old_lines, &new_lines);
     let starts = |text: &str| {
         let mut end = 0;
         let ends = text.split_inclusive('\n').map(move |line| {

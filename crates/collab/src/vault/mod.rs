@@ -18,7 +18,7 @@ use std::{
 
 use anyhow::{Context as _, Result, bail};
 use loro::VersionVector;
-use ream_project::{Entry as DiskEntry, TextEdit, TextFile, manage, scan};
+use ream_project::{Entry as DiskEntry, TextEdit, TextFile, encoding::is_latex, manage, scan};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 
@@ -31,6 +31,7 @@ use crate::{
     FileId, ProjectId, SharedText,
     comments::{Comment, Comments},
     is_safe_path,
+    project::is_text,
     renames::{bring_rest, is_behind_link, seen_on_disk},
     shared_text::end_of,
     version::is_newer,
@@ -709,6 +710,14 @@ impl Vault {
             if let Some(blob) = &entry.blob {
                 // Otherwise we wrote it, before a stop.
                 if blob.hash != crypto::hex(&hash) {
+                    if is_latex(&place) && is_text(&bytes) {
+                        // It was in an older encoding until now. As a new
+                        // file it is a text, which everyone can type in.
+                        self.tree.remove(id)?;
+                        self.written.remove(&id);
+                        disk.insert(written.path, place);
+                        continue;
+                    }
                     let blob = self.blob_for(&hash);
                     self.tree.set_blob(id, &blob)?;
                 }

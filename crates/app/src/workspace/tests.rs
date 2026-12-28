@@ -15,11 +15,16 @@ use ream_collab::{
     Caret, Event, FileId, Invites, Manage, Message, Person, REFUSED, Remark, Role, SharedProject,
     SharedText,
 };
-use ream_project::{Recovery, TextEdit};
+use ream_project::{Recovery, TextEdit, TextFile};
 
+mod again;
+mod encodings;
+mod exact_word;
 mod guests;
 mod key_sequences;
 mod saving;
+mod screen_reader;
+mod settings_trouble;
 mod versions;
 
 struct Fixture {
@@ -3163,6 +3168,10 @@ fn a_newer_version_is_offered_until_skipped(cx: &mut TestAppContext) {
             assets: Vec::new(),
         });
         assert!(this.render_update_offer(cx).is_some());
+        // Where the system updates it.
+        this.updated_by = Some(ream_toolchain::repository::PackageManager::Dnf);
+        assert!(this.render_update_offer(cx).is_some());
+        this.updated_by = None;
         // Where Ream updates itself, and while it does.
         this.updates_itself = true;
         assert!(this.render_update_offer(cx).is_some());

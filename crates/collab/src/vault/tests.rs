@@ -172,6 +172,54 @@ fn changes_meet_in_a_mailbox() {
 }
 
 #[test]
+fn files_in_older_encodings_travel_as_they_are() {
+    let old = b"\\usepackage[latin1]{inputenc}\r\ncaf\xe9\n";
+    let mut mailbox = Mailbox::new(3, &[("main.tex", old), ("plain.tex", b"plain\n")]);
+    mailbox.sync_all();
+    let read = |mailbox: &Mailbox, name| {
+        let of = |who| fs::read(mailbox.path(who, name)).unwrap();
+        assert!((1..3).all(|who| of(who) == of(0)), "{name}");
+        of(0)
+    };
+    assert_eq!(read(&mailbox, "main.tex"), old);
+
+    // Saved again in the same encoding, and another gets its first such letter.
+    fs::write(mailbox.path(1, "main.tex"), [old, &b"\xfc\n"[..]].concat()).unwrap();
+    fs::write(mailbox.path(2, "plain.tex"), b"plain \xe9\n").unwrap();
+    mailbox.sync_all();
+    assert_eq!(read(&mailbox, "main.tex"), [old, &b"\xfc\n"[..]].concat());
+    assert_eq!(read(&mailbox, "plain.tex"), b"plain \xe9\n");
+
+    // Once converted, it is a text like any other, also after a restart.
+    mailbox.write(1, "main.tex", "one\ncaf\u{e9}\ntwo\n");
+    mailbox.sync_all();
+    mailbox.restart(0);
+    mailbox.write(0, "main.tex", "zero\none\ncaf\u{e9}\ntwo\n");
+    mailbox.write(2, "main.tex", "one\ncaf\u{e9}\ntwo\nthree\n");
+    mailbox.sync_all();
+    let files = mailbox.all_same();
+    assert_eq!(files["main.tex"], "zero\none\ncaf\u{e9}\ntwo\nthree\n");
+    assert_eq!(files.len(), 2, "{files:?}");
+}
+
+#[test]
+fn converting_goes_before_what_someone_else_saves_meanwhile() {
+    let mut mailbox = Mailbox::new(2, &[("main.tex", b"caf\xe9\n")]);
+    mailbox.sync_all();
+    mailbox.write(0, "main.tex", "caf\u{e9}\n");
+    fs::write(mailbox.path(1, "main.tex"), b"caf\xe9 au lait\n").unwrap();
+    // To the trash, as this one is not overwritten.
+    mailbox.vaults[1].discard = |place| fs::rename(place, place.with_extension("trash"));
+    mailbox.sync(0);
+    mailbox.sync(1);
+    let trash = mailbox.path(1, "main.trash");
+    assert_eq!(fs::read(&trash).unwrap(), b"caf\xe9 au lait\n");
+    fs::remove_file(trash).unwrap();
+    mailbox.sync_all();
+    assert_eq!(mailbox.all_same(), map(&[("main.tex", "caf\u{e9}\n")]));
+}
+
+#[test]
 fn work_in_the_way_is_kept() {
     let mut mailbox = Mailbox::new(2, &[("a.tex", b"shared")]);
     mailbox.sync_all();

@@ -8,10 +8,10 @@ use std::{
 
 use crate::access::Reachable as _;
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, Decorations, Entity, ExternalPaths, FocusHandle,
-    Focusable as _, Global, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent,
-    ParentElement as _, PathPromptOptions, PromptButton, PromptLevel, Render, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
+    AccessibleAction, AnyElement, App, AppContext as _, Context, Decorations, Entity,
+    ExternalPaths, FocusHandle, Focusable as _, Global, Hsla, InteractiveElement as _, IntoElement,
+    KeyDownEvent, ParentElement as _, PathPromptOptions, PromptButton, PromptLevel, Render, Role,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
     assets::IconName,
     base::actions::Confirm,
     component::{
@@ -19,7 +19,7 @@ use gpui_kit::{
         button::{Button, ButtonVariants as _},
         list::ListItem,
         live_region::LiveRegion,
-        menu::{AppMenuBar, PopupMenuItem},
+        menu::PopupMenuItem,
         resizable::{h_resizable, resizable_panel, v_resizable},
         tab::{Tab, TabBar},
         tooltip::Tooltip,
@@ -31,9 +31,10 @@ use gpui_kit::{
 };
 use panes::{Pane, Panes};
 use ream_language::{Builtin, Server, structure};
-use ream_project::{Entry, TextFile, Unsaved, scan};
+use ream_project::{Entry, Unsaved, scan};
 use ream_toolchain::{
     Tool, Versions,
+    repository::PackageManager,
     self_update::{self, Installation, Then},
     updates,
 };
@@ -49,6 +50,7 @@ use crate::{
     language_server::{self, LanguageFeatures, Offered},
     languages::language_of,
     logo::{Mood, logo, turning_logo},
+    menu_bar::MenuBar,
     menus::{MenuState, set_menus},
     player::Mode,
     preview::{OpenSource, Preview, can_compile},
@@ -56,7 +58,9 @@ use crate::{
     settings::{
         Appearance, NewDocuments, Settings, apply_appearance, set_appearance, toggle_appearance,
     },
-    shared_editor::{Changed, DraggedFile, Dropped, Followed, Located, PastedPicture, Pointed},
+    shared_editor::{
+        Changed, DraggedFile, Dropped, Followed, Located, PastedPicture, Pointed, SharedEditor,
+    },
     shortcuts,
     spelling::{self, Dictionary, Spelling},
     tools::{self, Tools, ToolsChanged},
@@ -64,6 +68,7 @@ use crate::{
 };
 
 mod about;
+mod again;
 mod agent;
 pub use agent::ChatFocus;
 mod comment_popup;
@@ -96,9 +101,11 @@ pub use mailbox::SealedProject;
 mod created;
 mod diagram_creator;
 mod editable;
+mod encodings;
 mod equation_creator;
 mod figure_creator;
 mod new_source;
+mod news;
 pub use created::{InsertCreated, KEY_CONTEXT as CREATOR_CONTEXT};
 pub use diagram_creator::{
     Deselect, Duplicate, EditText, KEY_CONTEXT as DIAGRAM_CONTEXT, NextShape, NudgeDown, NudgeLeft,
@@ -106,16 +113,20 @@ pub use diagram_creator::{
 };
 pub use editable::Editable;
 pub use equation_creator::{KEY_CONTEXT as EQUATION_CONTEXT, NextPlace};
+pub use preferences::KEY_CONTEXT as PREFERENCES_CONTEXT;
 mod listing_creator;
 mod page_creator;
 mod plot_creator;
 mod server;
 mod session_chat;
+mod settings_trouble;
 mod sharing;
 mod slide_creator;
 mod start;
 mod table_creator;
 mod unneeded;
+mod update_notice;
+mod update_popup;
 mod viewers;
 
 use comments::ProjectComments;
@@ -230,6 +241,7 @@ pub struct Workspace {
     start: start::StartPage,
     /// Of each preview, after its last build.
     page_counts: HashMap<gpui_kit::EntityId, usize>,
+    news: news::News,
     /// What the project in the folder asks for.
     versions: Versions,
     files: Entity<TreeState>,
@@ -259,7 +271,7 @@ pub struct Workspace {
     /// What the caret is on that a creator can edit again.
     here: editable::HereCache,
     show_log: bool,
-    menu_bar: Entity<AppMenuBar>,
+    menu_bar: Entity<MenuBar>,
     /// What the menus show.
     menu_state: Option<MenuState>,
     /// How many documents a crash left unsaved, until the next save.
@@ -272,6 +284,9 @@ pub struct Workspace {
     updating: Option<Updating>,
     /// Ream can put the newer version in place itself.
     updates_itself: bool,
+    /// The package manager that brings the newer version instead.
+    updated_by: Option<PackageManager>,
+    update_popup: update_popup::UpdatePopup,
     scanning: Task<()>,
     /// Changes other programs make in the folder.
     watch: Option<watch::Watch>,
@@ -311,6 +326,7 @@ impl Workspace {
                 if window.is_window_active() {
                     this.look_for_outside_changes(window, cx);
                     this.sync_sealed(cx);
+                    this.read_vimrc(cx);
                 } else {
                     shortcuts::cancel(window, cx);
                 }
@@ -337,6 +353,7 @@ impl Workspace {
             recent: recent::existing(cx),
             start: start::StartPage::default(),
             page_counts: HashMap::new(),
+            news: news::News::default(),
             versions: Versions::default(),
             files: cx.new(|cx| TreeState::new(cx)),
             outline: Outline::new(cx),
@@ -357,13 +374,15 @@ impl Workspace {
             follow_later: None,
             here: None,
             show_log: false,
-            menu_bar: AppMenuBar::new(cx),
+            menu_bar: MenuBar::new(cx),
             menu_state: None,
             restored: None,
             crash: None,
             newer: None,
             updating: None,
             updates_itself: false,
+            updated_by: None,
+            update_popup: Default::default(),
             scanning: Task::ready(()),
             watch: None,
             asking: false,
@@ -380,7 +399,7 @@ impl Workspace {
             this.add(document, window, cx);
         }
         if let Start::File(path) = start {
-            this.open_path(&path, window, cx);
+            this.open_or_explain(&path, window, cx);
         }
         if restored > 0 {
             this.restored = Some(restored);
@@ -667,7 +686,7 @@ impl Workspace {
     }
 
     /// Asks GitHub in the background whether a newer Ream is out.
-    pub fn look_for_updates(&mut self, cx: &mut Context<Self>) {
+    pub fn look_for_updates(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let settings = cx.global::<Settings>();
         let program = std::env::current_exe().unwrap_or_default();
         if settings.no_updates {
@@ -682,8 +701,10 @@ impl Workspace {
         }
         let skipped = settings.skipped_version.clone();
         self.updates_itself = Installation::current().updates_itself();
+        self.updated_by = PackageManager::of(&program);
+        self.update_popup.folder = dirs::data_local_dir().map(|it| it.join("ream"));
         let asking = cx.background_spawn(async { updates::newer_than(about::VERSION) });
-        cx.spawn(async move |this, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             // Not worth bothering anyone about when offline.
             let Ok(Some(newer)) = asking.await else {
                 return;
@@ -691,8 +712,9 @@ impl Workspace {
             if newer.version.to_string() == skipped {
                 return;
             }
-            this.update(cx, |this, cx| {
+            this.update_in(cx, |this, window, cx| {
                 this.newer = Some(newer);
+                this.tell_of_update(window, cx);
                 cx.notify();
             })
             .ok();
@@ -755,41 +777,7 @@ impl Workspace {
             .icon(IconName::Close)
             .tooltip(tr!("Not this version"))
             .on_click(cx.listener(|this, _, _, cx| this.skip_update(cx)));
-        let update = match &self.updating {
-            None if self.updates_itself => Some(
-                Button::new("update-ream")
-                    .ghost()
-                    .xsmall()
-                    .label(tr!("Update and Restart"))
-                    .tooltip(tr!(
-                        "Downloads it, checks that it was signed by Ream, and puts it in place"
-                    ))
-                    .on_click(cx.listener(|this, _, _, cx| this.update_ream(cx)))
-                    .into_any_element(),
-            ),
-            None => None,
-            Some(Updating::Downloading) => Some(
-                div()
-                    .text_xs()
-                    .child(tr!("Downloading…"))
-                    .into_any_element(),
-            ),
-            Some(Updating::Ready) => Some(
-                Button::new("restart-ream")
-                    .ghost()
-                    .xsmall()
-                    .label(tr!("Restart Now"))
-                    .tooltip(tr!("The new version starts when Ream quits"))
-                    .on_click(|_, _, cx| quit_all(cx))
-                    .into_any_element(),
-            ),
-            Some(Updating::Failed(error)) => Some(
-                div()
-                    .text_xs()
-                    .child(tr!("Not updated: {error}", error = error))
-                    .into_any_element(),
-            ),
-        };
+        let update = self.render_update_step(false, cx);
         let is_busy = self.updating.is_some();
         Some(
             div()
@@ -1007,9 +995,25 @@ impl Workspace {
         if path.is_dir() {
             self.change_folder(path.to_path_buf(), window, cx, |_, _, _| {});
         } else {
-            self.open_path(path, window, cx);
+            self.open_or_explain(path, window, cx);
         }
         window.activate_window();
+    }
+
+    /// Opens a file that the user chose outside of Ream. They may not look at
+    /// the status bar, so if it fails, a message says so.
+    fn open_or_explain(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        if self.open_path(path, window, cx) {
+            return;
+        }
+        let answer = window.prompt(
+            PromptLevel::Warning,
+            &self.status,
+            None,
+            &[PromptButton::ok(tr!("OK"))],
+            cx,
+        );
+        cx.spawn(async move |_, _| answer.await).detach();
     }
 
     fn open_path(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) -> bool {
@@ -1037,7 +1041,7 @@ impl Workspace {
             self.activate(index, window, cx);
         } else {
             self.compare_session_with_disk(cx);
-            let (file, text) = match TextFile::open(&path) {
+            let (file, text) = match self.open_text(&path, cx) {
                 Ok(opened) => opened,
                 // Not text.
                 Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {
@@ -1058,6 +1062,7 @@ impl Workspace {
             self.close_untouched_welcome(cx);
             let document = cx.new(|cx| Document::open(file, text, window, cx));
             self.add(document, window, cx);
+            self.tell_encoding(cx);
         }
         true
     }
@@ -1068,7 +1073,7 @@ impl Workspace {
         place: &Place,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> Option<Entity<SharedEditor>> {
         // Documents that are not saved yet have no file to open.
         let untitled = self.tabs.documents.iter().position(|it| {
             let document = it.document.read(cx);
@@ -1077,16 +1082,14 @@ impl Workspace {
         if let Some(index) = untitled {
             self.activate(index, window, cx);
         } else if !self.open_as_text(path, window, cx) {
-            return;
+            return None;
         }
-        let Some(document) = self.active_document() else {
-            return;
-        };
-        let editor = document.read(cx).editor.clone();
+        let editor = self.active_document()?.read(cx).editor.clone();
         editor.update(cx, |editor, cx| match &place.range {
             Some(range) => editor.go_to_offset(range.start, window, cx),
             None => editor.go_to_line(place.line, window, cx),
         });
+        Some(editor)
     }
 
     fn show_in_preview(&mut self, cx: &mut Context<Self>) {
@@ -1110,12 +1113,13 @@ impl Workspace {
             return;
         };
         let path = document.read(cx).place();
+        let text = document.read(cx).text(cx);
         if !is_quiet {
             // Makes room for what the preview says.
             self.status = "".into();
         }
         preview.update(cx, |preview, cx| {
-            preview.show_text_at(path, place, is_quiet, cx);
+            preview.show_text_at(path, text, place, is_quiet, cx);
         });
     }
 
@@ -1177,13 +1181,14 @@ impl Workspace {
     }
 
     fn open_folder(&mut self, folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        Settings::look_again(cx);
         // A session belongs to one folder, and so does a shared folder.
         self.end_session(cx);
         self.sharing.sealed = None;
         self.show_folder(folder, window, cx);
         self.keep_daily_version(cx);
         self.open_sealed(cx);
-        self.return_to_server(window, cx);
+        self.go_on_sharing(window, cx);
     }
 
     fn show_folder(&mut self, folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
@@ -1368,14 +1373,18 @@ impl Workspace {
                     this.status = tr!("That's a full ream.").into();
                 }
                 this.mark_problems(&preview, cx);
+                this.tell_problems(&preview, cx);
                 cx.notify();
             }),
             cx.subscribe_in(
                 &preview,
                 window,
-                |this, preview, OpenSource(place), window, cx| {
+                |this, preview, OpenSource(place, word), window, cx| {
                     let path = preview.read(cx).path_of(place);
-                    this.open_place(&path, place, window, cx);
+                    let editor = this.open_place(&path, place, window, cx);
+                    if let (Some(editor), Some(word)) = (editor, word) {
+                        editor.update(cx, |it, cx| it.go_to_word(word, place.line, window, cx));
+                    }
                 },
             ),
         ];
@@ -1414,7 +1423,11 @@ impl Workspace {
             .collect();
         let main = preview.read(cx).main().to_path_buf();
         let trust = self.trust(Some(&main), cx);
-        preview.update(cx, |preview, cx| preview.refresh(open, trust, cx));
+        let encodings = self.encodings(cx);
+        preview.update(cx, |preview, cx| {
+            preview.set_encodings(encodings);
+            preview.refresh(open, trust, cx);
+        });
     }
 
     /// What the user allows LaTeX to do when it builds `main`: the settings
@@ -1979,7 +1992,16 @@ impl Workspace {
             )
             .into(),
         };
+        self.read_vimrc(cx);
         cx.notify();
+    }
+
+    /// The user may have changed it here or elsewhere.
+    fn read_vimrc(&mut self, cx: &mut Context<Self>) {
+        if let Some(news) = crate::vimrc::news(cx) {
+            self.status = news.into();
+            cx.notify();
+        }
     }
 
     /// Saves or discards changes as the user decides. Resolves to whether the
@@ -2432,9 +2454,9 @@ impl Workspace {
         }
         self.menu_state = Some(state.clone());
         // Not while drawing.
-        cx.defer_in(window, move |this, _, cx| {
+        cx.defer_in(window, move |this, window, cx| {
             set_menus(&state, cx);
-            this.menu_bar.update(cx, AppMenuBar::reload);
+            this.menu_bar.update(cx, |it, cx| it.reload(window, cx));
         });
     }
 
@@ -2462,17 +2484,26 @@ impl Workspace {
         });
         let tabs: Vec<_> = tabs.collect();
         let viewer_tabs = self.render_viewer_tabs(cx);
+        let activate = move |index: usize, window: &mut Window, cx: &mut App| {
+            this.update(cx, |this, cx| {
+                this.follow(None, window, cx);
+                this.activate_tab(index, window, cx);
+            })
+            .ok();
+        };
+        // Many tabs scroll, and a screen reader gets to all of them.
+        let tabs = tabs.into_iter().chain(viewer_tabs).enumerate();
+        let tabs = tabs.map(|(index, tab)| {
+            let activate = activate.clone();
+            tab.on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
+                activate(index, window, cx);
+            })
+        });
+        let tabs: Vec<_> = tabs.collect();
         TabBar::new("tabs")
             .selected_index(self.active_tab())
             .children(tabs)
-            .children(viewer_tabs)
-            .on_click(move |index, window, cx| {
-                this.update(cx, |this, cx| {
-                    this.follow(None, window, cx);
-                    this.activate_tab(*index, window, cx);
-                })
-                .ok();
-            })
+            .on_click(move |index, window, cx| activate(*index, window, cx))
             .suffix(self.render_tools(cx))
     }
 
@@ -2644,16 +2675,7 @@ impl Workspace {
         } else {
             (IconName::TriangleAlert, cx.theme().warning)
         };
-        let kind = if problem.is_error {
-            tr!("Error")
-        } else {
-            tr!("Warning")
-        };
-        let label = format!("{kind}: {}{hints}", problem.message);
-        let label = match &place {
-            Some(place) => format!("{label}, {place}"),
-            None => label,
-        };
+        let label = news::label(problem);
         let row = div()
             .id(("problem", index))
             .h(px(PROBLEM_HEIGHT))
@@ -2677,11 +2699,14 @@ impl Workspace {
             .children(install)
             .children(font)
             .children(biber.flatten())
+            .when(target.is_none(), |row| {
+                row.role(Role::Label).aria_value(label.clone())
+            })
             .when_some(target, |row, (path, place)| {
                 row.cursor_pointer()
                     .hover(|row| row.bg(cx.theme().muted))
                     .reachable(Role::Button, label, cx)
-                    .on_click(cx.listener(move |this, _, window, cx| {
+                    .on_press(cx.listener(move |this, _, window, cx| {
                         this.open_place(&path, &place, window, cx);
                     }))
             });
@@ -2888,6 +2913,7 @@ impl Render for Workspace {
             )
             .children(problems.map(|it| self.panes.wrap(Pane::Problems, it)))
             .children(self.render_comment_popup(cx))
+            .children(self.render_update_popup(window, cx))
             .children(log)
             .child(self.render_status_bar(preview.as_ref(), window, cx))
     }
@@ -3216,6 +3242,9 @@ impl Workspace {
                     .child(LiveRegion::new("status", status).truncate()),
             )
             .children(self.render_edit_here(cx))
+            .children(self.render_encoding(cx))
+            .children(self.render_settings_trouble(cx))
+            .child(self.render_news())
             .children(self.render_crash_offer(cx))
             .children(self.render_update_offer(cx))
             .children(self.render_waiting(window))
@@ -3229,6 +3258,7 @@ impl Workspace {
             .children(self.render_following(cx))
             .children(self.render_faces(cx))
             .children(self.render_people(cx))
+            .children(self.render_stop(cx))
             .children(self.render_sealed(cx))
             .children(self.render_session_chat_button(cx))
             .children(log_button)

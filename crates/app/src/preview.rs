@@ -1,4 +1,5 @@
 use std::{
+    collections::HashMap,
     path::{Path, PathBuf},
     rc::Rc,
     sync::{Arc, Mutex},
@@ -14,14 +15,16 @@ use gpui_kit::{
     KeyDownEvent, MouseButton, MouseDownEvent, ParentElement as _, PinchEvent, Pixels, Point,
     Render, RenderImage, Role, ScrollEvent, ScrollHandle, SharedString,
     StatefulInteractiveElement as _, Styled as _, Task, Window, black, canvas,
-    component::ActiveTheme as _, div, img, px, rgba, white,
+    component::ActiveTheme as _, div, img, prelude::FluentBuilder as _, px, rgba, white,
 };
+use ream_project::OldEncoding;
 use ream_toolchain::{Tool, Version, Versions};
 use ream_typeset::{
     Output, Place, Problem, Spot, Target,
     latex::{self, Cancel, Engine, Trust},
     pdf::{Document, PageImage},
     typst, typst_program,
+    words::Clicked,
 };
 
 use crate::{
@@ -31,14 +34,16 @@ use crate::{
 };
 
 mod layout;
+mod reading;
 
 use layout::{FULL_SIZE, LIMITS, Layout};
 
 /// A page at a high zoom is drawn less sharply than this, to bound memory.
 const MAX_PIXELS: f32 = 24e6;
 
-/// The user wants to see the source of something in the preview.
-pub struct OpenSource(pub Place);
+/// The user wants to see the source of something in the preview. LaTeX only
+/// knows the line; the clicked word says where in it.
+pub struct OpenSource(pub Place, pub Option<Clicked>);
 
 impl EventEmitter<OpenSource> for Preview {}
 
@@ -109,6 +114,8 @@ pub struct Preview {
     /// Tells images of different builds apart.
     build: u64,
     drawing: Option<Task<()>>,
+    /// What a screen reader gets to read.
+    reading: reading::Reading,
     /// The document the pages show.
     pub pdf: Option<Arc<Vec<u8>>>,
     /// Lines of the raw LaTeX log.
@@ -163,6 +170,7 @@ impl Preview {
             document: None,
             build: 0,
             drawing: None,
+            reading: reading::Reading::default(),
             pdf: None,
             log: None,
             bibliography: None,
@@ -233,10 +241,11 @@ impl Preview {
         self.folder.join(&place.file)
     }
 
-    /// Scrolls to where the text at a caret ended up.
+    /// Scrolls to where the text at a caret ended up. `text` is all of the file.
     pub fn show_text_at(
         &mut self,
         file: PathBuf,
+        text: String,
         (offset, line): (usize, usize),
         is_quiet: bool,
         cx: &mut Context<Self>,
@@ -245,6 +254,7 @@ impl Preview {
         self.marker = None;
         cx.notify();
         let compiler = self.compiler.clone();
+        let document = self.document.clone();
         self.jump = cx.spawn(async move |this, cx| {
             let spot = cx.background_spawn(async move {
                 match compiler {
@@ -252,7 +262,10 @@ impl Preview {
                         let compiler = compiler.lock().expect("compiler lock");
                         Ok(compiler.spot_of(&file, offset))
                     }
-                    Compiler::Latex(builder) => builder.spot_of(&file, line),
+                    Compiler::Latex(builder) => match document {
+                        Some(it) => builder.word_spot_of(&it, &file, &text, (offset, line)),
+                        None => builder.spot_of(&file, line),
+                    },
                     Compiler::OtherTypst(..) => bail!(NO_JUMPS),
                 }
             });
@@ -288,23 +301,29 @@ impl Preview {
         let (page, (x, y)) = self.layout.locate((position.x.into(), position.y.into()));
         let spot = Spot { page, x, y };
         let compiler = self.compiler.clone();
+        let document = self.document.clone().filter(|_| to_source);
         self.jump = cx.spawn(async move |this, cx| {
             let target = cx.background_spawn(async move {
                 match compiler {
                     Compiler::Typst(compiler) => {
                         let compiler = compiler.lock().expect("compiler lock");
-                        Ok(compiler.target_at(spot))
+                        Ok((compiler.target_at(spot), None))
                     }
-                    Compiler::Latex(builder) => builder.target_at(spot),
+                    Compiler::Latex(builder) => {
+                        let word = document.and_then(|it| it.word_at(spot));
+                        builder.target_at(spot).map(|it| (it, word))
+                    }
                     Compiler::OtherTypst(..) => bail!(NO_JUMPS),
                 }
             });
             let target = target.await;
             this.update(cx, |this, cx| match target {
-                Ok(Some(Target::Source(place))) if to_source => cx.emit(OpenSource(place)),
-                Ok(Some(Target::Spot(spot))) => this.show(spot, cx),
+                Ok((Some(Target::Source(place)), word)) if to_source => {
+                    cx.emit(OpenSource(place, word))
+                }
+                Ok((Some(Target::Spot(spot)), _)) => this.show(spot, cx),
                 // A shared document must not start other programs.
-                Ok(Some(Target::Url(url))) if is_web_address(&url) => cx.open_url(&url),
+                Ok((Some(Target::Url(url)), _)) if is_web_address(&url) => cx.open_url(&url),
                 Ok(_) => {}
                 Err(_) if is_quiet => {}
                 Err(error) => this.report(
@@ -457,7 +476,11 @@ impl Preview {
         }));
     }
 
-    fn on_key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.read_on(event, window, cx) {
+            cx.stop_propagation();
+            return;
+        }
         let keys = &event.keystroke;
         if keys.modifiers.modified() {
             return;
@@ -475,6 +498,7 @@ impl Preview {
             _ => return,
         };
         cx.stop_propagation();
+        self.stop_reading();
         let top = px(-top.clamp(0., end));
         self.scroll
             .set_offset(Point::new(self.scroll.offset().x, top));
@@ -488,6 +512,7 @@ impl Preview {
         self.scroll
             .set_offset(Point::new(self.scroll.offset().x, px(-y)));
         self.marker = Some(spot);
+        self.stop_reading();
         cx.notify();
         self.jump = cx.spawn(async move |this, cx| {
             cx.background_executor()
@@ -534,6 +559,13 @@ impl Preview {
     pub fn must_run(&self) {
         if let Compiler::Latex(builder) = &self.compiler {
             builder.must_run();
+        }
+    }
+
+    /// Which open files are not in UTF-8, for the next build.
+    pub fn set_encodings(&self, encodings: HashMap<PathBuf, OldEncoding>) {
+        if let Compiler::Latex(builder) = &self.compiler {
+            builder.set_encodings(encodings);
         }
     }
 
@@ -741,8 +773,11 @@ impl Preview {
 impl Render for Preview {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.render_pages(window, cx);
+        self.read_pages(window, cx);
         let dim = cx.theme().is_dark() && cx.global::<Settings>().dim_pages;
+        let page_read = self.page_read(window);
         let layout = &self.layout;
+        let count = self.pages.len();
         let zoom = layout.zoom;
         let pages = self.pages.iter().enumerate().map(|(index, page)| {
             let marker = self.marker.filter(|spot| spot.page == index);
@@ -751,8 +786,13 @@ impl Render for Preview {
             let image = page.image.clone();
             div()
                 .id(("page", index))
-                .role(Role::Image)
-                .aria_label(format!("Page {}", index + 1))
+                .role(Role::Article)
+                .aria_label(tr!(
+                    "Page {number} of {count}",
+                    number = index + 1,
+                    count = count
+                ))
+                .when(page_read == Some(index), |it| it.aria_active_descendant())
                 .absolute()
                 .left(px(layout.left_of(index)))
                 .top(px(layout.top_of(index)))
@@ -784,8 +824,9 @@ impl Render for Preview {
                         .h(px(16. * zoom))
                         .bg(rgba(0xffc80055))
                 }))
+                .children(self.render_text(index, cx))
         });
-        let count = self.pages.len();
+        let pages: Vec<_> = pages.collect();
         // Covers everything, to get zoom gestures before they scroll.
         let content = div()
             .relative()
@@ -795,6 +836,7 @@ impl Render for Preview {
             .min_h_full()
             .on_scroll(cx.listener(|this, event: &ScrollEvent, window, cx| {
                 if !event.modifiers.secondary(cx) {
+                    this.stop_reading();
                     return;
                 }
                 cx.stop_propagation();
@@ -829,7 +871,13 @@ impl Render for Preview {
                     .size_full()
                     .overflow_scroll()
                     .track_scroll(&self.scroll)
-                    .reachable(Role::Document, format!("Preview, pages: {count}"), cx)
+                    // As a document, Orca takes the arrows and Home and End for
+                    // itself. As a group, it reads all pages at once.
+                    .reachable(
+                        Role::Section,
+                        tr!("Preview, pages: {count}", count = count),
+                        cx,
+                    )
                     .on_key_down(cx.listener(Self::on_key))
                     .child(content),
             )

@@ -1086,7 +1086,11 @@ impl Render for DiagramCreator {
                 .items_center()
                 .gap_2()
                 .child(div().w(px(80.)).text_sm().child(name))
-                .child(div().flex_1().child(Input::new(input).small()))
+                .child(
+                    div()
+                        .flex_1()
+                        .child(Input::new(input).aria_label(name).small()),
+                )
         };
 
         div()

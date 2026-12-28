@@ -10859,6 +10859,7 @@ dependencies = [
  "harper-core",
  "lsp-types",
  "ream-i18n",
+ "ream-project",
  "ream-typeset",
  "serde",
  "serde_json",
@@ -10889,6 +10890,7 @@ dependencies = [
 name = "ream-project"
 version = "0.10.4"
 dependencies = [
+ "encoding_rs",
  "ignore",
  "ream-i18n",
  "serde",
@@ -10938,6 +10940,7 @@ dependencies = [
  "libc",
  "lofty",
  "ream-i18n",
+ "ream-project",
  "ream-toolchain",
  "rustix",
  "serde",
@@ -10949,6 +10952,7 @@ dependencies = [
  "typst-kit",
  "typst-layout",
  "typst-pdf",
+ "unicode-normalization",
 ]
 
 [[package]]

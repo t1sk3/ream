@@ -203,7 +203,11 @@ impl Render for ListingCreator {
                 .gap_2()
                 .flex_1()
                 .child(div().w(px(80.)).text_sm().child(name))
-                .child(div().flex_1().child(Input::new(input).small()))
+                .child(
+                    div()
+                        .flex_1()
+                        .child(Input::new(input).aria_label(name).small()),
+                )
         };
         let kinds = group(border)
             .child(

@@ -168,8 +168,7 @@ impl Workspace {
             if texts.iter().any(|it| it.path == path) {
                 continue;
             }
-            // Text in another encoding is left alone.
-            if let Ok((file, text)) = TextFile::open(&path) {
+            if let Ok((file, text)) = self.open_text(&path, cx) {
                 texts.push(ProjectText {
                     found: Found::Closed(file),
                     path,

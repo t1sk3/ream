@@ -9,7 +9,7 @@ use gpui_kit::{
     Window,
 };
 use ream_collab::{SharedText, merge_texts};
-use ream_project::{Recovery, TextFile, Unsaved};
+use ream_project::{OldEncoding, Recovery, TextFile, Unsaved};
 
 use crate::{
     languages::language_of,
@@ -94,7 +94,7 @@ impl Document {
     /// is on disk.
     pub fn restore(id: u64, unsaved: Unsaved, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let Unsaved { path, saved, text } = unsaved;
-        let mut this = match path.as_deref().map(TextFile::open) {
+        let mut this = match path.as_deref().map(|it| TextFile::open_any(it, None)) {
             Some(Ok((file, disk))) => Self::open(file, disk, window, cx),
             _ => {
                 let language = match path.as_deref() {
@@ -158,6 +158,28 @@ impl Document {
 
     pub fn path(&self) -> Option<&Path> {
         self.file.as_ref().map(TextFile::path)
+    }
+
+    /// The older encoding that the file is in, or `None` for UTF-8.
+    pub fn encoding(&self) -> Option<OldEncoding> {
+        self.file.as_ref()?.encoding()
+    }
+
+    /// Whether saving writes UTF-8. A file with only plain letters is UTF-8
+    /// already, so from now on it does for that one.
+    pub fn prefer_utf8(&mut self) -> bool {
+        self.file.as_mut().is_none_or(TextFile::prefer_utf8)
+    }
+
+    /// Saves the file as UTF-8, now and from now on.
+    pub fn convert_to_utf8(&mut self, cx: &mut Context<Self>) -> io::Result<()> {
+        let before = self.file.clone();
+        self.file = before.clone().map(|it| it.in_encoding(None));
+        let result = self.save(cx);
+        if result.is_err() {
+            self.file = before;
+        }
+        result
     }
 
     /// Where the file is. Documents without one pretend to be somewhere, for

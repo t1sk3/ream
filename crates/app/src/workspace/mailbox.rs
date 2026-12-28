@@ -315,6 +315,7 @@ impl Workspace {
         vault: Option<Vault>,
         cx: &mut Context<Self>,
     ) {
+        self.prefer_utf8(cx);
         let invite = vault.as_ref().and_then(|it| invite_of(it, &project));
         let access = vault.as_ref().map(|it| it.keys().newest().access());
         let store = access.and_then(|it| project.store(it).ok());
@@ -336,6 +337,8 @@ impl Workspace {
         });
         let wants_nearby = project.nearby;
         Self::mark_shared(&project.folder, cx);
+        // It reaches the others in this way now, not in two.
+        crate::session::stop_sharing(&self.sharing.store, &project.folder);
         self.sharing.sealed = Some(Sealed {
             project,
             store,
