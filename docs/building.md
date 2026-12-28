@@ -38,6 +38,10 @@ Every push to GitHub that changes more than documents runs the tests and builds 
 
 [Releasing Ream](releasing.md) tells how a version gets out and reaches the package managers.
 
+## Testing by hand
+
+What only a person can see, such as real windows, two computers or paper, is in the [test plans](testing/README.md): step by step, with the issues that belong to each check. A test run is an issue with the checks of one plan, for one version on one system.
+
 ## Code layout
 
 | Crate | Contents |
