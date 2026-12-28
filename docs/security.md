@@ -67,7 +67,7 @@ The server, or a folder that a sync service such as Nextcloud, Syncthing or Drop
 
 **Encryption.** Every change and every file content is sealed with ChaCha20-Poly1305 (from `ring`), with a random 96-bit nonce, and with the key's id as associated data. What is stored is the id, the nonce and the sealed bytes. Changes are mergeable documents (Loro); file names are kept in one of them as well, so the storage never sees a name. Behind each change, inside the seal, stands the version of Ream that wrote it, so that an older one can say which version it needs.
 
-**Names in storage.** Changes are called `{writer}-{count}`, with a random number for each copy and a counter. File contents are named by an HMAC of their SHA-256, so that equal contents are stored once without revealing what they are.
+**Names in storage.** Changes are called `{writer}-{count}-{mark}`: a random number for each copy, a counter, and an HMAC of what is in the change, so that no two different changes get the same name. Before 0.11 there was no mark. File contents are named by an HMAC of their SHA-256, so that equal contents are stored once without revealing what they are.
 
 **Server access.** The server learns a 16-byte value derived from the key, and lets in those who show it. It cannot derive the key from it. Only the server's code can put a sealed project on it; only the project's owner secret can change its access value. It refuses to overwrite a change that exists.
 
@@ -75,7 +75,7 @@ The server, or a folder that a sync service such as Nextcloud, Syncthing or Drop
 
 **Connecting to those who have it open.** This is optional, per project and per person. A note in `here/` holds the writer number, network address and time, sealed with the project key; it is written again every minute and removed on closing. Those who read it connect over iroh (QUIC, TLS 1.3, protocol `ream/nearby/2`) and both first send a hello sealed with the key, with a label of its own so that a note copied from storage is no hello. Only then are changes passed on: the same sealed changes that go into storage, which merge the same way however often they arrive. Storage then also learns that someone has the project open, and when.
 
-**What storage and others can still learn or do.** It sees how many copies write (the writer numbers), when, how much, how many files there are, and how large they are, roughly. It can delete or hold back changes and contents, which the others then do not get; it cannot change them unnoticed. Replaying old changes does nothing, because merging the same change again changes nothing. Everyone with the key can write and can pretend to be another writer: there is no signature per person. Old keys stay on the computers of those in the project, so that older changes can still be opened.
+**What storage and others can still learn or do.** It sees how many copies write (the writer numbers), when, how much, how many files there are, and how large they are, roughly. It can delete or hold back changes and contents, which the others then do not get; it cannot change them unnoticed. Replaying old changes does nothing, because merging the same change again changes nothing. Everyone with the key can write and can pretend to be another writer: there is no signature per person. Old keys stay on the computers of those in the project, so that older changes can still be opened. A change under a key that a copy does not have is kept in mind, and read once the new invite is pasted.
 
 ## Updates
 
