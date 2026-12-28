@@ -1,7 +1,7 @@
 //! Vim's way of editing. Nothing here knows the editor: keys, the text and the
 //! selection go in, edits and a new selection come out.
 
-use std::{collections::BTreeMap, ops::Range};
+use std::{collections::BTreeMap, ops::Range, rc::Rc, time::Instant};
 
 use ream_project::TextEdit;
 use regex::{Captures, Regex};
@@ -12,16 +12,19 @@ mod block;
 mod insert;
 mod keys;
 mod macros;
+mod mapping;
 mod marks;
 mod patterns;
 mod places;
+mod rc;
 
 pub use places::on_a_letter;
+pub use rc::{Mistake, Vimrc};
 
 use block::rows_from;
 use insert::{Inserting, Replacing};
 use keys::{Action, Operator, Place, Target, What, parse};
-use macros::{Limits, MOST_TEXT, Queue, letter_of};
+use macros::{Limits, MOST_TEXT, Origin, Queue, letter_of};
 use marks::{BEFORE_JUMP, LAST_CHANGE, Marks, SELECTION};
 use patterns::{Deadline, TooLong};
 use places::{Motion, after, before, char_at, first_letter, indent_of, object, search};
@@ -99,6 +102,8 @@ pub struct Outcome {
     /// In the text after all edits. The first one has the caret.
     pub selections: Vec<Selection>,
     pub commands: Vec<Command>,
+    /// The edits belong to what was typed before.
+    pub goes_on: bool,
 }
 
 /// What the keys work on.
@@ -109,10 +114,20 @@ pub struct Around<'a> {
     /// Lines on the screen.
     pub page: usize,
     pub read_only: bool,
+    pub now: Instant,
 }
 
 #[derive(Default)]
 pub struct Vim {
+    vimrc: Rc<Vimrc>,
+    /// Keys that can stand for others once more follow.
+    pending: Vec<Key>,
+    /// How many times in a row keys stood for others.
+    in_a_row: usize,
+    /// The last keys in insert mode, and when they came.
+    recent: Vec<Key>,
+    recent_at: Option<Instant>,
+    is_in_macro: bool,
     mode: Mode,
     /// Keys of a command that is not complete.
     typed: Vec<char>,
@@ -233,7 +248,9 @@ impl Vim {
     pub fn uses_clipboard(&self) -> bool {
         let mut pairs = self.typed.windows(2);
         // A macro can do anything.
-        self.typed.contains(&'@') || pairs.any(|it| it[0] == '"' && matches!(it[1], '+' | '*'))
+        self.typed.contains(&'@')
+            || self.vimrc.uses_registers()
+            || pairs.any(|it| it[0] == '"' && matches!(it[1], '+' | '*'))
     }
 
     /// Whether what happens now is undone as a whole, however long it takes.
@@ -285,7 +302,9 @@ impl Vim {
         };
         let recording = self.recording.as_ref();
         let recording = recording.map_or(String::new(), |it| format!("@{} ", it.0));
-        let typed: String = self.typed.iter().filter(|it| !it.is_control()).collect();
+        let pending = self.pending.iter().filter_map(|it| letter_of(*it));
+        let typed = self.typed.iter().copied().chain(pending);
+        let typed: String = typed.filter(|it| !it.is_control()).collect();
         let more = if typed.is_empty() {
             &self.message
         } else {
@@ -302,15 +321,24 @@ impl Vim {
         registers: &mut Registers,
     ) -> Option<Outcome> {
         let is_escape = matches!(key, Key::Escape | Key::Ctrl('['));
-        if self.mode == Mode::Insert && !is_escape {
-            self.note_move(key, around.text);
-            return None;
+        if self.mode == Mode::Insert {
+            let mapped = self.press_in_insert(key, &around, registers);
+            if mapped.is_some() {
+                return mapped;
+            }
+            if !is_escape {
+                self.note_move(key, around.text);
+                return None;
+            }
         }
+        self.recent.clear();
         self.queue.clear();
         self.limits = Some(Limits::new(around.text.len()));
         let was_recording = self.recording.is_some();
         let mut run = self.start(&around, registers);
-        if !self.step(key, true, around.read_only, &mut run) {
+        self.is_in_macro = false;
+        self.in_a_row = 0;
+        if !self.take(key, true, around.read_only, &mut run) {
             return None;
         }
         // Not the key that starts or ends it.
@@ -351,7 +379,9 @@ impl Vim {
     fn work(&mut self, read_only: bool, mut run: Run) -> Outcome {
         let mut is_playing = false;
         while run.commands.is_empty() && !run.has_failed {
-            let Some(key) = self.queue.next() else { break };
+            let Some((key, origin)) = self.queue.next() else {
+                break;
+            };
             is_playing = true;
             let limits = self.limits.as_mut();
             if !limits.is_some_and(|it| it.allow(run.text.len())) {
@@ -359,10 +389,13 @@ impl Vim {
                 run.has_failed = true;
                 break;
             }
-            self.step(key, false, read_only, &mut run);
+            self.is_in_macro = origin == Origin::Macro || self.queue.has_macro();
+            let again = origin != Origin::Vimrc { again: false };
+            self.take(key, again, read_only, &mut run);
         }
         if run.has_failed && is_playing {
             self.queue.clear();
+            self.pending.clear();
             // It may have stopped in the middle of a command.
             self.typed.clear();
             self.line = None;
@@ -370,15 +403,18 @@ impl Vim {
         if self.queue.is_empty() {
             self.hand_over();
         }
+        // Keys that only wait did not look at where the caret is.
+        self.settle(&mut run);
         Outcome {
             edits: run.edits,
             selections: self.shown.clone(),
             commands: run.commands,
+            goes_on: false,
         }
     }
 
     /// One key, of the user or of a macro. Returns whether it is for us.
-    fn step(&mut self, key: Key, is_typed: bool, read_only: bool, run: &mut Run) -> bool {
+    fn step(&mut self, key: Key, read_only: bool, run: &mut Run) -> bool {
         let is_escape = matches!(key, Key::Escape | Key::Ctrl('['));
         if self.mode.is_visual() {
             let (anchor, caret) = self.visual;
@@ -418,7 +454,7 @@ impl Vim {
                 Key::End => '$',
             };
             self.message.clear();
-            self.command_key(key, is_typed, run);
+            self.command_key(key, run);
         }
         if let Some((text, caret)) = untouched
             && (run.edits.len() > before || self.is_typing())
@@ -442,9 +478,11 @@ impl Vim {
         matches!(self.mode, Mode::Insert | Mode::Replace)
     }
 
-    fn command_key(&mut self, key: char, is_typed: bool, run: &mut Run) {
+    fn command_key(&mut self, key: char, run: &mut Run) {
         if key == 'q' && self.typed.is_empty() && self.recording.is_some() {
-            if is_typed && let Some((register, keys)) = self.recording.take() {
+            if !self.is_in_macro
+                && let Some((register, keys)) = self.recording.take()
+            {
                 let name = register.to_ascii_lowercase();
                 run.store(register, keys, Shape::Letters);
                 self.last_macro = Some(name);
@@ -457,7 +495,7 @@ impl Vim {
                 self.typed.clear();
                 self.run(action, run);
             }
-            Err(keys::Stop::More) => {}
+            Err(keys::Stop::More | keys::Stop::Command | keys::Stop::Motion) => {}
             Err(keys::Stop::Bad) => {
                 self.typed.clear();
                 run.has_failed = true;
@@ -673,7 +711,7 @@ impl Vim {
             What::Mark(name) => self.marks.set(name, run.caret),
             What::Record(register) => {
                 // A macro does not make another one.
-                if self.queue.is_empty() {
+                if !self.is_in_macro {
                     self.recording = Some((register, String::new()));
                 } else {
                     run.has_failed = true;
@@ -701,7 +739,10 @@ impl Vim {
             return;
         };
         self.last_macro = Some(name);
-        if !self.queue.play(macros::keys_of(&kept.text), times) {
+        if !self
+            .queue
+            .play(macros::keys_of(&kept.text), times, Origin::Macro)
+        {
             self.message = tr!("The macro was stopped: it goes on for too long").into();
             run.has_failed = true;
         }
@@ -971,6 +1012,7 @@ impl Vim {
                 self.start_insert(run, 1);
             }
             Operator::Indent | Operator::Outdent => {
+                let width = self.vimrc.options.shift_width;
                 let lines = line_at(&run.text, range.start).start..range.end;
                 let mut starts = vec![lines.start];
                 let breaks = run.text[lines.clone()].match_indices('\n');
@@ -981,10 +1023,10 @@ impl Vim {
                         continue;
                     }
                     if operator == Operator::Indent {
-                        run.replace(start..start, INDENT);
+                        run.replace(start..start, &" ".repeat(width));
                         continue;
                     }
-                    let spaces = line.bytes().take(INDENT.len());
+                    let spaces = line.bytes().take(width);
                     let spaces = spaces.take_while(|it| *it == b' ').count();
                     let less = spaces.max(usize::from(line.starts_with('\t')));
                     run.replace(start..start + less, "");
@@ -1167,10 +1209,13 @@ impl Vim {
             self.show_found(found, what, run);
             return;
         }
-        let any_case = !patterns::has_capitals(what);
+        let options = &self.vimrc.options;
+        let ignores =
+            |has_capitals: bool| options.ignore_case && !(options.smart_case && has_capitals);
+        let any_case = ignores(patterns::has_capitals(what));
         let pattern = patterns::compile(what, any_case);
         let is_valid = pattern.is_some();
-        let plain = patterns::plain(what, !what.chars().any(char::is_uppercase));
+        let plain = patterns::plain(what, ignores(what.chars().any(char::is_uppercase)));
         let mut found = None;
         for pattern in [pattern, plain].into_iter().flatten() {
             found = self.search_for(&pattern, &run.text, run.caret, back, 1);
@@ -1211,7 +1256,8 @@ impl Vim {
         back: bool,
         times: usize,
     ) -> Option<usize> {
-        search(text, what, at, back, times).unwrap_or_else(|TooLong| {
+        let wraps = self.vimrc.options.wrap_scan;
+        search(text, what, at, back, times, wraps).unwrap_or_else(|TooLong| {
             self.message = tr!("This pattern takes too long here").into();
             None
         })

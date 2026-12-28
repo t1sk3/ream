@@ -279,13 +279,14 @@ pub fn word_near(text: &str, at: usize) -> Option<Range<usize>> {
 }
 
 /// Where a pattern matches, the given number of times further. Goes around the
-/// end of the text.
+/// end of the text if it `wraps`.
 pub fn search(
     text: &str,
     what: &Regex,
     at: usize,
     back: bool,
     times: usize,
+    wraps: bool,
 ) -> Result<Option<usize>, TooLong> {
     // The end of a line is where the caret can be, on its last letter.
     let place = |at: usize| {
@@ -306,6 +307,14 @@ pub fn search(
     let count = all.len();
     if count == 0 {
         return Ok(None);
+    }
+    if !wraps {
+        let index = if back {
+            all.partition_point(|it| *it < at).checked_sub(steps + 1)
+        } else {
+            Some(all.partition_point(|it| *it <= at) + steps)
+        };
+        return Ok(index.and_then(|it| all.get(it).copied()));
     }
     let index = if back {
         let first = all.partition_point(|it| *it < at) + count - 1;

@@ -1,6 +1,6 @@
 //! Brings the keys of Vim to the editor.
 
-use std::ops::Range;
+use std::{ops::Range, time::Instant};
 
 use gpui_kit::{
     App, ClipboardItem, Context, Focusable as _, Global, Hsla, Keystroke, Subscription, Window,
@@ -15,6 +15,7 @@ use crate::{
     settings::Settings,
     shortcuts,
     vim::{Around, Command, Key, Mode, Outcome, Register, Registers, Shape, Vim},
+    vimrc,
     workspace::{CloseTab, Save, SaveAndClose},
 };
 
@@ -135,14 +136,23 @@ impl SharedEditor {
         };
         let is_typing = self.vim.mode() == Mode::Insert;
         let has_menu = state.completion_menu_state().open;
+        let is_escape = key == Key::Escape;
         let was_in_one_step = self.vim.is_in_one_step();
         let outcome = self.with_vim(cx, |vim, around, kept| vim.press(key, around, kept));
         let Some(outcome) = outcome else {
             return false;
         };
         self.follow_vim(outcome, was_in_one_step, window, cx);
+        if !(is_typing && has_menu) {
+            return true;
+        }
+        if !is_escape {
+            // The keys stand for something else, which is not for the menu.
+            self.state
+                .update(cx, |state, cx| state.dismiss_lsp_overlays(cx));
+        }
         // Escape also closes the suggestions.
-        !(is_typing && has_menu)
+        !is_escape
     }
 
     /// With the text, the registers and the clipboard as they are now.
@@ -155,6 +165,7 @@ impl SharedEditor {
         let text = state.text().to_string();
         let selections = state.selections();
         let rows = state.visible_row_range().map_or(20, |it| it.len());
+        self.vim.configure(&vimrc::current(cx));
         let mut kept = std::mem::take(&mut cx.default_global::<Kept>().0);
         // Asking other programs for it may take a while.
         let uses_clipboard = self.vim.uses_clipboard();
@@ -178,6 +189,7 @@ impl SharedEditor {
             selections,
             page: rows,
             read_only: self.read_only,
+            now: Instant::now(),
         };
         let result = act(&mut self.vim, around, &mut kept);
         let new = kept.get(&'+').filter(|it| Some(*it) != clipboard.as_ref());
@@ -201,9 +213,13 @@ impl SharedEditor {
             edits,
             selections,
             commands,
+            goes_on,
         } = outcome;
+        self.wait_for_keys(window, cx);
         let is_in_one_step = was_in_one_step || self.vim.is_in_one_step();
-        if is_in_one_step || edits.len() > 1 {
+        if goes_on {
+            // It is undone with what was typed.
+        } else if is_in_one_step || edits.len() > 1 {
             self.doc.start_undo_group();
         } else if !edits.is_empty() {
             self.doc.start_undo_step();
@@ -234,6 +250,21 @@ impl SharedEditor {
             } else {
                 this.end_step();
             }
+        });
+    }
+
+    /// Keys that can stand for others wait for the next one, but not forever.
+    fn wait_for_keys(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.vim_wait = self.vim.waits().map(|time| {
+            cx.spawn_in(window, async move |this, cx| {
+                cx.background_executor().timer(time).await;
+                this.update_in(cx, |this, window, cx| {
+                    let was_in_one_step = this.vim.is_in_one_step();
+                    let outcome = this.with_vim(cx, Vim::time_is_up);
+                    this.follow_vim(outcome, was_in_one_step, window, cx);
+                })
+                .ok();
+            })
         });
     }
 

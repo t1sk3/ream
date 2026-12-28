@@ -137,7 +137,7 @@ The menu bar holds all commands. Settings are in its View and File menus, such a
 
 Every shortcut can be changed in the settings, under Shortcuts, also to several keys after each other, such as Ctrl+K and then D. While Ream waits for the next key, the bar at the bottom shows the ones so far, and Escape stops. The settings say which other command loses its keys before you save. See [keys of your own](how-to/keys.md).
 
-"Vim keys" in the settings, under Writing, edits the text as in Vim. Normal mode takes Ctrl+D, U, F, B, R and V for itself; in insert mode all shortcuts work as usual. `"+y` and `"+p` use the clipboard. Macros, marks from `a` to `z`, blocks with Ctrl+V and replace mode are there too. Searches take patterns, in the way of the regex library of Rust and not quite that of Vim. See [Vim keys](how-to/vim.md).
+"Vim keys" in the settings, under Writing, edits the text as in Vim. Normal mode takes Ctrl+D, U, F, B, R and V for itself; in insert mode all shortcuts work as usual. `"+y` and `"+p` use the clipboard. Macros, marks from `a` to `z`, blocks with Ctrl+V and replace mode are there too. Searches take patterns, in the way of the regex library of Rust and not quite that of Vim. A vimrc with keys and a few options of your own opens from the settings; it cannot run programs. See [Vim keys](how-to/vim.md).
 
 Everything works without a mouse: F6 goes around the parts of the window, Tab to the next thing in it, and Enter or Space presses it. Screen readers get names for all of it, but none has been tried with Ream yet.
 
