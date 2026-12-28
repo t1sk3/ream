@@ -13,7 +13,9 @@ New to Ream, Typst or LaTeX? **[Your first document](first-document.md)**: from 
 - [Sources, spelling and grammar](sources-and-language.md): a source from its DOI, citing, Zotero, sources added twice, spelling, and grammar in any language with LanguageTool
 - [Vim keys](vim.md): macros, marks, columns, replace mode, searching with patterns, and a vimrc of your own
 - [Moving a project from Overleaf](from-overleaf.md)
+- [A colour theme of your own](themes.md), from a file that you can pass on
 - [Keys of your own](keys.md): other shortcuts, also of several keys after each other
+- [Using Ream with a screen reader](screen-reader.md): the pages, paragraph by paragraph, and what is wrong in the text
 
 ## Tables, diagrams, plots, figures, code and slides, without code
 

@@ -18,6 +18,8 @@ use serde_json::Value;
 
 use file::Found;
 
+use crate::themes::OwnThemes;
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Appearance {
@@ -143,6 +145,8 @@ pub struct Settings {
     pub main_files: BTreeMap<PathBuf, PathBuf>,
     /// Project folders in which agents may edit without asking.
     pub accept_edits: BTreeSet<PathBuf>,
+    /// Do not share a project again when it is opened.
+    pub no_sharing_again: bool,
     /// What others in a shared project see.
     pub name: String,
     /// The relay for projects that the user shares, instead of public ones.
@@ -300,6 +304,25 @@ impl Settings {
         self.friends = file.friends;
         self.server_projects = file.server_projects;
         self.sealed = file.sealed;
+        // Turning it off means that nobody comes in without being asked for,
+        // so that counts at once. Turning it on can wait.
+        self.no_sharing_again |= file.no_sharing_again;
+    }
+
+    /// Takes over what another Ream changed by now, before something starts by
+    /// itself that the user may have ended there.
+    pub fn look_again(cx: &mut App) {
+        // What is not saved yet would be lost.
+        if cx.default_global::<Unsaved>().0.is_some() {
+            return;
+        }
+        let Some(path) = cx.global::<Self>().path.clone() else {
+            return;
+        };
+        let file = fs::read(path).ok();
+        if let Some(file) = file.and_then(|it| serde_json::from_slice(&it).ok()) {
+            cx.global_mut::<Self>().take_over(file);
+        }
     }
 }
 
@@ -343,6 +366,9 @@ pub fn apply_appearance(window: &mut Window, cx: &mut App) {
     } = cx.global::<Settings>().clone();
     let registry = ThemeRegistry::global(cx);
     let find = |name: &str, usual: &Rc<ThemeConfig>| {
+        if let Some(own) = OwnThemes::find(name, usual.mode, cx) {
+            return own;
+        }
         let known = registry.themes().get(name);
         let known = known.filter(|it| it.mode == usual.mode);
         known.unwrap_or(usual).clone()
@@ -561,6 +587,7 @@ impl Settings {
             recent_folders: vec![place()],
             main_files: BTreeMap::from([(place(), place())]),
             accept_edits: BTreeSet::from([place()]),
+            no_sharing_again: false,
             name: text(),
             relay: format!("https://{name}.example"),
             friends: vec![serde_json::from_value(friend).unwrap()],

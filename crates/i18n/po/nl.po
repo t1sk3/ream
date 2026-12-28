@@ -779,6 +779,25 @@ msgstr "Vorig deel van het venster"
 msgid "Preview failed: {error}"
 msgstr "Voorbeeld mislukt: {error}"
 
+#: crates/app/src/preview/reading.rs
+msgid "There is no text on this page, only a picture or nothing"
+msgstr "Op deze pagina staat geen tekst, alleen een afbeelding of niets"
+
+#: crates/app/src/preview/reading.rs
+#, ream-format
+msgid "Formula: {formula}"
+msgstr "Formule: {formula}"
+
+#: crates/app/src/preview.rs
+#, ream-format
+msgid "Page {number} of {count}"
+msgstr "Pagina {number} van {count}"
+
+#: crates/app/src/preview.rs
+#, ream-format
+msgid "Preview, pages: {count}"
+msgstr "Voorbeeld, pagina's: {count}"
+
 #: crates/app/src/preview.rs
 msgid "This text is not in the preview"
 msgstr "Deze tekst staat niet in het voorbeeld"
@@ -1177,6 +1196,56 @@ msgstr "Met adressen, een onderwerp en een datum"
 #: crates/app/src/templates.rs
 msgid "Your Name"
 msgstr "Je naam"
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "{file}, line {line}: {problem}"
+msgstr "{file}, regel {line}: {problem}"
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "{file}: {problem}"
+msgstr "{file}: {problem}"
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "another theme is also called \"{name}\""
+msgstr "een ander thema heet ook \"{name}\""
+
+#: crates/app/src/themes/own.rs
+msgid "this is a link or a folder, not a file"
+msgstr "dit is een koppeling of een map, geen bestand"
+
+#: crates/app/src/themes/own.rs
+msgid "this file is too large for a theme"
+msgstr "dit bestand is te groot voor een thema"
+
+#: crates/app/src/themes/own.rs
+msgid "this is not text in UTF-8"
+msgstr "dit is geen tekst in UTF-8"
+
+#: crates/app/src/themes/own.rs
+msgid "this is not right in JSON; look for a missing comma, quote or bracket here or in the line above"
+msgstr "dit klopt niet in JSON; zoek een ontbrekende komma, aanhalingsteken of haakje hier of in de regel erboven"
+
+#: crates/app/src/themes/own.rs
+msgid "a text between quotes"
+msgstr "een tekst tussen aanhalingstekens"
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "the name must have between 1 and {count} characters on one line"
+msgstr "de naam moet 1 tot {count} tekens op één regel hebben"
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "\"{color}\" is not a colour; write it as #1f6fa8"
+msgstr "\"{color}\" is geen kleur; schrijf het als #1f6fa8"
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "there is no colour called \"{name}\" here; there are {names}"
+msgstr "er is hier geen kleur met de naam \"{name}\"; er zijn {names}"
 
 #: crates/app/src/tools.rs
 #, ream-format
@@ -4510,6 +4579,22 @@ msgstr "Donkere modus"
 msgid "Open folder"
 msgstr "Map openen"
 
+#: crates/app/src/workspace/preferences.rs
+msgid "Files with colours, one for each theme. A changed file shows at once."
+msgstr "Bestanden met kleuren, één per thema. Een gewijzigd bestand is meteen te zien."
+
+#. {n} is the number.
+#: crates/app/src/workspace/preferences.rs
+#, ream-format
+msgid "{n} more file has a mistake."
+msgid_plural "{n} more files have mistakes."
+msgstr[0] "Nog {n} bestand heeft een fout."
+msgstr[1] "Nog {n} bestanden hebben een fout."
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Your own themes"
+msgstr "Je eigen thema's"
+
 #: crates/app/src/workspace.rs
 msgid "Build now. Not needed: the preview follows while you type."
 msgstr "Nu bouwen. Niet nodig: het voorbeeld volgt terwijl je typt."
@@ -5934,6 +6019,46 @@ msgstr "niet hier, mag terugkomen om te bekijken"
 #: crates/app/src/workspace/guests.rs
 msgid "not here, may come back to edit"
 msgstr "niet hier, mag terugkomen om te bewerken"
+
+#: crates/app/src/session.rs
+msgid "Another project of yours is shared now, so this one is not"
+msgstr "Er wordt nu een ander project van jou gedeeld, dus dit niet"
+
+#: crates/app/src/workspace/again.rs
+msgid "This project is not shared again: {error}"
+msgstr "Dit project wordt niet opnieuw gedeeld: {error}"
+
+#: crates/app/src/workspace/again.rs
+msgid "This project is shared again, as last time. Stop sharing in the status bar ends that."
+msgstr "Dit project wordt weer gedeeld, zoals de vorige keer. Stoppen met delen in de statusbalk beëindigt dat."
+
+#: crates/app/src/workspace/again.rs
+msgid "Not shared at the moment"
+msgstr "Nu niet gedeeld"
+
+#: crates/app/src/workspace/again.rs
+msgid "Nobody can join any more, until you share the project again"
+msgstr "Niemand kan nog meedoen, tot je het project weer deelt"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Share projects again when they are opened"
+msgstr "Projecten weer delen als ze worden geopend"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Only projects that you shared yourself and did not stop sharing. Each project can be left out under Work Together…"
+msgstr "Alleen projecten die je zelf deelde en waarvan je het delen niet stopte. Elk project kan worden uitgezonderd onder Samenwerken…"
+
+#: crates/app/src/workspace/guests.rs
+msgid "Share this project again when I open it"
+msgstr "Dit project weer delen als ik het open"
+
+#: crates/app/src/workspace/guests.rs
+msgid "The settings turn this off for all projects."
+msgstr "De instellingen zetten dit uit voor alle projecten."
+
+#: crates/app/src/workspace/guests.rs
+msgid "Closing the project or Ream only pauses. Stop sharing ends it."
+msgstr "Het project of Ream sluiten is alleen een pauze. Stoppen met delen beëindigt het."
 
 #: crates/app/src/workspace/settings_trouble.rs
 msgid "The settings file was damaged. Show the old one"

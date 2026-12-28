@@ -16,6 +16,7 @@ use hayro::{
     vello_cpu::color::palette::css::WHITE,
 };
 
+pub use crate::spoken::Paragraph;
 use crate::{
     Spot,
     words::{Clicked, Joiner, Next, Plain},
@@ -69,6 +70,13 @@ impl Document {
         let index = nearest(&words, f64::from(spot.x), f64::from(spot.y))?;
         let plain: Vec<_> = words.into_iter().map(|it| it.plain).collect();
         Some(Clicked::new(&plain, index))
+    }
+
+    /// The text of a page to read aloud. Empty if there is none on it, such as
+    /// on a scan. `None` if the page does not exist.
+    pub fn paragraphs(&self, page: usize) -> Option<Vec<Paragraph>> {
+        self.read(page)
+            .map(|reader| crate::spoken::paragraphs(&reader.pieces))
     }
 
     fn read(&self, page: usize) -> Option<TextReader> {
@@ -135,13 +143,16 @@ fn render_one<'a>(page: &'a Page<'a>, cache: &RenderCache<'a>, scale: f32) -> Pa
 }
 
 /// A glyph with its text, where it is on the page: from the left of its ink
-/// to the right, on a line at `y`, which grows downwards.
-struct Piece {
-    left: f64,
-    right: f64,
-    y: f64,
-    size: f64,
-    text: String,
+/// to the right and from its top to its bottom, on a line at `y`, which grows
+/// downwards.
+pub(crate) struct Piece {
+    pub left: f64,
+    pub right: f64,
+    pub top: f64,
+    pub bottom: f64,
+    pub y: f64,
+    pub size: f64,
+    pub text: String,
 }
 
 /// A word on a page.
@@ -302,21 +313,25 @@ impl<'a> Device<'a> for TextReader {
             let place: Affine = props.transform * glyph.transform();
             let origin = place * Point::ORIGIN;
             let size = (place * Point::new(0.0, 1000.0)).distance(origin);
-            let (left, right) = match &**glyph {
+            // Letters go a little below the line that they stand on.
+            let usual = (origin.y - size * 0.8, origin.y + size * 0.25);
+            let (left, right, (top, bottom)) = match &**glyph {
                 Glyph::Outline(outline) => {
                     let ink = outline.outline().bounding_box();
                     let left = (place * Point::new(ink.x0, 0.0)).x;
                     let right = (place * Point::new(ink.x1, 0.0)).x;
+                    let ends = [ink.y0, ink.y1].map(|y| (place * Point::new(0.0, y)).y);
+                    let height = (ends[0].min(ends[1]), ends[0].max(ends[1]));
                     // A glyph without ink, such as a space, takes no room.
                     if ink.width() > 0.0 {
-                        (left, right)
+                        (left, right, height)
                     } else {
-                        (origin.x, origin.x)
+                        (origin.x, origin.x, usual)
                     }
                 }
                 Glyph::Type3(glyph) => {
                     let advance = f64::from(glyph.advance_width().unwrap_or(500.0));
-                    (origin.x, (place * Point::new(advance, 0.0)).x)
+                    (origin.x, (place * Point::new(advance, 0.0)).x, usual)
                 }
             };
             if text.trim().is_empty() {
@@ -325,6 +340,8 @@ impl<'a> Device<'a> for TextReader {
             self.pieces.push(Piece {
                 left,
                 right,
+                top,
+                bottom,
                 y: origin.y,
                 size,
                 text,

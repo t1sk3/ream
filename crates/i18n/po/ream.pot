@@ -844,6 +844,15 @@ msgstr ""
 msgid "Ream: Rehearsal"
 msgstr ""
 
+#: crates/app/src/preview/reading.rs
+msgid "There is no text on this page, only a picture or nothing"
+msgstr ""
+
+#: crates/app/src/preview/reading.rs
+#, ream-format
+msgid "Formula: {formula}"
+msgstr ""
+
 #: crates/app/src/preview.rs
 #, ream-format
 msgid "Preview failed: {error}"
@@ -886,6 +895,16 @@ msgstr ""
 
 #: crates/app/src/preview.rs
 msgid "latexmkrc allowed"
+msgstr ""
+
+#: crates/app/src/preview.rs
+#, ream-format
+msgid "Page {number} of {count}"
+msgstr ""
+
+#: crates/app/src/preview.rs
+#, ream-format
+msgid "Preview, pages: {count}"
 msgstr ""
 
 #: crates/app/src/print.rs
@@ -1008,6 +1027,10 @@ msgstr ""
 
 #: crates/app/src/session.rs
 msgid "The server gave no useful answer"
+msgstr ""
+
+#: crates/app/src/session.rs
+msgid "Another project of yours is shared now, so this one is not"
 msgstr ""
 
 #: crates/app/src/session.rs
@@ -1255,6 +1278,56 @@ msgstr ""
 
 #: crates/app/src/templates.rs
 msgid "Your Name"
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "{file}, line {line}: {problem}"
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "{file}: {problem}"
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "another theme is also called \"{name}\""
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+msgid "this is a link or a folder, not a file"
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+msgid "this file is too large for a theme"
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+msgid "this is not text in UTF-8"
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+msgid "this is not right in JSON; look for a missing comma, quote or bracket here or in the line above"
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+msgid "a text between quotes"
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "the name must have between 1 and {count} characters on one line"
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "\"{color}\" is not a colour; write it as #1f6fa8"
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "there is no colour called \"{name}\" here; there are {names}"
 msgstr ""
 
 #: crates/app/src/tools.rs
@@ -1734,6 +1807,39 @@ msgstr ""
 #: crates/app/src/workbook.rs
 #, ream-format
 msgid "Unpacked it would be larger than {size} MB, too large to read"
+msgstr ""
+
+#: crates/app/src/workspace/again.rs
+#, ream-format
+msgid "This project is not shared again: {error}"
+msgstr ""
+
+#: crates/app/src/workspace/again.rs
+msgid "This project is shared again, as last time. Stop sharing in the status bar ends that."
+msgstr ""
+
+#: crates/app/src/workspace/again.rs
+msgid "Server not reached"
+msgstr ""
+
+#: crates/app/src/workspace/again.rs
+msgid "Not shared at the moment"
+msgstr ""
+
+#: crates/app/src/workspace/again.rs
+msgid "Ream keeps trying. Click to try now."
+msgstr ""
+
+#: crates/app/src/workspace/again.rs crates/app/src/workspace/sharing.rs
+msgid "The session ended. Everyone keeps their copy."
+msgstr ""
+
+#: crates/app/src/workspace/again.rs crates/app/src/workspace/sharing.rs
+msgid "Stop sharing"
+msgstr ""
+
+#: crates/app/src/workspace/again.rs
+msgid "Nobody can join any more, until you share the project again"
 msgstr ""
 
 #: crates/app/src/workspace/agent.rs
@@ -2637,6 +2743,18 @@ msgstr ""
 
 #: crates/app/src/workspace/guests.rs
 msgid "Who can come back later"
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "Share this project again when I open it"
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "The settings turn this off for all projects."
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "Closing the project or Ream only pauses. Stop sharing ends it."
 msgstr ""
 
 #: crates/app/src/workspace/guests.rs
@@ -3761,6 +3879,26 @@ msgstr ""
 msgid "Settings"
 msgstr ""
 
+#: crates/app/src/workspace.rs crates/app/src/workspace/preferences.rs
+msgid "Open folder"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Files with colours, one for each theme. A changed file shows at once."
+msgstr ""
+
+#. {n} is the number.
+#: crates/app/src/workspace/preferences.rs
+#, ream-format
+msgid "{n} more file has a mistake."
+msgid_plural "{n} more files have mistakes."
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Your own themes"
+msgstr ""
+
 #: crates/app/src/workspace/preferences.rs
 msgid "Same as system"
 msgstr ""
@@ -4082,6 +4220,14 @@ msgstr ""
 msgid "The address of your own relay, for projects that you share. Leave it empty to use public ones."
 msgstr ""
 
+#: crates/app/src/workspace/preferences.rs
+msgid "Share projects again when they are opened"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Only projects that you shared yourself and did not stop sharing. Each project can be left out under Work Together…"
+msgstr ""
+
 #: crates/app/src/workspace/printing.rs
 msgid "No printer is set up. Add one in the settings of your system."
 msgstr ""
@@ -4241,14 +4387,6 @@ msgid "The server cannot be reached. You can go on, and what you change is merge
 msgstr ""
 
 #: crates/app/src/workspace/server.rs
-msgid "Server not reached"
-msgstr ""
-
-#: crates/app/src/workspace/server.rs
-msgid "Ream keeps trying. Click to try now."
-msgstr ""
-
-#: crates/app/src/workspace/server.rs
 msgid "A server keeps this project available. Whoever has an invite can come in at any time, without you, so send invites only to people you trust. Removing someone makes old invites useless. The others who were here can still come back."
 msgstr ""
 
@@ -4385,10 +4523,6 @@ msgstr ""
 
 #: crates/app/src/workspace/sharing.rs crates/collab/src/network.rs
 msgid "The session ended"
-msgstr ""
-
-#: crates/app/src/workspace/sharing.rs
-msgid "The session ended. Everyone keeps their copy."
 msgstr ""
 
 #: crates/app/src/workspace/sharing.rs
@@ -4558,10 +4692,6 @@ msgstr ""
 
 #: crates/app/src/workspace/sharing.rs
 msgid "Let in"
-msgstr ""
-
-#: crates/app/src/workspace/sharing.rs
-msgid "Stop sharing"
 msgstr ""
 
 #: crates/app/src/workspace/sharing.rs
@@ -5254,10 +5384,6 @@ msgstr ""
 
 #: crates/app/src/workspace.rs
 msgid "Dark mode"
-msgstr ""
-
-#: crates/app/src/workspace.rs
-msgid "Open folder"
 msgstr ""
 
 #: crates/app/src/workspace.rs

@@ -326,3 +326,55 @@ fn a_screen_reader_can_press_the_lists_of_the_settings(cx: &mut TestAppContext) 
         assert!(found.iter().any(|it| it == "Dark"), "{key}: {found:?}");
     }
 }
+
+#[gpui_kit::test]
+fn a_theme_from_a_file_is_in_the_list(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.txt", "")], cx);
+    let themes = tempfile::tempdir().unwrap();
+    let dusk = r#"{"name": "Dusk", "mode": "dark"}"#;
+    fs::write(themes.path().join("dusk.json"), dusk).unwrap();
+    fs::write(themes.path().join("wrong.json"), "{\n\"txt\": 1}").unwrap();
+    cx.update(|cx| crate::themes::own::init(Some(themes.path().into()), cx));
+    fixture.update(cx, Workspace::open_preferences);
+    // What is wrong is text below the setting, which a search finds.
+    let shown = |cx: &mut TestAppContext| {
+        let nodes = nodes(&fixture, cx).into_iter();
+        let texts = nodes.filter_map(|it| Some(it["aria"]["value"].as_str()?.to_string()));
+        texts.collect::<Vec<_>>()
+    };
+    assert!(shown(cx).iter().any(|it| it == "Dark theme"));
+    fixture.type_text("wrong.json", cx);
+    let found = shown(cx);
+    assert!(found.iter().any(|it| it == "Your own themes"), "{found:?}");
+    assert!(!found.iter().any(|it| it == "Dark theme"), "{found:?}");
+    fixture.update(cx, |_, window, cx| window.close_all_dialogs(cx));
+    fixture.update(cx, Workspace::open_preferences);
+    let list = |cx: &mut TestAppContext| labels(&fixture, "MenuItem", cx);
+    let mut lists = Vec::new();
+    // Tab goes from one list to the next.
+    for _ in 0..12 {
+        fixture.press("tab", cx);
+        fixture.press("space", cx);
+        let found = list(cx);
+        if !found.is_empty() {
+            if found.iter().any(|it| it == "Ream Dark") {
+                assert!(found.iter().any(|it| it == "Dusk"), "{found:?}");
+                // It is the last one.
+                for _ in 0..found.len() {
+                    fixture.press("down", cx);
+                }
+                fixture.press("enter", cx);
+                let chosen = cx.update(|cx| cx.global::<Settings>().dark_theme.clone());
+                assert_eq!(chosen, "Dusk");
+                let is_shown = labels(&fixture, "Button", cx);
+                let name = "Dark theme: Dusk";
+                assert!(is_shown.iter().any(|it| it == name), "{is_shown:?}");
+                return;
+            }
+            assert!(!found.iter().any(|it| it == "Dusk"), "{found:?}");
+            fixture.press("escape", cx);
+            lists.push(found);
+        }
+    }
+    panic!("{lists:?}");
+}

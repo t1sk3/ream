@@ -129,6 +129,7 @@ fn main() -> ExitCode {
         ream_i18n::set_language(Some(settings.language.as_str()).filter(|it| !it.is_empty()));
         settings::follow_language();
         init(settings, cx);
+        themes::own::init(themes::own::default_folder(), cx);
         vimrc::init(vimrc::default_path(), cx);
         if cfg!(target_os = "linux") {
             prompt::use_own_prompts(cx);

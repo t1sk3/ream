@@ -336,6 +336,8 @@ impl Workspace {
         });
         let wants_nearby = project.nearby;
         Self::mark_shared(&project.folder, cx);
+        // It reaches the others in this way now, not in two.
+        crate::session::stop_sharing(&self.sharing.store, &project.folder);
         self.sharing.sealed = Some(Sealed {
             project,
             store,

@@ -16,6 +16,7 @@ mod problem;
 mod process;
 pub mod sandbox;
 pub mod scratch;
+mod spoken;
 pub mod svg;
 mod synctex;
 pub mod template;
