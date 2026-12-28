@@ -30,6 +30,7 @@ use crate::{
     spelling::{self, Spelling},
     themes::{self, OwnThemes},
     tools::Tools,
+    vimrc,
 };
 
 pub(super) struct Preferences {
@@ -47,6 +48,28 @@ pub(super) struct Preferences {
 }
 
 impl Workspace {
+    fn open_vimrc(
+        &mut self,
+        created: std::io::Result<std::path::PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match created {
+            Ok(path) => {
+                self.open_path(&path, window, cx);
+            }
+            Err(error) => {
+                self.status = tr!(
+                    "Cannot open {path}: {error}",
+                    path = "vimrc",
+                    error = crate::problem::explain(&error)
+                )
+                .into();
+                cx.notify();
+            }
+        }
+    }
+
     pub(super) fn open_preferences(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let workspace = cx.weak_entity();
         // In case the system did not tell about changes.
@@ -524,7 +547,37 @@ impl Preferences {
             )
     }
 
-    fn writing_page(&self) -> SettingPage {
+    /// The file with the user's own keys for Vim.
+    fn vimrc_item(&self, cx: &App) -> SettingItem {
+        let workspace = self.workspace.clone();
+        let field = SettingField::<SharedString>::render(move |_, _, _| {
+            let workspace = workspace.clone();
+            Button::new("vimrc")
+                .small()
+                .label(tr!("Open"))
+                .on_click(move |_, window, cx| {
+                    window.close_dialog(cx);
+                    let created = vimrc::create(cx);
+                    workspace
+                        .update(cx, |it, cx| it.open_vimrc(created, window, cx))
+                        .ok();
+                })
+        });
+        let about =
+            tr!("A file with keys and options of your own, for Vim keys. It cannot run programs.");
+        let problems = vimrc::problems(cx);
+        let about = if problems.is_empty() {
+            about.to_string()
+        } else {
+            // A long file by mistake would fill the window.
+            let shown: Vec<_> = problems.into_iter().take(10).collect();
+            let problems = tr!("Ream leaves out {problems}", problems = shown.join("; "));
+            format!("{about} {problems}")
+        };
+        SettingItem::new("vimrc", field).description(about)
+    }
+
+    fn writing_page(&self, cx: &App) -> SettingPage {
         let workspace = self.workspace.clone();
         let dictionaries = {
             let workspace = workspace.clone();
@@ -588,11 +641,20 @@ impl Preferences {
                     )),
                     SettingItem::new(
                         tr!("Vim keys"),
-                        switch(|it| &mut it.vim, false, |cx| cx.refresh_windows()),
+                        switch(
+                            |it| &mut it.vim,
+                            false,
+                            |cx| {
+                                // Its mistakes show right below.
+                                vimrc::news(cx);
+                                cx.refresh_windows();
+                            },
+                        ),
                     )
                     .description(tr!(
                         "Edit text as in Vim, with normal, insert and visual mode."
                     )),
+                    self.vimrc_item(cx),
                     SettingItem::new(
                         tr!("Jump between text and preview"),
                         choice(
@@ -904,7 +966,7 @@ impl Render for Preferences {
                     .sidebar_width(px(200.))
                     .pages([
                         self.appearance_page(cx),
-                        self.writing_page(),
+                        self.writing_page(cx),
                         shortcuts,
                         Self::sharing_page(),
                         self.programs_page(cx),

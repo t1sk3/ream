@@ -45,6 +45,37 @@ Small letters also find capitals. With a capital in what you look for, both must
 
 `:s` takes a pattern as it is written: it does not look for the plain text instead, and it makes a difference between small letters and capitals, unless you add an `i`, as in `:%s/ream/Ream/gi`.
 
+## A vimrc of your own
+
+Open the settings, choose *Writing*, and press *Open* next to *vimrc*. Ream makes the file if there is none, with a few examples, and opens it. Save it, and the new keys work at once. It is in the settings folder of Ream; a file with this name in a project does nothing.
+
+```vim
+" Leave insert mode without Escape
+inoremap jk <Esc>
+let mapleader = " "
+nnoremap <leader>w :w<CR>
+map H ^
+set shiftwidth=4
+```
+
+Ream reads only these:
+
+- `map`, `nmap`, `vmap`, `xmap`, `omap` and `imap`, and with `noremap` the same ones whose new keys always have their usual meaning. `<silent>` and `<nowait>` in front change nothing.
+- `let mapleader = "…"`. Without it, the leader is a backslash.
+- `set` with `ignorecase`, `smartcase`, `wrapscan`, also with `no` in front, and with `shiftwidth=` and `timeoutlen=`. The first three are on in Ream unless you turn them off.
+- lines that start with `"`, which are for yourself.
+
+Keys have the names of Vim: `<Esc>`, `<CR>`, `<Space>`, `<Tab>`, `<BS>`, `<Del>`, `<Left>`, `<Home>`, `<C-d>`, `<Bar>`, `<Bslash>`, `<lt>`, `<Leader>` and `<Nop>` for nothing.
+
+Everything else is a mistake, also what would run a program. The line does nothing, the other lines still count, and the bar at the bottom and the settings say which line it is and what is wrong.
+
+- In insert mode, letters go into the text at once, also when they can be the start of a mapping. Once the last key comes, Ream takes them out again. If more than a second passes in between, they are just text; `timeoutlen` changes that time, in thousandths of a second.
+- In the other modes, Ream waits as long for the next key, and the bar shows the ones so far.
+- Several keys in insert mode can only be letters and signs, not `<C-x>a`.
+- A mapping that stands for itself is stopped, and the bar says so.
+- In a macro, mappings of insert mode go along as what they stand for.
+- A mapping for a key with Ctrl comes before a shortcut of Ream with the same keys, while you write.
+
 ## What is different from Vim
 
 - Normal mode takes Ctrl+D, U, F, B, R and V for itself. On Linux and Windows, Ctrl+V only pastes in insert mode; use `"+p` in normal mode.

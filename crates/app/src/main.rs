@@ -13,6 +13,7 @@ mod insert;
 mod language_server;
 mod languages;
 mod logo;
+mod menu_bar;
 mod menus;
 mod player;
 mod preview;
@@ -32,6 +33,7 @@ mod themes;
 mod tools;
 mod viewer;
 mod vim;
+mod vimrc;
 mod workbook;
 mod workspace;
 
@@ -128,6 +130,7 @@ fn main() -> ExitCode {
         settings::follow_language();
         init(settings, cx);
         themes::own::init(themes::own::default_folder(), cx);
+        vimrc::init(vimrc::default_path(), cx);
         if cfg!(target_os = "linux") {
             prompt::use_own_prompts(cx);
         }

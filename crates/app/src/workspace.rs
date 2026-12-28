@@ -8,10 +8,10 @@ use std::{
 
 use crate::access::Reachable as _;
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, Decorations, Entity, ExternalPaths, FocusHandle,
-    Focusable as _, Global, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent,
-    ParentElement as _, PathPromptOptions, PromptButton, PromptLevel, Render, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
+    AccessibleAction, AnyElement, App, AppContext as _, Context, Decorations, Entity,
+    ExternalPaths, FocusHandle, Focusable as _, Global, Hsla, InteractiveElement as _, IntoElement,
+    KeyDownEvent, ParentElement as _, PathPromptOptions, PromptButton, PromptLevel, Render, Role,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
     assets::IconName,
     base::actions::Confirm,
     component::{
@@ -19,7 +19,7 @@ use gpui_kit::{
         button::{Button, ButtonVariants as _},
         list::ListItem,
         live_region::LiveRegion,
-        menu::{AppMenuBar, PopupMenuItem},
+        menu::PopupMenuItem,
         resizable::{h_resizable, resizable_panel, v_resizable},
         tab::{Tab, TabBar},
         tooltip::Tooltip,
@@ -50,6 +50,7 @@ use crate::{
     language_server::{self, LanguageFeatures, Offered},
     languages::language_of,
     logo::{Mood, logo, turning_logo},
+    menu_bar::MenuBar,
     menus::{MenuState, set_menus},
     player::Mode,
     preview::{OpenSource, Preview, can_compile},
@@ -264,7 +265,7 @@ pub struct Workspace {
     /// What the caret is on that a creator can edit again.
     here: editable::HereCache,
     show_log: bool,
-    menu_bar: Entity<AppMenuBar>,
+    menu_bar: Entity<MenuBar>,
     /// What the menus show.
     menu_state: Option<MenuState>,
     /// How many documents a crash left unsaved, until the next save.
@@ -318,6 +319,7 @@ impl Workspace {
                 if window.is_window_active() {
                     this.look_for_outside_changes(window, cx);
                     this.sync_sealed(cx);
+                    this.read_vimrc(cx);
                 } else {
                     shortcuts::cancel(window, cx);
                 }
@@ -364,7 +366,7 @@ impl Workspace {
             follow_later: None,
             here: None,
             show_log: false,
-            menu_bar: AppMenuBar::new(cx),
+            menu_bar: MenuBar::new(cx),
             menu_state: None,
             restored: None,
             crash: None,
@@ -1992,7 +1994,16 @@ impl Workspace {
             )
             .into(),
         };
+        self.read_vimrc(cx);
         cx.notify();
+    }
+
+    /// The user may have changed it here or elsewhere.
+    fn read_vimrc(&mut self, cx: &mut Context<Self>) {
+        if let Some(news) = crate::vimrc::news(cx) {
+            self.status = news.into();
+            cx.notify();
+        }
     }
 
     /// Saves or discards changes as the user decides. Resolves to whether the
@@ -2445,9 +2456,9 @@ impl Workspace {
         }
         self.menu_state = Some(state.clone());
         // Not while drawing.
-        cx.defer_in(window, move |this, _, cx| {
+        cx.defer_in(window, move |this, window, cx| {
             set_menus(&state, cx);
-            this.menu_bar.update(cx, AppMenuBar::reload);
+            this.menu_bar.update(cx, |it, cx| it.reload(window, cx));
         });
     }
 
@@ -2475,17 +2486,26 @@ impl Workspace {
         });
         let tabs: Vec<_> = tabs.collect();
         let viewer_tabs = self.render_viewer_tabs(cx);
+        let activate = move |index: usize, window: &mut Window, cx: &mut App| {
+            this.update(cx, |this, cx| {
+                this.follow(None, window, cx);
+                this.activate_tab(index, window, cx);
+            })
+            .ok();
+        };
+        // Many tabs scroll, and a screen reader gets to all of them.
+        let tabs = tabs.into_iter().chain(viewer_tabs).enumerate();
+        let tabs = tabs.map(|(index, tab)| {
+            let activate = activate.clone();
+            tab.on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
+                activate(index, window, cx);
+            })
+        });
+        let tabs: Vec<_> = tabs.collect();
         TabBar::new("tabs")
             .selected_index(self.active_tab())
             .children(tabs)
-            .children(viewer_tabs)
-            .on_click(move |index, window, cx| {
-                this.update(cx, |this, cx| {
-                    this.follow(None, window, cx);
-                    this.activate_tab(*index, window, cx);
-                })
-                .ok();
-            })
+            .on_click(move |index, window, cx| activate(*index, window, cx))
             .suffix(self.render_tools(cx))
     }
 
@@ -2694,7 +2714,7 @@ impl Workspace {
                 row.cursor_pointer()
                     .hover(|row| row.bg(cx.theme().muted))
                     .reachable(Role::Button, label, cx)
-                    .on_click(cx.listener(move |this, _, window, cx| {
+                    .on_press(cx.listener(move |this, _, window, cx| {
                         this.open_place(&path, &place, window, cx);
                     }))
             });
