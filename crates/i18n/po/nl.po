@@ -3890,10 +3890,6 @@ msgid "New invite"
 msgstr "Nieuwe uitnodiging"
 
 #: crates/app/src/workspace/sharing.rs
-msgid "The invite you sent stops working. Those already in stay"
-msgstr "De uitnodiging die je stuurde werkt niet meer. Wie al binnen is, blijft"
-
-#: crates/app/src/workspace/sharing.rs
 msgid "Decline"
 msgstr "Afwijzen"
 
@@ -5731,3 +5727,55 @@ msgstr "Gekopieerd"
 #: crates/app/src/workspace/report_window.rs
 msgid "Looking up the versions of programs…"
 msgstr "De versies van programma's worden opgezocht…"
+
+#: crates/app/src/workspace/sharing.rs
+msgid "The invite you sent stops working for good. Those already in stay, and need the new one to come back"
+msgstr "De uitnodiging die je stuurde werkt voorgoed niet meer. Wie al binnen is blijft, en heeft de nieuwe nodig om terug te komen"
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Send this invite only to people you trust: they can read and change every file. It contains the network address of this computer."
+msgstr "Stuur deze uitnodiging alleen naar mensen die je vertrouwt: ze kunnen elk bestand lezen en wijzigen. Hij bevat het netwerkadres van deze computer."
+
+#: crates/app/src/session.rs
+msgid "Another session of yours is open. Friends and people with an earlier invite only find you in that one."
+msgstr "Er is een andere sessie van jou open. Vrienden en mensen met een eerdere uitnodiging vinden je alleen in die."
+
+#: crates/app/src/session/guests.rs
+msgid "Ream cannot write down who may come back: {error}"
+msgstr "Ream kan niet opslaan wie mag terugkomen: {error}"
+
+#: crates/app/src/workspace/guests.rs
+msgid "Who can come back later"
+msgstr "Wie later kan terugkomen"
+
+#: crates/app/src/workspace/guests.rs
+msgid "Everyone with the invite"
+msgstr "Iedereen met de uitnodiging"
+
+#: crates/app/src/workspace/guests.rs
+msgid "Only friends"
+msgstr "Alleen vrienden"
+
+#: crates/app/src/workspace/guests.rs
+msgid "Nobody"
+msgstr "Niemand"
+
+#: crates/app/src/workspace/guests.rs
+msgid "The invite stays valid, also the next time you share this project. Whoever you let in before comes in without asking you, and may do what they could do before. You are asked about everyone else."
+msgstr "De uitnodiging blijft geldig, ook als je dit project een volgende keer deelt. Wie je al eens binnenliet, komt binnen zonder dat je iets gevraagd wordt, en mag wat die eerder mocht. Over alle anderen wordt het je gevraagd."
+
+#: crates/app/src/workspace/guests.rs
+msgid "The invite ends with this session. Friends whom you let in before come in without asking you, and may do what they could do before. You are asked about everyone else."
+msgstr "De uitnodiging eindigt met deze sessie. Vrienden die je al eens binnenliet, komen binnen zonder dat je iets gevraagd wordt, en mogen wat ze eerder mochten. Over alle anderen wordt het je gevraagd."
+
+#: crates/app/src/workspace/guests.rs
+msgid "The invite ends with this session, and you are asked about everyone who joins."
+msgstr "De uitnodiging eindigt met deze sessie, en over iedereen die meedoet wordt het je gevraagd."
+
+#: crates/app/src/workspace/guests.rs
+msgid "not here, may come back to view"
+msgstr "niet hier, mag terugkomen om te bekijken"
+
+#: crates/app/src/workspace/guests.rs
+msgid "not here, may come back to edit"
+msgstr "niet hier, mag terugkomen om te bewerken"

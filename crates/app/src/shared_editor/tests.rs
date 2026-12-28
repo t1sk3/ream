@@ -288,6 +288,9 @@ fn changed_lines_become_small_edits() {
     check("a\nb\nc\n", "a\nx\ny\nc\n", 1);
     check("", "a\n", 1);
     check("a\n\n\nb", "", 1);
+    // Only a line feed ends a line for us.
+    check("a\rb\nc\r\nd", "a\rx\nc\r\ny", 2);
+    check("a\nb", "a\r\r\nb", 1);
     check("é\n", "é\n", 0);
 }
 

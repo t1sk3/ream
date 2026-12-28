@@ -213,7 +213,9 @@ impl Vim {
         let line = line_at(&run.text, run.caret);
         let steps = usize::from(behind && !line.is_empty());
         let column = column_of(&run.text, run.caret) + steps;
-        let width = text.lines().map(|it| it.chars().count()).max().unwrap_or(0);
+        // Not `lines`, which leaves out a carriage return that the rows have.
+        let rows = text.split('\n');
+        let width = rows.map(|it| it.chars().count()).max().unwrap_or(0);
         let mut next = line.start;
         for (index, row) in text.split('\n').enumerate() {
             if index > 0 && next > run.text.len() {

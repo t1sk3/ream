@@ -1109,10 +1109,13 @@ fn paint_name(
 /// What to change in which lines, from the first to the last. All places are
 /// those in `old`.
 fn line_edits(old: &str, new: &str) -> Vec<TextEdit> {
+    // The difference of lines would also end one at a carriage return.
+    let old_lines: Vec<_> = old.split_inclusive('\n').collect();
+    let new_lines: Vec<_> = new.split_inclusive('\n').collect();
     let difference = TextDiff::configure()
         // A rough result is better than a window that hangs.
         .timeout(Duration::from_millis(500))
-        .diff_lines(old, new);
+        .diff_slices(&old_lines, &new_lines);
     let starts = |text: &str| {
         let mut end = 0;
         let ends = text.split_inclusive('\n').map(move |line| {
