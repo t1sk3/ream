@@ -8,7 +8,7 @@ use super::*;
 
 /// Another Ream that uses the same file.
 fn start(cx: &TestAppContext, path: &Path) -> TestAppContext {
-    let mut other = cx.new_app();
+    let other = cx.new_app();
     other.update(|cx| {
         let (settings, trouble) = Settings::load(Some(path.to_path_buf()));
         cx.set_global(settings);

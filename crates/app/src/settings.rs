@@ -262,19 +262,19 @@ impl Settings {
                 }
                 if let Some(old) = damaged {
                     eprintln!("ream: the settings were damaged; see {}", old.display());
-                    cx.set_global(Troubles(Some(Trouble::Damaged(old))));
+                    Troubles::show(Some(Trouble::Damaged(old)), cx);
                 } else if !matches!(
                     cx.default_global::<Troubles>().0,
                     None | Some(Trouble::Damaged(_))
                 ) {
-                    cx.set_global(Troubles(None));
+                    Troubles::show(None, cx);
                 }
             }
             Err(error) => {
                 eprintln!("ream: cannot save the settings: {error}");
                 // The next change saves these as well.
                 cx.set_global(Unsaved(Some(base)));
-                cx.set_global(Troubles(Some(Trouble::NotSaved(error.to_string()))));
+                Troubles::show(Some(Trouble::NotSaved(error.to_string())), cx);
             }
         }
     }
@@ -314,6 +314,14 @@ pub enum Trouble {
 pub struct Troubles(pub Option<Trouble>);
 
 impl Global for Troubles {}
+
+impl Troubles {
+    /// In every window, whatever the change was for.
+    fn show(trouble: Option<Trouble>, cx: &mut App) {
+        cx.set_global(Self(trouble));
+        cx.refresh_windows();
+    }
+}
 
 /// The settings before the changes that could not be saved.
 #[derive(Default)]

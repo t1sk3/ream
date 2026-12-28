@@ -64,7 +64,7 @@ fn read(path: &Path, is_right: impl Fn(&Value) -> bool) -> io::Result<Found> {
 
 /// Keeps other Reams from the file while this is there.
 pub struct Lock {
-    file: Option<File>,
+    _file: Option<File>,
 }
 
 impl Lock {
@@ -78,16 +78,16 @@ impl Lock {
             .write(true)
             .open(file)
         else {
-            return Self { file: None };
+            return Self { _file: None };
         };
         let start = Instant::now();
         loop {
             match file.try_lock() {
-                Ok(()) => return Self { file: Some(file) },
+                Ok(()) => return Self { _file: Some(file) },
                 Err(TryLockError::WouldBlock) if start.elapsed() < patience => {
                     thread::sleep(Duration::from_millis(5));
                 }
-                Err(_) => return Self { file: None },
+                Err(_) => return Self { _file: None },
             }
         }
     }
@@ -306,12 +306,12 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("settings.json");
         let stuck = Lock::take(&path, Duration::ZERO);
-        assert!(stuck.file.is_some());
+        assert!(stuck._file.is_some());
         // It would never end if it waited for the lock.
         save(&path, &json!({}), &json!({ "vim": true })).unwrap();
         assert!(fs::read_to_string(&path).unwrap().contains("vim"));
         drop(stuck);
-        assert!(Lock::take(&path, Duration::ZERO).file.is_some());
+        assert!(Lock::take(&path, Duration::ZERO)._file.is_some());
     }
 
     #[test]

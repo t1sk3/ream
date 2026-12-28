@@ -360,7 +360,7 @@ msgstr ""
 msgid "Restore"
 msgstr ""
 
-#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace/about.rs crates/app/src/workspace/history.rs
+#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace/about.rs crates/app/src/workspace/history.rs crates/app/src/workspace/settings_trouble.rs
 msgid "Close"
 msgstr ""
 
@@ -4123,6 +4123,28 @@ msgstr ""
 
 #: crates/app/src/workspace/session_chat.rs
 msgid "Chat"
+msgstr ""
+
+#: crates/app/src/workspace/settings_trouble.rs
+msgid "The settings file was damaged. Show the old one"
+msgstr ""
+
+#: crates/app/src/workspace/settings_trouble.rs
+#, ream-format
+msgid "Ream went on without it. The old one is {file}"
+msgstr ""
+
+#: crates/app/src/workspace/settings_trouble.rs
+msgid "The settings cannot be read"
+msgstr ""
+
+#: crates/app/src/workspace/settings_trouble.rs
+msgid "The settings are not saved"
+msgstr ""
+
+#: crates/app/src/workspace/settings_trouble.rs
+#, ream-format
+msgid "{error}. Ream tries again when you change a setting"
 msgstr ""
 
 #: crates/app/src/workspace/sharing.rs
