@@ -25,6 +25,9 @@ url=http://localhost:$port
         /ream/packaging/publish/tests.sh /releases
         export GNUPGHOME=$(mktemp -d)
         gpg --batch --quiet --passphrase "" --quick-generate-key "Throwaway key" rsa4096 sign never
+        # Packages are signed with the time of the key and a second. Were that
+        # now, gpg would let its clock run on, and the bytes would differ.
+        sleep 2
         /ream/packaging/publish/repositories.sh /releases /work/site "$URL"
         # Again, as when the workflow is started again: the packages have to
         # be the same to the last byte.
