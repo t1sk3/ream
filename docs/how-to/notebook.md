@@ -98,6 +98,8 @@ A title is optional and comes first:
 \end{theorem}
 ```
 
+You do not have to type all that: `def` alone on a line and then Tab writes a definition, and `thm`, `exa`, `que`, `todo` and `sum` the others. In a definition and a theorem, type the title and press Tab to go to the text, or press Tab at once for one without a title. There are [short codes](../guide.md#short-codes) for formulas too, such as `ff` for a fraction.
+
 Blocks have no numbers of their own, because those would differ from the ones in the lecture. Put the lecturer's number in the title, such as `Theorem 2.3`.
 
 Each block has its word above it, so a print without colour is clear too. To change a word, for example into your own language, or a colour, edit the lines at the end of `notebook.typ` or `notebook.sty`.

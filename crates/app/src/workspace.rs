@@ -122,6 +122,7 @@ mod server;
 mod session_chat;
 mod settings_trouble;
 mod sharing;
+mod short_codes;
 mod slide_creator;
 mod start;
 mod table_creator;
@@ -197,6 +198,7 @@ gpui_kit::actions!(
         InsertReference,
         ToggleOutline,
         InsertSymbol,
+        InsertShortCode,
         InsertTable,
         InsertDiagram,
         InsertPlot,
@@ -484,6 +486,7 @@ impl Workspace {
         self.attach_language_server(&document, cx);
         self.mark_comments(&document, cx);
         editable::attach(&cx.entity(), &document, cx);
+        short_codes::attach(&cx.entity(), &document, cx);
         self.tabs.documents.push(OpenDocument {
             document,
             autosave: Task::ready(()),
@@ -3428,6 +3431,9 @@ impl Workspace {
         }))
         .on_action(after_menu(cx, |this, _: &ImportSources, window, cx| {
             this.ask_for_sources(window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &InsertShortCode, window, cx| {
+            this.pick_short_code(window, cx);
         }))
         .on_action(after_menu(cx, |this, _: &InsertSymbol, window, cx| {
             this.pick_symbol(window, cx);
