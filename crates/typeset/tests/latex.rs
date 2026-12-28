@@ -361,7 +361,8 @@ fn jumps_to_the_exact_word_in_a_long_line() {
             let spot = builder.word_spot_of(&document, &main, &text, (at, line));
             let last = spots.last().unwrap();
             let spot = spot.unwrap().unwrap();
-            assert!(spot.page == 1 && spot.y >= last.1);
+            // An exponent stands a little above it.
+            assert!(spot.page == 1 && spot.y > last.1 - 6., "{spot:?} {last:?}");
             let spot = builder.word_spot_of(&document, &main, "", (0, line));
             assert_eq!(spot.unwrap(), builder.spot_of(&main, line).unwrap());
         }

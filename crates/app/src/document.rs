@@ -203,11 +203,24 @@ impl Document {
         self.editor.read(cx).text()
     }
 
-    pub fn set_file(&mut self, file: TextFile, cx: &mut Context<Self>) {
+    /// Writes the text to another file, for [`Self::set_file`]. This stays the
+    /// document of the file that it has now.
+    pub fn write_to(&self, path: &Path, cx: &App) -> io::Result<(TextFile, String)> {
+        let text = self.text(cx);
+        let file = TextFile::save_as(path, self.file.as_ref(), &text)?;
+        Ok((file, text))
+    }
+
+    /// Gives the document another file, which holds `saved`.
+    pub fn set_file(&mut self, file: TextFile, saved: String, cx: &mut Context<Self>) {
         let language = language_of(file.path());
         self.file = Some(file);
-        self.saved = String::new();
-        self.dirty = true;
+        self.dirty = self.text(cx) != saved;
+        self.saved = saved;
+        self.deleted = false;
+        if !self.dirty {
+            self.forget_backup(cx);
+        }
         self.name_editor(cx);
         self.editor
             .update(cx, |editor, cx| editor.set_language(language, cx));
