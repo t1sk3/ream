@@ -76,6 +76,48 @@ fn two_reams_keep_what_the_other_changed(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn sharing_that_ended_in_one_ream_does_not_start_in_another(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("settings.json");
+    let mut one = start(cx, &path);
+    change(&mut one, |it| {
+        it.trusted_shared.insert("a".into());
+        it.server_projects.push(ServerProject {
+            invite: "a".into(),
+            folder: "a".into(),
+        });
+    });
+    let mut two = start(cx, &path);
+    let look = |ream: &mut TestAppContext| {
+        ream.update(|cx| {
+            Settings::look_again(cx);
+            cx.global::<Settings>().clone()
+        })
+    };
+    change(&mut one, |it| {
+        it.no_sharing_again = true;
+        it.trusted_shared.clear();
+        it.vim = true;
+    });
+    let now = look(&mut two);
+    assert!(now.no_sharing_again && now.trusted_shared.is_empty() && !now.vim);
+    // Turned on again there, it stays off here until the user turns it on
+    // here too, or starts Ream again.
+    change(&mut one, |it| it.no_sharing_again = false);
+    assert!(look(&mut two).no_sharing_again);
+    change(&mut two, |it| it.no_sharing_again = false);
+    assert!(!look(&mut two).no_sharing_again && !saved(&path).no_sharing_again);
+    // Without a file that can be read, all stays as it is.
+    for text in [Some("{ nonsense"), None] {
+        match text {
+            Some(text) => fs::write(&path, text).unwrap(),
+            None => fs::remove_file(&path).unwrap(),
+        }
+        assert_eq!(look(&mut two).server_projects.len(), 1);
+    }
+}
+
+#[gpui_kit::test]
 fn what_a_newer_ream_wrote_stays(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("settings.json");

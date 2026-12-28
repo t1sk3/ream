@@ -300,6 +300,25 @@ impl Settings {
         self.friends = file.friends;
         self.server_projects = file.server_projects;
         self.sealed = file.sealed;
+        // Turning it off means that nobody comes in without being asked for,
+        // so that counts at once. Turning it on can wait.
+        self.no_sharing_again |= file.no_sharing_again;
+    }
+
+    /// Takes over what another Ream changed by now, before something starts by
+    /// itself that the user may have ended there.
+    pub fn look_again(cx: &mut App) {
+        // What is not saved yet would be lost.
+        if cx.default_global::<Unsaved>().0.is_some() {
+            return;
+        }
+        let Some(path) = cx.global::<Self>().path.clone() else {
+            return;
+        };
+        let file = fs::read(path).ok();
+        if let Some(file) = file.and_then(|it| serde_json::from_slice(&it).ok()) {
+            cx.global_mut::<Self>().take_over(file);
+        }
     }
 }
 

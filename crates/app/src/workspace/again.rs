@@ -100,6 +100,7 @@ impl Workspace {
     }
 
     fn share_again(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        Settings::look_again(cx);
         let Some(reach) = self.wants_sharing(cx) else {
             return;
         };

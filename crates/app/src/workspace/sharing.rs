@@ -210,6 +210,7 @@ impl Workspace {
         // Others can change a shared project, so letting LaTeX run programs
         // in it is asked for again, unless the user keeps it for this one.
         let folder = self.folder.clone();
+        Settings::look_again(cx);
         Settings::update(cx, |it| it.begin_session(folder.as_deref()));
         if let Some(returning) = &mut self.sharing.returning {
             returning.stop_waiting();

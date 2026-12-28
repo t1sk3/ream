@@ -1188,6 +1188,7 @@ impl Workspace {
     }
 
     fn open_folder(&mut self, folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        Settings::look_again(cx);
         // A session belongs to one folder, and so does a shared folder.
         self.end_session(cx);
         self.sharing.sealed = None;
