@@ -244,3 +244,54 @@ fn the_mouse_opens_and_closes(cx: &mut TestAppContext) {
     click(590., 390., cx);
     assert_eq!(fixture.open(cx), None);
 }
+
+/// The submenu is beside the menu, so a press there is outside of the menu.
+#[gpui_kit::test]
+fn the_mouse_uses_a_submenu(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(cx);
+    // Points at the submenu, and gives where it and its items are.
+    let open = |scrolled: f32, cx: &mut TestAppContext| {
+        fixture.update(cx, |it, window, cx| it.open_menu(0, window, cx));
+        fixture.update(cx, |it, _, cx| {
+            it.items.set_offset(gpui_kit::point(px(0.), px(-scrolled)));
+            cx.notify();
+        });
+        let row = fixture.update(cx, |it, _, _| it.items.bounds_for_item(3).unwrap());
+        let window = &mut gpui_kit::VisualTestContext::from_window(fixture.window, cx);
+        let at = row.center() - gpui_kit::point(px(0.), px(scrolled));
+        window.simulate_mouse_move(at, None, Default::default());
+        fixture.update(cx, |_, _, _| ());
+        fixture.update(cx, |it, _, _| {
+            let item = |index| it.inner_items.bounds_for_item(index).unwrap().center();
+            (it.inner_items.bounds(), item(0), item(1))
+        })
+    };
+    let click = |at, cx: &mut TestAppContext| {
+        let window = &mut gpui_kit::VisualTestContext::from_window(fixture.window, cx);
+        window.simulate_click(at, Default::default());
+        cx.run_until_parked();
+    };
+    let is_open = |cx: &mut TestAppContext| fixture.open(cx).is_some_and(|it| it.inner.is_some());
+
+    let (submenu, none, clear) = open(0., cx);
+    assert!(is_open(cx));
+    // On what is not available, and on the edge.
+    click(none, cx);
+    assert!(is_open(cx));
+    click(submenu.origin + gpui_kit::point(px(2.), px(2.)), cx);
+    assert!(is_open(cx));
+    click(clear, cx);
+    assert_eq!(fixture.seen(cx), ["clear"]);
+    assert_eq!(fixture.open(cx), None);
+
+    // Also when the menu has scrolled: the submenu is not cut off by it.
+    let (_, _, clear) = open(20., cx);
+    click(clear, cx);
+    assert_eq!(fixture.seen(cx), ["clear", "clear"]);
+
+    // Outside of both, everything closes.
+    open(0., cx);
+    assert!(is_open(cx));
+    click(gpui_kit::point(px(590.), px(390.)), cx);
+    assert_eq!(fixture.open(cx), None);
+}

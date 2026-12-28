@@ -106,6 +106,12 @@ impl MenuBar {
         cx.notify();
     }
 
+    /// The submenu is beside the menu, not in it.
+    fn is_in_submenu(&self, event: &MouseDownEvent) -> bool {
+        let is_open = self.open.is_some_and(|open| open.inner.is_some());
+        is_open && self.inner_items.bounds().contains(&event.position)
+    }
+
     fn items_of(&self, open: Open) -> &[OwnedMenuItem] {
         self.menus.get(open.menu).map_or(&[], |menu| &menu.items)
     }
@@ -259,7 +265,10 @@ impl MenuBar {
                         this.confirm(window, cx);
                     }))
                     .on_action(cx.listener(|this, _: &Cancel, window, cx| this.close(window, cx)))
-                    .on_mouse_down_out(cx.listener(move |_, _: &MouseDownEvent, window, cx| {
+                    .on_mouse_down_out(cx.listener(move |this, event, window, cx| {
+                        if this.is_in_submenu(event) {
+                            return;
+                        }
                         // After the click itself: on the name of the menu, that
                         // closes it, and it must not open again.
                         cx.defer_in(window, move |this, window, cx| {

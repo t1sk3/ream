@@ -393,6 +393,10 @@ msgstr ""
 msgid "no data folder"
 msgstr ""
 
+#: crates/app/src/menu_bar.rs crates/app/src/workspace/panes.rs
+msgid "Menus"
+msgstr ""
+
 #: crates/app/src/menus.rs crates/app/src/workspace/about.rs
 msgid "About Ream"
 msgstr ""
@@ -3312,10 +3316,6 @@ msgstr ""
 
 #: crates/app/src/workspace/panes.rs
 msgid "Open files and tools"
-msgstr ""
-
-#: crates/app/src/workspace/panes.rs
-msgid "Menus"
 msgstr ""
 
 #: crates/app/src/workspace/picker.rs
