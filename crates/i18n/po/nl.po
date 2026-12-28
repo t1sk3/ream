@@ -1073,6 +1073,10 @@ msgid "LanguageTool checks the grammar in many more languages. Run it on this co
 msgstr "LanguageTool controleert de grammatica in veel meer talen. Draai het op deze computer en Ream vindt het, of geef het adres van een server die je vertrouwt: je tekst gaat dan daarheen."
 
 #: crates/app/src/spelling.rs
+msgid "Address of a LanguageTool server"
+msgstr "Adres van een LanguageTool-server"
+
+#: crates/app/src/spelling.rs
 msgid "Find it on this computer"
 msgstr "Zoeken op deze computer"
 
@@ -1894,6 +1898,10 @@ msgid "Text of the shape or arrow; formulas go between $ signs"
 msgstr "Tekst van de vorm of pijl; formules staan tussen $-tekens"
 
 #: crates/app/src/workspace/diagram_creator.rs
+msgid "Text of the shape or arrow"
+msgstr "Tekst van de vorm of pijl"
+
+#: crates/app/src/workspace/diagram_creator.rs
 msgid "Such as “How a request is handled”"
 msgstr "Zoals “Hoe een aanvraag verloopt”"
 
@@ -2034,6 +2042,14 @@ msgid "Distances"
 msgstr "Afstanden"
 
 #: crates/app/src/workspace/diagram_creator.rs
+msgid "Distance across, in cm"
+msgstr "Afstand opzij, in cm"
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Distance down, in cm"
+msgstr "Afstand omlaag, in cm"
+
+#: crates/app/src/workspace/diagram_creator.rs
 msgid "cm across,"
 msgstr "cm opzij,"
 
@@ -2109,6 +2125,14 @@ msgid "Matrix"
 msgstr "Matrix"
 
 #: crates/app/src/workspace/equation_creator.rs
+msgid "Rows"
+msgstr "Rijen"
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Columns"
+msgstr "Kolommen"
+
+#: crates/app/src/workspace/equation_creator.rs
 msgid "Put in"
 msgstr "Invoegen"
 
@@ -2164,6 +2188,20 @@ msgstr "Tekst op de afbeelding"
 #: crates/app/src/workspace/figure_creator.rs
 msgid "Its own caption"
 msgstr "Eigen bijschrift"
+
+#: crates/app/src/workspace/figure_creator.rs
+#, ream-format
+msgid "Caption of picture {number}"
+msgstr "Bijschrift van afbeelding {number}"
+
+#: crates/app/src/workspace/figure_creator.rs
+#, ream-format
+msgid "Label of picture {number}"
+msgstr "Label van afbeelding {number}"
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Width in % of the text"
+msgstr "Breedte in % van de tekst"
 
 #: crates/app/src/workspace/figure_creator.rs
 #, ream-format
@@ -2256,6 +2294,10 @@ msgstr "Hernoemen"
 #, ream-format
 msgid "Not possible: {error}"
 msgstr "Niet mogelijk: {error}"
+
+#: crates/app/src/workspace/files.rs
+msgid "Name"
+msgstr "Naam"
 
 #: crates/app/src/workspace/files.rs
 msgid "you can only view this project"
@@ -2489,6 +2531,10 @@ msgid "To keep a copy online, make an empty repository there, for example on Git
 msgstr "Om online een kopie te bewaren, maak je daar een lege repository, bijvoorbeeld op GitHub, en plak je het adres hier."
 
 #: crates/app/src/workspace/git_panel.rs
+msgid "Address of the repository"
+msgstr "Adres van de repository"
+
+#: crates/app/src/workspace/git_panel.rs
 msgid "Push"
 msgstr "Pushen"
 
@@ -2651,6 +2697,10 @@ msgstr "Kan het bestandsvenster niet tonen: {error}"
 #: crates/app/src/workspace/history.rs
 msgid "Such as “Sent to my supervisor”"
 msgstr "Zoals “Naar mijn begeleider gestuurd”"
+
+#: crates/app/src/workspace/history.rs
+msgid "Name of the version"
+msgstr "Naam van de versie"
 
 #: crates/app/src/workspace/history.rs
 #, ream-format
@@ -3339,6 +3389,14 @@ msgid "from x ="
 msgstr "van x ="
 
 #: crates/app/src/workspace/plot_creator.rs
+msgid "First x"
+msgstr "Eerste x"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Last x"
+msgstr "Laatste x"
+
+#: crates/app/src/workspace/plot_creator.rs
 msgid "to"
 msgstr "tot"
 
@@ -3375,6 +3433,14 @@ msgid "thickness"
 msgstr "dikte"
 
 #: crates/app/src/workspace/plot_creator.rs
+msgid "Size of the marks"
+msgstr "Grootte van de markeringen"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Thickness of the line"
+msgstr "Dikte van de lijn"
+
+#: crates/app/src/workspace/plot_creator.rs
 msgid "Smooth"
 msgstr "Vloeiend"
 
@@ -3409,6 +3475,30 @@ msgstr "x van"
 #: crates/app/src/workspace/plot_creator.rs
 msgid "y from"
 msgstr "y van"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Lowest x"
+msgstr "Laagste x"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Highest x"
+msgstr "Hoogste x"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Lowest y"
+msgstr "Laagste y"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Highest y"
+msgstr "Hoogste y"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Width in cm"
+msgstr "Breedte in cm"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Height in cm"
+msgstr "Hoogte in cm"
 
 #: crates/app/src/workspace/plot_creator.rs
 msgid "Logarithmic x"
@@ -3874,6 +3964,10 @@ msgid "A server of your own, such as a Raspberry Pi, keeps projects available wh
 msgstr "Een eigen server, zoals een Raspberry Pi, houdt projecten beschikbaar als er niemand online is. Draai ream-node erop en plak de code die het toont."
 
 #: crates/app/src/workspace/server.rs
+msgid "Code of the server"
+msgstr "Code van de server"
+
+#: crates/app/src/workspace/server.rs
 msgid "Removing…"
 msgstr "Verwijderen…"
 
@@ -4017,6 +4111,14 @@ msgstr "Je eigen iroh-relay, voor verbindingen die niet direct kunnen. Laat het 
 #: crates/app/src/workspace/sharing.rs
 msgid "Use your own relay…"
 msgstr "Je eigen relay gebruiken…"
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Address of your own relay"
+msgstr "Adres van je eigen relay"
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Invite"
+msgstr "Uitnodiging"
 
 #: crates/app/src/workspace/sharing.rs
 #, ream-format

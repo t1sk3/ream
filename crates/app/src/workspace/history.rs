@@ -499,7 +499,11 @@ impl Render for HistoryPanel {
                 div()
                     .flex()
                     .gap_2()
-                    .child(div().flex_1().child(Input::new(&self.name)))
+                    .child(
+                        div()
+                            .flex_1()
+                            .child(Input::new(&self.name).aria_label(tr!("Name of the version"))),
+                    )
                     .child(
                         Button::new("keep-version")
                             .primary()

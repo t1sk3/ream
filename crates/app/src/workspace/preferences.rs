@@ -1,12 +1,16 @@
 //! The dialog with all settings.
 
+use std::rc::Rc;
+
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, InteractiveElement as _, IntoElement, Keystroke,
-    ParentElement as _, Render, SharedString, Styled as _, Subscription, WeakEntity, Window,
+    Anchor, AnyElement, App, AppContext as _, Context, InteractiveElement as _, IntoElement,
+    Keystroke, ParentElement as _, Render, SharedString, Styled as _, Subscription, WeakEntity,
+    Window,
     component::{
         ActiveTheme as _, Selectable as _, Sizable as _, ThemeMode, WindowExt as _,
         button::{Button, ButtonVariants as _},
         label::Label,
+        menu::{DropdownMenu as _, PopupMenuItem},
         setting::{
             NumberFieldOptions, SettingField, SettingGroup, SettingItem, SettingPage,
             Settings as SettingsView,
@@ -21,6 +25,7 @@ use ream_typeset::sandbox::Strength;
 
 use super::Workspace;
 use crate::{
+    access::ListButton,
     menus::{Command, MenuState, commands},
     settings::{
         Appearance, INTERFACE_SIZE, INTERFACE_SIZES, JumpClick, NewDocuments, Settings, TEXT_SIZE,
@@ -147,7 +152,6 @@ fn own_themes(cx: &App) -> SettingItem {
     SettingItem::new(tr!("Your own themes"), field).description(lines.join("\n"))
 }
 
-/// A choice from names.
 /// The language of Ream itself, once there is more than English.
 fn interface_language() -> Option<SettingItem> {
     let languages = ream_i18n::languages();
@@ -163,31 +167,54 @@ fn interface_language() -> Option<SettingItem> {
             .into_iter()
             .map(|it| (it.code.into(), it.name.into())),
     );
-    let field = choice(
+    let item = choice(
+        tr!("Language of Ream"),
         options,
         |it| it.language.clone().into(),
         |it, value| it.language = value,
     );
-    Some(
-        SettingItem::new(tr!("Language of Ream"), field).description(tr!(
-            "Menus and windows change at once; some messages already shown stay as they were."
-        )),
-    )
+    Some(item.description(tr!(
+        "Menus and windows change at once; some messages already shown stay as they were."
+    )))
 }
 
+/// A setting that is one of these values, each with its name.
 fn choice(
+    title: &'static str,
     options: Vec<(SharedString, SharedString)>,
     get: fn(&Settings) -> SharedString,
     set: fn(&mut Settings, String),
-) -> SettingField<SharedString> {
-    SettingField::scrollable_dropdown(
-        options,
-        move |cx| get(cx.global::<Settings>()),
-        move |value, cx| {
-            Settings::update(cx, |it| set(it, value.to_string()));
-            show_appearance(cx);
-        },
-    )
+) -> SettingItem {
+    let options = Rc::new(options);
+    // As the list of the library, which a screen reader cannot open.
+    let field = SettingField::<SharedString>::render(move |_, window, cx| {
+        let chosen = get(cx.global::<Settings>());
+        let name = options.iter().find(|it| it.0 == chosen);
+        let name = name.map_or(chosen.clone(), |it| it.1.clone());
+        let focus = window.use_keyed_state(title, cx, |_, cx| cx.focus_handle());
+        let focus = focus.read(cx).clone();
+        let options = options.clone();
+        let button = Button::new("choice")
+            .outline()
+            .dropdown_caret(true)
+            .accessibility_label(format!("{title}: {name}"))
+            .label(name);
+        ListButton::new(button, focus).dropdown_menu_with_anchor(
+            Anchor::TopRight,
+            move |menu, _, _| {
+                let items = options.iter().cloned();
+                let menu = items.fold(menu, |menu, (value, name)| {
+                    let item = PopupMenuItem::new(name).checked(value == chosen);
+                    menu.item(item.on_click(move |_, _, cx| {
+                        Settings::update(cx, |it| set(it, value.to_string()));
+                        show_appearance(cx);
+                    }))
+                });
+                menu.scrollable(true)
+            },
+        )
+    });
+    SettingItem::new(title, field)
 }
 
 fn size(
@@ -476,25 +503,24 @@ impl Preferences {
     }
 
     fn appearance_page(&self, cx: &App) -> SettingPage {
-        let mode = SettingField::dropdown(
+        let mode = choice(
+            tr!("Appearance"),
             vec![
                 ("system".into(), tr!("Same as system").into()),
                 ("light".into(), tr!("Light").into()),
                 ("dark".into(), tr!("Dark").into()),
             ],
-            |cx| match cx.global::<Settings>().appearance {
+            |it| match it.appearance {
                 Appearance::System => "system".into(),
                 Appearance::Light => "light".into(),
                 Appearance::Dark => "dark".into(),
             },
-            |value, cx| {
-                let appearance = match value.as_ref() {
+            |it, value| {
+                it.appearance = match value.as_str() {
                     "light" => Appearance::Light,
                     "dark" => Appearance::Dark,
                     _ => Appearance::System,
                 };
-                Settings::update(cx, |it| it.appearance = appearance);
-                show_appearance(cx);
             },
         );
         let with_usual = |usual: &'static str, names: Vec<SharedString>| {
@@ -504,6 +530,7 @@ impl Preferences {
         };
         let settings = cx.global::<Settings>();
         let light = choice(
+            tr!("Light theme"),
             with_usual(
                 "Ream Light",
                 theme_names(ThemeMode::Light, &settings.light_theme, cx),
@@ -512,6 +539,7 @@ impl Preferences {
             |it, value| it.light_theme = value,
         );
         let dark = choice(
+            tr!("Dark theme"),
             with_usual(
                 "Ream Dark",
                 theme_names(ThemeMode::Dark, &settings.dark_theme, cx),
@@ -520,6 +548,7 @@ impl Preferences {
             |it, value| it.dark_theme = value,
         );
         let font = choice(
+            tr!("Font of the source text"),
             with_usual(tr!("Usual"), self.fonts.clone()),
             |it| it.font.clone().into(),
             |it, value| it.font = value,
@@ -527,9 +556,9 @@ impl Preferences {
         SettingPage::new(tr!("Appearance"))
             .default_open(true)
             .group(SettingGroup::new().title(tr!("Colours")).items([
-                SettingItem::new(tr!("Appearance"), mode),
-                SettingItem::new(tr!("Light theme"), light),
-                SettingItem::new(tr!("Dark theme"), dark),
+                mode,
+                light,
+                dark,
                 own_themes(cx),
                 SettingItem::new(tr!("Dim pages in dark mode"), {
                     switch(|it| &mut it.dim_pages, false, |cx| cx.refresh_windows())
@@ -537,7 +566,7 @@ impl Preferences {
             ]))
             .group(
                 SettingGroup::new().title(tr!("Text")).items([
-                    SettingItem::new(tr!("Font of the source text"), font),
+                    font,
                     SettingItem::new(
                         tr!("Size of the source text"),
                         size(TEXT_SIZES, TEXT_SIZE, |it| &mut it.text_size),
@@ -620,25 +649,23 @@ impl Preferences {
                         ),
                     )
                     .description(tr!("Shortly after every change.")),
-                    SettingItem::new(
+                    choice(
                         tr!("New documents"),
-                        choice(
-                            vec![
-                                ("typst".into(), "Typst".into()),
-                                ("latex".into(), "LaTeX".into()),
-                            ],
-                            |it| match it.new_documents {
-                                NewDocuments::Typst => "typst".into(),
-                                NewDocuments::Latex => "latex".into(),
-                            },
-                            |it, value| {
-                                it.new_documents = if value == "latex" {
-                                    NewDocuments::Latex
-                                } else {
-                                    NewDocuments::Typst
-                                }
-                            },
-                        ),
+                        vec![
+                            ("typst".into(), "Typst".into()),
+                            ("latex".into(), "LaTeX".into()),
+                        ],
+                        |it| match it.new_documents {
+                            NewDocuments::Typst => "typst".into(),
+                            NewDocuments::Latex => "latex".into(),
+                        },
+                        |it, value| {
+                            it.new_documents = if value == "latex" {
+                                NewDocuments::Latex
+                            } else {
+                                NewDocuments::Typst
+                            }
+                        },
                     )
                     .description(tr!(
                         "What New document starts with. The start page offers the other one too."
@@ -659,27 +686,25 @@ impl Preferences {
                         "Edit text as in Vim, with normal, insert and visual mode."
                     )),
                     self.vimrc_item(cx),
-                    SettingItem::new(
+                    choice(
                         tr!("Jump between text and preview"),
-                        choice(
-                            vec![
-                                ("ctrl".into(), ctrl_click.into()),
-                                ("double".into(), tr!("Double-click").into()),
-                                ("none".into(), tr!("No click").into()),
-                            ],
-                            |it| match it.jump_click {
-                                JumpClick::Double => "double".into(),
-                                JumpClick::Ctrl => "ctrl".into(),
-                                JumpClick::None => "none".into(),
-                            },
-                            |it, value| {
-                                it.jump_click = match value.as_str() {
-                                    "double" => JumpClick::Double,
-                                    "none" => JumpClick::None,
-                                    _ => JumpClick::Ctrl,
-                                }
-                            },
-                        ),
+                        vec![
+                            ("ctrl".into(), ctrl_click.into()),
+                            ("double".into(), tr!("Double-click").into()),
+                            ("none".into(), tr!("No click").into()),
+                        ],
+                        |it| match it.jump_click {
+                            JumpClick::Double => "double".into(),
+                            JumpClick::Ctrl => "ctrl".into(),
+                            JumpClick::None => "none".into(),
+                        },
+                        |it, value| {
+                            it.jump_click = match value.as_str() {
+                                "double" => JumpClick::Double,
+                                "none" => JumpClick::None,
+                                _ => JumpClick::Ctrl,
+                            }
+                        },
                     )
                     .description(tr!(
                         "The click that shows the text in the preview, and the other way round. A double-click in the preview also goes to the text, unless you choose \"No click\"."

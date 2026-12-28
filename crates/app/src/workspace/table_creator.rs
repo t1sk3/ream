@@ -775,7 +775,13 @@ impl TableCreator {
                         .gap_2()
                         .child(sheets)
                         .child(tr!("Cells"))
-                        .child(div().w(px(140.)).child(Input::new(&sheet.cells).small()))
+                        .child(
+                            div().w(px(140.)).child(
+                                Input::new(&sheet.cells)
+                                    .aria_label(tr!("Cells"))
+                                    .small(),
+                            ),
+                        )
                         .child(decimal),
                 )
                 .child(div().text_color(cx.theme().muted_foreground).child(tr!(

@@ -3,8 +3,10 @@
 use std::rc::Rc;
 
 use gpui_kit::{
-    AccessibleAction, App, ClickEvent, Role, SharedString, StatefulInteractiveElement, Styled as _,
-    Window, component::ActiveTheme as _,
+    AccessibleAction, App, ClickEvent, FocusHandle, InteractiveElement, Interactivity, IntoElement,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement, StyleRefinement, Styled, Window,
+    base::actions::Confirm,
+    component::{ActiveTheme as _, Selectable, button::Button, menu::DropdownMenu},
 };
 
 /// For things to click that are not buttons of the interface library.
@@ -35,3 +37,51 @@ pub trait Reachable: StatefulInteractiveElement {
 }
 
 impl<T: StatefulInteractiveElement> Reachable for T {}
+
+/// A button with a list under it, that a screen reader can press as well: the
+/// one of the library only listens to the mouse and the keyboard.
+#[derive(IntoElement)]
+pub struct ListButton(Button);
+
+impl ListButton {
+    pub fn new(button: Button, focus: FocusHandle) -> Self {
+        let button = Self(button.track_focus(&focus));
+        button.on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
+            // As Space does.
+            window.focus(&focus, cx);
+            window.dispatch_action(Box::new(Confirm { secondary: false }), cx);
+        })
+    }
+}
+
+impl RenderOnce for ListButton {
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        self.0
+    }
+}
+
+impl Styled for ListButton {
+    fn style(&mut self) -> &mut StyleRefinement {
+        self.0.style()
+    }
+}
+
+impl InteractiveElement for ListButton {
+    fn interactivity(&mut self) -> &mut Interactivity {
+        self.0.interactivity()
+    }
+}
+
+impl StatefulInteractiveElement for ListButton {}
+
+impl Selectable for ListButton {
+    fn selected(self, selected: bool) -> Self {
+        Self(self.0.selected(selected))
+    }
+
+    fn is_selected(&self) -> bool {
+        self.0.is_selected()
+    }
+}
+
+impl DropdownMenu for ListButton {}

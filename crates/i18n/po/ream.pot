@@ -564,7 +564,7 @@ msgstr ""
 msgid "Underline"
 msgstr ""
 
-#: crates/app/src/menus.rs
+#: crates/app/src/menus.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/plot_creator.rs
 msgid "Formula"
 msgstr ""
 
@@ -1127,7 +1127,7 @@ msgstr ""
 msgid "This Is Right"
 msgstr ""
 
-#: crates/app/src/shared_editor.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/panes.rs crates/app/src/workspace/preferences.rs
+#: crates/app/src/shared_editor.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/panes.rs crates/app/src/workspace/preferences.rs crates/app/src/workspace/slide_creator.rs
 msgid "Text"
 msgstr ""
 
@@ -1173,6 +1173,10 @@ msgstr ""
 
 #: crates/app/src/spelling.rs
 msgid "Find it on this computer"
+msgstr ""
+
+#: crates/app/src/spelling.rs
+msgid "Address of a LanguageTool server"
 msgstr ""
 
 #: crates/app/src/spelling.rs crates/app/src/workspace/library.rs crates/app/src/workspace/server.rs
@@ -2044,19 +2048,19 @@ msgstr ""
 msgid "Yellow"
 msgstr ""
 
-#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/page_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/slide_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Green"
 msgstr ""
 
-#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/page_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/slide_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Blue"
 msgstr ""
 
-#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/page_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/slide_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Red"
 msgstr ""
 
-#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/page_creator.rs crates/app/src/workspace/slide_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Grey"
 msgstr ""
 
@@ -2076,11 +2080,15 @@ msgstr ""
 msgid "Start from:"
 msgstr ""
 
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Text of the shape or arrow"
+msgstr ""
+
 #: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/listing_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Caption"
 msgstr ""
 
-#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/listing_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/listing_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Label"
 msgstr ""
 
@@ -2089,7 +2097,15 @@ msgid "Distances"
 msgstr ""
 
 #: crates/app/src/workspace/diagram_creator.rs
+msgid "Distance across, in cm"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
 msgid "cm across,"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Distance down, in cm"
 msgstr ""
 
 #: crates/app/src/workspace/diagram_creator.rs
@@ -2342,6 +2358,14 @@ msgid "Matrix"
 msgstr ""
 
 #: crates/app/src/workspace/equation_creator.rs
+msgid "Rows"
+msgstr ""
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Columns"
+msgstr ""
+
+#: crates/app/src/workspace/equation_creator.rs
 msgid "Put in"
 msgstr ""
 
@@ -2420,6 +2444,16 @@ msgid "Remove the picture"
 msgstr ""
 
 #: crates/app/src/workspace/figure_creator.rs
+#, ream-format
+msgid "Caption of picture {number}"
+msgstr ""
+
+#: crates/app/src/workspace/figure_creator.rs
+#, ream-format
+msgid "Label of picture {number}"
+msgstr ""
+
+#: crates/app/src/workspace/figure_creator.rs
 msgid "Arrow"
 msgstr ""
 
@@ -2441,6 +2475,10 @@ msgstr ""
 
 #: crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Width"
+msgstr ""
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Width in % of the text"
 msgstr ""
 
 #: crates/app/src/workspace/figure_creator.rs
@@ -2488,6 +2526,10 @@ msgstr ""
 #: crates/app/src/workspace/files.rs crates/app/src/workspace/library.rs crates/app/src/workspace/mailbox.rs crates/app/src/workspace/server.rs crates/app/src/workspace/sharing.rs
 #, ream-format
 msgid "Not possible: {error}"
+msgstr ""
+
+#: crates/app/src/workspace/files.rs
+msgid "Name"
 msgstr ""
 
 #: crates/app/src/workspace/files.rs
@@ -2689,6 +2731,10 @@ msgstr ""
 
 #: crates/app/src/workspace/git_panel.rs
 msgid "To keep a copy online, make an empty repository there, for example on GitHub, and paste its address."
+msgstr ""
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Address of the repository"
 msgstr ""
 
 #: crates/app/src/workspace/git_panel.rs
@@ -2955,6 +3001,10 @@ msgstr ""
 
 #: crates/app/src/workspace/history.rs
 msgid "Keep a version before big changes, to compare with it or go back to it later. Ream also keeps one by itself when you open a project that has changed for a day. Versions are kept in the project, in .ream/history."
+msgstr ""
+
+#: crates/app/src/workspace/history.rs
+msgid "Name of the version"
 msgstr ""
 
 #: crates/app/src/workspace/history.rs
@@ -3732,7 +3782,7 @@ msgstr ""
 msgid "Orange"
 msgstr ""
 
-#: crates/app/src/workspace/plot_creator.rs
+#: crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/slide_creator.rs
 msgid "Purple"
 msgstr ""
 
@@ -3822,7 +3872,15 @@ msgid "from x ="
 msgstr ""
 
 #: crates/app/src/workspace/plot_creator.rs
+msgid "First x"
+msgstr ""
+
+#: crates/app/src/workspace/plot_creator.rs
 msgid "to"
+msgstr ""
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Last x"
 msgstr ""
 
 #: crates/app/src/workspace/plot_creator.rs
@@ -3854,7 +3912,15 @@ msgid "size"
 msgstr ""
 
 #: crates/app/src/workspace/plot_creator.rs
+msgid "Size of the marks"
+msgstr ""
+
+#: crates/app/src/workspace/plot_creator.rs
 msgid "thickness"
+msgstr ""
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Thickness of the line"
 msgstr ""
 
 #: crates/app/src/workspace/plot_creator.rs
@@ -3890,7 +3956,23 @@ msgid "x from"
 msgstr ""
 
 #: crates/app/src/workspace/plot_creator.rs
+msgid "Lowest x"
+msgstr ""
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Highest x"
+msgstr ""
+
+#: crates/app/src/workspace/plot_creator.rs
 msgid "y from"
+msgstr ""
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Lowest y"
+msgstr ""
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Highest y"
 msgstr ""
 
 #: crates/app/src/workspace/plot_creator.rs
@@ -3906,7 +3988,15 @@ msgid "Size"
 msgstr ""
 
 #: crates/app/src/workspace/plot_creator.rs
+msgid "Width in cm"
+msgstr ""
+
+#: crates/app/src/workspace/plot_creator.rs
 msgid "cm wide,"
+msgstr ""
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Height in cm"
 msgstr ""
 
 #: crates/app/src/workspace/plot_creator.rs
@@ -4011,15 +4101,7 @@ msgid "Click a shortcut and press the new keys, one or several after each other.
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
-msgid "Usual"
-msgstr ""
-
-#: crates/app/src/workspace/preferences.rs
 msgid "Appearance"
-msgstr ""
-
-#: crates/app/src/workspace/preferences.rs
-msgid "Colours"
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
@@ -4031,11 +4113,19 @@ msgid "Dark theme"
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
-msgid "Dim pages in dark mode"
+msgid "Font of the source text"
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
-msgid "Font of the source text"
+msgid "Usual"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Colours"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Dim pages in dark mode"
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
@@ -4502,6 +4592,10 @@ msgid "A server of your own, such as a Raspberry Pi, keeps projects available wh
 msgstr ""
 
 #: crates/app/src/workspace/server.rs
+msgid "Code of the server"
+msgstr ""
+
+#: crates/app/src/workspace/server.rs
 msgid "Removing…"
 msgstr ""
 
@@ -4683,12 +4777,20 @@ msgid "Your own iroh relay, for connections that cannot be direct. Leave it empt
 msgstr ""
 
 #: crates/app/src/workspace/sharing.rs
+msgid "Address of your own relay"
+msgstr ""
+
+#: crates/app/src/workspace/sharing.rs
 msgid "Use your own relay…"
 msgstr ""
 
 #: crates/app/src/workspace/sharing.rs
 #, ream-format
 msgid "Or join someone. The copy goes into {folder}, unless you have one from before."
+msgstr ""
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Invite"
 msgstr ""
 
 #: crates/app/src/workspace/sharing.rs
