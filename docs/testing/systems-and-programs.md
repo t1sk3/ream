@@ -81,10 +81,10 @@ Each check needs something of its own. Do those that you have the things for, an
   **Settles:** [#138](https://github.com/t1sk3/ream/issues/138)
 - [ ] **SYS-17 · Log in to an agent in a terminal**
   1. This needs an agent that is logged out and offers a login in a terminal. Open a project, click the robot button, and choose the agent and that login. Read the command, click *Back*, and choose the login again.
-  2. Click *Run in a terminal*, and log in there. Click *Try again* in Ream, and send a message.
+  2. Click *Run in a terminal*. On Linux and macOS, run `ps -ef` in another terminal while that window is open. Log in, click *Try again* in Ream, and send a message.
   3. Log out. Do it again with *Copy command*, in a terminal that you open yourself; on Windows in PowerShell.
 
-  **Good when** the command is short enough to look over, nothing runs before the click, one window opens in front, the chat goes on without starting Ream again, and the copied command works as it is. On macOS, no warning is in the way.
+  **Good when** the command is short enough to look over (of a search path, only the folder that Ream adds), nothing runs before the click, `ps` shows no variables of the login, one window opens in front, the chat goes on without starting Ream again, and the copied command works as it is. On macOS, no warning is in the way.
   **Settles:** [#110](https://github.com/t1sk3/ream/issues/110)
 
 ## Everyone can use it
