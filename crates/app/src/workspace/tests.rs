@@ -22,6 +22,7 @@ mod encodings;
 mod exact_word;
 mod guests;
 mod key_sequences;
+mod own_codes;
 mod saving;
 mod screen_reader;
 mod settings_trouble;

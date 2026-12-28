@@ -1,4 +1,5 @@
 mod file;
+mod own_codes;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -17,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use file::Found;
+pub use own_codes::OwnCode;
 
 use crate::themes::OwnThemes;
 
@@ -87,6 +89,9 @@ pub struct Settings {
     pub font: String,
     /// The keys of commands, by the names of their actions. Empty for none.
     pub shortcuts: BTreeMap<String, String>,
+    /// Short codes of the user's own, by what is typed.
+    #[serde(deserialize_with = "own_codes::readable")]
+    pub short_codes: BTreeMap<String, OwnCode>,
     /// Do not ask GitHub whether a newer Ream is out.
     pub no_updates: bool,
     /// Only tell of a newer Ream in the status bar.
@@ -297,6 +302,7 @@ impl Settings {
         self.kept_trust = file.kept_trust;
         self.from_others = file.from_others;
         self.words = file.words;
+        self.short_codes = file.short_codes;
         self.accepted = file.accepted;
         self.recent_folders = file.recent_folders;
         self.main_files = file.main_files;
@@ -557,6 +563,15 @@ impl Settings {
             interface_size: Some(17.),
             font: text(),
             shortcuts: BTreeMap::from([(text(), text())]),
+            short_codes: BTreeMap::from([(
+                text(),
+                OwnCode {
+                    name: text(),
+                    typst: text(),
+                    latex: text(),
+                    ..OwnCode::default()
+                },
+            )]),
             no_updates: true,
             no_update_popup: true,
             skipped_version: text(),

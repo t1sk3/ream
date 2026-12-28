@@ -6388,3 +6388,115 @@ msgstr "Macht"
 #: crates/language/src/short_codes.rs
 msgid "Index"
 msgstr "Index"
+
+#: crates/app/src/workspace/own_codes.rs
+msgid "In text"
+msgstr "In tekst"
+
+#: crates/app/src/workspace/own_codes.rs
+msgid "In formulas"
+msgstr "In formules"
+
+#: crates/app/src/workspace/own_codes.rs
+msgid "Anywhere"
+msgstr "Overal"
+
+#: crates/app/src/workspace/own_codes.rs
+msgid "This goes before Ream's own {code}: {names}."
+msgstr "Deze gaat voor op {code} van Ream zelf: {names}."
+
+#: crates/app/src/workspace/own_codes.rs
+msgid "A code has only letters, digits and these signs, and no spaces: {signs}"
+msgstr "Een code heeft alleen letters, cijfers en deze tekens, en geen spaties: {signs}"
+
+#: crates/app/src/workspace/own_codes.rs
+msgid "Removed."
+msgstr "Verwijderd."
+
+#: crates/app/src/workspace/own_codes.rs
+msgid "Add…"
+msgstr "Toevoegen…"
+
+#: crates/app/src/workspace/own_codes.rs
+msgid "Add a short code"
+msgstr "Een korte code toevoegen"
+
+#: crates/app/src/workspace/own_codes.rs
+msgid "Ream's own codes are under Short Code… in the Insert menu. Yours go before them."
+msgstr "De codes van Ream zelf staan onder Korte code… in het menu Invoegen. Die van jou gaan voor."
+
+#: crates/app/src/workspace/own_codes.rs
+msgid "Type a short code and press Tab, and your text takes its place. They work in all your documents and stay on this computer."
+msgstr "Typ een korte code en druk op Tab, en jouw tekst komt ervoor in de plaats. Ze werken in al je documenten en blijven op deze computer."
+
+#: crates/app/src/workspace/own_codes.rs
+msgid "Change…"
+msgstr "Wijzigen…"
+
+#: crates/app/src/workspace/own_codes.rs
+msgid "Change {code}"
+msgstr "{code} wijzigen"
+
+#: crates/app/src/workspace/own_codes.rs
+msgid "Put back"
+msgstr "Terugzetten"
+
+#: crates/app/src/workspace/own_codes.rs
+msgid "Put back {code}"
+msgstr "{code} terugzetten"
+
+#: crates/app/src/workspace/own_codes.rs
+msgid "Remove {code}"
+msgstr "{code} verwijderen"
+
+#: crates/app/src/workspace/own_codes.rs
+msgid "Change a short code"
+msgstr "Een korte code wijzigen"
+
+#: crates/app/src/workspace/own_codes.rs
+msgid "Such as eg"
+msgstr "Zoals bv"
+
+#: crates/app/src/workspace/own_codes.rs
+msgid "Such as “For example”"
+msgstr "Zoals “Bijvoorbeeld”"
+
+#: crates/app/src/workspace/own_codes.rs
+msgid "Type a code first"
+msgstr "Typ eerst een code"
+
+#: crates/app/src/workspace/own_codes.rs
+msgid "You already have the code {code}. Change that one, or choose another code."
+msgstr "Je hebt de code {code} al. Wijzig die, of kies een andere code."
+
+#: crates/app/src/workspace/own_codes.rs
+msgid "Type a text for Typst, for LaTeX, or for both"
+msgstr "Typ een tekst voor Typst, voor LaTeX of voor allebei"
+
+#: crates/app/src/workspace/own_codes.rs
+msgid "Text for {language}"
+msgstr "Tekst voor {language}"
+
+#: crates/app/src/workspace/own_codes.rs
+msgid "Gives"
+msgstr "Geeft"
+
+#: crates/app/src/workspace/own_codes.rs
+msgid "Name, if you like"
+msgstr "Naam, als je wilt"
+
+#: crates/app/src/workspace/own_codes.rs
+msgid "Where it works"
+msgstr "Waar hij werkt"
+
+#: crates/app/src/workspace/own_codes.rs
+msgid "$1, $2 and so on are places to fill in, from one to the next with Tab. {example} has a text to type over, and $0 is where the caret ends. Write \\$1 for a real dollar before a number. Leave a text empty if you do not need the code in that language."
+msgstr "$1, $2 enzovoort zijn plekken om in te vullen, met Tab van de ene naar de volgende. {example} heeft een tekst om overheen te typen, en bij $0 komt de cursor aan het eind. Schrijf \\$1 voor een echte dollar voor een getal. Laat een tekst leeg als je de code in die taal niet nodig hebt."
+
+#: crates/app/src/workspace/short_codes.rs
+msgid "in text"
+msgstr "in tekst"
+
+#: crates/app/src/workspace/short_codes.rs
+msgid "anywhere"
+msgstr "overal"
