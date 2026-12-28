@@ -1053,6 +1053,21 @@ msgstr ""
 msgid "Hold {key} or Alt too, or use a function key."
 msgstr ""
 
+#: crates/app/src/shortcuts.rs
+#, ream-format
+msgid "Several keys after each other start with {key} or a function key."
+msgstr ""
+
+#: crates/app/src/shortcuts.rs
+#, ream-format
+msgid "A shortcut has at most {most} keys."
+msgstr ""
+
+#: crates/app/src/shortcuts.rs
+#, ream-format
+msgid "{keys} is needed for writing."
+msgstr ""
+
 #: crates/app/src/spelling.rs
 msgid "Spelling and grammar"
 msgstr ""
@@ -3581,6 +3596,28 @@ msgid "Menus and windows change at once; some messages already shown stay as the
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
+#, ream-format
+msgid "{names} now has no shortcut."
+msgid_plural "These now have no shortcut: {names}."
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/app/src/workspace/preferences.rs
+#, ream-format
+msgid "These are the keys of: {names}. Saving takes them away there."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+#, ream-format
+msgid "The first keys are the shortcut of: {names}. Saving takes it away there."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+#, ream-format
+msgid "Longer shortcuts start with these keys: {names}. Saving takes them away there."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
 msgid "Press the keys…"
 msgstr ""
 
@@ -3598,7 +3635,7 @@ msgid "Shortcuts"
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
-msgid "Click a shortcut and press the new keys. Escape keeps the old ones."
+msgid "Click a shortcut and press the new keys, one or several after each other. Enter saves them, Backspace takes back the last one, and Escape keeps the old ones."
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
@@ -3690,7 +3727,7 @@ msgid "No click"
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
-msgid "The click that shows the text in the preview, and the other way round."
+msgid "The click that shows the text in the preview, and the other way round. A double-click in the preview also goes to the text, unless you choose \"No click\"."
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
@@ -4786,6 +4823,11 @@ msgstr ""
 
 #: crates/app/src/workspace.rs
 msgid "Do not check spelling. It stays available in Tools"
+msgstr ""
+
+#: crates/app/src/workspace.rs
+#, ream-format
+msgid "{keys}, and then? Escape stops."
 msgstr ""
 
 #: crates/app/src/workspace.rs

@@ -975,6 +975,21 @@ msgid "Comment…"
 msgstr "Opmerking…"
 
 #: crates/app/src/shortcuts.rs
+#, ream-format
+msgid "Several keys after each other start with {key} or a function key."
+msgstr "Meerdere toetsen na elkaar beginnen met {key} of een functietoets."
+
+#: crates/app/src/shortcuts.rs
+#, ream-format
+msgid "A shortcut has at most {most} keys."
+msgstr "Een sneltoets heeft hoogstens {most} toetsen."
+
+#: crates/app/src/shortcuts.rs
+#, ream-format
+msgid "{keys} is needed for writing."
+msgstr "{keys} is nodig om te schrijven."
+
+#: crates/app/src/shortcuts.rs
 msgid "Command"
 msgstr "Command"
 
@@ -3218,6 +3233,33 @@ msgid "Menus and windows change at once; some messages already shown stay as the
 msgstr "Menu's en vensters veranderen meteen; sommige berichten die al getoond zijn blijven zoals ze waren."
 
 #: crates/app/src/workspace/preferences.rs
+#, ream-format
+msgid "{names} now has no shortcut."
+msgid_plural "These now have no shortcut: {names}."
+msgstr[0] "{names} heeft nu geen sneltoets."
+msgstr[1] "Deze hebben nu geen sneltoets: {names}."
+
+#: crates/app/src/workspace/preferences.rs
+#, ream-format
+msgid "These are the keys of: {names}. Saving takes them away there."
+msgstr "Dit zijn de toetsen van: {names}. Bewaren haalt ze daar weg."
+
+#: crates/app/src/workspace/preferences.rs
+#, ream-format
+msgid "The first keys are the shortcut of: {names}. Saving takes it away there."
+msgstr "De eerste toetsen zijn de sneltoets van: {names}. Bewaren haalt die daar weg."
+
+#: crates/app/src/workspace/preferences.rs
+#, ream-format
+msgid "Longer shortcuts start with these keys: {names}. Saving takes them away there."
+msgstr "Langere sneltoetsen beginnen met deze toetsen: {names}. Bewaren haalt ze daar weg."
+
+#: crates/app/src/workspace.rs
+#, ream-format
+msgid "{keys}, and then? Escape stops."
+msgstr "{keys}, en dan? Escape stopt."
+
+#: crates/app/src/workspace/preferences.rs
 msgid "Press the keys…"
 msgstr "Druk op de toetsen…"
 
@@ -3235,8 +3277,8 @@ msgid "Shortcuts"
 msgstr "Sneltoetsen"
 
 #: crates/app/src/workspace/preferences.rs
-msgid "Click a shortcut and press the new keys. Escape keeps the old ones."
-msgstr "Klik op een sneltoets en druk op de nieuwe toetsen. Escape houdt de oude."
+msgid "Click a shortcut and press the new keys, one or several after each other. Enter saves them, Backspace takes back the last one, and Escape keeps the old ones."
+msgstr "Klik op een sneltoets en druk op de nieuwe toetsen, een of meer na elkaar. Enter bewaart ze, Backspace neemt de laatste terug en Escape houdt de oude."
 
 #: crates/app/src/workspace/preferences.rs
 msgid "Usual"
@@ -3327,8 +3369,8 @@ msgid "No click"
 msgstr "Geen klik"
 
 #: crates/app/src/workspace/preferences.rs
-msgid "The click that shows the text in the preview, and the other way round."
-msgstr "De klik die de tekst in het voorbeeld toont, en andersom."
+msgid "The click that shows the text in the preview, and the other way round. A double-click in the preview also goes to the text, unless you choose \"No click\"."
+msgstr "De klik die de tekst in het voorbeeld toont, en andersom. Een dubbelklik in het voorbeeld gaat ook naar de tekst, tenzij je \"Geen klik\" kiest."
 
 #: crates/app/src/workspace/preferences.rs
 msgid "Show the outline"

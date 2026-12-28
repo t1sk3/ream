@@ -10,6 +10,7 @@ mod memory;
 mod network;
 pub mod node;
 mod project;
+mod renames;
 mod shared_text;
 pub mod vault;
 pub mod version;
@@ -24,5 +25,6 @@ pub use network::{
     join_friend, new_secret, relay_address,
 };
 pub use project::{Change, SharedProject, Taken, is_safe_path};
+pub use renames::FolderRename;
 pub use shared_text::{SharedText, merge_texts};
 pub use wire::{Caret, FileId, Invites, Manage, Message, Person, Place, Remark, Role};
