@@ -1552,6 +1552,73 @@ msgstr "Dit patroon duurt hier te lang"
 msgid "This is not a valid pattern"
 msgstr "Dit is geen geldig patroon"
 
+#: crates/app/src/vim/mapping.rs
+msgid "A mapping in your vimrc stands for itself"
+msgstr "Een toewijzing in je vimrc staat voor zichzelf"
+
+#: crates/app/src/vim/rc.rs
+msgid "There are too many mappings"
+msgstr "Er zijn te veel toewijzingen"
+
+#: crates/app/src/vim/rc.rs
+#, ream-format
+msgid "Ream does not know {command} here. It reads only mappings, mapleader and set."
+msgstr "Ream kent {command} hier niet. Het leest alleen toewijzingen, mapleader en set."
+
+#: crates/app/src/vim/rc.rs
+msgid "A mapping needs the keys, a space, and what they stand for"
+msgstr "Een toewijzing heeft de toetsen nodig, een spatie, en waar ze voor staan"
+
+#: crates/app/src/vim/rc.rs
+msgid "In insert mode, several keys can only be letters and signs"
+msgstr "In de invoegmodus kunnen meerdere toetsen alleen letters en tekens zijn"
+
+#: crates/app/src/vim/rc.rs
+#, ream-format
+msgid "Write {name} for this sign: {sign}"
+msgstr "Schrijf {name} voor dit teken: {sign}"
+
+#: crates/app/src/vim/rc.rs
+#, ream-format
+msgid "Ream does not know the key {name}"
+msgstr "Ream kent de toets {name} niet"
+
+#: crates/app/src/vim/rc.rs
+#, ream-format
+msgid "Only this can be set with let: {example}"
+msgstr "Alleen dit kan met let: {example}"
+
+#: crates/app/src/vim/rc.rs
+#, ream-format
+msgid "Ream does not know the option {name}"
+msgstr "Ream kent de optie {name} niet"
+
+#: crates/app/src/vim/rc.rs
+#, ream-format
+msgid "{name} is a number from {least} to {most}"
+msgstr "{name} is een getal van {least} tot en met {most}"
+
+#: crates/app/src/vimrc.rs
+#, ream-format
+msgid "Your vimrc: {problem}"
+msgstr "Je vimrc: {problem}"
+
+#: crates/app/src/vimrc.rs
+#, ream-format
+msgid "Your vimrc: {problem} (and {n} more, see the settings)"
+msgid_plural "Your vimrc: {problem} (and {n} more, see the settings)"
+msgstr[0] "Je vimrc: {problem} (en nog {n}, zie de instellingen)"
+msgstr[1] "Je vimrc: {problem} (en nog {n}, zie de instellingen)"
+
+#: crates/app/src/vimrc.rs
+#, ream-format
+msgid "line {line}: {problem}"
+msgstr "regel {line}: {problem}"
+
+#: crates/app/src/vimrc.rs
+msgid "Your own keys for Vim keys in Ream. Take the quote away to use a line."
+msgstr "Eigen toetsen voor de Vim-toetsen in Ream. Haal het aanhalingsteken weg om een regel te gebruiken."
+
 #: crates/app/src/workspace/agent.rs
 msgid "Open a folder first. An agent works on a whole project."
 msgstr "Open eerst een map. Een agent werkt aan een heel project."
@@ -3360,6 +3427,15 @@ msgstr "Waarmee Nieuw document begint. De startpagina biedt ook het andere aan."
 #: crates/app/src/workspace/preferences.rs
 msgid "Vim keys"
 msgstr "Vim-toetsen"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "A file with keys and options of your own, for Vim keys. It cannot run programs."
+msgstr "Een bestand met eigen toetsen en opties, voor de Vim-toetsen. Het kan geen programma's starten."
+
+#: crates/app/src/workspace/preferences.rs
+#, ream-format
+msgid "Ream leaves out {problems}"
+msgstr "Ream slaat over: {problems}"
 
 #: crates/app/src/workspace/preferences.rs
 msgid "Edit text as in Vim, with normal, insert and visual mode."
@@ -5718,6 +5794,34 @@ msgstr "Bijwerken met je systeem"
 msgid "It comes with the updates of your system. Click to copy the command for a terminal: {command}"
 msgstr "Het komt met de updates van je systeem. Klik om de opdracht voor een terminal te kopiëren: {command}"
 
+#: crates/app/src/workspace/update_popup.rs
+msgid "Close. The notice in the status bar stays"
+msgstr "Sluiten. De melding in de statusbalk blijft"
+
+#: crates/app/src/workspace/update_popup.rs
+msgid "You have {version}. Ream can update itself."
+msgstr "Je hebt {version}. Ream kan zichzelf bijwerken."
+
+#: crates/app/src/workspace/update_popup.rs
+msgid "You have {version}. The new one comes with the updates of your system."
+msgstr "Je hebt {version}. De nieuwe komt met de updates van je systeem."
+
+#: crates/app/src/workspace/update_popup.rs
+msgid "You have {version}. Download the new one from its page, and install it as before."
+msgstr "Je hebt {version}. Download de nieuwe van de pagina ervan en installeer die zoals eerder."
+
+#: crates/app/src/workspace/update_popup.rs
+msgid "Open its page"
+msgstr "De pagina openen"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Show a popup for a new version"
+msgstr "Een pop-up tonen bij een nieuwe versie"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Once for each version, when nothing else is open. Without it, only the status bar says so."
+msgstr "Eén keer per versie, als er niets anders open is. Zonder deze pop-up meldt alleen de statusbalk het."
+
 #: crates/app/src/workspace/sharing.rs
 msgid "The invite you sent stops working for good. Those already in stay, and need the new one to come back"
 msgstr "De uitnodiging die je stuurde werkt voorgoed niet meer. Wie al binnen is blijft, en heeft de nieuwe nodig om terug te komen"
@@ -5769,6 +5873,46 @@ msgstr "niet hier, mag terugkomen om te bekijken"
 #: crates/app/src/workspace/guests.rs
 msgid "not here, may come back to edit"
 msgstr "niet hier, mag terugkomen om te bewerken"
+
+#: crates/app/src/session.rs
+msgid "Another project of yours is shared now, so this one is not"
+msgstr "Er wordt nu een ander project van jou gedeeld, dus dit niet"
+
+#: crates/app/src/workspace/again.rs
+msgid "This project is not shared again: {error}"
+msgstr "Dit project wordt niet opnieuw gedeeld: {error}"
+
+#: crates/app/src/workspace/again.rs
+msgid "This project is shared again, as last time. Stop sharing in the status bar ends that."
+msgstr "Dit project wordt weer gedeeld, zoals de vorige keer. Stoppen met delen in de statusbalk beëindigt dat."
+
+#: crates/app/src/workspace/again.rs
+msgid "Not shared at the moment"
+msgstr "Nu niet gedeeld"
+
+#: crates/app/src/workspace/again.rs
+msgid "Nobody can join any more, until you share the project again"
+msgstr "Niemand kan nog meedoen, tot je het project weer deelt"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Share projects again when they are opened"
+msgstr "Projecten weer delen als ze worden geopend"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Only projects that you shared yourself and did not stop sharing. Each project can be left out under Work Together…"
+msgstr "Alleen projecten die je zelf deelde en waarvan je het delen niet stopte. Elk project kan worden uitgezonderd onder Samenwerken…"
+
+#: crates/app/src/workspace/guests.rs
+msgid "Share this project again when I open it"
+msgstr "Dit project weer delen als ik het open"
+
+#: crates/app/src/workspace/guests.rs
+msgid "The settings turn this off for all projects."
+msgstr "De instellingen zetten dit uit voor alle projecten."
+
+#: crates/app/src/workspace/guests.rs
+msgid "Closing the project or Ream only pauses. Stop sharing ends it."
+msgstr "Het project of Ream sluiten is alleen een pauze. Stoppen met delen beëindigt het."
 
 #: crates/app/src/workspace/settings_trouble.rs
 msgid "The settings file was damaged. Show the old one"

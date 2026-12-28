@@ -15,7 +15,7 @@ use anyhow::{Context as _, Result};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    PersonKey, Role, Secret,
+    PersonKey, Reach, RelayUrl, Role, Secret,
     memory::name_of,
     new_secret,
     private::{remove, write_secret},
@@ -61,6 +61,41 @@ struct Saved {
     secret: Option<Secret>,
     known: Vec<Known>,
     removed: Vec<PersonKey>,
+    /// How others reached the project when it was shared last, if the host did
+    /// not stop since. Files from before there was this have none.
+    #[serde(default)]
+    shared: Option<SavedReach>,
+    /// Opening the project does not share it again.
+    #[serde(default)]
+    only_by_hand: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum SavedReach {
+    Internet,
+    Relay(RelayUrl),
+    LocalNetwork,
+}
+
+impl From<&Reach> for SavedReach {
+    fn from(reach: &Reach) -> Self {
+        match reach {
+            Reach::Internet => Self::Internet,
+            Reach::Relay(relay) => Self::Relay(relay.clone()),
+            Reach::LocalNetwork => Self::LocalNetwork,
+        }
+    }
+}
+
+impl From<SavedReach> for Reach {
+    fn from(reach: SavedReach) -> Self {
+        match reach {
+            SavedReach::Internet => Self::Internet,
+            SavedReach::Relay(relay) => Self::Relay(relay),
+            SavedReach::LocalNetwork => Self::LocalNetwork,
+        }
+    }
 }
 
 /// About one project folder. Each change is on the disk when the call returns,
@@ -74,6 +109,8 @@ pub struct Guestbook {
     secret: Secret,
     known: Vec<Known>,
     removed: Vec<PersonKey>,
+    shared: Option<SavedReach>,
+    only_by_hand: bool,
 }
 
 impl Guestbook {
@@ -82,9 +119,7 @@ impl Guestbook {
     pub fn open(store: &Path, root: &Path) -> Result<Self> {
         let file = file_of(store, root);
         let mark = mark_of(root);
-        let saved = fs::read(&file).ok();
-        let saved = saved.and_then(|it| serde_json::from_slice::<Saved>(&it).ok());
-        let saved = saved.filter(|it| it.root == root && Some(&it.mark) == mark.as_ref());
+        let saved = read(&file, root, mark.as_deref());
         let mut this = Self {
             file,
             root: root.to_path_buf(),
@@ -93,16 +128,59 @@ impl Guestbook {
             secret: new_secret()?,
             known: Vec::new(),
             removed: Vec::new(),
+            shared: None,
+            only_by_hand: false,
         };
         if let Some(saved) = saved {
             this.returning = saved.returning;
             this.known = saved.known;
             this.removed = saved.removed;
+            this.shared = saved.shared;
+            this.only_by_hand = saved.only_by_hand;
             if let (Returning::Everyone, Some(secret)) = (saved.returning, saved.secret) {
                 this.secret = secret;
             }
         }
         Ok(this)
+    }
+
+    /// How to share the project in `root` again now that it is opened: the way
+    /// it was shared last. `None` if the host stopped sharing it, never did, or
+    /// does not want this.
+    pub fn shared_before(store: &Path, root: &Path) -> Option<Reach> {
+        let saved = read(&file_of(store, root), root, mark_of(root).as_deref())?;
+        saved.shared.filter(|_| !saved.only_by_hand).map(Into::into)
+    }
+
+    /// The project is not to be shared again by itself, because it now has
+    /// another host. This may not be ours: the caller has to have the project
+    /// for itself.
+    pub fn stop_in(store: &Path, root: &Path) -> Result<()> {
+        if !file_of(store, root).exists() {
+            return Ok(());
+        }
+        Self::open(store, root)?.stop()
+    }
+
+    /// Others can join now, and again when the project is opened later.
+    pub fn start(&mut self, reach: &Reach) -> Result<()> {
+        self.shared = Some(reach.into());
+        self.save()
+    }
+
+    /// Nobody can join any more, until the host shares the project again.
+    pub fn stop(&mut self) -> Result<()> {
+        self.shared = None;
+        self.save()
+    }
+
+    pub fn is_only_by_hand(&self) -> bool {
+        self.only_by_hand
+    }
+
+    pub fn set_only_by_hand(&mut self, only_by_hand: bool) -> Result<()> {
+        self.only_by_hand = only_by_hand;
+        self.save()
     }
 
     /// Forgets everything, such as when someone else goes on as the host.
@@ -128,6 +206,8 @@ impl Guestbook {
             secret: (self.returning == Returning::Everyone).then_some(self.secret),
             known: self.known.clone(),
             removed: self.removed.clone(),
+            shared: self.shared.clone(),
+            only_by_hand: self.only_by_hand,
         };
         if let Some(folder) = self.file.parent() {
             fs::create_dir_all(folder)?;
@@ -231,6 +311,12 @@ impl Guestbook {
         }
         self.save()
     }
+}
+
+/// What was written about this very folder.
+fn read(file: &Path, root: &Path, mark: Option<&str>) -> Option<Saved> {
+    let saved: Saved = serde_json::from_slice(&fs::read(file).ok()?).ok()?;
+    (saved.root == root && Some(saved.mark.as_str()) == mark).then_some(saved)
 }
 
 fn file_of(store: &Path, root: &Path) -> PathBuf {
@@ -431,6 +517,70 @@ mod tests {
         is_new(place.open());
         // Also if there is nothing.
         place.open().forget().unwrap();
+    }
+
+    #[test]
+    fn a_project_is_shared_again_until_the_host_stops() {
+        let place = Place::new();
+        let before = || Guestbook::shared_before(&place.store(), &place.root());
+        assert_eq!(before(), None);
+        let mut book = place.open();
+        // As for a project that was shared before there was this.
+        book.save().unwrap();
+        assert_eq!(before(), None);
+        let relay = Reach::Relay("https://relay.example.org".parse().unwrap());
+        book.start(&relay).unwrap();
+        assert_eq!(before(), Some(relay));
+        book.set_only_by_hand(true).unwrap();
+        assert_eq!(before(), None);
+        assert!(place.open().is_only_by_hand());
+        book.set_only_by_hand(false).unwrap();
+        book.start(&Reach::Internet).unwrap();
+        assert_eq!(before(), Some(Reach::Internet));
+        book.let_in(known(1, Role::Editor)).unwrap();
+        let secret = book.secret();
+
+        // A copy of the project is not shared, also with a copy of the file.
+        let copy = place.folder.path().join("copy");
+        fs::create_dir(&copy).unwrap();
+        fs::copy(&book.file, file_of(&place.store(), &copy)).unwrap();
+        assert_eq!(Guestbook::shared_before(&place.store(), &copy), None);
+
+        book.stop().unwrap();
+        assert_eq!(before(), None);
+        // Those who were let in can come back once it is shared again.
+        let mut book = place.open();
+        assert_eq!(book.secret(), secret);
+        assert_eq!(
+            book.verdict(Some(key(1)), false),
+            Verdict::LetIn(Role::Editor)
+        );
+        book.start(&Reach::Internet).unwrap();
+        Guestbook::stop_in(&place.store(), &place.root()).unwrap();
+        assert_eq!(before(), None);
+        // One that cannot be written is as good as stopped.
+        book.start(&Reach::Internet).unwrap();
+        fs::create_dir_all(book.file.with_extension("new").join("full")).unwrap();
+        assert!(book.stop().is_err());
+        assert_eq!(before(), None);
+    }
+
+    #[test]
+    fn a_file_without_the_newer_fields_is_read() {
+        let place = Place::new();
+        let mut book = place.open();
+        book.start(&Reach::Internet).unwrap();
+        let text = fs::read(&book.file).unwrap();
+        let mut value: serde_json::Value = serde_json::from_slice(&text).unwrap();
+        let fields = value.as_object_mut().unwrap();
+        fields.remove("shared");
+        fields.remove("only_by_hand");
+        fs::write(&book.file, value.to_string()).unwrap();
+        assert_eq!(place.open().secret(), book.secret());
+        assert_eq!(
+            Guestbook::shared_before(&place.store(), &place.root()),
+            None
+        );
     }
 
     /// Windows only knows when a folder was made, and gives a new one the time

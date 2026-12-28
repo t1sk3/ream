@@ -3,12 +3,14 @@
 
 use gpui_kit::{
     AnyElement, App, Entity, IntoElement, ParentElement as _, Styled as _,
-    component::{ActiveTheme as _, Selectable as _, Sizable as _, button::Button},
+    component::{
+        ActiveTheme as _, Selectable as _, Sizable as _, button::Button, checkbox::Checkbox,
+    },
     div,
 };
 use ream_collab::{Returning, Role};
 
-use crate::session::Session;
+use crate::{session::Session, settings::Settings};
 
 /// What a choice means, below it.
 fn describe(returning: Returning) -> &'static str {
@@ -57,6 +59,31 @@ pub(super) fn render_choice(session: &Entity<Session>, cx: &App) -> Option<AnyEl
         .child(tr!("Who can come back later"))
         .child(div().flex().flex_wrap().gap_2().children(buttons))
         .child(note);
+    Some(part.into_any_element())
+}
+
+/// Whether opening the project is enough next time.
+pub(super) fn render_again(session: &Entity<Session>, cx: &App) -> Option<AnyElement> {
+    let state = session.read(cx);
+    state.returning()?;
+    let session = session.clone();
+    let choice = Checkbox::new("share-again")
+        .label(tr!("Share this project again when I open it"))
+        .checked(state.is_shared_again())
+        .on_change(move |on: &bool, _, cx| {
+            session.update(cx, |session, cx| session.set_shared_again(*on, cx));
+        });
+    let is_off = cx.global::<Settings>().no_sharing_again;
+    let note = if is_off {
+        tr!("The settings turn this off for all projects.")
+    } else {
+        tr!("Closing the project or Ream only pauses. Stop sharing ends it.")
+    };
+    let note = div()
+        .text_sm()
+        .text_color(cx.theme().muted_foreground)
+        .child(note);
+    let part = div().flex().flex_col().gap_1().child(choice).child(note);
     Some(part.into_any_element())
 }
 

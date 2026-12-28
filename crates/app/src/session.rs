@@ -22,6 +22,7 @@ use ream_collab::{
 };
 
 mod guests;
+pub use guests::{shared_before, stop_sharing};
 
 use crate::settings::Settings;
 use crate::shared_editor::{Changed, PeerCaret, SharedEditor};
@@ -52,6 +53,8 @@ pub enum SessionEvent {
     Welcomed(Peer),
     /// Comments from someone, to be checked and passed on.
     Comments { from: Peer, comments: Vec<Comment> },
+    /// Others can join the project that we share.
+    Shared { is_again: bool },
     /// A server has the project now, and goes on as the host.
     Kept(Kept),
     /// Someone else goes on as the host. Everyone joins them with this
@@ -66,6 +69,16 @@ impl EventEmitter<SessionEvent> for Session {}
 /// Someone who was in a session before it was handed over: their key if
 /// known, their name, and their role.
 type Follower = (Option<PersonKey>, String, Role);
+
+/// How a session starts.
+pub struct Setup {
+    /// Of the user, as others see it.
+    pub name: String,
+    /// Where sessions are remembered.
+    pub store: PathBuf,
+    /// The project goes on by itself: the user did not ask for it just now.
+    pub is_again: bool,
+}
 
 /// How to get into a session.
 pub enum Door {
@@ -140,6 +153,12 @@ pub struct Session {
     handover: Option<Handover>,
     /// For the host: who can come back. Missing for one who took over.
     book: Option<Guestbook>,
+    /// For the host: how others reach us.
+    reach: Option<Reach>,
+    /// The project goes on by itself, without being asked.
+    is_again: bool,
+    /// Where sessions are remembered. Missing in tests without a network.
+    store: Option<PathBuf>,
     /// Another session has our usual key.
     is_anonymous: bool,
     /// For the host: the editor who was asked to take over.
@@ -172,33 +191,38 @@ impl Session {
     pub fn share(
         root: &Path,
         main: Option<&Path>,
-        name: &str,
+        setup: Setup,
         reach: Reach,
         open: &[(PathBuf, Vec<u8>)],
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Self> {
-        let project = SharedProject::share(root, open, Some(&store()))?;
+        let project = SharedProject::share(root, open, Some(&setup.store))?;
         let mut this = Self::new(Line::Closed(Vec::new()), root.to_path_buf());
-        this.open_guestbook(root)?;
+        this.open_guestbook(&setup.store, root)?;
+        this.reach = Some(reach.clone());
+        this.is_again = setup.is_again;
         let secrets = this.book.iter().map(Guestbook::secret).collect();
-        let (host, events) = host_with(reach, Some(identity_file()), secrets);
+        let (host, events) = host_with(reach, Some(identity_file(&setup.store)), secrets);
         host.set_friends(friend_keys(cx));
         this.line = Line::Host(host);
         this._events = Self::listen(events, window, cx);
         this.main = main.and_then(|it| project.name_of(it));
-        this.project = Some(project);
+        this.project = Some(for_tests(project));
         this.people = vec![Person {
             id: HOST,
-            name: name.to_string(),
+            name: setup.name,
             role: Role::Editor,
         }];
+        this.store = Some(setup.store);
         Ok(this)
     }
 
     /// Goes on by copying the project to the server with this code, which takes
     /// over then.
     pub fn hand_over(&mut self, code: String, reach: Reach) {
+        // Also if Ream stops before we hear that the server has it.
+        self.stop_for_good();
         self.handover = Some(Handover {
             code,
             reach,
@@ -360,12 +384,13 @@ impl Session {
     /// Asks to join a session. The project goes into a new folder in `folder`.
     pub fn join(
         door: &Door,
-        name: &str,
+        setup: Setup,
         folder: PathBuf,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Self> {
-        let identity = Some(identity_file());
+        let identity = Some(identity_file(&setup.store));
+        let name = &setup.name;
         let (link, events) = match door {
             Door::Invite(invite) => join(invite, name, Reach::Internet, identity)?,
             Door::Friend(friend) => join_friend(friend, name, identity),
@@ -374,6 +399,8 @@ impl Session {
         if let Door::Invite(invite) = door {
             this.door = Some(invite.trim().to_string());
         }
+        this.is_again = setup.is_again;
+        this.store = Some(setup.store);
         this._events = Self::listen(events, window, cx);
         Ok(this)
     }
@@ -402,6 +429,9 @@ impl Session {
             invites: None,
             handover: None,
             book: None,
+            reach: None,
+            is_again: false,
+            store: None,
             is_anonymous: false,
             handing_to: None,
             old_host: None,
@@ -604,6 +634,11 @@ impl Session {
                 self.stage = Stage::Live;
                 if let Err(error) = self.call_server(cx).and_then(|()| self.call_followers()) {
                     self.end(format!("{error:#}").into(), cx);
+                } else if self.book.is_some() {
+                    self.remember_sharing();
+                    cx.emit(SessionEvent::Shared {
+                        is_again: self.is_again,
+                    });
                 }
             }
             Event::Asks {
@@ -654,6 +689,11 @@ impl Session {
                 }
                 self.relay = relay;
             }
+            // Nobody would find us, as the invite they have names our key.
+            Event::Anonymous if self.is_again => self.end(
+                tr!("Another project of yours is shared now, so this one is not").into(),
+                cx,
+            ),
             Event::Anonymous => {
                 self.is_anonymous = true;
                 let problem = if self.is_host() {
@@ -872,12 +912,16 @@ impl Session {
                 self.me = you;
                 self.main = main;
                 let new_folder = || new_folder(&self.destination, &project);
-                let store = (!cfg!(test)).then(store);
+                let store = self.store.clone();
                 let project = if self.is_viewer() {
                     SharedProject::join_to_view(id, store.as_deref(), new_folder)?
                 } else {
                     SharedProject::join(id, store.as_deref(), new_folder)?
                 };
+                // It was ours to share perhaps, but now they are the host.
+                if let Some(store) = &store {
+                    stop_sharing(store, project.root());
+                }
                 self.project = Some(for_tests(project));
                 self.stage = Stage::Receiving(0);
             }
@@ -1342,8 +1386,8 @@ pub(crate) fn store() -> PathBuf {
 }
 
 /// Keeps the user's key, by which friends recognize them.
-fn identity_file() -> PathBuf {
-    store().with_file_name("identity")
+fn identity_file(store: &Path) -> PathBuf {
+    store.with_file_name("identity")
 }
 
 fn friend_keys(cx: &App) -> Vec<PersonKey> {

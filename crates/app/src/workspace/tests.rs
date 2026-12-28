@@ -17,6 +17,7 @@ use ream_collab::{
 };
 use ream_project::{Recovery, TextEdit, TextFile};
 
+mod again;
 mod encodings;
 mod exact_word;
 mod guests;

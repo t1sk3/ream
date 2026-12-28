@@ -87,6 +87,8 @@ pub struct Settings {
     pub shortcuts: BTreeMap<String, String>,
     /// Do not ask GitHub whether a newer Ream is out.
     pub no_updates: bool,
+    /// Only tell of a newer Ream in the status bar.
+    pub no_update_popup: bool,
     /// A newer version that the user does not want to hear about.
     pub skipped_version: String,
     /// Darken preview pages in dark mode.
@@ -141,6 +143,8 @@ pub struct Settings {
     pub main_files: BTreeMap<PathBuf, PathBuf>,
     /// Project folders in which agents may edit without asking.
     pub accept_edits: BTreeSet<PathBuf>,
+    /// Do not share a project again when it is opened.
+    pub no_sharing_again: bool,
     /// What others in a shared project see.
     pub name: String,
     /// The relay for projects that the user shares, instead of public ones.
@@ -298,6 +302,25 @@ impl Settings {
         self.friends = file.friends;
         self.server_projects = file.server_projects;
         self.sealed = file.sealed;
+        // Turning it off means that nobody comes in without being asked for,
+        // so that counts at once. Turning it on can wait.
+        self.no_sharing_again |= file.no_sharing_again;
+    }
+
+    /// Takes over what another Ream changed by now, before something starts by
+    /// itself that the user may have ended there.
+    pub fn look_again(cx: &mut App) {
+        // What is not saved yet would be lost.
+        if cx.default_global::<Unsaved>().0.is_some() {
+            return;
+        }
+        let Some(path) = cx.global::<Self>().path.clone() else {
+            return;
+        };
+        let file = fs::read(path).ok();
+        if let Some(file) = file.and_then(|it| serde_json::from_slice(&it).ok()) {
+            cx.global_mut::<Self>().take_over(file);
+        }
     }
 }
 
@@ -530,6 +553,7 @@ impl Settings {
             font: text(),
             shortcuts: BTreeMap::from([(text(), text())]),
             no_updates: true,
+            no_update_popup: true,
             skipped_version: text(),
             dim_pages: true,
             vim: false,
@@ -558,6 +582,7 @@ impl Settings {
             recent_folders: vec![place()],
             main_files: BTreeMap::from([(place(), place())]),
             accept_edits: BTreeSet::from([place()]),
+            no_sharing_again: false,
             name: text(),
             relay: format!("https://{name}.example"),
             friends: vec![serde_json::from_value(friend).unwrap()],

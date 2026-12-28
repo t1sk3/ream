@@ -367,7 +367,7 @@ impl Render for Outline {
                     .hover(|it| it.bg(hover))
                     .when(current == Some(index), |it| it.bg(active))
                     .child(title)
-                    .on_click(move |_, window, cx: &mut App| {
+                    .on_press(move |_, window, cx: &mut App| {
                         workspace
                             .update(cx, |it, cx| it.go_to_heading(&heading, window, cx))
                             .ok();
