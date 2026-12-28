@@ -1502,8 +1502,21 @@ msgid "The compiler cannot read this format"
 msgstr "De compiler kan dit formaat niet lezen"
 
 #: crates/app/src/vim.rs
+msgid "The macro was stopped: it goes on for too long"
+msgstr "De macro is gestopt: hij gaat te lang door"
+
+#: crates/app/src/vim.rs
 msgid "You can only view this file"
 msgstr "Je kunt dit bestand alleen bekijken"
+
+#: crates/app/src/vim.rs
+msgid "There is no macro in this register"
+msgstr "In dit register staat geen macro"
+
+#: crates/app/src/vim.rs
+#, ream-format
+msgid "The mark {name} is not set"
+msgstr "De markering {name} is niet gezet"
 
 #: crates/app/src/vim.rs
 msgid "Nothing to paste"
@@ -1530,6 +1543,10 @@ msgstr[1] "{n} wijzigingen"
 #, ream-format
 msgid "Not a command here: {name}"
 msgstr "Hier geen opdracht: {name}"
+
+#: crates/app/src/vim.rs
+msgid "This pattern takes too long here"
+msgstr "Dit patroon duurt hier te lang"
 
 #: crates/app/src/vim.rs
 msgid "This is not a valid pattern"
@@ -5635,6 +5652,14 @@ msgstr "Gekopieerd"
 msgid "Looking up the versions of programs…"
 msgstr "De versies van programma's worden opgezocht…"
 
+#: crates/app/src/workspace/update_notice.rs
+msgid "Update it with your system"
+msgstr "Bijwerken met je systeem"
+
+#: crates/app/src/workspace/update_notice.rs
+msgid "It comes with the updates of your system. Click to copy the command for a terminal: {command}"
+msgstr "Het komt met de updates van je systeem. Klik om de opdracht voor een terminal te kopiëren: {command}"
+
 #: crates/app/src/workspace/sharing.rs
 msgid "The invite you sent stops working for good. Those already in stay, and need the new one to come back"
 msgstr "De uitnodiging die je stuurde werkt voorgoed niet meer. Wie al binnen is blijft, en heeft de nieuwe nodig om terug te komen"
@@ -5814,3 +5839,23 @@ msgstr "Het project of Ream sluiten is alleen een pauze. Verlaten beëindigt het
 #: crates/app/src/workspace/sharing.rs
 msgid "A build that may run programs did not stop"
 msgstr "Een build die programma's mag starten, stopte niet"
+
+#: crates/app/src/workspace/settings_trouble.rs
+msgid "The settings file was damaged. Show the old one"
+msgstr "Het instellingenbestand was beschadigd. Toon het oude"
+
+#: crates/app/src/workspace/settings_trouble.rs
+msgid "Ream went on without it. The old one is {file}"
+msgstr "Ream ging zonder dit bestand verder. Het oude is {file}"
+
+#: crates/app/src/workspace/settings_trouble.rs
+msgid "The settings cannot be read"
+msgstr "De instellingen kunnen niet worden gelezen"
+
+#: crates/app/src/workspace/settings_trouble.rs
+msgid "The settings are not saved"
+msgstr "De instellingen zijn niet opgeslagen"
+
+#: crates/app/src/workspace/settings_trouble.rs
+msgid "{error}. Ream tries again when you change a setting"
+msgstr "{error}. Ream probeert het opnieuw als je een instelling wijzigt"

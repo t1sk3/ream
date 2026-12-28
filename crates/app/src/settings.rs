@@ -1,3 +1,5 @@
+mod file;
+
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs, io,
@@ -12,6 +14,9 @@ use gpui_kit::{
     px,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use file::Found;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -201,10 +206,11 @@ impl Settings {
         Some(dirs::config_dir()?.join("ream").join("settings.json"))
     }
 
-    pub fn load(path: Option<PathBuf>) -> Self {
-        let mut settings = path.as_deref().map_or_else(Self::default, Self::read);
+    /// Also returns what is wrong with the file, to say it in the window.
+    pub fn load(path: Option<PathBuf>) -> (Self, Option<Trouble>) {
+        let (mut settings, trouble) = path.as_deref().map_or_else(Default::default, Self::read);
         settings.path = path;
-        settings
+        (settings, trouble)
     }
 
     /// What the file says, without touching it if it is damaged. The usual
@@ -217,51 +223,132 @@ impl Settings {
         }
     }
 
-    fn read(path: &Path) -> Self {
-        let text = match fs::read(path) {
-            Ok(text) => text,
-            Err(error) => {
-                if error.kind() != io::ErrorKind::NotFound {
-                    eprintln!("ream: cannot read {}: {error}", path.display());
-                }
-                return Self::default();
+    fn read(path: &Path) -> (Self, Option<Trouble>) {
+        let parse = |it: &Value| serde_json::from_value::<Self>(it.clone()).ok();
+        match file::load(path, |it| parse(it).is_some()) {
+            Ok(Found::Nothing) => (Self::default(), None),
+            Ok(Found::Settings(settings)) => (parse(&settings).unwrap_or_default(), None),
+            Ok(Found::Damaged(old)) => {
+                eprintln!("ream: the settings were damaged; see {}", old.display());
+                (Self::default(), Some(Trouble::Damaged(old)))
             }
-        };
-        serde_json::from_slice(&text).unwrap_or_else(|error| {
-            // Keep the damaged file; the next change writes a new one.
-            let backup = path.with_extension("json.bad");
-            eprintln!("ream: {} is damaged: {error}", path.display());
-            fs::rename(path, backup).ok();
-            Self::default()
-        })
+            Err(error) => {
+                eprintln!("ream: cannot read {}: {error}", path.display());
+                (
+                    Self::default(),
+                    Some(Trouble::Unreadable(error.to_string())),
+                )
+            }
+        }
     }
 
-    fn write(&self) -> io::Result<()> {
-        let Some(path) = &self.path else {
-            return Ok(());
-        };
-        if let Some(folder) = path.parent() {
-            fs::create_dir_all(folder)?;
-        }
-        fs::write(path, serde_json::to_vec_pretty(self)?)?;
-        // Codes and invites are not for other users of the computer.
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt as _;
-            fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
-        }
-        Ok(())
-    }
-
-    /// Changes the settings and saves them.
+    /// Changes the settings and saves them. Another Ream may have changed
+    /// others in the file, which stay.
     pub fn update(cx: &mut App, change: impl FnOnce(&mut Self)) {
+        let before = cx.global::<Self>().clone();
         let settings = cx.global_mut::<Self>();
         change(settings);
-        if let Err(error) = settings.write() {
-            eprintln!("ream: cannot save the settings: {error}");
+        let after = settings.clone();
+        let Some(path) = &after.path else {
+            return;
+        };
+        let to_save = cx.default_global::<Unsaved>().0.take();
+        if to_save.is_none() && before == after {
+            return;
+        }
+        let base = to_save.unwrap_or_else(|| before.to_value());
+        match file::save(path, &base, &after.to_value()) {
+            Ok((now, damaged)) => {
+                if let Ok(now) = serde_json::from_value(now) {
+                    cx.global_mut::<Self>().take_over(now);
+                }
+                if let Some(old) = damaged {
+                    eprintln!("ream: the settings were damaged; see {}", old.display());
+                    Troubles::show(Some(Trouble::Damaged(old)), cx);
+                } else if !matches!(
+                    cx.default_global::<Troubles>().0,
+                    None | Some(Trouble::Damaged(_))
+                ) {
+                    Troubles::show(None, cx);
+                }
+            }
+            Err(error) => {
+                eprintln!("ream: cannot save the settings: {error}");
+                // The next change saves these as well.
+                cx.set_global(Unsaved(Some(base)));
+                Troubles::show(Some(Trouble::NotSaved(error.to_string())), cx);
+            }
+        }
+    }
+
+    fn to_value(&self) -> Value {
+        serde_json::to_value(self).expect("settings are plain data")
+    }
+
+    /// What another Ream added or removed in what the user collects. Its
+    /// other settings come with the next start: a window should not change
+    /// by itself, and what is allowed in a session there is not allowed here.
+    fn take_over(&mut self, file: Self) {
+        self.trusted_shared = file.trusted_shared;
+        self.kept_trust = file.kept_trust;
+        self.from_others = file.from_others;
+        self.words = file.words;
+        self.accepted = file.accepted;
+        self.recent_folders = file.recent_folders;
+        self.main_files = file.main_files;
+        self.accept_edits = file.accept_edits;
+        self.friends = file.friends;
+        self.server_projects = file.server_projects;
+        self.sealed = file.sealed;
+        // Turning it off means that nobody comes in without being asked for,
+        // so that counts at once. Turning it on can wait.
+        self.no_sharing_again |= file.no_sharing_again;
+    }
+
+    /// Takes over what another Ream changed by now, before something starts by
+    /// itself that the user may have ended there.
+    pub fn look_again(cx: &mut App) {
+        // What is not saved yet would be lost.
+        if cx.default_global::<Unsaved>().0.is_some() {
+            return;
+        }
+        let Some(path) = cx.global::<Self>().path.clone() else {
+            return;
+        };
+        let file = fs::read(path).ok();
+        if let Some(file) = file.and_then(|it| serde_json::from_slice(&it).ok()) {
+            cx.global_mut::<Self>().take_over(file);
         }
     }
 }
+
+/// What is wrong with the settings file, for the window.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Trouble {
+    /// It was put aside here.
+    Damaged(PathBuf),
+    Unreadable(String),
+    NotSaved(String),
+}
+
+#[derive(Default)]
+pub struct Troubles(pub Option<Trouble>);
+
+impl Global for Troubles {}
+
+impl Troubles {
+    /// In every window, whatever the change was for.
+    fn show(trouble: Option<Trouble>, cx: &mut App) {
+        cx.set_global(Self(trouble));
+        cx.refresh_windows();
+    }
+}
+
+/// The settings before the changes that could not be saved.
+#[derive(Default)]
+struct Unsaved(Option<Value>);
+
+impl Global for Unsaved {}
 
 /// Colours the interface and the source text as the settings say.
 pub fn apply_appearance(window: &mut Window, cx: &mut App) {
@@ -509,26 +596,11 @@ impl Settings {
 }
 
 #[cfg(test)]
+mod file_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn settings_survive_a_restart_and_damage() {
-        let folder = tempfile::tempdir().unwrap();
-        let path = folder.path().join("new").join("settings.json");
-        let mut settings = Settings::load(Some(path.clone()));
-        assert_eq!(settings.appearance, Appearance::System);
-        settings.appearance = Appearance::Dark;
-        settings.write().unwrap();
-        assert_eq!(Settings::load(Some(path.clone())), settings);
-
-        fs::write(&path, "{ nonsense").unwrap();
-        assert_eq!(
-            Settings::load(Some(path.clone())).appearance,
-            Appearance::System
-        );
-        assert!(path.with_extension("json.bad").exists());
-    }
 
     #[test]
     fn programs_in_shared_projects_are_allowed_per_session() {

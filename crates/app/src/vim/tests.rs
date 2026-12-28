@@ -5,7 +5,7 @@ use super::*;
 struct Desk {
     vim: Vim,
     text: String,
-    selection: Selection,
+    selections: Vec<Selection>,
     registers: Registers,
     commands: Vec<Command>,
 }
@@ -16,36 +16,85 @@ impl Desk {
         Self {
             vim: Vim::default(),
             text: text.replacen('|', "", 1),
-            selection: (at..at, false),
+            selections: vec![(at..at, false)],
             registers: Registers::new(),
             commands: Vec::new(),
         }
     }
 
+    fn around(&self, read_only: bool) -> Around<'_> {
+        Around {
+            text: &self.text,
+            selections: self.selections.clone(),
+            page: 10,
+            read_only,
+        }
+    }
+
+    fn follow(&mut self, it: Outcome) {
+        for edit in it.edits {
+            self.text.replace_range(edit.range, &edit.new_text);
+        }
+        self.selections = it.selections;
+        self.commands.extend(it.commands);
+    }
+
     fn press(&mut self, key: Key, read_only: bool) {
+        // Not a method, as the registers are borrowed apart.
         let around = Around {
             text: &self.text,
-            selection: self.selection.clone(),
+            selections: self.selections.clone(),
             page: 10,
             read_only,
         };
         if let Some(it) = self.vim.press(key, around, &mut self.registers) {
-            for edit in it.edits {
-                self.text.replace_range(edit.range, &edit.new_text);
+            self.follow(it);
+            while self.vim.is_busy() {
+                let mut registers = std::mem::take(&mut self.registers);
+                let mut vim = std::mem::take(&mut self.vim);
+                let outcome = vim.resume(self.around(read_only), &mut registers);
+                (self.vim, self.registers) = (vim, registers);
+                self.follow(outcome);
             }
-            self.selection = it.selection;
-            self.commands.extend(it.commands);
             return;
         }
-        let new = match key {
-            Key::Char(it) => it.to_string(),
-            Key::Enter => "\n".into(),
+        let range = self.selections[0].0.clone();
+        let (range, new) = match key {
+            Key::Char(it) => (range, it.to_string()),
+            Key::Enter => (range, "\n".into()),
+            Key::Backspace if range.start > 0 => {
+                let start = before(&self.text, range.start).unwrap();
+                (start..range.end, String::new())
+            }
+            Key::Left => {
+                let at = before(&self.text, range.start).unwrap_or(0);
+                self.selections = vec![(at..at, false)];
+                return;
+            }
             _ => return,
         };
-        let range = self.selection.0.clone();
+        self.type_in(range, &new);
+    }
+
+    /// As the editor does in insert mode.
+    fn type_in(&mut self, range: Range<usize>, new: &str) {
         let at = range.start + new.len();
-        self.text.replace_range(range, &new);
-        self.selection = (at..at, false);
+        let edit = TextEdit::new(range.clone(), new);
+        let old = self.text.clone();
+        self.vim.follow(&edit, true, || old);
+        self.text.replace_range(range, new);
+        self.selections = vec![(at..at, false)];
+    }
+
+    /// Someone else changes the text.
+    fn others(&mut self, range: Range<usize>, new: &str) {
+        let edit = TextEdit::new(range.clone(), new);
+        let old = self.text.clone();
+        self.vim.follow(&edit, false, || old);
+        for (range, _) in &mut self.selections {
+            *range = edit.map_offset(range.start)..edit.map_offset(range.end);
+        }
+        self.text.replace_range(range, new);
     }
 
     fn keys(&mut self, keys: &str) -> &mut Self {
@@ -57,6 +106,8 @@ impl Desk {
                 ("<bs>", Key::Backspace),
                 ("<c-d>", Key::Ctrl('d')),
                 ("<c-r>", Key::Ctrl('r')),
+                ("<c-v>", Key::Ctrl('v')),
+                ("<left>", Key::Left),
             ];
             let key = if let Some((name, key)) = named.iter().find(|it| rest.starts_with(it.0)) {
                 rest = &rest[name.len()..];
@@ -73,7 +124,7 @@ impl Desk {
 
     fn shown(&self) -> String {
         let mut text = self.text.clone();
-        let (range, _) = &self.selection;
+        let (range, _) = &self.selections[0];
         if !range.is_empty() {
             text.insert(range.end, ']');
             text.insert(range.start, '[');
@@ -259,10 +310,10 @@ fn selecting_shows_what_is_chosen() {
 #[test]
 fn the_mouse_selects_as_well() {
     let mut desk = Desk::new("|one two");
-    desk.selection = (4..7, false);
+    desk.selections = vec![(4..7, false)];
     desk.keys("d");
     assert_eq!(desk.shown(), "one| ");
-    desk.selection = (0..0, false);
+    desk.selections = vec![(0..0, false)];
     desk.keys("x");
     assert_eq!(desk.shown(), "|ne ");
 }
@@ -338,9 +389,219 @@ fn no_keys_break_it() {
                 break;
             }
             desk.press(key, false);
-            let range = &desk.selection.0;
+            let range = &desk.selections[0].0;
             assert!(desk.text.is_char_boundary(range.start));
             assert!(desk.text.is_char_boundary(range.end));
         }
     }
+}
+
+#[test]
+fn macros_play_keys_again() {
+    check("|a1\na2\na3\na4", "qqxjq2@q", "1\n2\n3\n|a4");
+    check("|a b c d", "qqdwq@q@@", "|d");
+    // What is typed belongs to it.
+    check("|a\nb\nc", "qqA!<esc>jq@q", "a!\nb!\n|c");
+    check("|a\nb", "qqAxy<bs>z<esc>jq0@q", "axz\nbx|z");
+    check("|ab\ncd", "qqAx<left>y<esc>jq0@q", "abyx\ncd|yx");
+    // It stops at the first thing that does not work.
+    check("|a,b,c", "qqf,xq9@q", "ab|c");
+    check("|x\nx", "qqxjq9@q", "\n|");
+    // More keys, and a macro as text.
+    check("|abcd", "qqxqqQxq@q", "|");
+    check("|abcd", "qqxxq\"qp", "cx|xd");
+    check("|abc xx", "wy$0@0", "|abc xx");
+    check("|xx abcd", "\"ayww@a", "xx c|d");
+    check("|a a a", "qq/a<cr>q@q", "a a |a");
+    let mut desk = Desk::new("|abc");
+    desk.keys("qq");
+    assert_eq!(desk.vim.status(), "NORMAL @q");
+    desk.keys("xq");
+    assert_eq!(desk.vim.status(), "NORMAL");
+    assert_eq!(desk.registers[&'q'].text, "x");
+    // Only what was deleted goes to the usual register.
+    assert_eq!(desk.registers[&'"'].text, "a");
+    desk.keys("@z");
+    assert!(desk.vim.status().contains("no macro"));
+}
+
+#[test]
+fn macros_cannot_hang() {
+    // Plays itself, in the end and before.
+    let mut desk = Desk::new("|abc");
+    desk.keys("qqq");
+    desk.registers.insert('a', text_of("~h@a"));
+    desk.keys("@a");
+    assert!(
+        desk.vim.status().contains("too long"),
+        "{}",
+        desk.vim.status()
+    );
+    desk.registers.insert('a', text_of("@a~"));
+    desk.keys("@a");
+    assert!(desk.vim.status().contains("too long"));
+    // Doubles the text each time.
+    desk.registers.insert('a', text_of("ggVGyGp@a"));
+    desk.keys("@a");
+    assert!(desk.vim.status().contains("too long"));
+    assert!(desk.text.len() < 2 * MOST_TEXT + 100);
+    assert!(!desk.vim.is_busy());
+    let mut desk = Desk::new("|abc");
+    desk.registers
+        .insert('a', text_of(&"x".repeat(MOST_TEXT / 100)));
+    desk.keys("9999\"ap");
+    assert_eq!(desk.shown(), "|abc");
+}
+
+fn text_of(keys: &str) -> Register {
+    Register {
+        text: keys.into(),
+        shape: Shape::Letters,
+    }
+}
+
+#[test]
+fn macros_wait_for_the_editor() {
+    let mut desk = Desk::new("|abc");
+    desk.registers.insert('a', text_of("xux"));
+    desk.keys("@a");
+    // The desk does not undo, but both keys around it did their work.
+    assert_eq!(desk.commands, [Command::Undo]);
+    assert_eq!(desk.shown(), "|c");
+}
+
+#[test]
+fn marks_stay_with_their_text() {
+    check("one\n  t|wo\nthree", "maG'a", "one\n  |two\nthree");
+    check("one\n  t|wo\nthree", "maG`a", "one\n  t|wo\nthree");
+    check("one\nt|wo", "maggOzero<esc>`a", "zero\none\nt|wo");
+    check("one\n|two", "maOnew<esc>gg`a", "one\nnew\n|two");
+    check("|a\nb\nc", "majjd'a", "|");
+    check("|abc def", "wmb0d`b", "|def");
+    check("|a\nb\nc", "G''", "|a\nb\nc");
+    check("|a\nb\nc", "majmb:'a,'bs/$/!/<cr>", "a!\n|b!\nc");
+    check("|a\nb\nc", "Vj<esc>G:'<,'>d<cr>", "|c");
+    let mut desk = Desk::new("a |b");
+    desk.keys("ma0");
+    desk.others(0..0, "new ");
+    desk.others(5..5, "er");
+    assert_eq!(desk.keys("`a").shown(), "new aer |b");
+    desk.keys("`z");
+    assert!(desk.vim.status().contains("mark z is not set"));
+    desk.keys("mA");
+    assert_eq!(desk.vim.status(), "NORMAL");
+}
+
+#[test]
+fn blocks_cover_columns() {
+    check("a|bc\nabc\nabc", "<c-v>jd", "a|c\nac\nabc");
+    check("a|bcd\nabcd", "<c-v>jlrx", "a|xxd\naxxd");
+    check("a|bc\na\nabc", "<c-v>jjIx<esc>", "a|xbc\na\naxbc");
+    check("|abc\na\nabc", "<c-v>jjlAx<esc>", "ab|xc\na x\nabxc");
+    check("|abc\na", "<c-v>j$A;<esc>", "abc|;\na;");
+    check("a|bc\nabc", "<c-v>jcxy<esc>", "a|xyc\naxyc");
+    check("a|bc\nabc", "<c-v>jDx", "|\na");
+    check("a|bc\nabc", "<c-v>j>", "  |abc\n  abc");
+    check("a|bc\nabc", "<c-v>jU", "a|Bc\naBc");
+    // It goes in as a block again, also below the last line.
+    check("|ab\ncd", "<c-v>jy$p", "ab|a\ncdc");
+    check("|ab\ncd", "<c-v>jdGp", "b\nd|a\n c");
+    check("|ab\ncd", "<c-v>jyP", "|aab\nccd");
+    check("|ab\ncd\nx", "<c-v>jlyGp", "ab\ncd\nx|ab\n cd");
+    check("|ab\ncd", "ylv<esc><c-v>jp", "|ab\nad");
+    // Corners, and as large a block elsewhere.
+    check("|abc\nabc", "<c-v>jlohd", "|c\nc");
+    check("|abc\nabc\nabc\nabc", "<c-v>jldjj.", "c\nc\n|c\nc");
+    check("|a\nb\nc\nd", "<c-v>jIx<esc>jj.", "xa\nxb\n|xc\nxd");
+    let mut desk = Desk::new("|ab\n\nab");
+    desk.keys("<c-v>jj");
+    assert_eq!(desk.vim.status(), "VISUAL BLOCK");
+    assert_eq!(desk.selections, [(4..5, false), (0..1, false)]);
+    desk.keys("<esc>");
+    assert_eq!(desk.selections, [(4..4, false)]);
+}
+
+#[test]
+fn block_inserts_survive_others() {
+    let mut desk = Desk::new("|a\nb");
+    desk.keys("<c-v>jIx");
+    desk.others(0..0, "new\n");
+    desk.others(6..6, ".");
+    desk.keys("y<esc>");
+    assert_eq!(desk.text, "new\nxya.\nxyb");
+}
+
+#[test]
+fn replace_mode_writes_over() {
+    check("|abcd", "Rxy<esc>", "x|ycd");
+    check("|ab", "Rxyz<esc>", "xy|z");
+    check("|abcd", "Rxyz<bs><bs><esc>", "|xbcd");
+    check("|ab", "Rxyz<bs><bs><bs><esc>", "|ab");
+    check("a|b\nc", "Rx<cr>y<esc>", "ax\n|y\nc");
+    check("|äbc", "Rx<bs>é<esc>", "|ébc");
+    check("|abcdef", "2Rxy<esc>", "xyx|yef");
+    check("|abcdef", "Rxy<esc>l.", "xyx|yef");
+    check("a|b", "R<bs><bs>x<esc>", "|xb");
+    let mut desk = Desk::new("|abcd");
+    desk.keys("Rxy");
+    assert_eq!(desk.vim.status(), "REPLACE");
+    desk.others(0..0, "new ");
+    desk.keys("<bs><bs><esc>");
+    assert_eq!(desk.text, "new abcd");
+}
+
+#[test]
+fn searches_take_patterns() {
+    check("|ab a1 a2", r"/a\d<cr>n", "ab a1 |a2");
+    check("|ab\na\nb", "/^b$<cr>", "ab\na\n|b");
+    check("|one\ntwo", "/$<cr>n", "one\ntw|o");
+    check("|(x) x", "/(x) <cr>", "|(x) x");
+    check("|a (x", "/(x<cr>", "a |(x");
+    check("|a A", r"/\Ba|A<cr>", "a |A");
+    check("|a b b b", "/b<cr>2n", "a b b |b");
+    check("|a b b b", "/b<cr>3N", "a |b b b");
+    check("|one two", r"/\<t<cr>", "one |two");
+    check("|a b", "/b<cr>0:s//c/<cr>", "|a c");
+    check("|b a", ":s/a/b/<cr>n", "|b b");
+    let mut desk = Desk::new("|abc");
+    desk.keys("/a(<cr>");
+    assert!(desk.vim.status().contains("not a valid pattern"));
+    desk.keys("/(((a{1000}){1000}){1000}){9}<cr>");
+    assert!(desk.vim.status().contains("not a valid pattern"));
+    // Would take ages in other dialects.
+    let mut desk = Desk::new(&format!("|{}", "a".repeat(50_000)));
+    desk.keys("/(a*)*b<cr>9999n");
+    assert!(desk.vim.status().starts_with("NORMAL"));
+    // Each match looks at all that follows.
+    let mut desk = Desk::new(&format!("|{}", "a".repeat(400_000)));
+    desk.keys("/a*b|a<cr>");
+    assert!(desk.vim.status().contains("takes too long"));
+    desk.keys(":s/a*b|a/xx/g<cr>");
+    assert!(desk.vim.status().contains("takes too long"));
+    assert_eq!(desk.text.len(), 400_000);
+}
+
+#[test]
+fn blocks_take_carriage_returns() {
+    // Such as from Enter in a macro, or the clipboard.
+    let paste = |shape: Shape, new: &str, before: &str, keys: &str| {
+        let mut desk = Desk::new(before);
+        let text = new.to_string();
+        desk.registers.insert('a', Register { text, shape });
+        desk.keys(keys);
+        desk.text
+    };
+    let block = paste(Shape::Block, "x\r\ny", "|ab\ncd", "\"aP");
+    assert_eq!(block, "x\rab\ny cd");
+    let over = "<c-v>j\"ap";
+    let same = paste(Shape::Letters, "x\r", "|ab\ncd", over);
+    assert_eq!(same, "x\rb\nx\rd");
+    let block = paste(Shape::Block, "x\r\ny", "|ab\ncd", over);
+    assert_eq!(block, "x\rb\ny d");
+    let lines = paste(Shape::Letters, "x\r\ny", "|ab\ncd", over);
+    assert_eq!(lines, "x\r\nyb\nd");
+    // A macro with Enter in it, over a block.
+    let mut desk = Desk::new("|ab\ncd\nef");
+    desk.keys("qa<cr>xq<c-v>j\"ap");
+    assert_eq!(desk.text, "ab\n\rx\n\rxf");
 }

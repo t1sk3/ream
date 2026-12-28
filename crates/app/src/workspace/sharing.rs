@@ -268,6 +268,8 @@ impl Workspace {
     /// files from others. If that fails, so does the session.
     fn forbid_programs(&self, session: &Entity<Session>, cx: &mut Context<Self>) {
         let folder = self.folder.clone();
+        // It may have been taken back in another Ream.
+        Settings::look_again(cx);
         Settings::update(cx, |it| it.begin_session(folder.as_deref()));
         let previews: Vec<_> = self.previews.all().cloned().collect();
         for preview in previews {

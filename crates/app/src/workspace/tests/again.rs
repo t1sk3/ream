@@ -164,6 +164,43 @@ fn sharing_again_can_be_turned_off(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn what_another_ream_ended_counts_here(cx: &mut TestAppContext) {
+    let shared = Shared::new(cx);
+    let path = shared.data.path().join("settings.json");
+    let kept = shared.root.clone();
+    cx.update(|cx| {
+        cx.set_global(Settings::load(Some(path.clone())).0);
+        Settings::update(cx, |it| {
+            it.name = "Ada".into();
+            it.trusted_shared.insert(kept.clone());
+            it.kept_trust.insert(kept, [true; 3]);
+        });
+    });
+    let runs_programs =
+        |cx: &mut TestAppContext| cx.update(|cx| cx.global::<Settings>().shared_shell_escape);
+    shared.share(cx);
+    assert!(runs_programs(cx));
+    shared.close(cx);
+
+    // As another Ream writes it, while this one runs.
+    let write = |name: &str, value: serde_json::Value| {
+        let text = std::fs::read_to_string(&path).unwrap();
+        let mut all: serde_json::Value = serde_json::from_str(&text).unwrap();
+        all[name] = value;
+        std::fs::write(&path, all.to_string()).unwrap();
+    };
+    write("trusted_shared", serde_json::json!([]));
+    shared.open(cx);
+    assert!(shared.is_shared(cx));
+    assert!(!runs_programs(cx));
+    shared.close(cx);
+    write("no_sharing_again", true.into());
+    shared.open(cx);
+    assert!(!shared.is_shared(cx));
+    assert!(shared.stays_shared());
+}
+
+#[gpui_kit::test]
 fn a_project_is_not_shared_twice(cx: &mut TestAppContext) {
     let shared = Shared::new(cx);
     shared.share(cx);

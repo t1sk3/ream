@@ -183,6 +183,7 @@ impl Workspace {
         if self.sharing.session.is_some() {
             return;
         }
+        Settings::look_again(cx);
         match self.sharing.returning.as_ref().map(|it| it.way) {
             Some(Way::Server) => self.return_to_server(true, window, cx),
             Some(Way::Joined) => self.join_again(window, cx),
