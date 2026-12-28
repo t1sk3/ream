@@ -398,7 +398,6 @@ impl Git {
     }
 }
 
-/// Why it failed, in few words.
 /// Lines that are not UTF-8 are taken to be Latin-1, as in older LaTeX files.
 fn text_of(bytes: &[u8]) -> String {
     let lines = bytes.split_inclusive(|it| *it == b'\n');
@@ -410,6 +409,7 @@ fn text_of(bytes: &[u8]) -> String {
         .collect()
 }
 
+/// Why it failed, in few words.
 fn problem(output: &Output) -> String {
     let text = String::from_utf8_lossy(&output.stderr);
     let text = if text.trim().is_empty() {
