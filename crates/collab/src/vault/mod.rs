@@ -31,6 +31,7 @@ use crate::{
     FileId, ProjectId, SharedText,
     comments::{Comment, Comments},
     is_safe_path,
+    project::is_text,
     renames::{bring_rest, is_behind_link, seen_on_disk},
     shared_text::end_of,
     version::is_newer,
@@ -987,10 +988,6 @@ impl Vault {
             }
         }
     }
-}
-
-fn is_text(bytes: &[u8]) -> bool {
-    str::from_utf8(bytes).is_ok() && !bytes.contains(&0)
 }
 
 /// Moves what is at `place` to a free name next to it.

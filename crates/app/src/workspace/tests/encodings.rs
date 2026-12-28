@@ -1,6 +1,9 @@
 //! LaTeX files that are not in UTF-8.
 
-use super::*;
+use super::{
+    again::{Shared, is_live},
+    *,
+};
 
 const MAIN: &[u8] = b"\\documentclass{article}\n\\usepackage[latin1]{inputenc}\n\
     \\begin{document}\nCaf\xe9\n\\include{one}\n\\include{two}\n\\end{document}\n";
@@ -204,6 +207,39 @@ fn a_shared_project_has_older_files_as_a_whole(cx: &mut TestAppContext) {
     let sent = session.update(cx, |it, _| it.sent());
     let is_update = |it: &Message| matches!(it, Message::Update { .. });
     assert!(sent.iter().any(is_update));
+}
+
+#[gpui_kit::test]
+fn older_files_do_well_when_a_project_is_shared_again(cx: &mut TestAppContext) {
+    let shared = Shared::new(cx);
+    let write = |name: &str, bytes: &[u8]| fs::write(shared.root.join(name), bytes).unwrap();
+    write("main.tex", MAIN);
+    write("one.tex", b"plain\n");
+    write("two.tex", b"\xe9\n");
+    shared.share(cx);
+    shared.close(cx);
+    write("two.tex", "\u{e9}\n".as_bytes());
+    shared.open(cx);
+    shared.wait(cx, "session", is_live);
+    let texts = shared.fixture.workspace.read_with(cx, |this, cx| {
+        let session = &this.sharing.session.as_ref().unwrap().session;
+        let project = session.read(cx).project();
+        ["main.tex", "one.tex", "two.tex"].map(|name| {
+            let id = project.id_of(&shared.root.join(name)).unwrap();
+            project.text(id).map(|it| it.text())
+        })
+    });
+    // The converted one is a text now, and the older one goes as it is.
+    assert_eq!(
+        texts,
+        [None, Some("plain\n".into()), Some("\u{e9}\n".into())]
+    );
+    shared.fixture.open("main.tex", cx);
+    assert_eq!(shared.fixture.encoding(cx), Some("Windows-1252"));
+    // The others have this one as UTF-8.
+    shared.fixture.open("one.tex", cx);
+    assert_eq!(shared.fixture.encoding(cx), None);
+    assert_eq!(shared.fixture.bytes("main.tex"), MAIN);
 }
 
 #[gpui_kit::test]

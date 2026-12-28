@@ -14,7 +14,7 @@ use std::{
 
 use anyhow::{Context as _, Result, ensure};
 use loro::VersionVector;
-use ream_project::{Entry, TextFile, manage, scan};
+use ream_project::{Entry, TextFile, encoding::is_latex, manage, scan};
 use sha2::{Digest as _, Sha256};
 
 use crate::{
@@ -448,6 +448,13 @@ impl SharedProject {
                     let stamp = stamp_of(&place);
                     let Ok(now) = fs::read(&place) else { continue };
                     let hash = hash_of(&now);
+                    if hash != was && is_latex(&place) && is_text(&now) {
+                        // It was in an older encoding, and converted since.
+                        // As a new file it is a text, instead of the old one.
+                        let content = BaseContent::Binary(was);
+                        base.insert(id, Base { path, content });
+                        continue;
+                    }
                     (Content::Binary { hash, stamp }, BaseContent::Binary(was))
                 }
                 SavedContent::Folder => continue,
@@ -1680,6 +1687,10 @@ fn read(file: &Path) -> Result<Option<(Content, Vec<u8>)>> {
     }))
 }
 
+pub(crate) fn is_text(bytes: &[u8]) -> bool {
+    str::from_utf8(bytes).is_ok() && !bytes.contains(&0)
+}
+
 /// Also renames `a.tex` to `A.tex` on disks where those are the same name. Some
 /// systems do nothing then.
 fn rename(from: &Path, to: &Path) -> io::Result<()> {
@@ -2445,6 +2456,29 @@ mod tests {
         ];
         assert_eq!(pair.meet(true), files(&expected));
         assert_eq!(pair.meet(true), files(&expected));
+    }
+
+    #[test]
+    fn a_file_converted_between_sessions_is_a_text() {
+        for (who, clean) in [(0, true), (1, true), (0, false), (1, false)] {
+            let pair = Pair::new();
+            fs::write(pair.file(0, "a.tex"), b"caf\xe9\n").unwrap();
+            fs::write(pair.file(0, "b.tex"), b"\xe9\n").unwrap();
+            pair.meet(clean);
+            assert_eq!(fs::read(pair.file(1, "a.tex")).unwrap(), b"caf\xe9\n");
+            fs::write(pair.file(who, "a.tex"), "caf\u{e9}\n").unwrap();
+            let state = pair.meet(true);
+            assert_eq!(state[0], ("a.tex".into(), "caf\u{e9}\n".into()));
+            assert_eq!(state.len(), 2, "{state:?}");
+            // The other one is still as it was.
+            assert_eq!(fs::read(pair.file(1, "b.tex")).unwrap(), b"\xe9\n");
+            // What both write is combined, as only texts are.
+            fs::write(pair.file(0, "a.tex"), "zero\ncaf\u{e9}\n").unwrap();
+            fs::write(pair.file(1, "a.tex"), "caf\u{e9}\ntwo\n").unwrap();
+            let state = pair.meet(true);
+            assert_eq!(state[0].1, "zero\ncaf\u{e9}\ntwo\n");
+            assert_eq!(state.len(), 2, "{state:?}");
+        }
     }
 
     #[test]
