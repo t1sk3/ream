@@ -1,6 +1,10 @@
 //! Printing the preview: choosing a printer, copies, pages and both sides.
 
-use std::{path::PathBuf, rc::Rc, sync::Arc};
+use std::{
+    path::{Path, PathBuf},
+    rc::Rc,
+    sync::Arc,
+};
 
 use gpui_kit::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString,
@@ -32,9 +36,26 @@ pub(super) struct PrintDialog {
 
 impl Workspace {
     pub(super) fn print(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((pdf, name)) = self.pdf_to_print(cx) else {
-            return cx.notify();
-        };
+        let preview = self.active_preview(cx);
+        if let Some(preview) = preview.filter(|it| it.read(cx).builds_notes()) {
+            let name = name_of(preview.read(cx).main());
+            self.with_whole(&preview, window, cx, |this, pdf, window, cx| {
+                this.print_pdf(pdf, name, window, cx);
+            });
+        } else if let Some((pdf, name)) = self.pdf_to_print(cx) {
+            self.print_pdf(pdf, name, window, cx);
+        } else {
+            cx.notify();
+        }
+    }
+
+    fn print_pdf(
+        &mut self,
+        pdf: Arc<Vec<u8>>,
+        name: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if cfg!(windows) {
             self.print_elsewhere(pdf, name, cx);
             return cx.notify();
@@ -128,14 +149,11 @@ impl Workspace {
             self.status = tr!("This file has no preview to print").into();
             return None;
         };
-        let Some(pdf) = preview.read(cx).pdf.clone() else {
+        let Some(pdf) = preview.read(cx).whole_pdf() else {
             self.status = tr!("Nothing to print yet: there is no finished preview").into();
             return None;
         };
-        let name = main
-            .file_stem()
-            .map_or("document".into(), |it| it.to_string_lossy().into_owned());
-        Some((pdf, name))
+        Some((pdf, name_of(&main)))
     }
 
     fn print_elsewhere(&mut self, pdf: Arc<Vec<u8>>, name: String, cx: &mut Context<Self>) {
@@ -152,6 +170,11 @@ impl Workspace {
             }
         }
     }
+}
+
+fn name_of(main: &Path) -> String {
+    let name = main.file_stem();
+    name.map_or("document".into(), |it| it.to_string_lossy().into_owned())
 }
 
 /// CUPS reads the file while it takes the job; other programs later, so it

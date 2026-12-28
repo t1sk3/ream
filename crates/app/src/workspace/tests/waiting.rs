@@ -485,8 +485,7 @@ fn a_guest_who_shares_the_copy_waits_for_nobody(cx: &mut TestAppContext) {
     assert!(!pair.remembers_host());
 }
 
-/// A latexmk that writes down how it was called. A real program, as Windows
-/// starts no scripts under this name.
+/// A latexmk that writes down how it was called.
 fn latexmk_that_notes_calls() -> tempfile::TempDir {
     const SOURCE: &str = r#"
         use std::{env, fs::OpenOptions, io::Write};
@@ -496,10 +495,16 @@ fn latexmk_that_notes_calls() -> tempfile::TempDir {
             writeln!(calls, "{}", call.join(" ")).unwrap();
         }
     "#;
+    compiled("latexmk", SOURCE)
+}
+
+/// A folder with a program of this name. A real one, as Windows starts no
+/// scripts under such a name.
+pub(super) fn compiled(name: &str, code: &str) -> tempfile::TempDir {
     let folder = tempfile::tempdir().unwrap();
-    let source = folder.path().join("latexmk.rs");
-    fs::write(&source, SOURCE).unwrap();
-    let program = format!("latexmk{}", std::env::consts::EXE_SUFFIX);
+    let source = folder.path().join(format!("{name}.rs"));
+    fs::write(&source, code).unwrap();
+    let program = format!("{name}{}", std::env::consts::EXE_SUFFIX);
     let compiler = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
     let output = std::process::Command::new(compiler)
         .arg(&source)

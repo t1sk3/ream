@@ -28,6 +28,34 @@ LuaLaTeX lets a document read and write any of your files while it builds, also 
 
 On Linux and macOS a sandbox of the system keeps every LaTeX build from writing outside the project and TeX's own folders, and in shared projects from reading the rest of your home folder. With Linux 6.7 or newer, or macOS, LuaLaTeX and Tectonic then build shared projects without being allowed (with Linux 6.2 to 6.6, only Tectonic). The top of *Settings → Running programs* says what your computer has. A document of your own that writes a file outside its project, which is rare, cannot do so any more; with shell escape or a `latexmkrc` allowed, there is no sandbox.
 
+## Building only the open note
+
+The preview of a LaTeX document is built when you save, and the whole of a long one takes a while: a notebook of thirty lectures took about 5 to 10 seconds with TeX Live and 15 with Tectonic, and one note of it 1 to 2 seconds.
+
+Open the project folder and one of its LaTeX files, and choose *Document → Build Only the Open Note*. Ream remembers it for this project folder on this computer; choose it again to turn it off. From then on:
+
+- The preview shows the note that is open, and the status bar ends in "Only this note". When you go to another note, that one is built. The main file shows the whole document.
+- Chapters, sections, theorems, formulas and sources have the numbers of the whole document, and references to other notes work. The contents list only the open note. The lines of the main file between the notes, such as the headings of other chapters, stay.
+- Exporting, printing, presenting, and an AI agent that checks the document or asks for its PDF build the whole first. The preview then shows the whole until the next build.
+
+For this, the main file brings in at least two notes, each with a line of its own and nothing else on it:
+
+```latex
+\chapter{Analysis}
+\input{analysis/limits}
+\input{analysis/series}
+```
+
+Your files stay as they are: Ream builds from a copy of the main file that leaves out the other notes. Whenever it is not sure that the numbers would be right, it builds the whole and then the note, or only the whole; the status bar then ends in "The whole document". That is so:
+
+- the first time, with *Build Now*, and after another LaTeX or BibTeX file of the project changed, such as another note;
+- when the note refers to a label or source that Ream does not know yet;
+- always, for a note after one that defines commands or sets something for the rest, such as `\newcommand` or `\appendix`. Put those in the main file or a style file;
+- always, for parts brought in with `\include`, or by a file that is not the main file, and when the main file contains `\includeonly`, `verbatim`, a listing or a comment block;
+- always, with Tectonic and `biblatex`. `\bibliography` with BibTeX works.
+
+Numbers of the notes after the open one, and page numbers, can be a little behind until the whole is built again. A mistake in another note shows when the whole is built.
+
 ## Older files that are not in UTF-8
 
 LaTeX files from before about 2010 are often in Latin-1 or Windows-1252 instead of UTF-8. Ream opens a `.tex`, `.ltx`, `.bib`, `.sty` or `.cls` file like that, builds it, and keeps its encoding when you save. The status bar says which encoding it took, with a button such as *Windows-1252: convert to UTF-8…*.

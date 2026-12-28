@@ -29,7 +29,7 @@ New to Ream, Typst or LaTeX? **[Your first document](first-document.md)**: from 
 
 ## LaTeX
 
-- [Getting LaTeX to build](latex.md): which LaTeX, missing packages, fonts and bibliographies
+- [Getting LaTeX to build](latex.md): which LaTeX, missing packages, fonts and bibliographies, and building only the open note of a long document
 
 ## Working together
 
