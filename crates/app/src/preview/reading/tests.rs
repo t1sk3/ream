@@ -141,7 +141,7 @@ fn the_keyboard_reads_on(cx: &mut TestAppContext) {
         "Title",
         "Some text.",
         "Formula: x = 1",
-        "Page 2",
+        "Page 2 of 2",
         none,
         none,
     ];
