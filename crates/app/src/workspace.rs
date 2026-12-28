@@ -74,6 +74,7 @@ mod fonts_offer;
 mod friends;
 mod git_panel;
 mod go_to;
+mod guests;
 mod history;
 mod import;
 mod insert_code;
@@ -1629,19 +1630,22 @@ impl Workspace {
                 if is_open.unwrap_or(true) {
                     return false;
                 }
-                // What the creators put into it moves to files of its own.
-                this.update_in(cx, |this, window, cx| {
-                    this.move_out_created(&document, &path, window, cx)
-                })
-                .ok();
-                match TextFile::create(&path) {
-                    Ok(file) => document.update(cx, |document, cx| document.set_file(file, cx)),
+                // First, so that a disk that is full changes nothing at all.
+                let written = document.read_with(cx, |document, cx| document.write_to(&path, cx));
+                let (file, text) = match written {
+                    Ok(written) => written,
                     Err(error) => {
                         this.update(cx, |this, cx| this.report_save(Err(error), cx))
                             .ok();
                         return false;
                     }
-                }
+                };
+                // What the creators put into it moves to files of its own.
+                this.update_in(cx, |this, window, cx| {
+                    this.move_out_created(&document, &path, window, cx)
+                })
+                .ok();
+                document.update(cx, |document, cx| document.set_file(file, text, cx));
             } else if document.update(cx, |document, cx| document.conflicts_with_disk(cx)) {
                 let question = cx.update(|window, cx| {
                     let name = document.read(cx).title();
@@ -1664,7 +1668,12 @@ impl Workspace {
                 }
             }
             this.update_in(cx, |this, window, cx| {
-                let result = document.update(cx, |document, cx| document.save(cx));
+                let result = document.update(cx, |document, cx| {
+                    if needs_place && !document.is_dirty() {
+                        return Ok(());
+                    }
+                    document.save(cx)
+                });
                 let saved = result.is_ok();
                 this.report_save(result, cx);
                 if saved {

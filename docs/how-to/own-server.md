@@ -39,6 +39,8 @@ The `.rpm`, `.deb` and tarball are also made for ARM (aarch64), such as a Raspbe
 
 Opening the folder again later connects to the server again. If it cannot be reached, keep working; Ream merges what you did once it can.
 
+In a sealed project, Ream before 0.11 could lose a change when the server did not answer, so that copies stayed different. [Working together through synced folders](shared-folders.md#when-it-does-not-work) says how they become the same again. On a server, only the one who put the project there can change the key.
+
 ## Look after it
 
 - Everything the server keeps is in `/var/lib/ream-node`, or in the container's volume. Back that folder up.

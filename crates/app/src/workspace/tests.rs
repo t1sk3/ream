@@ -17,7 +17,9 @@ use ream_collab::{
 };
 use ream_project::{Recovery, TextEdit};
 
+mod guests;
 mod key_sequences;
+mod saving;
 mod versions;
 
 struct Fixture {
