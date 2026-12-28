@@ -5652,6 +5652,14 @@ msgstr "Gekopieerd"
 msgid "Looking up the versions of programs…"
 msgstr "De versies van programma's worden opgezocht…"
 
+#: crates/app/src/workspace/update_notice.rs
+msgid "Update it with your system"
+msgstr "Bijwerken met je systeem"
+
+#: crates/app/src/workspace/update_notice.rs
+msgid "It comes with the updates of your system. Click to copy the command for a terminal: {command}"
+msgstr "Het komt met de updates van je systeem. Klik om de opdracht voor een terminal te kopiëren: {command}"
+
 #: crates/app/src/workspace/sharing.rs
 msgid "The invite you sent stops working for good. Those already in stay, and need the new one to come back"
 msgstr "De uitnodiging die je stuurde werkt voorgoed niet meer. Wie al binnen is blijft, en heeft de nieuwe nodig om terug te komen"

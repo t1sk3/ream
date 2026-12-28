@@ -4725,6 +4725,15 @@ msgstr ""
 msgid "Remove them"
 msgstr ""
 
+#: crates/app/src/workspace/update_notice.rs
+msgid "Update it with your system"
+msgstr ""
+
+#: crates/app/src/workspace/update_notice.rs
+#, ream-format
+msgid "It comes with the updates of your system. Click to copy the command for a terminal: {command}"
+msgstr ""
+
 #: crates/app/src/workspace.rs crates/app/src/workspace/viewers.rs
 #, ream-format
 msgid "Close {title}"
