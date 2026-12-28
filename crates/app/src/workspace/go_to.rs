@@ -62,7 +62,8 @@ impl Workspace {
         let document = document.read(cx);
         let here = (document.place(), document.editor.read(cx).caret(cx).1);
         let preview = preview.read(cx);
-        let placed = preview.problems.iter();
+        let problems = preview.problems.clone();
+        let placed = problems.iter();
         let placed = placed.filter_map(|it| Some((it.place.clone()?, super::news::label(it))));
         let mut places: Vec<_> = placed
             .map(|(place, label)| (preview.path_of(&place), place, label))
@@ -81,7 +82,7 @@ impl Workspace {
             Some((path, place, label)) => {
                 self.open_place(&path, &place, window, cx);
                 // The caret goes there, which does not say what is wrong.
-                self.news.say(label);
+                self.news.say_one(label, &problems);
                 cx.notify();
             }
             None => {

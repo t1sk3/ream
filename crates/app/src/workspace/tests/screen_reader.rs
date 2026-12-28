@@ -44,6 +44,67 @@ fn problems_are_told_when_they_come_and_go(cx: &mut TestAppContext) {
     assert_eq!(told(&fixture, cx), ("No problems".to_string(), 3));
 }
 
+/// Replaces all of the text, and builds it.
+fn write(fixture: &Fixture, text: &str, cx: &mut TestAppContext) {
+    fixture.press(key!("a"), cx);
+    fixture.type_text(text, cx);
+    fixture.finish_build(cx);
+}
+
+#[gpui_kit::test]
+fn half_words_are_no_news(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.typ", "text")], cx);
+    fixture.open("a.typ", cx);
+    fixture.finish_build(cx);
+    // Something was told before, and there is nothing wrong now.
+    write(&fixture, "#one ", cx);
+    wait(cx);
+    write(&fixture, "fine", cx);
+    wait(cx);
+    assert_eq!(told(&fixture, cx), ("No problems".to_string(), 2));
+    // It comes and goes within the pause.
+    write(&fixture, "#tw ", cx);
+    write(&fixture, "fine", cx);
+    wait(cx);
+    assert_eq!(told(&fixture, cx).1, 2);
+    // Also next to one that was told.
+    write(&fixture, "#one ", cx);
+    wait(cx);
+    assert_eq!(told(&fixture, cx).1, 3);
+    write(&fixture, "#tw #one ", cx);
+    write(&fixture, "#one ", cx);
+    wait(cx);
+    assert_eq!(told(&fixture, cx).1, 3);
+}
+
+#[gpui_kit::test]
+fn going_to_a_problem_hides_no_other(cx: &mut TestAppContext) {
+    let files = [("a.typ", "#set text(font: \"No Such Font\")\ntext")];
+    let fixture = Fixture::new(&files, cx);
+    fixture.open("a.typ", cx);
+    fixture.finish_build(cx);
+    wait(cx);
+    let (first, count) = told(&fixture, cx);
+    assert!(first.starts_with("Warning: unknown font family"), "{first}");
+    assert_eq!(count, 1);
+    // F8 says the only problem, so it is not told again.
+    write(&fixture, "#one ", cx);
+    fixture.press("f8", cx);
+    let one = "Error: unknown variable: one, a.typ:1".to_string();
+    assert_eq!(told(&fixture, cx), (one.clone(), 2));
+    wait(cx);
+    assert_eq!(told(&fixture, cx), (one, 2));
+    // With two, those that F8 did not say are still told.
+    let two = "#set text(font: \"No Such Font\")\n#set text(font: \"Nor This\")\ntext";
+    write(&fixture, two, cx);
+    fixture.press("f8", cx);
+    assert_eq!(told(&fixture, cx).1, 3);
+    wait(cx);
+    let (all, count) = told(&fixture, cx);
+    assert!(all.starts_with("2 problems. "), "{all}");
+    assert_eq!(count, 4);
+}
+
 fn labels(fixture: &Fixture, role: &str, cx: &mut TestAppContext) -> Vec<String> {
     let nodes = nodes(fixture, cx).into_iter();
     let nodes = nodes.filter(|it| it["aria"]["role"] == role);

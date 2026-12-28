@@ -20,17 +20,26 @@ pub(super) struct News {
     text: SharedString,
     /// Counts what was said, so that the same text can be said again.
     count: usize,
-    /// The problems that were told or will be, without their places: a line
-    /// more above them is no news.
-    known: String,
-    task: Option<Task<()>>,
+    /// The messages that were told last. A line more above them is no news.
+    told: String,
+    /// The messages that are told after a pause, unless they change before.
+    waiting: Option<(String, Task<()>)>,
 }
 
 impl News {
-    pub(super) fn say(&mut self, text: impl Into<SharedString>) {
+    fn say(&mut self, text: impl Into<SharedString>) {
         self.text = text.into();
         self.count += 1;
-        self.task = None;
+    }
+
+    /// Says the problem that someone went to. Others that wait to be told are
+    /// still told.
+    pub(super) fn say_one(&mut self, problem: String, all: &[Problem]) {
+        self.say(problem);
+        if all.len() == 1 {
+            self.told = messages(all);
+            self.waiting = None;
+        }
     }
 
     #[cfg(test)]
@@ -44,30 +53,36 @@ impl Workspace {
         if self.active_preview(cx).as_ref() != Some(preview) {
             return;
         }
-        let problems = &preview.read(cx).problems;
-        let known = problems.iter().map(|it| it.message.as_str());
-        let known = known.collect::<Vec<_>>().join("\n");
-        if known == self.news.known {
+        let new = messages(&preview.read(cx).problems);
+        if new == self.news.told {
+            // What came in between is gone again.
+            self.news.waiting = None;
             return;
         }
-        self.news.known = known;
+        if self.news.waiting.as_ref().is_some_and(|it| it.0 == new) {
+            return;
+        }
         let preview = preview.downgrade();
-        self.news.task = Some(cx.spawn(async move |this, cx| {
+        let task = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(PAUSE).await;
             this.update(cx, |this, cx| {
+                this.news.waiting = None;
                 let Some(preview) = preview.upgrade() else {
                     return;
                 };
-                let news = describe(&preview.read(cx).problems);
-                // Gone before it was told.
-                if news.is_some() || !this.news.text.is_empty() {
-                    this.news
-                        .say(news.unwrap_or_else(|| tr!("No problems").into()));
-                    cx.notify();
+                let problems = &preview.read(cx).problems;
+                let new = messages(problems);
+                if new == this.news.told {
+                    return;
                 }
+                let text = describe(problems).unwrap_or_else(|| tr!("No problems").into());
+                this.news.told = new;
+                this.news.say(text);
+                cx.notify();
             })
             .ok();
-        }));
+        });
+        self.news.waiting = Some((new, task));
     }
 
     /// Cannot be seen: the problems are in the list already.
@@ -77,6 +92,12 @@ impl Workspace {
             .size_0()
             .overflow_hidden()
     }
+}
+
+/// What problems say, without where they are.
+fn messages(problems: &[Problem]) -> String {
+    let messages: Vec<_> = problems.iter().map(|it| it.message.as_str()).collect();
+    messages.join("\n")
 }
 
 /// The first error, or else the first warning, and how many there are.
