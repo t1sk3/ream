@@ -8,8 +8,8 @@ use gpui_kit::{
     Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task,
     TextAlign, TextRun, Window,
     base::input::{
-        Diagnostic, DiagnosticSeverity, Enter, Escape, IndentInline, InputEditsEvent,
-        OutdentInline, Paste, Position, RangeDecoration, RangeDecorationCollection,
+        Diagnostic, DiagnosticSeverity, Enter, Escape, IndentInline, InputEditsEvent, MoveDown,
+        MoveUp, OutdentInline, Paste, Position, RangeDecoration, RangeDecorationCollection,
         RangeDecorationStyle, Redo, RopeExt as _, TextDecoration, TextDecorationCollection, Undo,
         highlight_characters,
     },
@@ -23,7 +23,11 @@ use gpui_kit::{
     px, size, white,
 };
 use ream_collab::SharedText;
-use ream_language::{Builtin, Snippet};
+use ream_language::{
+    Builtin, Snippet,
+    blocks::Blocks,
+    short_codes::{BUILT_IN, Expansion, expand},
+};
 use ream_project::TextEdit;
 use ream_typeset::{Problem, words::Clicked};
 use similar::{DiffTag, TextDiff};
@@ -139,6 +143,8 @@ pub struct SharedEditor {
     pub name: SharedString,
     /// What a creator of Ream can edit again at an offset, for the menu.
     pub editable: Option<Editable>,
+    /// Which blocks for notes the document has, for short codes.
+    pub blocks: Option<FindBlocks>,
     /// Replayed edits whose editor events have not come back yet. The editor
     /// sends one event for each.
     replayed: usize,
@@ -162,6 +168,8 @@ pub struct SharedEditor {
     /// What suggestions left to fill in.
     stops: Stops,
     offered: Offered,
+    /// The user went to another suggestion than the first, so wants one.
+    seeks_suggestion: bool,
     builtin: Option<Builtin>,
     mistakes: Mistakes,
     vim: Vim,
@@ -172,6 +180,9 @@ pub struct SharedEditor {
     _keys: Subscription,
     _subscriptions: [Subscription; 3],
 }
+
+/// Which blocks a document has at an offset of its text.
+pub type FindBlocks = Rc<dyn Fn(&str, usize, &App) -> Blocks>;
 
 /// Undoes or redoes something.
 type Step = fn(&mut SharedText) -> Result<Vec<TextEdit>>;
@@ -225,6 +236,7 @@ impl SharedEditor {
             doc,
             name: tr!("Text").into(),
             editable: None,
+            blocks: None,
             replayed: 0,
             waiting: Vec::new(),
             peers: Vec::new(),
@@ -239,6 +251,7 @@ impl SharedEditor {
             on_link: false,
             stops: Stops::default(),
             offered: Offered::default(),
+            seeks_suggestion: false,
             builtin: None,
             mistakes,
             vim: Vim::default(),
@@ -789,6 +802,7 @@ impl SharedEditor {
             self.replayed -= 1;
             return;
         }
+        self.seeks_suggestion = false;
         let mut taken = None;
         for (edit, after) in event.edits() {
             let edit = TextEdit::new(
@@ -860,12 +874,95 @@ impl SharedEditor {
         let line = &text[text[..range.start].rfind('\n').map_or(0, |it| it + 1)..range.start];
         let indent = &line[..line.len() - line.trim_start().len()];
         let snippet = Snippet::parse_indented(code, indent);
-        self.replace_range(range.clone(), &snippet.text, window, cx);
+        self.put_in(vec![(range, snippet)], window, cx);
         self.state.update(cx, |state, cx| state.focus(window, cx));
-        cx.defer_in(window, move |this, window, cx| {
-            // Once the editor has reported the new text.
-            this.fill_in(range, &snippet, window, cx);
+    }
+
+    /// Puts code in the place of each range, in one step for undoing, and goes
+    /// to the first places to fill in. The ranges are in order.
+    fn put_in(
+        &mut self,
+        forms: Vec<(Range<usize>, Snippet)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.doc.start_undo_group();
+        let mut starts = Vec::new();
+        let mut grown = 0;
+        for (range, snippet) in &forms {
+            starts.push(range.start.saturating_add_signed(grown));
+            grown += snippet.text.len() as isize - range.len() as isize;
+        }
+        self.state.update(cx, |state, cx| {
+            // From the back, so that the places of the others stay right.
+            for (range, snippet) in forms.iter().rev() {
+                let edit = TextEdit::new(range.clone(), &*snippet.text);
+                apply_edit(state, &edit, window, cx);
+            }
+            let ends = starts.iter().zip(&forms).map(|(start, (_, snippet))| {
+                let end = start + snippet.text.len();
+                (end..end, false)
+            });
+            state.set_selections(ends.collect(), cx);
         });
+        // Once the editor has reported the new text.
+        cx.defer_in(window, move |this, window, cx| {
+            this.end_step();
+            // What is filled in is undone before the code is.
+            this.doc.start_undo_step();
+            let texts = starts.iter().zip(&forms);
+            let texts: Vec<_> = texts
+                .map(|(start, (_, snippet))| (*start, &snippet.stops[..]))
+                .collect();
+            let is_block = forms.iter().any(|it| it.1.text.contains('\n'));
+            if let Some(places) = this.stops.start(&texts, is_block) {
+                this.go_to_places(places, window, cx);
+            }
+        });
+    }
+
+    /// Expands the short code before each caret. Returns whether there was the
+    /// same one before all of them.
+    fn expand(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let state = self.state.read(cx);
+        // Not in the search bar, and not where keys are commands of Vim.
+        if !state.focus_handle(cx).is_focused(window) || self.commands_text(cx) {
+            return false;
+        }
+        let mut selections = state.selections();
+        if selections.iter().any(|(it, _)| !it.is_empty()) {
+            return false;
+        }
+        selections.sort_by_key(|(it, _)| it.start);
+        let text = self.doc.text();
+        let mut forms = Vec::new();
+        let mut code = None;
+        for (caret, _) in selections {
+            let at = caret.start;
+            let blocks = || match &self.blocks {
+                Some(find) => find(&text, at, cx),
+                None => Blocks::default(),
+            };
+            let found = expand(BUILT_IN, &text, at, self.language, blocks);
+            let Some(Expansion {
+                range,
+                short,
+                source,
+            }) = found
+            else {
+                return false;
+            };
+            if *code.get_or_insert(short) != short {
+                return false;
+            }
+            let line = &text[text[..range.start].rfind('\n').map_or(0, |it| it + 1)..range.start];
+            let indent = &line[..line.len() - line.trim_start().len()];
+            forms.push((range, Snippet::parse_indented(&source, indent)));
+        }
+        self.state
+            .update(cx, |state, cx| state.dismiss_lsp_overlays(cx));
+        self.put_in(forms, window, cx);
+        true
     }
 
     /// Goes to the first place of a suggestion that just replaced `range`,
@@ -908,9 +1005,13 @@ impl SharedEditor {
             });
         }
         let is_block = snippet.text.contains('\n');
-        if let Some(places) = self.stops.start(start, &snippet.stops, is_block) {
+        if let Some(places) = self.stops.start(&[(start, &snippet.stops)], is_block) {
             self.go_to_places(places, window, cx);
         }
+    }
+
+    fn seek_suggestion(&mut self, cx: &App) {
+        self.seeks_suggestion = self.state.read(cx).completion_menu_state().open;
     }
 
     fn go_to_places(
@@ -934,14 +1035,20 @@ impl SharedEditor {
         });
     }
 
-    /// What Tab does besides indenting: takes the suggestion, or goes to the
-    /// next place to fill in. Returns whether there was any.
+    /// What Tab does besides indenting: expands a short code, takes the
+    /// suggestion, or goes to the next place to fill in. Returns whether there
+    /// was any.
     fn tab(&mut self, back: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let state = self.state.read(cx);
         if self.read_only || state.is_composing() {
             return false;
         }
-        if !back && state.completion_menu_state().open {
+        let has_menu = state.completion_menu_state().open;
+        // What a code does should not depend on how fast the menu opens.
+        if !back && !(has_menu && self.seeks_suggestion) && self.expand(window, cx) {
+            return true;
+        }
+        if !back && has_menu {
             let enter = Enter {
                 secondary: false,
                 shift: false,
@@ -949,7 +1056,8 @@ impl SharedEditor {
             window.dispatch_action(Box::new(enter), cx);
             return true;
         }
-        let Some(places) = self.stops.step(state.cursor(), back) else {
+        let caret = self.state.read(cx).cursor();
+        let Some(places) = self.stops.step(caret, back) else {
             return false;
         };
         self.go_to_places(places, window, cx);
@@ -1317,7 +1425,10 @@ impl Render for SharedEditor {
                     cx.stop_propagation();
                 }
             }))
+            .capture_action(cx.listener(|this, _: &MoveUp, _, cx| this.seek_suggestion(cx)))
+            .capture_action(cx.listener(|this, _: &MoveDown, _, cx| this.seek_suggestion(cx)))
             .capture_action(cx.listener(|this, _: &Escape, _, cx| {
+                this.seeks_suggestion = false;
                 if !this.state.read(cx).completion_menu_state().open {
                     this.stops.clear();
                 }

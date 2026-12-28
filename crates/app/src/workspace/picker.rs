@@ -19,6 +19,7 @@ use ream_language::{
     Builtin,
     bibliography::Entry,
     formulas::Symbol,
+    short_codes::ShortCode,
     structure::{Heading, Label, Source},
 };
 
@@ -33,6 +34,7 @@ pub(super) enum Pick {
     New(Entry),
     Label(String),
     Symbol(Symbol),
+    ShortCode(ShortCode),
     Template(Start),
     Heading(Heading),
     /// The name of an action.
@@ -318,6 +320,7 @@ impl Workspace {
             }
             Pick::Heading(heading) => return self.go_to_heading(&heading, window, cx),
             Pick::Symbol(symbol) => return self.insert_symbol(&symbol, window, cx),
+            Pick::ShortCode(short) => return self.insert_short_code(&short, window, cx),
             Pick::Template(start) => return self.place_project(start, window, cx),
             Pick::Source(key) => (key, true),
             Pick::New(entry) => match self.import_source(entry, window, cx) {

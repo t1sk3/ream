@@ -621,6 +621,10 @@ msgid "Equation…"
 msgstr ""
 
 #: crates/app/src/menus.rs
+msgid "Short Code…"
+msgstr ""
+
+#: crates/app/src/menus.rs
 msgid "Table…"
 msgstr ""
 
@@ -4906,6 +4910,22 @@ msgstr ""
 msgid "They go on as the host, and everyone follows them with their copy"
 msgstr ""
 
+#: crates/app/src/workspace/short_codes.rs
+msgid "Short codes"
+msgstr ""
+
+#: crates/app/src/workspace/short_codes.rs
+msgid "on a line of its own"
+msgstr ""
+
+#: crates/app/src/workspace/short_codes.rs
+msgid "in a formula"
+msgstr ""
+
+#: crates/app/src/workspace/short_codes.rs
+msgid "in a formula, right behind a letter or bracket"
+msgstr ""
+
 #: crates/app/src/workspace/slide_creator.rs
 msgid "Section"
 msgstr ""
@@ -6013,6 +6033,30 @@ msgstr ""
 msgid "table creator"
 msgstr ""
 
+#: crates/language/src/blocks.rs crates/language/src/short_codes.rs
+msgid "Definition"
+msgstr ""
+
+#: crates/language/src/blocks.rs crates/language/src/short_codes.rs
+msgid "Theorem"
+msgstr ""
+
+#: crates/language/src/blocks.rs crates/language/src/short_codes.rs
+msgid "Example"
+msgstr ""
+
+#: crates/language/src/blocks.rs crates/language/src/short_codes.rs
+msgid "Question"
+msgstr ""
+
+#: crates/language/src/blocks.rs crates/language/src/short_codes.rs
+msgid "To do"
+msgstr ""
+
+#: crates/language/src/blocks.rs crates/language/src/short_codes.rs
+msgid "Summary"
+msgstr ""
+
 #: crates/language/src/names.rs
 msgid "Use only letters, digits and the signs - _ : . inside the name."
 msgstr ""
@@ -6020,6 +6064,46 @@ msgstr ""
 #: crates/language/src/names.rs
 #, ream-format
 msgid "A command writes this name as {pattern}, so the new name has to fit that."
+msgstr ""
+
+#: crates/language/src/short_codes.rs
+msgid "Fraction"
+msgstr ""
+
+#: crates/language/src/short_codes.rs
+msgid "Square root"
+msgstr ""
+
+#: crates/language/src/short_codes.rs
+msgid "Sum"
+msgstr ""
+
+#: crates/language/src/short_codes.rs
+msgid "Integral"
+msgstr ""
+
+#: crates/language/src/short_codes.rs
+msgid "Limit"
+msgstr ""
+
+#: crates/language/src/short_codes.rs
+msgid "Vector"
+msgstr ""
+
+#: crates/language/src/short_codes.rs
+msgid "Squared"
+msgstr ""
+
+#: crates/language/src/short_codes.rs
+msgid "Cubed"
+msgstr ""
+
+#: crates/language/src/short_codes.rs
+msgid "Power"
+msgstr ""
+
+#: crates/language/src/short_codes.rs
+msgid "Index"
 msgstr ""
 
 #: crates/language/src/source.rs

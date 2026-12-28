@@ -2,6 +2,9 @@
 //! YAML, always; in LaTeX with biblatex and with BibTeX, like the other
 //! LaTeX tests: `cargo test --workspace --test latex -- --ignored`.
 
+#[path = "latex/short_codes.rs"]
+mod short_codes;
+
 use std::{env, fs};
 
 use ream_language::source::{Id, Kind, NewSource};

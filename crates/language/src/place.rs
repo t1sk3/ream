@@ -4,8 +4,40 @@ use typst_syntax::{LinkedNode, Side, SyntaxKind, SyntaxNode};
 
 use crate::{
     formulas::is_in_formula,
-    latex::{self, Mark},
+    latex::{self, Mark, Marked},
 };
+
+/// Commands of LaTeX whose argument is text, also in a formula.
+const TEXTS: [&str; 15] = [
+    "text",
+    "textrm",
+    "textbf",
+    "textit",
+    "textsf",
+    "texttt",
+    "textsc",
+    "textnormal",
+    "emph",
+    "mbox",
+    "hbox",
+    "fbox",
+    "tag",
+    "intertext",
+    "shortintertext",
+];
+
+/// Commands of LaTeX in formulas whose argument is a name.
+const NAMES: [&str; 9] = [
+    "label",
+    "ref",
+    "eqref",
+    "cref",
+    "Cref",
+    "cite",
+    "begin",
+    "end",
+    "operatorname",
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Place {
@@ -15,8 +47,8 @@ pub enum Place {
     /// Code of Typst, such as the arguments of a function. In LaTeX, this is
     /// text.
     Code,
-    /// A comment, a string, or text that is shown as it is, such as
-    /// `verbatim`.
+    /// A comment, a string, text that is shown as it is, such as `verbatim`,
+    /// or a name, such as that of a label.
     Literal,
 }
 
@@ -26,18 +58,50 @@ pub fn place_at(text: &str, offset: usize, language: &str) -> Place {
     match language {
         "typst" => in_typst(&typst_syntax::parse(text), offset),
         "latex" => {
-            let is_literal = latex::marks(text)
+            let marks = latex::marks(text);
+            let is_literal = marks
                 .iter()
                 .any(|it| matches!(it.mark, Mark::Literal { .. }) && it.is_around(offset));
             if is_literal {
                 Place::Literal
-            } else if is_in_formula(text, offset, language) {
-                Place::Formula
             } else {
-                Place::Text
+                in_latex(text, &marks, offset)
             }
         }
         _ => Place::Text,
+    }
+}
+
+/// Text inside of a formula, such as in `\text{…}`, is no formula.
+fn in_latex(text: &str, marks: &[Marked], offset: usize) -> Place {
+    let mut open = Vec::new();
+    for marked in marks.iter().take_while(|it| it.range.end <= offset) {
+        match marked.mark {
+            Mark::Open => open.push(marked.range.clone()),
+            Mark::Close => {
+                open.pop();
+            }
+            _ => {}
+        }
+    }
+    let command = |at: usize| {
+        let before = text[..at].trim_end_matches('*');
+        let name = before.trim_end_matches(|it: char| it.is_ascii_alphabetic());
+        name.ends_with('\\').then(|| &before[name.len()..])
+    };
+    if let Some(brace) = open.last()
+        && command(brace.start).is_some_and(|it| NAMES.contains(&it))
+    {
+        return Place::Literal;
+    }
+    // The innermost counts, which may have a formula of its own again.
+    let is_text = |at: usize| command(at).is_some_and(|it| TEXTS.contains(&it));
+    let start = open.iter().rfind(|it| is_text(it.start));
+    let start = start.map_or(0, |it| it.end);
+    if is_in_formula(&text[start..], offset - start, "latex") {
+        Place::Formula
+    } else {
+        Place::Text
     }
 }
 
@@ -133,6 +197,13 @@ mod tests {
             ("$a|$", Place::Formula),
             ("\\begin{align}a|\\end{align}", Place::Formula),
             ("5\\% a|", Place::Text),
+            ("$\\sqrt{a|}$", Place::Formula),
+            ("$\\text{a|}$", Place::Text),
+            ("$\\text{a}b|$", Place::Formula),
+            ("$\\text{if ${a|}$}$", Place::Formula),
+            ("$\\text{if $a$ b|}$", Place::Text),
+            ("\\begin{align}\\label{a|}\\end{align}", Place::Literal),
+            ("$\\operatorname{a|}$", Place::Literal),
             ("% a|\nb", Place::Literal),
             ("% a\n|b", Place::Text),
             ("\\verb|a|", Place::Text),
