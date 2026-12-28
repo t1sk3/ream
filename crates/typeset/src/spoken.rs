@@ -10,6 +10,9 @@ use crate::pdf::Piece;
 const FAR: f64 = 1.75;
 /// Words are further apart than the letters in them, in parts of the size.
 const SPACE: f64 = 0.2;
+/// Columns are further apart than words, also than those of a line that is
+/// stretched to the margin.
+const COLUMN: f64 = 1.2;
 /// Accents that TeX's older fonts put over a letter, with the character that
 /// joins a letter.
 const ACCENTS: [(char, char); 10] = [
@@ -35,9 +38,12 @@ struct Line {
     text: String,
     left: f64,
     right: f64,
+    top: f64,
+    bottom: f64,
     y: f64,
     size: f64,
     is_formula: bool,
+    has_columns: bool,
 }
 
 /// A piece of the text of a page that is read in one go.
@@ -101,9 +107,7 @@ pub(crate) fn paragraphs(pieces: &[Piece]) -> Vec<Paragraph> {
 impl Line {
     #[allow(clippy::cast_possible_truncation)]
     fn area(&self) -> [f32; 4] {
-        // Letters go a little below the line that they stand on.
-        let (top, bottom) = (self.y - self.size * 0.8, self.y + self.size * 0.25);
-        [self.left, top, self.right, bottom].map(|it| it as f32)
+        [self.left, self.top, self.right, self.bottom].map(|it| it as f32)
     }
 }
 
@@ -113,17 +117,30 @@ fn continues(whole: &Paragraph, last: &Line, line: &Line, step: Option<f64>) -> 
     let down = line.y - last.y;
     if whole.is_formula || line.is_formula {
         // Such as both halves of a fraction. The next formula is further away.
-        let is_beside = line.left < f64::from(whole.area[2]) + size * 2.0;
-        return !has_words(&whole.text)
-            && !has_words(&line.text)
-            && down.abs() < size * FAR
-            && is_beside;
+        let [top, bottom] = [whole.area[1], whole.area[3]].map(f64::from);
+        let is_near = (line.top - bottom).max(top - line.bottom) < size * 0.5;
+        return is_near && !has_words(&whole.text) && !has_words(&line.text);
     }
     let is_same_size = (last.size - line.size).abs() < size * 0.1;
     let limit = step.map_or(size * FAR, |step| (step * 1.2).min(size * FAR));
     // The first line of a paragraph is often indented.
     let is_indented = step.is_some() && line.left > last.left + size * 0.8;
-    is_same_size && down > 0.0 && down <= limit && !is_indented
+    // Such as the word "Abstract" in the middle above one.
+    let is_title = last.left > line.left + size && last.right < line.right - size * 2.0;
+    // Each row of a table is read on its own.
+    let is_row = last.has_columns || line.has_columns;
+    let is_next = !is_indented && !is_title && !is_row && !is_item(&line.text);
+    is_same_size && down > 0.0 && down <= limit && is_next
+}
+
+/// Whether a line begins with the mark or number of a list.
+fn is_item(line: &str) -> bool {
+    let start = line.split(' ').next().unwrap_or_default();
+    let number = start.strip_suffix(['.', ')']);
+    let is_number = number.is_some_and(|it| {
+        (1..=2).contains(&it.len()) && it.bytes().all(|letter| letter.is_ascii_digit())
+    });
+    is_number || matches!(start, "•" | "‣" | "–" | "∗" | "·" | "◦" | "▪")
 }
 
 /// Puts a line after the text before it, without the hyphen that the end of
@@ -158,6 +175,8 @@ fn lines(pieces: &[Piece]) -> Vec<Line> {
             lines.push(Line {
                 left: piece.left,
                 right: piece.right,
+                top: piece.top,
+                bottom: piece.bottom,
                 y: piece.y,
                 size: piece.size,
                 ..Line::default()
@@ -167,10 +186,15 @@ fn lines(pieces: &[Piece]) -> Vec<Line> {
             if piece.size > line.size * 1.1 {
                 // It began with something small, such as the number of a note.
                 (line.size, line.y) = (piece.size, piece.y);
+                line.text.push(' ');
             }
             let place = script(line, piece);
             let gap = piece.left - last.right;
-            if accent.is_none() && gap > last.size.max(piece.size) * SPACE {
+            // The number of a heading stands apart from it too.
+            let is_number = line.text.chars().all(|it| it.is_ascii_digit() || it == '.');
+            line.has_columns |= gap > line.size * COLUMN && !is_number;
+            let is_open = accent.is_none() && !line.text.ends_with(' ');
+            if is_open && gap > last.size.max(piece.size) * SPACE {
                 line.text.push(' ');
             }
             if place != raised && place != 0 {
@@ -178,6 +202,8 @@ fn lines(pieces: &[Piece]) -> Vec<Line> {
             }
             raised = place;
             line.right = line.right.max(piece.right);
+            line.top = line.top.min(piece.top);
+            line.bottom = line.bottom.max(piece.bottom);
         }
         let Some(line) = lines.last_mut() else {
             continue;

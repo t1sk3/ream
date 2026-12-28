@@ -189,7 +189,7 @@ The end.
             "Internationalization of characteristically incomprehensible representations \
              necessitates hyphenation, efficiently.",
             "A naïve café, where a^2 + b_i = c is in the text.",
-            "Formula: x = −b ± √b^2 − 4ac 2a",
+            "Formula: x = −b ± √ b^2 − 4ac 2a",
             "The end.",
             "• First",
             "• Second",
@@ -206,9 +206,11 @@ fn a_latex_pdf_is_read_in_paragraphs() {
     has("Sample paper");
     has("Ligatures fi ffl, accents é ü ø ł, dashes – —, and Small Caps.");
     has("One 1.0 2.5");
+    has("1 A footnote with a link.");
     let formulas: Vec<_> = read
         .iter()
         .filter(|it| it.starts_with("Formula: "))
         .collect();
-    assert!(!formulas.is_empty(), "{read:#?}");
+    // Two rows, however many pieces they are drawn in.
+    assert_eq!(formulas.len(), 2, "{read:#?}");
 }

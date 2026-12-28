@@ -1,7 +1,7 @@
-use std::fs;
+use std::{fs, time::Duration};
 
 use gpui_kit::{
-    AppContext as _, Entity, Focusable as _, TestAppContext, VisualTestContext, base::Root, size,
+    AppContext as _, Entity, TestAppContext, VisualTestContext, base::Root, size,
     test::TestWindowExt as _,
 };
 use ream_toolchain::Versions;

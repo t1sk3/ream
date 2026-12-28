@@ -13,6 +13,7 @@ New to Ream, Typst or LaTeX? **[Your first document](first-document.md)**: from 
 - [Sources, spelling and grammar](sources-and-language.md): a source from its DOI, citing, Zotero, sources added twice, spelling, and grammar in any language with LanguageTool
 - [Moving a project from Overleaf](from-overleaf.md)
 - [Keys of your own](keys.md): other shortcuts, also of several keys after each other
+- [Reading the preview with a screen reader](screen-reader.md): the pages, paragraph by paragraph
 
 ## Tables, diagrams, plots, figures, code and slides, without code
 

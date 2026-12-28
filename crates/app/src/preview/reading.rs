@@ -4,9 +4,9 @@
 use std::{collections::BTreeMap, ops::RangeInclusive, rc::Rc, sync::Arc};
 
 use gpui_kit::{
-    AccessibleAction, AnyElement, App, Context, InteractiveElement as _, IntoElement as _,
-    KeyDownEvent, Point, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Task,
-    Window, div, prelude::FluentBuilder as _, px,
+    AccessibleAction, AnyElement, App, AppContext as _, Context, InteractiveElement as _,
+    IntoElement as _, KeyDownEvent, Point, Role, SharedString, StatefulInteractiveElement as _,
+    Styled as _, Task, Window, div, prelude::FluentBuilder as _, px,
 };
 use ream_typeset::pdf::{Document, Paragraph};
 

@@ -798,6 +798,7 @@ impl Render for Preview {
                 }))
                 .children(self.render_text(index, cx))
         });
+        let pages: Vec<_> = pages.collect();
         let count = self.pages.len();
         // Covers everything, to get zoom gestures before they scroll.
         let content = div()
