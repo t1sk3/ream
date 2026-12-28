@@ -319,6 +319,7 @@ impl Workspace {
                 if window.is_window_active() {
                     this.look_for_outside_changes(window, cx);
                     this.sync_sealed(cx);
+                    this.read_vimrc(cx);
                 } else {
                     shortcuts::cancel(window, cx);
                 }
@@ -1993,7 +1994,16 @@ impl Workspace {
             )
             .into(),
         };
+        self.read_vimrc(cx);
         cx.notify();
+    }
+
+    /// The user may have changed it here or elsewhere.
+    fn read_vimrc(&mut self, cx: &mut Context<Self>) {
+        if let Some(news) = crate::vimrc::news(cx) {
+            self.status = news.into();
+            cx.notify();
+        }
     }
 
     /// Saves or discards changes as the user decides. Resolves to whether the

@@ -1589,6 +1589,52 @@ msgstr ""
 msgid "The compiler cannot read this format"
 msgstr ""
 
+#: crates/app/src/vim/mapping.rs
+msgid "A mapping in your vimrc stands for itself"
+msgstr ""
+
+#: crates/app/src/vim/rc.rs
+msgid "There are too many mappings"
+msgstr ""
+
+#: crates/app/src/vim/rc.rs
+#, ream-format
+msgid "Ream does not know {command} here. It reads only mappings, mapleader and set."
+msgstr ""
+
+#: crates/app/src/vim/rc.rs
+msgid "A mapping needs the keys, a space, and what they stand for"
+msgstr ""
+
+#: crates/app/src/vim/rc.rs
+msgid "In insert mode, several keys can only be letters and signs"
+msgstr ""
+
+#: crates/app/src/vim/rc.rs
+#, ream-format
+msgid "Write {name} for this sign: {sign}"
+msgstr ""
+
+#: crates/app/src/vim/rc.rs
+#, ream-format
+msgid "Ream does not know the key {name}"
+msgstr ""
+
+#: crates/app/src/vim/rc.rs
+#, ream-format
+msgid "Only this can be set with let: {example}"
+msgstr ""
+
+#: crates/app/src/vim/rc.rs
+#, ream-format
+msgid "Ream does not know the option {name}"
+msgstr ""
+
+#: crates/app/src/vim/rc.rs
+#, ream-format
+msgid "{name} is a number from {least} to {most}"
+msgstr ""
+
 #: crates/app/src/vim.rs
 msgid "The macro was stopped: it goes on for too long"
 msgstr ""
@@ -1638,6 +1684,28 @@ msgstr[1] ""
 #: crates/app/src/vim.rs
 #, ream-format
 msgid "Not a command here: {name}"
+msgstr ""
+
+#: crates/app/src/vimrc.rs
+#, ream-format
+msgid "Your vimrc: {problem}"
+msgstr ""
+
+#. {n} is the number.
+#: crates/app/src/vimrc.rs
+#, ream-format
+msgid "Your vimrc: {problem} (and {n} more, see the settings)"
+msgid_plural "Your vimrc: {problem} (and {n} more, see the settings)"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/app/src/vimrc.rs
+#, ream-format
+msgid "line {line}: {problem}"
+msgstr ""
+
+#: crates/app/src/vimrc.rs
+msgid "Your own keys for Vim keys in Ream. Take the quote away to use a line."
 msgstr ""
 
 #: crates/app/src/workbook.rs
@@ -2305,7 +2373,7 @@ msgstr ""
 msgid "There is no text to compare in this file."
 msgstr ""
 
-#: crates/app/src/workspace/git_panel.rs
+#: crates/app/src/workspace/git_panel.rs crates/app/src/workspace/preferences.rs
 msgid "Open"
 msgstr ""
 
@@ -3578,6 +3646,11 @@ msgstr ""
 msgid "Plot"
 msgstr ""
 
+#: crates/app/src/workspace.rs crates/app/src/workspace/preferences.rs crates/app/src/workspace/table_creator.rs
+#, ream-format
+msgid "Cannot open {path}: {error}"
+msgstr ""
+
 #: crates/app/src/workspace/preferences.rs
 msgid "Settings"
 msgstr ""
@@ -3675,6 +3748,15 @@ msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
 msgid "Makes menus, buttons and lists larger too."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "A file with keys and options of your own, for Vim keys. It cannot run programs."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+#, ream-format
+msgid "Ream leaves out {problems}"
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
@@ -4608,11 +4690,6 @@ msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
 msgid "Tables can only go into LaTeX and Typst documents"
-msgstr ""
-
-#: crates/app/src/workspace.rs crates/app/src/workspace/table_creator.rs
-#, ream-format
-msgid "Cannot open {path}: {error}"
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
