@@ -5816,6 +5816,46 @@ msgstr "niet hier, mag terugkomen om te bekijken"
 msgid "not here, may come back to edit"
 msgstr "niet hier, mag terugkomen om te bewerken"
 
+#: crates/app/src/session.rs
+msgid "Another project of yours is shared now, so this one is not"
+msgstr "Er wordt nu een ander project van jou gedeeld, dus dit niet"
+
+#: crates/app/src/workspace/again.rs
+msgid "This project is not shared again: {error}"
+msgstr "Dit project wordt niet opnieuw gedeeld: {error}"
+
+#: crates/app/src/workspace/again.rs
+msgid "This project is shared again, as last time. Stop sharing in the status bar ends that."
+msgstr "Dit project wordt weer gedeeld, zoals de vorige keer. Stoppen met delen in de statusbalk beëindigt dat."
+
+#: crates/app/src/workspace/again.rs
+msgid "Not shared at the moment"
+msgstr "Nu niet gedeeld"
+
+#: crates/app/src/workspace/again.rs
+msgid "Nobody can join any more, until you share the project again"
+msgstr "Niemand kan nog meedoen, tot je het project weer deelt"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Share projects again when they are opened"
+msgstr "Projecten weer delen als ze worden geopend"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Only projects that you shared yourself and did not stop sharing. Each project can be left out under Work Together…"
+msgstr "Alleen projecten die je zelf deelde en waarvan je het delen niet stopte. Elk project kan worden uitgezonderd onder Samenwerken…"
+
+#: crates/app/src/workspace/guests.rs
+msgid "Share this project again when I open it"
+msgstr "Dit project weer delen als ik het open"
+
+#: crates/app/src/workspace/guests.rs
+msgid "The settings turn this off for all projects."
+msgstr "De instellingen zetten dit uit voor alle projecten."
+
+#: crates/app/src/workspace/guests.rs
+msgid "Closing the project or Ream only pauses. Stop sharing ends it."
+msgstr "Het project of Ream sluiten is alleen een pauze. Stoppen met delen beëindigt het."
+
 #: crates/app/src/workspace/settings_trouble.rs
 msgid "The settings file was damaged. Show the old one"
 msgstr "Het instellingenbestand was beschadigd. Toon het oude"

@@ -887,6 +887,14 @@ impl Preferences {
                     "The address of your own relay, for projects that you share. Leave it empty \
                      to use public ones."
                 )),
+                SettingItem::new(
+                    tr!("Share projects again when they are opened"),
+                    switch(|it| &mut it.no_sharing_again, true, |_| {}),
+                )
+                .description(tr!(
+                    "Only projects that you shared yourself and did not stop sharing. Each \
+                     project can be left out under Work Together…"
+                )),
             ]),
         )
     }

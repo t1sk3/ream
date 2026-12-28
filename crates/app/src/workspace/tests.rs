@@ -17,6 +17,7 @@ use ream_collab::{
 };
 use ream_project::{Recovery, TextEdit};
 
+mod again;
 mod exact_word;
 mod guests;
 mod key_sequences;
