@@ -1,0 +1,93 @@
+# Systems and other programs
+
+Each check needs something of its own. Do those that you have the things for, and write "skipped" behind the others.
+
+## Files and settings
+
+- [ ] **SYS-01 · Older and mixed files**
+  1. Open a `.tex` file in Latin-1 with an é in it, and build it.
+  2. Open a file in which some lines end as on Windows and others as on Linux. Change one line, save, and look at the changes with Git.
+
+  **Good when** the first opens and builds, and Git shows only the line that you changed. Make both files yourself.
+  **Known:** [#178](https://github.com/t1sk3/ream/issues/178) (files that are not UTF-8), [#180](https://github.com/t1sk3/ream/issues/180) (line endings)
+- [ ] **SYS-02 · Two windows, one settings file** *(only Linux, Windows)*
+  1. With Ream open, open a `.typ` file from the file manager, so that a second Ream starts.
+  2. Change the theme in the first one, then another setting in the second one. Quit both, and start Ream.
+
+  **Good when** both changes are still there.
+  **Known:** [#177](https://github.com/t1sk3/ream/issues/177) (the last one to write wins)
+- [ ] **SYS-03 · A refused update**
+  1. This needs a test build that reads its updates from another place, with a changed file or a wrong signature there. Never put a broken file in a real release. Without such a build, skip this check.
+  2. Click *Update and Restart*.
+
+  **Good when** the status bar says "Not updated" with the reason, and the old version still starts.
+  **Settles:** [#85](https://github.com/t1sk3/ream/issues/85)
+
+## LaTeX
+
+- [ ] **SYS-04 · Tectonic and an installed LaTeX**
+  1. Write for a day in one document with an installed LaTeX, and in another with Tectonic, with `biblatex` in both.
+
+  **Good when** both build each time. Tectonic needs Biber from *Tools → Programs…*.
+  **Settles:** [#133](https://github.com/t1sk3/ream/issues/133)
+- [ ] **SYS-05 · Stop a build**
+  1. Make a LaTeX document that takes at least ten seconds. Save it, and save a change while it builds. Then save again and quit Ream during the build.
+  2. Look for `latexmk`, `pdflatex` and `perl` in the task manager, the Activity Monitor, or with `ps`.
+
+  **Good when** the first build makes place for the second, and none of these programs is left after Ream quits.
+  **Settles:** [#133](https://github.com/t1sk3/ream/issues/133), on Windows
+
+## Paper, programs and agents
+
+- [ ] **SYS-06 · Print**
+  1. *File → Print…*: print two copies of pages 2 to 3, on both sides if the printer can. On Windows, the program for PDF files does the printing.
+
+  **Good when** the paper has the right pages, at the right size.
+  **Settles:** [#134](https://github.com/t1sk3/ream/issues/134)
+- [ ] **SYS-07 · Zotero**
+  1. Follow step 4 of [the guide on sources](https://github.com/t1sk3/ream/blob/master/docs/how-to/sources-and-language.md#4-cite-from-zotero) with your own library.
+
+  **Good when** the source is in the bibliography of the project, and is cited.
+  **Settles:** [#135](https://github.com/t1sk3/ream/issues/135)
+- [ ] **SYS-08 · LanguageTool**
+  1. Follow step 6 of [the same guide](https://github.com/t1sk3/ream/blob/master/docs/how-to/sources-and-language.md#6-grammar-with-languagetool), with a real server and a text that is not English.
+
+  **Good when** *Find it on this computer* finds it, and mistakes are marked in the right place.
+  **Settles:** [#135](https://github.com/t1sk3/ream/issues/135)
+- [ ] **SYS-09 · Excel** *(only macOS, Windows)*
+  1. Import a sheet as in [the guide on Stata and Excel](https://github.com/t1sk3/ream/blob/master/docs/how-to/stata-and-excel.md#straight-from-the-spreadsheet). Change it in Excel and save, while Ream is open.
+  2. Do it again with a decimal comma in the settings of the system.
+
+  **Good when** the table follows, and the numbers are right both times.
+  **Settles:** [#135](https://github.com/t1sk3/ream/issues/135)
+- [ ] **SYS-10 · Stata**
+  1. Follow [the same guide](https://github.com/t1sk3/ream/blob/master/docs/how-to/stata-and-excel.md) with a real Stata: `esttab`, `plain`, `graph export` and `collect export … tableonly`.
+
+  **Good when** the document changes each time Stata writes the files again.
+  **Settles:** [#135](https://github.com/t1sk3/ream/issues/135)
+- [ ] **SYS-11 · An AI agent**
+  1. Install an agent under *Tools → AI Agents…* and log in. Break a line of the document, and ask the agent to find the error and to look at the page.
+  2. Reject its first change, and accept the second.
+
+  **Good when** it names the error, says what is on the page, and only the change that you accepted is in the file.
+  **Settles:** [#138](https://github.com/t1sk3/ream/issues/138)
+  **Known:** [#110](https://github.com/t1sk3/ream/issues/110) (a login that needs a terminal)
+
+## Everyone can use it
+
+- [ ] **SYS-12 · Only the keyboard**
+  1. Without a mouse, open a folder, change a file, go to the preview with F6, and change a setting.
+
+  **Good when** you always see where you are, and can get everywhere.
+- [ ] **SYS-13 · A screen reader**
+  1. Do the same with Orca on Linux, VoiceOver on macOS, or NVDA on Windows, and with the screen off or covered.
+
+  **Good when** you hear what each button and field is, and what you type.
+  **Settles:** [#108](https://github.com/t1sk3/ream/issues/108)
+  **Known:** [#107](https://github.com/t1sk3/ream/issues/107) (menu items do nothing), [#109](https://github.com/t1sk3/ream/issues/109) (the preview is not read out)
+- [ ] **SYS-14 · Someone new**
+  1. Give someone who never used Ream [your first document](https://github.com/t1sk3/ream/blob/master/docs/how-to/first-document.md), and only watch.
+  2. Ask people who wrote something real in Ream, such as a thesis, what went wrong.
+
+  **Good when** the first one gets to a PDF without help. Note each place where they stopped.
+  **Settles:** [#125](https://github.com/t1sk3/ream/issues/125)

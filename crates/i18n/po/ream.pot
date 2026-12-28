@@ -77,7 +77,7 @@ msgstr ""
 msgid "Goes with the next message"
 msgstr ""
 
-#: crates/app/src/chat.rs crates/app/src/spelling.rs crates/app/src/tools.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/friends.rs crates/app/src/workspace/history.rs crates/app/src/workspace/library.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/preferences.rs crates/app/src/workspace/sharing.rs
+#: crates/app/src/chat.rs crates/app/src/spelling.rs crates/app/src/tools.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/friends.rs crates/app/src/workspace/guests.rs crates/app/src/workspace/history.rs crates/app/src/workspace/library.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/preferences.rs crates/app/src/workspace/sharing.rs
 msgid "Remove"
 msgstr ""
 
@@ -360,7 +360,7 @@ msgstr ""
 msgid "Restore"
 msgstr ""
 
-#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace/about.rs crates/app/src/workspace/history.rs
+#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace/about.rs crates/app/src/workspace/history.rs crates/app/src/workspace/settings_trouble.rs
 msgid "Close"
 msgstr ""
 
@@ -997,8 +997,17 @@ msgstr ""
 msgid "The connection could not be made safe"
 msgstr ""
 
+#: crates/app/src/session/guests.rs
+#, ream-format
+msgid "Ream cannot write down who may come back: {error}"
+msgstr ""
+
 #: crates/app/src/session.rs
 msgid "The server gave no useful answer"
+msgstr ""
+
+#: crates/app/src/session.rs
+msgid "Another session of yours is open. Friends and people with an earlier invite only find you in that one."
 msgstr ""
 
 #: crates/app/src/session.rs
@@ -1577,7 +1586,20 @@ msgid "The compiler cannot read this format"
 msgstr ""
 
 #: crates/app/src/vim.rs
+msgid "The macro was stopped: it goes on for too long"
+msgstr ""
+
+#: crates/app/src/vim.rs
 msgid "You can only view this file"
+msgstr ""
+
+#: crates/app/src/vim.rs
+msgid "There is no macro in this register"
+msgstr ""
+
+#: crates/app/src/vim.rs
+#, ream-format
+msgid "The mark {name} is not set"
 msgstr ""
 
 #: crates/app/src/vim.rs
@@ -1585,8 +1607,16 @@ msgid "Nothing to paste"
 msgstr ""
 
 #: crates/app/src/vim.rs
+msgid "This is not a valid pattern"
+msgstr ""
+
+#: crates/app/src/vim.rs
 #, ream-format
 msgid "Not found: {what}"
+msgstr ""
+
+#: crates/app/src/vim.rs
+msgid "This pattern takes too long here"
 msgstr ""
 
 #: crates/app/src/vim.rs
@@ -1604,10 +1634,6 @@ msgstr[1] ""
 #: crates/app/src/vim.rs
 #, ream-format
 msgid "Not a command here: {name}"
-msgstr ""
-
-#: crates/app/src/vim.rs
-msgid "This is not a valid pattern"
 msgstr ""
 
 #: crates/app/src/workbook.rs
@@ -2465,6 +2491,42 @@ msgstr ""
 
 #: crates/app/src/workspace/go_to.rs
 msgid "No problems"
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "The invite stays valid, also the next time you share this project. Whoever you let in before comes in without asking you, and may do what they could do before. You are asked about everyone else."
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "The invite ends with this session. Friends whom you let in before come in without asking you, and may do what they could do before. You are asked about everyone else."
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "The invite ends with this session, and you are asked about everyone who joins."
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "Everyone with the invite"
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "Only friends"
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "Nobody"
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "Who can come back later"
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "not here, may come back to view"
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "not here, may come back to edit"
 msgstr ""
 
 #: crates/app/src/workspace/history.rs
@@ -4080,6 +4142,28 @@ msgstr ""
 msgid "Chat"
 msgstr ""
 
+#: crates/app/src/workspace/settings_trouble.rs
+msgid "The settings file was damaged. Show the old one"
+msgstr ""
+
+#: crates/app/src/workspace/settings_trouble.rs
+#, ream-format
+msgid "Ream went on without it. The old one is {file}"
+msgstr ""
+
+#: crates/app/src/workspace/settings_trouble.rs
+msgid "The settings cannot be read"
+msgstr ""
+
+#: crates/app/src/workspace/settings_trouble.rs
+msgid "The settings are not saved"
+msgstr ""
+
+#: crates/app/src/workspace/settings_trouble.rs
+#, ream-format
+msgid "{error}. Ream tries again when you change a setting"
+msgstr ""
+
 #: crates/app/src/workspace/sharing.rs
 #, ream-format
 msgid "Someone deleted {name}. It is in your trash."
@@ -4224,6 +4308,10 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: crates/app/src/workspace/sharing.rs
+msgid "Send this invite only to people you trust: they can read and change every file. It contains the network address of this computer."
+msgstr ""
+
+#: crates/app/src/workspace/sharing.rs
 #, ream-format
 msgid "This is a new invite ({number}), and the one before no longer works. Those already in stay."
 msgstr ""
@@ -4245,7 +4333,7 @@ msgid "New invite"
 msgstr ""
 
 #: crates/app/src/workspace/sharing.rs
-msgid "The invite you sent stops working. Those already in stay"
+msgid "The invite you sent stops working for good. Those already in stay, and need the new one to come back"
 msgstr ""
 
 #: crates/app/src/workspace/sharing.rs
@@ -4657,6 +4745,15 @@ msgstr ""
 
 #: crates/app/src/workspace/unneeded.rs
 msgid "Remove them"
+msgstr ""
+
+#: crates/app/src/workspace/update_notice.rs
+msgid "Update it with your system"
+msgstr ""
+
+#: crates/app/src/workspace/update_notice.rs
+#, ream-format
+msgid "It comes with the updates of your system. Click to copy the command for a terminal: {command}"
 msgstr ""
 
 #: crates/app/src/workspace.rs crates/app/src/workspace/viewers.rs
