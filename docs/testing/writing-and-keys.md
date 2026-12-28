@@ -29,6 +29,16 @@ One computer, with a keyboard layout that you use every day; note which one. The
   **Good when** the recorded keys work, and typing is as before.
   **Settles:** [#103](https://github.com/t1sk3/ream/issues/103)
 
+## Lists
+
+- [ ] **WRI-11 · Lists go on by themselves**
+  1. In a Typst document, type `- one`, Enter, `two`, Enter, Enter, and a sentence. Do it again with `+`, and with a list inside another one.
+  2. In a LaTeX document, type `\begin{itemize}`, Enter, `one`, Enter, `two`, Enter, Enter, and a sentence. Take suggestions from the menu with Enter on the way.
+  3. Undo a few times. Then open the search bar with the caret in an item, look for something, and press Enter in it.
+
+  **Good when** each item starts by itself, the sentence is below the list, the caret stays in view at the bottom of the window, Enter still takes a suggestion, and searching adds no item.
+  **Settles:** [#112](https://github.com/t1sk3/ream/issues/112)
+
 ## Vim keys
 
 Turn on *Vim keys* in *Settings → Writing* first. The guide is [Vim keys](https://github.com/t1sk3/ream/blob/master/docs/how-to/vim.md).

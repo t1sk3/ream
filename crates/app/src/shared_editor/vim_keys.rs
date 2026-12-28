@@ -268,7 +268,7 @@ impl SharedEditor {
         });
     }
 
-    fn end_step(&mut self) {
+    pub(super) fn end_step(&mut self) {
         if !self.vim.is_in_one_step() {
             self.doc.end_undo_group();
         }

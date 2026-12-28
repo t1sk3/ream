@@ -513,6 +513,36 @@ impl SharedEditor {
         self.language == "latex" && self.command(close, window, cx)
     }
 
+    /// What Enter does besides starting a line. Returns whether there was
+    /// anything.
+    fn enter(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let state = self.state.read(cx);
+        // Not in the search bar, and not to take a suggestion.
+        if !state.focus_handle(cx).is_focused(window) || state.completion_menu_state().open {
+            return false;
+        }
+        if self.close_environment(window, cx) {
+            return true;
+        }
+        let language = self.language;
+        let mut is_long = false;
+        let has_changed = self.command(
+            |text, selections| {
+                let change = text_commands::go_on_with_lists(text, selections, language)?;
+                is_long = change.edits.len() > 1;
+                Some(change)
+            },
+            window,
+            cx,
+        );
+        if is_long {
+            // The edits reach the document after this update.
+            self.doc.start_undo_group();
+            cx.defer_in(window, |this, _, _| this.end_step());
+        }
+        has_changed
+    }
+
     /// Puts the caret at the start of a line, counted from 1.
     pub fn go_to_line(&mut self, line: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.state.update(cx, |state, cx| {
@@ -1273,8 +1303,7 @@ impl Render for SharedEditor {
             }))
             .capture_action(cx.listener(|this, action: &Enter, window, cx| {
                 let is_plain = !action.secondary && !action.shift;
-                let has_menu = this.state.read(cx).completion_menu_state().open;
-                if is_plain && !has_menu && this.close_environment(window, cx) {
+                if is_plain && this.enter(window, cx) {
                     cx.stop_propagation();
                 }
             }))

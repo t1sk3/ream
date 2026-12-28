@@ -16,12 +16,16 @@ struct Session {
 
 impl Session {
     fn start(text: &str, cx: &mut TestAppContext) -> Self {
+        Self::start_in("latex", text, cx)
+    }
+
+    fn start_in(language: &'static str, text: &str, cx: &mut TestAppContext) -> Self {
         cx.update(|cx| crate::init(Default::default(), cx));
         let doc = SharedText::new(text).unwrap();
         let peer = SharedText::from_snapshot(&doc.snapshot().unwrap()).unwrap();
         let mut editor = None;
         let window = cx.add_window(|window, cx| {
-            let view = cx.new(|cx| SharedEditor::new(doc, "latex", window, cx));
+            let view = cx.new(|cx| SharedEditor::new(doc, language, window, cx));
             editor = Some(view.clone());
             Root::new(view, window, cx)
         });
@@ -487,4 +491,64 @@ fn chosen_suggestions_bring_their_other_changes(cx: &mut TestAppContext) {
     });
     session.expect("P\nx\n\\alpha\nEend", cx);
     assert_eq!(session.selection(cx), 10..10);
+}
+
+#[gpui_kit::test]
+fn enter_goes_on_with_a_list(cx: &mut TestAppContext) {
+    let mut session = Session::start_in("typst", "- één", cx);
+    session.caret(7, cx);
+    session.press("enter", cx);
+    session.type_text("b", cx);
+    session.expect("- één\n- b", cx);
+    session.press("enter", cx);
+    session.press("enter", cx);
+    session.type_text("c", cx);
+    session.expect("- één\n- b\nc", cx);
+    // Elsewhere, and with Shift, it is a new line.
+    session.press("enter", cx);
+    session.caret(7, cx);
+    session.press("shift-enter", cx);
+    session.expect("- één\n\n- b\nc\n", cx);
+}
+
+#[gpui_kit::test]
+fn enter_ends_a_latex_list_in_one_step(cx: &mut TestAppContext) {
+    let text = "\\begin{itemize}\n  \\item a\n  \\item \n\\end{itemize}\nb";
+    let mut session = Session::start(text, cx);
+    session.caret(text.find("\n\\end").unwrap(), cx);
+    session.peer_edits(TextEdit::new(text.len()..text.len(), "!"), cx);
+    session.press("enter", cx);
+    session.type_text("c", cx);
+    session.expect("\\begin{itemize}\n  \\item a\n\\end{itemize}\nc\nb!", cx);
+    session.press(crate::key!("z"), cx);
+    session.expect(&format!("{text}!"), cx);
+}
+
+#[gpui_kit::test]
+fn enter_in_the_search_bar_adds_no_item(cx: &mut TestAppContext) {
+    let mut session = Session::start_in("typst", "- a", cx);
+    session.caret(3, cx);
+    session.keys(crate::key!("f"), cx);
+    let is_searching = |editor: &SharedEditor, cx: &gpui_kit::App| editor.is_searching(cx);
+    assert!(session.editor.read_with(cx, is_searching));
+    session.with_window(cx, |_, window, cx| window.render_frame(cx));
+    session.keys("a enter", cx);
+    session.expect("- a", cx);
+}
+
+#[gpui_kit::test]
+fn vim_goes_on_with_a_list_in_insert_mode(cx: &mut TestAppContext) {
+    let mut session = Session::start_in("typst", "- a", cx);
+    cx.update(|cx| cx.global_mut::<crate::settings::Settings>().vim = true);
+    session.caret(0, cx);
+    session.keys("shift-a enter", cx);
+    session.type_text("b", cx);
+    session.keys("enter enter", cx);
+    session.type_text("c", cx);
+    session.keys("escape", cx);
+    session.expect("- a\n- b\nc", cx);
+    session.keys("g g o", cx);
+    session.type_text("d", cx);
+    session.keys("escape", cx);
+    session.expect("- a\nd\n- b\nc", cx);
 }
