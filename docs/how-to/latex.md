@@ -39,7 +39,7 @@ An older encoding has few letters. If you type one that it lacks, such as →, s
 The button converts all LaTeX files of the project that are not in UTF-8 yet, as LaTeX reads all files of a document in one encoding. It first shows which files those are. The lines that name the old encoding change along: `\usepackage[latin1]{inputenc}` becomes `\usepackage[utf8]{inputenc}`, also with `\RequirePackage`, and so do `\inputencoding` and the option `bibencoding` of `biblatex`. An encoding among the options of `\documentclass` you have to change yourself. Files that Git ignores and hidden files are converted only when you open them and click the button there.
 
 - In a [live session](working-live.md), a file that is not in UTF-8 goes to the others as a whole each time it is saved. You do not see each other type in it until it is converted.
-- In a project in a [shared folder](shared-folders.md) or kept sealed on a server, such a file also travels as a whole, and goes on doing so after it is converted.
+- In a project in a [shared folder](shared-folders.md) or kept sealed on a server, such a file also travels as a whole. If two people save it before they have each other's version, only one of the two stays. If one of the two converted it, that one stays, and the other goes to the trash of the person who saved it. Once it is converted, what everyone writes is combined, as in other texts.
 - Tectonic, XeLaTeX and LuaLaTeX expect UTF-8 and show wrong letters for older files, unless the document says otherwise. Convert the files, or build with pdfLaTeX.
 
 ## Common problems
