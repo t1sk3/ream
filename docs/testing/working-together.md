@@ -107,14 +107,19 @@ Do TOG-10 to TOG-12 for each sync program: Dropbox, Google Drive and Syncthing.
   3. Save one more change to that file on each side.
 
   **Good when** both files are the same in the end, with all four changes.
-  **Settles:** [#128](https://github.com/t1sk3/ream/issues/128), and a part of [#129](https://github.com/t1sk3/ream/issues/129)
-  **Known:** [#176](https://github.com/t1sk3/ream/issues/176) (changes are lost after a send that failed)
+  **Settles:** [#128](https://github.com/t1sk3/ream/issues/128), [#176](https://github.com/t1sk3/ream/issues/176), and a part of [#129](https://github.com/t1sk3/ream/issues/129)
 - [ ] **TOG-12 · Change the key**
   1. On A, click *Change the key…*, and save a change before B has the new invite. Wait until B has synced.
   2. Paste the new invite on B.
 
   **Good when** B gets that change too. Someone who keeps the old invite gets nothing new.
-  **Known:** [#181](https://github.com/t1sk3/ream/issues/181) (B may never get it)
+  **Settles:** [#181](https://github.com/t1sk3/ream/issues/181)
+- [ ] **TOG-20 · Copies that differ, after the update**
+  1. Take a project in a synced folder that you used with 0.10.4 on both. Install the new version on both, and open the project on each, with the sync program running.
+  2. Compare the two folders with another program, and look through a text that you both changed.
+
+  **Good when** both have the same files in the end, nothing that someone wrote is gone, and no line is there twice.
+  **Settles:** [#176](https://github.com/t1sk3/ream/issues/176)
 
 ## Your own server
 
@@ -128,4 +133,4 @@ Do TOG-10 to TOG-12 for each sync program: Dropbox, Google Drive and Syncthing.
   2. Stop the server. Change a file on A and save, twice. Start the server again.
 
   **Good when** Ream lets you go on without the server, and both changes reach B afterwards.
-  **Known:** [#176](https://github.com/t1sk3/ream/issues/176) (changes are lost after a send that failed)
+  **Settles:** [#176](https://github.com/t1sk3/ream/issues/176)
