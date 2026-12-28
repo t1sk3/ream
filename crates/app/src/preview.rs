@@ -133,6 +133,8 @@ pub struct Preview {
     jump: Task<()>,
     task: Task<()>,
     cancel: Cancel,
+    /// What the build that runs or is about to start may do.
+    building: Option<Trust>,
     /// Who waits for the end of the current build.
     waiting: Vec<oneshot::Sender<()>>,
 }
@@ -183,6 +185,7 @@ impl Preview {
             jump: Task::ready(()),
             task: Task::ready(()),
             cancel: Cancel::default(),
+            building: None,
             waiting: Vec::new(),
         })
     }
@@ -551,6 +554,17 @@ impl Preview {
         receiver
     }
 
+    /// Whether a build that runs or is about to start may do something that
+    /// `trust` does not allow.
+    pub fn builds_beyond(&self, trust: Trust) -> bool {
+        self.building.is_some_and(|it| {
+            (it.shell_escape && !trust.shell_escape)
+                || (it.latexmkrc && !trust.latexmkrc)
+                || (it.lualatex && !trust.lualatex)
+                || (it.reads_home && !trust.reads_home)
+        })
+    }
+
     pub fn page_count(&self) -> usize {
         self.pages.len()
     }
@@ -581,6 +595,7 @@ impl Preview {
             _ => Trust::default(),
         };
         let allowed = allowed(trust);
+        self.building = Some(trust);
         self.cancel.cancel();
         self.cancel = Cancel::default();
         let cancel = self.cancel.clone();
@@ -665,6 +680,7 @@ impl Preview {
                     }
                 }
                 this.is_busy = false;
+                this.building = None;
                 for waiting in this.waiting.drain(..) {
                     waiting.send(()).ok();
                 }

@@ -6083,6 +6083,94 @@ msgstr "De instellingen zetten dit uit voor alle projecten."
 msgid "Closing the project or Ream only pauses. Stop sharing ends it."
 msgstr "Het project of Ream sluiten is alleen een pauze. Stoppen met delen beëindigt het."
 
+#: crates/collab/src/network.rs
+msgid "The host shares another project now"
+msgstr "De host deelt nu een ander project"
+
+#: crates/collab/src/network.rs
+msgid "The host stopped sharing the project"
+msgstr "De host deelt het project niet meer"
+
+#: crates/collab/src/network.rs
+msgid "The host removed you from the session"
+msgstr "De host heeft je uit de sessie verwijderd"
+
+#: crates/app/src/session/members.rs
+msgid "Ream goes on with another copy of this project"
+msgstr "Ream gaat verder met een andere kopie van dit project"
+
+#: crates/app/src/session.rs
+msgid "Another session of yours is open, so this project has to wait"
+msgstr "Er is nog een sessie van jou open, dus dit project moet wachten"
+
+#: crates/app/src/session.rs
+msgid "Ream does not know this copy of the project any more. Join again"
+msgstr "Ream kent deze kopie van het project niet meer. Doe opnieuw mee"
+
+#: crates/app/src/workspace/server.rs
+msgid "{reason}. Ream does not look for the host any more."
+msgstr "{reason}. Ream zoekt de host niet meer."
+
+#: crates/app/src/workspace/server.rs
+msgid "Waiting for the host. You can go on, and what you change is merged later. ({reason})"
+msgstr "Wachten op de host. Je kunt verdergaan; wat je verandert, wordt later samengevoegd. ({reason})"
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Connected again. Changes made apart were merged."
+msgstr "Weer verbonden. Wat apart is veranderd, is samengevoegd."
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Looking for the host…"
+msgstr "De host zoeken…"
+
+#: crates/app/src/workspace/waiting.rs
+msgid "Ream cannot go on with this shared project: {error}"
+msgstr "Ream kan niet verdergaan met dit gedeelde project: {error}"
+
+#: crates/app/src/workspace/waiting.rs
+msgid "Waiting for the host, last changes {time}"
+msgstr "Wachten op de host, laatste wijzigingen {time}"
+
+#: crates/app/src/workspace/waiting.rs
+msgid "Waiting for the host"
+msgstr "Wachten op de host"
+
+#: crates/app/src/workspace/waiting.rs
+msgid "Look now"
+msgstr "Nu kijken"
+
+#: crates/app/src/workspace/waiting.rs
+msgid "Look whether the host is there"
+msgstr "Kijken of de host er is"
+
+#: crates/app/src/workspace/waiting.rs
+msgid "This is your copy of a project that someone else shares. Ream looks now and then whether they have it open. The last changes of the others came {time}."
+msgstr "Dit is jouw kopie van een project dat iemand anders deelt. Ream kijkt af en toe of die het open heeft. De laatste wijzigingen van de anderen kwamen {time}."
+
+#: crates/app/src/workspace/waiting.rs
+msgid "This is your copy of a project that someone else shares. The last changes of the others came {time}."
+msgstr "Dit is jouw kopie van een project dat iemand anders deelt. De laatste wijzigingen van de anderen kwamen {time}."
+
+#: crates/app/src/workspace/waiting.rs
+msgid "Go on with this project when I open it"
+msgstr "Verdergaan met dit project als ik het open"
+
+#: crates/app/src/workspace/waiting.rs
+msgid "Leave the project"
+msgstr "Het project verlaten"
+
+#: crates/app/src/workspace/waiting.rs
+msgid "Ream does not go on with it. You keep your copy"
+msgstr "Ream gaat er niet mee verder. Je houdt je kopie"
+
+#: crates/app/src/workspace/waiting.rs
+msgid "Closing the project or Ream only pauses. Leave ends it."
+msgstr "Het project of Ream sluiten is alleen een pauze. Verlaten beëindigt het."
+
+#: crates/app/src/workspace/sharing.rs
+msgid "A build that may run programs did not stop"
+msgstr "Een build die programma's mag starten, stopte niet"
+
 #: crates/app/src/workspace/settings_trouble.rs
 msgid "The settings file was damaged. Show the old one"
 msgstr "Het instellingenbestand was beschadigd. Toon het oude"

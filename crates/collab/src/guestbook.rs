@@ -325,7 +325,7 @@ fn file_of(store: &Path, root: &Path) -> PathBuf {
 
 /// The number of a folder can be used again once it is gone, but not together
 /// with the moment it was made. `None` where the system knows neither.
-fn mark_of(root: &Path) -> Option<String> {
+pub(crate) fn mark_of(root: &Path) -> Option<String> {
     let about = fs::metadata(root).ok()?;
     let made = about.created().ok();
     let made = made.and_then(|it| it.duration_since(UNIX_EPOCH).ok());

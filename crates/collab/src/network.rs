@@ -3,11 +3,11 @@
 
 use std::{
     collections::{HashMap, HashSet},
-    net::{Ipv4Addr, Ipv6Addr, UdpSocket},
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, UdpSocket},
     path::PathBuf,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     thread,
     time::{Duration, Instant},
@@ -19,15 +19,16 @@ use futures_channel::mpsc as events;
 use iroh::{
     Endpoint, EndpointAddr, RelayMode, RelayUrl,
     address_lookup::{DnsAddressLookup, PkarrResolver},
-    endpoint::{BindOpts, Connection, Incoming, RecvStream, SendStream, presets},
+    endpoint::{BindOpts, Connection, ConnectionError, Incoming, RecvStream, SendStream, presets},
 };
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use tokio::{
     sync::{mpsc, oneshot},
     time::timeout,
 };
 
 use crate::{
+    Door, ProjectId,
     identity::{Friend, Identity, PersonKey},
     version,
     wire::{self, Message},
@@ -42,7 +43,9 @@ const MAX_WAITING: usize = 16;
 /// Messages to one member that are not sent yet. Whoever falls behind this far
 /// is disconnected, so that memory stays bounded.
 const MAX_QUEUE: usize = 20_000;
-/// How long to wait in all for the ports that old invites name.
+/// How long to wait in all for the ports that old invites name. The session
+/// before this one leaves whichever it had in this time, so the ports after
+/// the first one need no time of their own.
 const PORT_PATIENCE: Duration = Duration::from_secs(3);
 
 /// Reads the address of a relay as people write it.
@@ -121,6 +124,21 @@ type EventSender = events::UnboundedSender<Event>;
 /// Sent in English, as all reasons for refusing, and translated where shown.
 pub const REFUSED: &str = tr_mark!("The host did not let you in");
 
+/// The host's other reasons for refusing, after which coming back later can
+/// still help.
+const TOO_MANY: &str = tr_mark!("Too many people are waiting to join");
+const OTHER_PROJECT: &str = tr_mark!("The host shares another project now");
+const LEFT: &str = tr_mark!("The host ended the session");
+
+const STOPPED: &str = tr_mark!("The host stopped sharing the project");
+const REMOVED: &str = tr_mark!("The host removed you from the session");
+
+/// Why the host closes a connection, as the code of that. Versions before
+/// 0.11 always say 0, and do not look at it.
+const CLOSED_FOR_NOW: u32 = 0;
+const CLOSED_FOR_YOU: u32 = 1;
+const CLOSED_FOR_GOOD: u32 = 2;
+
 /// Whoever knows one may ask to join.
 pub type Secret = [u8; 16];
 
@@ -167,6 +185,15 @@ struct Hello {
     name: String,
     /// Whether the key of the connection is the same in other sessions.
     is_lasting: bool,
+    /// Which project they come back to, if they had one from this host. This
+    /// comes last, as versions before 0.11 do not send it, and ignore it.
+    #[serde(deserialize_with = "or_none")]
+    project: Option<ProjectId>,
+}
+
+/// What an older version did not send counts as nothing.
+fn or_none<'de, D: Deserializer<'de>>(from: D) -> Result<Option<ProjectId>, D::Error> {
+    Ok(Option::deserialize(from).unwrap_or(None))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -185,6 +212,25 @@ struct Members {
     secrets: Vec<Secret>,
     /// Where others find us, once that is known.
     address: Option<EndpointAddr>,
+    /// Which one is shared, for those who come back.
+    project: Option<ProjectId>,
+    /// Whom the host sent away.
+    removed: HashSet<Peer>,
+    /// Coming back later does not help, as this project is shared no more.
+    is_stopped: bool,
+}
+
+impl Members {
+    /// The code to close the connection of someone with.
+    fn farewell(&self, peer: Peer) -> u32 {
+        if self.removed.contains(&peer) {
+            CLOSED_FOR_YOU
+        } else if self.is_stopped {
+            CLOSED_FOR_GOOD
+        } else {
+            CLOSED_FOR_NOW
+        }
+    }
 }
 
 type Shared = Arc<Mutex<Members>>;
@@ -216,7 +262,19 @@ impl Host {
     }
 
     pub fn remove(&self, peer: Peer) {
-        lock(&self.members).joined.remove(&peer);
+        let mut members = lock(&self.members);
+        members.removed.insert(peer);
+        members.joined.remove(&peer);
+    }
+
+    /// Guests hear at the end that coming back does not help.
+    pub fn stop(&self) {
+        lock(&self.members).is_stopped = true;
+    }
+
+    /// Whoever comes back for another project is not let in.
+    pub fn set_project(&self, project: ProjectId) {
+        lock(&self.members).project = Some(project);
     }
 
     /// The invite with one of the secrets, once others can reach us.
@@ -281,12 +339,20 @@ impl Host {
 }
 
 /// A guest's side of a session. Dropping it leaves.
-pub struct Link(Outbox);
+pub struct Link {
+    outbox: Outbox,
+    is_refused: Arc<AtomicBool>,
+}
 
 impl Link {
+    /// Once it ended: whether trying again with the same invite is useless.
+    pub fn is_refused(&self) -> bool {
+        self.is_refused.load(Ordering::Relaxed)
+    }
+
     pub fn send(&self, message: Message) {
         // A lost connection shows up as `Event::Ended`.
-        self.0.try_send(Arc::new(message)).ok();
+        self.outbox.try_send(Arc::new(message)).ok();
     }
 }
 
@@ -321,24 +387,48 @@ pub fn join(
 ) -> Result<(Link, Events)> {
     let invite = Invite::parse(invite, INVITE_PREFIX)?;
     let reach = reach_of(&invite.host, reach);
-    Ok(enter(
-        invite.host,
-        Some(invite.secret),
-        name,
-        reach,
-        identity,
-    ))
+    let secret = Some(invite.secret);
+    Ok(enter(invite.host, secret, name, reach, identity, None))
+}
+
+/// Like [`join`] and [`join_friend`], for someone who has a copy of this
+/// project from before and wants no other.
+pub fn join_again(
+    door: &Door,
+    project: ProjectId,
+    name: &str,
+    reach: Reach,
+    identity: Option<PathBuf>,
+) -> Result<(Link, Events)> {
+    let project = Some(project);
+    Ok(match door {
+        Door::Invite(invite) => {
+            let invite = Invite::parse(invite, INVITE_PREFIX)?;
+            let reach = reach_of(&invite.host, reach);
+            let secret = Some(invite.secret);
+            enter(invite.host, secret, name, reach, identity, project)
+        }
+        Door::Friend(friend) => {
+            let (host, reach) = way_to(friend);
+            enter(host, None, name, reach, identity, project)
+        }
+    })
 }
 
 /// Asks to join the session of a friend, who must know the user as one too.
 pub fn join_friend(friend: &Friend, name: &str, identity: Option<PathBuf>) -> (Link, Events) {
+    let (host, reach) = way_to(friend);
+    enter(host, None, name, reach, identity, None)
+}
+
+fn way_to(friend: &Friend) -> (EndpointAddr, Reach) {
     let mut host = EndpointAddr::new(friend.key);
     let mut reach = Reach::Internet;
     if let Some(relay) = &friend.relay {
         host = host.with_relay_url(relay.clone());
         reach = Reach::Relay(relay.clone());
     }
-    enter(host, None, name, reach, identity)
+    (host, reach)
 }
 
 /// Hosts with a relay of their own do not want the public ones involved.
@@ -357,8 +447,11 @@ fn enter(
     name: &str,
     reach: Reach,
     identity: Option<PathBuf>,
+    project: Option<ProjectId>,
 ) -> (Link, Events) {
     let name = tidy_name(name);
+    let is_refused = Arc::new(AtomicBool::new(false));
+    let link_refused = is_refused.clone();
     let (events, receiver) = events::unbounded();
     let (outbox, outgoing) = mpsc::channel(MAX_QUEUE);
     run(events.clone(), async move {
@@ -371,13 +464,27 @@ fn enter(
             secret,
             name,
             is_lasting: me.is_lasting(),
+            project,
         };
         let endpoint = bind(reach, &me, false).await?;
-        let result = visit(&endpoint, host, relay, &hello, outgoing, &events).await;
+        let visit = visit(
+            &endpoint,
+            host,
+            relay,
+            &hello,
+            outgoing,
+            &events,
+            &is_refused,
+        );
+        let result = visit.await;
         endpoint.close().await;
         result
     });
-    (Link(outbox), receiver)
+    let link = Link {
+        outbox,
+        is_refused: link_refused,
+    };
+    (link, receiver)
 }
 
 /// Runs a session on a thread of its own, so that callers need no runtime.
@@ -519,7 +626,13 @@ async fn serve(
         }
     }
     // What was said last still arrives, if it can be sent soon.
-    *lock(&members) = Members::default();
+    {
+        let mut members = lock(&members);
+        members.waiting.clear();
+        members.joined.clear();
+        members.secrets.clear();
+        members.friends.clear();
+    }
     let rest = async { while guests.join_next().await.is_some() {} };
     timeout(Duration::from_secs(2), rest).await.ok();
     endpoint.close().await;
@@ -559,6 +672,17 @@ async fn receive_guest(
         anyhow::Ok((connection, send, recv, hello))
     };
     let (connection, mut send, recv, hello) = timeout(Duration::from_secs(20), greeting).await??;
+    // Before the secret, as each project has its own: theirs may well be right
+    // for the other one.
+    let is_other = {
+        let shared = lock(members).project;
+        hello
+            .project
+            .is_some_and(|it| shared.is_some_and(|shared| it != shared))
+    };
+    if is_other {
+        return refuse(&mut send, OTHER_PROJECT).await;
+    }
     // The connection proves that they have it.
     let key = hello.is_lasting.then(|| connection.remote_id());
     let is_friend = key.is_some_and(|it| lock(members).friends.contains(&it));
@@ -586,7 +710,7 @@ async fn receive_guest(
         is_full
     };
     if is_full {
-        return refuse(&mut send, tr_mark!("Too many people are waiting to join")).await;
+        return refuse(&mut send, TOO_MANY).await;
     }
     let name = tidy_name(&hello.name);
     let asks = Event::Asks {
@@ -597,27 +721,35 @@ async fn receive_guest(
     };
     events.unbounded_send(asks).ok();
     let admitted = tokio::select! {
-        decision = &mut decided => decision.unwrap_or(false),
+        decision = &mut decided => decision,
         _ = connection.closed() => {
             lock(members).waiting.remove(&peer);
             events.unbounded_send(Event::Left(peer)).ok();
             return Ok(());
         }
     };
-    if !admitted {
-        return refuse(&mut send, REFUSED).await;
+    match admitted {
+        Ok(true) => {}
+        Ok(false) => return refuse(&mut send, REFUSED).await,
+        // The session ended before the host decided.
+        Err(_) => {
+            let is_stopped = lock(members).is_stopped;
+            return refuse(&mut send, if is_stopped { STOPPED } else { LEFT }).await;
+        }
     }
     let (outbox, outgoing) = mpsc::channel(MAX_QUEUE);
     lock(members).joined.insert(peer, outbox);
     let result = async {
         wire::write(&mut send, &Answer::Admitted { is_lasting }).await?;
         events.unbounded_send(Event::Joined(peer)).ok();
-        talk(&connection, send, recv, outgoing, events, peer).await
+        let farewell = || lock(members).farewell(peer);
+        talk(&connection, send, recv, outgoing, events, peer, farewell).await
     };
     let result = result.await;
     lock(members).joined.remove(&peer);
+    lock(members).removed.remove(&peer);
     events.unbounded_send(Event::Left(peer)).ok();
-    result
+    result.map(drop)
 }
 
 async fn refuse(send: &mut SendStream, reason: &str) -> Result<()> {
@@ -634,6 +766,7 @@ async fn visit(
     hello: &Hello,
     outgoing: mpsc::Receiver<Arc<Message>>,
     events: &EventSender,
+    is_refused: &AtomicBool,
 ) -> Result<()> {
     let connection = connect(endpoint, host, ALPN, Callee::Host).await?;
     let (mut send, mut recv) = connection.open_bi().await?;
@@ -648,9 +781,22 @@ async fn visit(
             let host = is_lasting.then(|| connection.remote_id());
             events.unbounded_send(Event::Admitted { host, relay }).ok();
         }
-        Answer::Refused(reason) => bail!("{}", ream_i18n::lookup(&reason)),
+        Answer::Refused(reason) => {
+            let may_help = [TOO_MANY, OTHER_PROJECT, LEFT].contains(&reason.as_str());
+            is_refused.store(!may_help, Ordering::Relaxed);
+            bail!("{}", ream_i18n::lookup(&reason))
+        }
     }
-    talk(&connection, send, recv, outgoing, events, 0).await
+    let talk = talk(&connection, send, recv, outgoing, events, 0, || {
+        CLOSED_FOR_NOW
+    });
+    let reason = match talk.await? {
+        CLOSED_FOR_YOU => REMOVED,
+        CLOSED_FOR_GOOD => STOPPED,
+        _ => return Ok(()),
+    };
+    is_refused.store(true, Ordering::Relaxed);
+    bail!("{}", ream_i18n::lookup(reason))
 }
 
 /// Who is called, for what to say when that fails.
@@ -733,7 +879,7 @@ fn other_version(callee: Callee, theirs: Option<&str>) -> String {
 
 /// The other side knows none of the protocols asked for: TLS alert 120.
 pub(crate) fn is_other_version(error: &iroh::endpoint::ConnectError) -> bool {
-    use iroh::endpoint::{ConnectError, ConnectingError, ConnectionError, TransportErrorCode};
+    use iroh::endpoint::{ConnectError, ConnectingError, TransportErrorCode};
     let closed = match error {
         ConnectError::Connection { source, .. }
         | ConnectError::Connecting {
@@ -752,7 +898,8 @@ async fn until_dropped(outgoing: &mpsc::Receiver<Arc<Message>>) {
     }
 }
 
-/// Passes messages both ways until one side stops.
+/// Passes messages both ways until one side stops. Returns the code with which
+/// the other side closed the connection. `farewell` is ours.
 async fn talk(
     connection: &Connection,
     mut send: SendStream,
@@ -760,7 +907,8 @@ async fn talk(
     mut outgoing: mpsc::Receiver<Arc<Message>>,
     events: &EventSender,
     peer: Peer,
-) -> Result<()> {
+    farewell: impl Fn() -> u32,
+) -> Result<u32> {
     let sending = async {
         while let Some(message) = outgoing.recv().await {
             wire::write_message(&mut send, &message).await?;
@@ -781,13 +929,35 @@ async fn talk(
         #[expect(unreachable_code, reason = "names the type of the block")]
         anyhow::Ok(())
     };
-    let result: Result<()> = tokio::select! {
-        result = sending => result,
+    let (result, is_theirs) = tokio::select! {
+        result = sending => (result, false),
         // The other side left, which is no error.
-        _ = receiving => Ok(()),
+        _ = receiving => (Ok(()), true),
     };
-    connection.close(0u32.into(), b"done");
-    result
+    // A host says why, right after its last message arrived.
+    let mut code = CLOSED_FOR_NOW;
+    if is_theirs
+        && peer == 0
+        && let Ok(ConnectionError::ApplicationClosed(close)) =
+            timeout(Duration::from_secs(3), connection.closed()).await
+    {
+        code = u32::try_from(close.error_code.into_inner()).unwrap_or(CLOSED_FOR_NOW);
+    }
+    connection.close(farewell().into(), b"done");
+    result.map(|()| code)
+}
+
+/// The addresses that this computer has now for reaching others. Nothing is
+/// sent: the system only looks up which way a packet would go, and these
+/// addresses belong to nobody.
+pub fn local_addresses() -> Vec<IpAddr> {
+    let ways = [("0.0.0.0:0", "192.0.2.1:9"), ("[::]:0", "[2001:db8::1]:9")];
+    let address = |(from, to): (&str, &str)| {
+        let socket = UdpSocket::bind(from).ok()?;
+        socket.connect(to).ok()?;
+        Some(socket.local_addr().ok()?.ip())
+    };
+    ways.into_iter().filter_map(address).collect()
 }
 
 /// Names appear in the interface of others.
@@ -866,42 +1036,68 @@ mod tests {
         accepting.abort();
     }
 
+    /// Takes a port as soon as whoever has it is gone.
+    async fn take_port(port: u16) -> UdpSocket {
+        for _ in 0..20 {
+            if let Ok(socket) = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port)) {
+                return socket;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        panic!("port {port} stays taken");
+    }
+
+    /// Gives a port back later.
+    fn leave_after(millis: u64, taken: UdpSocket) {
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(millis)).await;
+            drop(taken);
+        });
+    }
+
+    /// Someone whose first two ports nobody has, with these ports taken. Other
+    /// tests may use any port, and Windows keeps whole blocks for itself.
+    async fn with_free_ports(folder: &std::path::Path) -> (Identity, [UdpSocket; 2]) {
+        for number in 0..100 {
+            let file = folder.join(number.to_string());
+            let me = Identity::take(Some(&file)).await.unwrap();
+            let [first, second, ..] = ports_of(me.key.public());
+            let take = |port| UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port));
+            if let (Ok(first), Ok(second)) = (take(first), take(second)) {
+                return (me, [first, second]);
+            }
+        }
+        panic!("no free ports");
+    }
+
     #[tokio::test]
     async fn the_port_of_old_invites_is_waited_for() {
         let folder = tempfile::tempdir().unwrap();
-        let me = Identity::take(Some(&folder.path().join("identity")))
-            .await
-            .unwrap();
-        let [port, second, ..] = ports_of(me.key.public());
+        let (me, [first, mut second]) = with_free_ports(folder.path()).await;
+        let port_of = |socket: &UdpSocket| socket.local_addr().unwrap().port();
+        let (first_port, second_port) = (port_of(&first), port_of(&second));
         let ports = |endpoint: &Endpoint| {
             let sockets = endpoint.bound_sockets();
             sockets.iter().map(|it| it.port()).collect::<Vec<_>>()
         };
         // Whoever had it before is a moment late.
-        let taken = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port)).unwrap();
-        let leaving = tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(500)).await;
-            drop(taken);
-        });
+        leave_after(500, first);
         let endpoint = bind(Reach::LocalNetwork, &me, true).await.unwrap();
-        assert!(ports(&endpoint).contains(&port));
-        leaving.await.unwrap();
+        assert!(ports(&endpoint).contains(&first_port));
         endpoint.close().await;
         drop(endpoint);
         // If someone keeps it, the next one is as good, and the same each time.
-        let mut taken = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port));
-        for _ in 0..20 {
-            if taken.is_ok() {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
-            taken = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port));
-        }
-        let _taken = taken.unwrap();
+        // Whoever had that one can be late too: the wait for the first port is
+        // time for all of them.
+        let _first = take_port(first_port).await;
         for _ in 0..2 {
+            leave_after(2000, second);
             let endpoint = bind(Reach::LocalNetwork, &me, true).await.unwrap();
-            assert!(ports(&endpoint).contains(&second));
+            let now = ports(&endpoint);
+            assert!(now.contains(&second_port), "{now:?}, not {second_port}");
             endpoint.close().await;
+            drop(endpoint);
+            second = take_port(second_port).await;
         }
     }
 
@@ -1113,6 +1309,97 @@ mod tests {
             assert!(result.unwrap_err().contains("no longer valid"));
         }
         runtime.block_on(server.shutdown()).ok();
+    }
+
+    #[test]
+    fn greetings_of_older_versions_are_read() {
+        #[derive(Serialize, Deserialize, PartialEq, Debug)]
+        struct Old {
+            secret: Option<Secret>,
+            name: String,
+            is_lasting: bool,
+        }
+        let old = Old {
+            secret: Some([4; 16]),
+            name: "Ada".into(),
+            is_lasting: true,
+        };
+        let bytes = postcard::to_stdvec(&old).unwrap();
+        let mut hello: Hello = postcard::from_bytes(&bytes).unwrap();
+        assert_eq!((hello.name.as_str(), hello.project), ("Ada", None));
+        // And they read ours.
+        hello.project = Some([7; 16]);
+        let bytes = postcard::to_stdvec(&hello).unwrap();
+        assert_eq!(postcard::from_bytes::<Old>(&bytes).unwrap(), old);
+        let again: Hello = postcard::from_bytes(&bytes).unwrap();
+        assert_eq!(again.project, Some([7; 16]));
+    }
+
+    #[test]
+    fn guests_hear_whether_coming_back_helps() {
+        let visit = |project: Option<ProjectId>, act: &dyn Fn(Host, Peer)| {
+            let (host, mut at_host) = host(Reach::LocalNetwork, None);
+            let Event::Invite(invite) = next(&mut at_host) else {
+                panic!("no invite");
+            };
+            host.set_project([1; 16]);
+            if project == Some([2; 16]) {
+                // Another project has another secret.
+                host.renew_invite(new_secret().unwrap()).unwrap();
+                thread::sleep(Duration::from_millis(100));
+            }
+            let (link, mut at_guest) = match project {
+                Some(project) => {
+                    let door = Door::Invite(invite);
+                    join_again(&door, project, "Ada", Reach::LocalNetwork, None).unwrap()
+                }
+                None => join(&invite, "Ada", Reach::LocalNetwork, None).unwrap(),
+            };
+            if project != Some([2; 16]) {
+                let Event::Asks { peer, .. } = next(&mut at_host) else {
+                    panic!("nobody asks");
+                };
+                act(host, peer);
+            }
+            loop {
+                if let Event::Ended(reason) = next(&mut at_guest) {
+                    return (link.is_refused(), reason);
+                }
+            }
+        };
+        let come_in = |host: &Host, peer| {
+            host.admit(peer);
+            thread::sleep(Duration::from_millis(300));
+        };
+        // The host closes the project.
+        let (is_refused, _) = visit(None, &|host, peer| come_in(&host, peer));
+        assert!(!is_refused);
+        let (is_refused, _) = visit(Some([1; 16]), &|host, _| drop(host));
+        assert!(!is_refused);
+        // The host shares something else now.
+        let (is_refused, reason) = visit(Some([2; 16]), &|_, _| {});
+        assert!(
+            !is_refused && reason.contains("another project"),
+            "{reason}"
+        );
+
+        let (is_refused, reason) = visit(None, &|host, peer| {
+            come_in(&host, peer);
+            host.stop();
+        });
+        assert!(is_refused && reason.contains("stopped"), "{reason}");
+        let (is_refused, reason) = visit(None, &|host, peer| {
+            come_in(&host, peer);
+            host.remove(peer);
+            // The session goes on for the others.
+            thread::sleep(Duration::from_millis(500));
+        });
+        assert!(is_refused && reason.contains("removed you"), "{reason}");
+        let (is_refused, _) = visit(None, &|host, peer| {
+            host.refuse(peer);
+            thread::sleep(Duration::from_millis(300));
+        });
+        assert!(is_refused);
     }
 
     #[test]
