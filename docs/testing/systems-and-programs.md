@@ -82,9 +82,18 @@ Each check needs something of its own. Do those that you have the things for, an
 - [ ] **SYS-13 · A screen reader**
   1. Do the same with Orca on Linux, VoiceOver on macOS, or NVDA on Windows, and with the screen off or covered.
 
-  **Good when** you hear what each button and field is, and what you type.
-  **Settles:** [#108](https://github.com/t1sk3/ream/issues/108)
-  **Known:** [#107](https://github.com/t1sk3/ream/issues/107) (menu items do nothing), [#109](https://github.com/t1sk3/ream/issues/109) (the preview is not read out)
+  2. Press *File → Settings…*, a project in *File → Open Recent*, and *File → Quit* with the keys of the screen reader itself.
+
+  **Good when** you hear what each button and field is, and what you type, and each item of the menu does what it says.
+  **Settles:** [#107](https://github.com/t1sk3/ream/issues/107), [#108](https://github.com/t1sk3/ream/issues/108)
+  **Known:** [#109](https://github.com/t1sk3/ream/issues/109) (the preview is not read out)
+- [ ] **SYS-15 · The menus in the window** *(only Linux, Windows)*
+  1. Make the window low, so that *File* does not fit in it. Open it with the mouse, scroll to the end, and choose something there.
+  2. Open a project from *File → Open Recent*. Move the mouse to it straight and at an angle.
+  3. Go from one menu to the next with the mouse and with the arrow keys. Close one with Escape, and with a click on its name.
+
+  **Good when** the menus feel like those of other programs, nothing closes too early, and typing goes on where it was.
+  **Settles:** [#107](https://github.com/t1sk3/ream/issues/107)
 - [ ] **SYS-14 · Someone new**
   1. Give someone who never used Ream [your first document](https://github.com/t1sk3/ream/blob/master/docs/how-to/first-document.md), and only watch.
   2. Ask people who wrote something real in Ream, such as a thesis, what went wrong.
