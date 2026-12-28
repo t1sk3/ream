@@ -16,6 +16,11 @@ use hayro::{
     vello_cpu::color::palette::css::WHITE,
 };
 
+use crate::{
+    Spot,
+    words::{Clicked, Joiner, Next, Plain},
+};
+
 /// hayro addresses pixels with `u16`; stay well below that and bound memory.
 const MAX_SIDE: f32 = 8192.0;
 
@@ -49,6 +54,24 @@ impl Document {
     /// The text of a page, line by line, as far as its fonts tell what their
     /// glyphs are. `page` counts from 0. `None` if it does not exist.
     pub fn text(&self, page: usize) -> Option<String> {
+        Some(self.read(page)?.lines())
+    }
+
+    /// The words of a page in the order of reading, with their places.
+    /// `page` counts from 0. Empty if it does not exist.
+    pub fn words(&self, page: usize) -> Vec<PageWord> {
+        self.read(page).map(|it| it.words()).unwrap_or_default()
+    }
+
+    /// The word at a point with those around it, if there is one.
+    pub fn word_at(&self, spot: Spot) -> Option<Clicked> {
+        let words = self.words(spot.page);
+        let index = nearest(&words, f64::from(spot.x), f64::from(spot.y))?;
+        let plain: Vec<_> = words.into_iter().map(|it| it.plain).collect();
+        Some(Clicked::new(&plain, index))
+    }
+
+    fn read(&self, page: usize) -> Option<TextReader> {
         let page = self.0.pages().get(page)?;
         let (width, height) = page.render_dimensions();
         let cache = InterpreterCache::new();
@@ -61,7 +84,7 @@ impl Document {
         );
         let mut reader = TextReader::default();
         interpret_page(page, &mut context, &mut reader);
-        Some(reader.lines())
+        Some(reader)
     }
 
     /// A page as an SVG file. `page` counts from 0.
@@ -121,6 +144,45 @@ struct Piece {
     text: String,
 }
 
+/// A word on a page.
+pub struct PageWord {
+    pub plain: Plain,
+    /// Two if it is broken at the end of a line.
+    pub parts: Vec<Part>,
+}
+
+/// Where a word is, or the part of it on one line, in points from the top
+/// left corner of the page.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Part {
+    pub left: f64,
+    pub right: f64,
+    pub baseline: f64,
+    /// Of the font.
+    pub size: f64,
+}
+
+/// The word at a point, or right beside it.
+fn nearest(words: &[PageWord], x: f64, y: f64) -> Option<usize> {
+    let parts = words
+        .iter()
+        .enumerate()
+        .flat_map(|(index, word)| word.parts.iter().map(move |part| (index, part)));
+    let on_row = parts.filter(|(_, part)| {
+        let below = y - part.baseline;
+        (-part.size..part.size * 0.4).contains(&below)
+    });
+    on_row
+        .map(|(index, part)| (index, part, (part.left - x).max(x - part.right).max(0.0)))
+        .filter(|(_, part, beside)| *beside < part.size * 0.5)
+        .min_by(|a, b| {
+            // Rows can overlap: then the middle of the letters decides.
+            let above = |part: &Part| (part.baseline - part.size * 0.3 - y).abs();
+            a.2.total_cmp(&b.2).then(above(a.1).total_cmp(&above(b.1)))
+        })
+        .map(|(index, ..)| index)
+}
+
 /// Collects the glyphs of a page and nothing else.
 #[derive(Default)]
 struct TextReader {
@@ -151,6 +213,67 @@ impl TextReader {
             before = Some(piece);
         }
         text.trim().to_owned()
+    }
+
+    fn words(&self) -> Vec<PageWord> {
+        let mut words = Vec::new();
+        let mut joiner = Joiner::default();
+        let mut parts: Vec<Part> = Vec::new();
+        let mut before: Option<&Piece> = None;
+        let mut add = |text: Option<String>, is_cut: bool, parts: &mut Vec<Part>| {
+            if let Some(text) = text {
+                words.push(PageWord {
+                    plain: Plain { text, is_cut },
+                    parts: std::mem::take(parts),
+                });
+            }
+        };
+        for piece in &self.pieces {
+            let mut is_other_row = false;
+            if let Some(last) = before {
+                let size = last.size.max(piece.size);
+                let down = (piece.y - last.y).abs();
+                is_other_row = down > size * 0.5 || piece.right < last.left;
+                // Such as the number of a footnote.
+                let is_raised = down > size * 0.2 && last.size.min(piece.size) < size * 0.9;
+                let is_apart = piece.left - last.right > size * SPACE;
+                let goes_on =
+                    is_other_row && joiner.is_open() && piece.text.starts_with(char::is_alphabetic);
+                if (is_other_row || is_raised || is_apart) && !goes_on {
+                    let is_cut = is_other_row && joiner.is_open();
+                    add(joiner.finish(), is_cut, &mut parts);
+                }
+            }
+            before = Some(piece);
+            let part = Part {
+                left: piece.left,
+                right: piece.right,
+                baseline: piece.y,
+                size: piece.size,
+            };
+            for letter in piece.text.chars() {
+                match joiner.push(letter) {
+                    Next::Same => match parts.last_mut() {
+                        Some(last) if !is_other_row => {
+                            last.left = last.left.min(part.left);
+                            last.right = last.right.max(part.right);
+                        }
+                        Some(_) => parts.push(part),
+                        // An accent before its letter.
+                        None => {}
+                    },
+                    Next::New(old) => {
+                        add(old, false, &mut parts);
+                        parts = vec![part];
+                    }
+                    Next::End(old) => add(old, false, &mut parts),
+                }
+                is_other_row = false;
+            }
+        }
+        let is_cut = joiner.is_open();
+        add(joiner.finish(), is_cut, &mut parts);
+        words
     }
 }
 
