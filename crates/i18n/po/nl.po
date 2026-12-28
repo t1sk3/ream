@@ -1209,6 +1209,18 @@ msgid "Thesis in Typst"
 msgstr "Scriptie in Typst"
 
 #: crates/app/src/templates.rs
+msgid "Notebook in LaTeX"
+msgstr "Notitieboek in LaTeX"
+
+#: crates/app/src/templates.rs
+msgid "Lecture notes with a folder for each course, and blocks for definitions, questions and to-dos"
+msgstr "Collegeaantekeningen met een map per vak, en blokken voor definities, vragen en taken"
+
+#: crates/app/src/templates.rs
+msgid "Notebook in Typst"
+msgstr "Notitieboek in Typst"
+
+#: crates/app/src/templates.rs
 msgid "Slides in LaTeX"
 msgstr "Dia's in LaTeX"
 

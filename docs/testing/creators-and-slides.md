@@ -43,6 +43,12 @@ After each creator, open what you made again with its button in the status bar, 
 
   **Good when** the margins, header, headings and title page are the ones you chose, and there is one title page.
   **Settles:** a part of [#136](https://github.com/t1sk3/ream/issues/136)
+- [ ] **CRE-11 · A notebook**
+  1. Follow the guide [A notebook for your courses](https://github.com/t1sk3/ream/blob/master/docs/how-to/notebook.md), and add a course and a note of your own.
+  2. Print a page with blocks without colour.
+
+  **Good when** the preview shows the whole notebook from any note, and you can tell the blocks apart on paper.
+  **Settles:** a part of [#115](https://github.com/t1sk3/ream/issues/115)
 
 ## Slides
 
