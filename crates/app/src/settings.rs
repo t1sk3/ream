@@ -45,9 +45,9 @@ impl NewDocuments {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum JumpClick {
-    #[default]
     Double,
     /// With Cmd on macOS.
+    #[default]
     Ctrl,
     None,
 }
@@ -465,7 +465,7 @@ impl Settings {
             skipped_version: text(),
             dim_pages: true,
             vim: false,
-            jump_click: JumpClick::Ctrl,
+            jump_click: JumpClick::Double,
             autosave: true,
             new_documents: NewDocuments::Latex,
             own_shell_escape: true,

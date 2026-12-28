@@ -388,7 +388,8 @@ impl Work {
             | Message::Update { .. }
             | Message::Moved { .. }
             | Message::Removed { .. }
-            | Message::Folder { .. } => {
+            | Message::Folder { .. }
+            | Message::FolderMoved(_) => {
                 if self.may_change(from) {
                     self.take(from, message)?;
                 }

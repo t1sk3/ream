@@ -57,6 +57,7 @@ use crate::{
         Appearance, NewDocuments, Settings, apply_appearance, set_appearance, toggle_appearance,
     },
     shared_editor::{Changed, DraggedFile, Dropped, Followed, Located, PastedPicture, Pointed},
+    shortcuts,
     spelling::{self, Dictionary, Spelling},
     tools::{self, Tools, ToolsChanged},
     viewer::Kind,
@@ -278,7 +279,7 @@ pub struct Workspace {
     /// Has the focus when nothing else does, because shortcuts need one.
     focus: FocusHandle,
     panes: Panes,
-    _subscriptions: [Subscription; 6],
+    _subscriptions: [Subscription; 7],
 }
 
 /// What to open first.
@@ -310,7 +311,14 @@ impl Workspace {
                     this.look_for_outside_changes(window, cx);
                     this.sync_sealed(cx);
                     this.read_vimrc(cx);
+                } else {
+                    shortcuts::cancel(window, cx);
                 }
+            }),
+            cx.observe_pending_input(window, |_, window, cx| {
+                // The user gets the time that is needed for the next key.
+                window.set_pending_input_timeout_paused(&cx.entity(), true, cx);
+                cx.notify();
             }),
             cx.observe(&tools, |_, _, cx| cx.notify()),
             cx.observe(&Spelling::shared(cx), |this, _, cx| {
@@ -886,6 +894,13 @@ impl Workspace {
             .ok();
         })
         .detach();
+    }
+
+    /// The first keys of a shortcut, while Ream waits for the rest.
+    fn render_waiting(&self, window: &Window) -> Option<impl IntoElement + use<>> {
+        let keys = shortcuts::waiting(window)?;
+        let label = tr!("{keys}, and then? Escape stops.", keys = keys);
+        Some(LiveRegion::new("waiting-keys", label).flex_none())
     }
 
     /// The mode of Vim, and what is typed for it.
@@ -2853,6 +2868,9 @@ impl Render for Workspace {
             .on_drop(cx.listener(|this, files: &ExternalPaths, window, cx| {
                 this.open_dropped(files, window, cx);
             }))
+            .on_action(|it: &shortcuts::Sequence, window, cx| it.run(window, cx))
+            // Who goes on with the mouse does not want the rest of a shortcut.
+            .capture_any_mouse_down(|_, window, cx| shortcuts::cancel(window, cx))
             // A click beside the text does not stop the user from typing.
             .on_any_mouse_down(|_, window, _| window.prevent_default())
             .size_full()
@@ -2872,7 +2890,7 @@ impl Render for Workspace {
             .children(problems.map(|it| self.panes.wrap(Pane::Problems, it)))
             .children(self.render_comment_popup(cx))
             .children(log)
-            .child(self.render_status_bar(preview.as_ref(), cx))
+            .child(self.render_status_bar(preview.as_ref(), window, cx))
     }
 }
 
@@ -3146,6 +3164,7 @@ impl Workspace {
     fn render_status_bar(
         &self,
         preview: Option<&Entity<Preview>>,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let has_log = preview.is_some_and(|it| it.read(cx).log.is_some());
@@ -3200,6 +3219,7 @@ impl Workspace {
             .children(self.render_edit_here(cx))
             .children(self.render_crash_offer(cx))
             .children(self.render_update_offer(cx))
+            .children(self.render_waiting(window))
             .children(self.render_vim(cx))
             .children(self.render_insert(cx))
             .children(self.render_version_offer(cx))

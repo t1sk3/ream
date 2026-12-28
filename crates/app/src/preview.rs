@@ -274,9 +274,12 @@ impl Preview {
     }
 
     /// Goes where a point on a page leads: along its link, whichever click
-    /// this is, or to its source if it is the click for that.
+    /// this is, or to its source if it is the click for that. A double-click
+    /// has no other use here, so it also works where Ctrl+click is chosen.
     fn follow(&mut self, position: Point<Pixels>, click: JumpClick, cx: &mut Context<Self>) {
-        let to_source = click == cx.global::<Settings>().jump_click;
+        let chosen = cx.global::<Settings>().jump_click;
+        let to_source =
+            click == chosen || (click == JumpClick::Double && chosen == JumpClick::Ctrl);
         let is_quiet = !to_source || click == JumpClick::Double;
         self.marker = None;
         cx.notify();

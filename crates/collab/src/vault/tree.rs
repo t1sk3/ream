@@ -6,9 +6,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use anyhow::Result;
 use loro::{Container, ExportMode, LoroDoc, LoroMap, LoroValue, ValueOrContainer, VersionVector};
 
-use crate::{FileId, is_safe_path};
+use crate::{FileId, FolderRename, is_safe_path, renames::Renames};
 
 const FILES: &str = "files";
+/// Folders that were renamed. Versions before 0.11 do not look at it.
+const RENAMES: &str = "renames";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
@@ -142,6 +144,24 @@ impl Tree {
         self.fields(id)?.insert("gone", true)?;
         self.doc.commit();
         Ok(())
+    }
+
+    pub fn add_rename(&mut self, rename: &FolderRename) -> Result<()> {
+        let bytes = postcard::to_stdvec(rename)?;
+        self.doc.get_list(RENAMES).push(bytes)?;
+        self.doc.commit();
+        Ok(())
+    }
+
+    /// The last folders that were renamed.
+    pub fn renames(&self) -> Renames {
+        let LoroValue::List(all) = self.doc.get_list(RENAMES).get_deep_value() else {
+            return Renames::default();
+        };
+        Renames::from_all(all.iter().filter_map(|it| match it {
+            LoroValue::Binary(bytes) => postcard::from_bytes(bytes).ok(),
+            _ => None,
+        }))
     }
 
     /// Where each file goes. Everyone with the same entries gets the same

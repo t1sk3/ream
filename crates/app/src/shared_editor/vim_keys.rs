@@ -13,6 +13,7 @@ use ream_project::TextEdit;
 use super::{SharedEditor, SharedText, apply_edit, line_edits};
 use crate::{
     settings::Settings,
+    shortcuts,
     vim::{Around, Command, Key, Mode, Outcome, Register, Registers, Shape, Vim},
     vimrc,
     workspace::{CloseTab, Save, SaveAndClose},
@@ -73,11 +74,15 @@ impl SharedEditor {
                 return;
             }
             let pressed = &event.keystroke;
+            if shortcuts::continues(pressed, window, cx) {
+                return;
+            }
             let is_ours = this.update(cx, |this, cx| {
                 this.state.focus_handle(cx).is_focused(window)
                     && this.press_for_vim(pressed, window, cx)
             });
             if is_ours.unwrap_or(false) {
+                shortcuts::cancel(window, cx);
                 cx.stop_propagation();
             }
         })
