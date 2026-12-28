@@ -13,6 +13,8 @@ use gpui_kit::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::themes::OwnThemes;
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Appearance {
@@ -273,6 +275,9 @@ pub fn apply_appearance(window: &mut Window, cx: &mut App) {
     } = cx.global::<Settings>().clone();
     let registry = ThemeRegistry::global(cx);
     let find = |name: &str, usual: &Rc<ThemeConfig>| {
+        if let Some(own) = OwnThemes::find(name, usual.mode, cx) {
+            return own;
+        }
         let known = registry.themes().get(name);
         let known = known.filter(|it| it.mode == usual.mode);
         known.unwrap_or(usual).clone()

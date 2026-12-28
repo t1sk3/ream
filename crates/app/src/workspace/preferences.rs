@@ -28,7 +28,7 @@ use crate::{
     },
     shortcuts::{self, Clash},
     spelling::{self, Spelling},
-    themes,
+    themes::{self, OwnThemes},
     tools::Tools,
 };
 
@@ -49,6 +49,8 @@ pub(super) struct Preferences {
 impl Workspace {
     pub(super) fn open_preferences(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let workspace = cx.weak_entity();
+        // In case the system did not tell about changes.
+        themes::own::look_again(cx).detach();
         let view = cx.new(|cx| Preferences::new(workspace, cx));
         window.open_dialog(cx, move |dialog, window, _| {
             let room = window.viewport_size();
@@ -73,6 +75,49 @@ fn show_appearance(cx: &mut App) {
                 .ok();
         }
     });
+}
+
+/// Ream's themes, those from files, and the chosen one if its file is gone or
+/// has a mistake, so that the choice does not look empty.
+fn theme_names(mode: ThemeMode, chosen: &str, cx: &App) -> Vec<SharedString> {
+    let mut names = themes::names(mode);
+    names.extend(OwnThemes::names(mode, cx));
+    if !chosen.is_empty() && !names.iter().any(|it| it == chosen) {
+        names.push(chosen.to_owned().into());
+    }
+    names
+}
+
+/// Where the user's own themes are, and what is wrong with them.
+fn own_themes(cx: &App) -> SettingItem {
+    /// More would push everything else away.
+    const SHOWN: usize = 5;
+    let field = SettingField::<SharedString>::render(|_, _, _| {
+        Button::new("theme-folder")
+            .small()
+            .label(tr!("Open folder"))
+            .on_click(|_, _, cx| {
+                if let Some(folder) = OwnThemes::folder(cx) {
+                    // It may have been removed.
+                    std::fs::create_dir_all(&folder).ok();
+                    cx.open_with_system(&folder);
+                }
+            })
+    });
+    let mistakes = OwnThemes::mistakes(cx);
+    let mut lines = vec![
+        tr!("Files with colours, one for each theme. A changed file shows at once.").to_owned(),
+    ];
+    lines.extend(mistakes.iter().take(SHOWN).map(ToString::to_string));
+    let more = mistakes.len().saturating_sub(SHOWN);
+    if more > 0 {
+        lines.push(trn!(
+            more,
+            "{n} more file has a mistake.",
+            "{n} more files have mistakes."
+        ));
+    }
+    SettingItem::new(tr!("Your own themes"), field).description(lines.join("\n"))
 }
 
 /// A choice from names.
@@ -169,6 +214,7 @@ impl Preferences {
         // Whether LaTeX is in the folder that is typed.
         cx.observe(&Tools::shared(cx), |_, _, cx| cx.notify())
             .detach();
+        cx.observe_global::<OwnThemes>(|_, cx| cx.notify()).detach();
         let mut fonts = cx.text_system().all_font_names();
         fonts.retain(|it| is_for_code(it));
         fonts.sort();
@@ -402,7 +448,7 @@ impl Preferences {
             .groups(groups.into_iter().map(|it| it.1))
     }
 
-    fn appearance_page(&self) -> SettingPage {
+    fn appearance_page(&self, cx: &App) -> SettingPage {
         let mode = SettingField::dropdown(
             vec![
                 ("system".into(), tr!("Same as system").into()),
@@ -429,13 +475,20 @@ impl Preferences {
             options.extend(names.into_iter().map(|it| (it.clone(), it)));
             options
         };
+        let settings = cx.global::<Settings>();
         let light = choice(
-            with_usual("Ream Light", themes::names(ThemeMode::Light)),
+            with_usual(
+                "Ream Light",
+                theme_names(ThemeMode::Light, &settings.light_theme, cx),
+            ),
             |it| it.light_theme.clone().into(),
             |it, value| it.light_theme = value,
         );
         let dark = choice(
-            with_usual("Ream Dark", themes::names(ThemeMode::Dark)),
+            with_usual(
+                "Ream Dark",
+                theme_names(ThemeMode::Dark, &settings.dark_theme, cx),
+            ),
             |it| it.dark_theme.clone().into(),
             |it, value| it.dark_theme = value,
         );
@@ -450,6 +503,7 @@ impl Preferences {
                 SettingItem::new(tr!("Appearance"), mode),
                 SettingItem::new(tr!("Light theme"), light),
                 SettingItem::new(tr!("Dark theme"), dark),
+                own_themes(cx),
                 SettingItem::new(tr!("Dim pages in dark mode"), {
                     switch(|it| &mut it.dim_pages, false, |cx| cx.refresh_windows())
                 }),
@@ -849,7 +903,7 @@ impl Render for Preferences {
                 SettingsView::new("settings")
                     .sidebar_width(px(200.))
                     .pages([
-                        self.appearance_page(),
+                        self.appearance_page(cx),
                         self.writing_page(),
                         shortcuts,
                         Self::sharing_page(),
