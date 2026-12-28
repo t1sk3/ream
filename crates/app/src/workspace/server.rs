@@ -348,7 +348,12 @@ impl SharingPanel {
             div()
                 .flex()
                 .gap_2()
-                .child(div().flex_1().child(Input::new(&self.server.code)))
+                .child(
+                    div().flex_1().child(
+                        Input::new(&self.server.code)
+                            .aria_label(tr!("Code of the server")),
+                    ),
+                )
                 .child(
                     Button::new("use-server")
                         .label(tr!("Use"))

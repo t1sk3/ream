@@ -638,7 +638,11 @@ impl GitPanel {
                          GitHub, and paste its address.")
                             .into(),
                     ))
-                    .child(Input::new(&self.address).small())
+                    .child(
+                        Input::new(&self.address)
+                            .aria_label(tr!("Address of the repository"))
+                            .small(),
+                    )
             })
             .when(status.has_commits, |panel| {
                 panel.child(

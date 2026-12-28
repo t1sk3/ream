@@ -1131,7 +1131,12 @@ impl Render for DiagramCreator {
                                 cx.stop_propagation();
                                 window.focus(&this.focus, cx);
                             }))
-                            .child(Input::new(&self.text).small().disabled(!has_node && !has_edge)),
+                            .child(
+                                Input::new(&self.text)
+                                    .aria_label(tr!("Text of the shape or arrow"))
+                                    .small()
+                                    .disabled(!has_node && !has_edge),
+                            ),
                     ),
             )
             .child(selection)
@@ -1145,9 +1150,21 @@ impl Render for DiagramCreator {
                         .items_center()
                         .gap_2()
                         .child(div().w(px(80.)).text_sm().child(tr!("Distances")))
-                        .child(div().w(px(80.)).child(Input::new(&self.column).small()))
+                        .child(
+                            div().w(px(80.)).child(
+                                Input::new(&self.column)
+                                    .aria_label(tr!("Distance across, in cm"))
+                                    .small(),
+                            ),
+                        )
                         .child(div().text_xs().text_color(muted).child(tr!("cm across,")))
-                        .child(div().w(px(80.)).child(Input::new(&self.row).small()))
+                        .child(
+                            div().w(px(80.)).child(
+                                Input::new(&self.row)
+                                    .aria_label(tr!("Distance down, in cm"))
+                                    .small(),
+                            ),
+                        )
                         .child(div().text_xs().text_color(muted).child(tr!("cm down"))),
                 )
             })
@@ -1717,7 +1734,11 @@ impl DiagramCreator {
                     .items_center()
                     .gap_1()
                     .child(div().text_xs().text_color(muted).child(name))
-                    .child(div().w(px(64.)).child(Input::new(input).small()))
+                    .child(
+                        div()
+                            .w(px(64.))
+                            .child(Input::new(input).aria_label(name).small()),
+                    )
             };
             more = more
                 .child(

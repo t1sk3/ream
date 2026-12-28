@@ -73,7 +73,7 @@ impl Workspace {
                 dialog
                     .title(title)
                     .w(px(420.))
-                    .child(Input::new(&input))
+                    .child(Input::new(&input).aria_label(title))
                     .child(div().mt_2().text_sm().text_color(color).child(note))
                     .on_ok(move |_, window, cx| {
                         let new = input.read(cx).value().trim().to_string();

@@ -467,9 +467,17 @@ impl Render for EquationCreator {
             .items_center()
             .gap_1()
             .child(div().text_xs().text_color(muted).child(tr!("Matrix")))
-            .child(div().w(px(40.)).child(Input::new(&self.rows).small()))
+            .child(
+                div()
+                    .w(px(40.))
+                    .child(Input::new(&self.rows).aria_label(tr!("Rows")).small()),
+            )
             .child(div().text_xs().text_color(muted).child("×"))
-            .child(div().w(px(40.)).child(Input::new(&self.columns).small()))
+            .child(
+                div()
+                    .w(px(40.))
+                    .child(Input::new(&self.columns).aria_label(tr!("Columns")).small()),
+            )
             .child(
                 Button::new("put-matrix")
                     .small()
@@ -539,7 +547,9 @@ impl Render for EquationCreator {
                         }
                     }))
                     .child(
-                        Textarea::new(&self.code).font_family(cx.theme().mono_font_family.clone()),
+                        Textarea::new(&self.code)
+                            .aria_label(tr!("Formula"))
+                            .font_family(cx.theme().mono_font_family.clone()),
                     ),
             )
             .child(
@@ -565,7 +575,11 @@ impl Render for EquationCreator {
                     .gap_1()
                     .children(places)
                     .when(self.place == Place::Numbered, |it| {
-                        it.child(div().w(px(200.)).child(Input::new(&self.label).small()))
+                        it.child(
+                            div()
+                                .w(px(200.))
+                                .child(Input::new(&self.label).aria_label(tr!("Label")).small()),
+                        )
                     }),
             )
             .child(

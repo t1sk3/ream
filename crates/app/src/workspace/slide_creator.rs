@@ -48,7 +48,13 @@ use crate::{
 const PREVIEW_DELAY: Duration = Duration::from_millis(300);
 /// A PDF file shown as slides is read whole, up to this size.
 const MAX_PDF: u64 = 300 * 1024 * 1024;
-const ACCENTS: [&str; 5] = [ACCENT, "2E7D32", "A4262C", "6A1B9A", "333333"];
+const ACCENTS: [(&str, &str); 5] = [
+    (tr_mark!("Blue"), ACCENT),
+    (tr_mark!("Green"), "2E7D32"),
+    (tr_mark!("Red"), "A4262C"),
+    (tr_mark!("Purple"), "6A1B9A"),
+    (tr_mark!("Grey"), "333333"),
+];
 
 /// The fields of one slide.
 struct Row {
@@ -498,9 +504,10 @@ impl Render for SlideCreator {
             match row.layout {
                 Layout::Title => {
                     let mut accents = group(border);
-                    for (index, hex) in ACCENTS.into_iter().enumerate() {
+                    for (index, (name, hex)) in ACCENTS.into_iter().enumerate() {
                         accents = accents.child(
                             Button::new(("accent", index))
+                                .accessibility_label(ream_i18n::text(name))
                                 .small()
                                 .outline()
                                 .child(
@@ -537,11 +544,16 @@ impl Render for SlideCreator {
                         let text = div()
                             .flex()
                             .gap_2()
-                            .child(div().flex_1().child(Textarea::new(&row.text)))
-                            .children(
-                                (layout == Layout::Columns)
-                                    .then(|| div().flex_1().child(Textarea::new(&row.right))),
-                            );
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .child(Textarea::new(&row.text).aria_label(tr!("Text"))),
+                            )
+                            .children((layout == Layout::Columns).then(|| {
+                                div().flex_1().child(
+                                    Textarea::new(&row.right).aria_label(tr!("The right column")),
+                                )
+                            }));
                         editor = editor.child(text);
                     }
                     if layout == Layout::Picture {
@@ -582,7 +594,7 @@ impl Render for SlideCreator {
             }
             editor = editor
                 .child(label(tr!("Notes")))
-                .child(Textarea::new(&row.notes));
+                .child(Textarea::new(&row.notes).aria_label(tr!("Notes")));
         }
 
         let preview = div()

@@ -213,7 +213,7 @@ impl Render for PrintDialog {
                             .flex_col()
                             .gap_1()
                             .child(label(tr!("Copies")))
-                            .child(Input::new(&self.copies)),
+                            .child(Input::new(&self.copies).aria_label(tr!("Copies"))),
                     )
                     .child(
                         div()
@@ -222,7 +222,7 @@ impl Render for PrintDialog {
                             .flex_col()
                             .gap_1()
                             .child(label(tr!("Pages")))
-                            .child(Input::new(&self.pages)),
+                            .child(Input::new(&self.pages).aria_label(tr!("Pages"))),
                     ),
             )
             .child(

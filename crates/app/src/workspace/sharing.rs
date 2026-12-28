@@ -756,7 +756,7 @@ impl SharingPanel {
                         )
                         .into(),
                     ))
-                    .child(Input::new(&self.relay))
+                    .child(Input::new(&self.relay).aria_label(tr!("Address of your own relay")))
                     .into_any_element()
             } else {
                 Button::new("relay")
@@ -778,7 +778,11 @@ impl SharingPanel {
                 div()
                     .flex()
                     .gap_2()
-                    .child(div().flex_1().child(Input::new(&self.invite)))
+                    .child(
+                        div()
+                            .flex_1()
+                            .child(Input::new(&self.invite).aria_label(tr!("Invite"))),
+                    )
                     .child(Button::new("join").label(tr!("Join")).on_click(
                         cx.listener(|this, _, window, cx| this.start(Start::Join, window, cx)),
                     )),
