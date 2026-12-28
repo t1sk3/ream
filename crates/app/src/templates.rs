@@ -420,6 +420,62 @@ mod tests {
         }
     }
 
+    /// Also without the package framed, as in a small TeX Live.
+    #[test]
+    #[ignore = "needs latexmk, and uses Tectonic from REAM_TECTONIC"]
+    fn a_latex_note_builds_alone() {
+        use ream_typeset::latex::{Builder, Cancel, Engine};
+        let mut engines = vec![Engine::Latexmk(None)];
+        engines.extend(
+            std::env::var_os("REAM_TECTONIC").map(|it| Engine::Tectonic {
+                program: it.into(),
+                biber: None,
+            }),
+        );
+        for engine in engines {
+            for has_framed in [true, false] {
+                let folder = tempfile::tempdir().unwrap();
+                let folder = folder.path().canonicalize().unwrap();
+                let template = notebook("LaTeX");
+                let main = template.create(&folder, AUTHOR, "en-gb").unwrap();
+                if !has_framed {
+                    let style = folder.join("notebook.sty");
+                    let text = fs::read_to_string(&style).unwrap();
+                    fs::write(&style, text.replace("{framed.sty}", "{no-framed.sty}")).unwrap();
+                }
+                let builder = Builder::new(&folder, &main).unwrap();
+                let build = |note: &str| {
+                    let cancel = Cancel::default();
+                    let built = builder.build_note(&engine, &[], &folder.join(note), &cancel);
+                    let built = built.unwrap().unwrap();
+                    let pdf = built.output.pdf.expect("a PDF");
+                    let pdf = ream_typeset::pdf::Document::open(std::sync::Arc::new(pdf)).unwrap();
+                    let pages = pdf.page_sizes().len();
+                    let text: String = (0..pages).filter_map(|it| pdf.text(it)).collect();
+                    let text: String = text.split_whitespace().collect();
+                    (built.is_alone, text)
+                };
+                let (is_alone, text) = build("linear-algebra/2026-09-14-linear-maps.tex");
+                assert!(is_alone && text.contains("1.2LinearMaps"), "{text}");
+                assert!(!text.contains("7September") && !text.contains("8September"));
+                let (is_alone, text) = build("mechanics/2026-09-08-motion.tex");
+                assert!(is_alone && text.contains("2.1Motion"), "{text}");
+
+                // A new note, before and after its line is in the main file.
+                let new = "mechanics/2026-09-15-forces.tex";
+                fs::write(folder.join(new), "\\section{Forces}\n").unwrap();
+                let (is_alone, text) = build(new);
+                assert!(!is_alone && text.contains("2.1Motion"), "{text}");
+                let last = "\\input{mechanics/2026-09-08-motion}\n";
+                let line = format!("{last}\\input{{mechanics/2026-09-15-forces}}\n");
+                let text = fs::read_to_string(&main).unwrap();
+                fs::write(&main, text.replace(last, &line)).unwrap();
+                let (is_alone, text) = build(new);
+                assert!(is_alone && text.contains("2.2Forces"), "{text}");
+            }
+        }
+    }
+
     fn notebook(language: &str) -> &'static Template {
         let title = format!("Notebook in {language}");
         TEMPLATES.iter().find(|it| it.title == title).unwrap()

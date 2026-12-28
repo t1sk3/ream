@@ -142,6 +142,8 @@ impl Workspace {
         cx.notify();
         let author = cx.global::<Settings>().name.clone();
         let english = spelling::usual_language(cx).map_or("en", |it| it.code);
+        // The main file of a notebook brings in its notes, one by one.
+        let has_notes = matches!(&start, Start::Own(it) if it.name == "notebook");
         let target = folder.clone();
         let work = cx.background_spawn(async move { start.create(&target, &author, english) });
         cx.spawn_in(window, async move |this, cx| {
@@ -160,6 +162,12 @@ impl Workspace {
                 };
                 let created = tr!("Created {folder}", folder = folder.display());
                 this.change_folder(folder, window, cx, move |this, window, cx| {
+                    if has_notes
+                        && main.extension().is_some_and(|it| it == "tex")
+                        && !this.builds_one_note(cx)
+                    {
+                        this.toggle_one_note(cx);
+                    }
                     this.open_path(&main, window, cx);
                     // Chapters in Typst do not say where they belong.
                     if main.extension().is_some_and(|it| it == "typ") {

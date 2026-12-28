@@ -36,10 +36,10 @@ impl Workspace {
         preview: &Entity<Preview>,
         cx: &gpui_kit::App,
     ) -> Option<PathBuf> {
-        if !self.builds_one_note(cx) {
+        let shown = preview.read(cx);
+        if !shown.is_latex() || !self.builds_one_note(cx) {
             return None;
         }
-        let shown = preview.read(cx);
         let document = self.active_document();
         let Some(document) =
             document.filter(|it| self.preview_of(it, cx).as_ref() == Some(preview))

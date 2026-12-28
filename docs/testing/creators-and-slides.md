@@ -47,7 +47,7 @@ After each creator, open what you made again with its button in the status bar, 
   1. Follow the guide [A notebook for your courses](https://github.com/t1sk3/ream/blob/master/docs/how-to/notebook.md), and add a course and a note of your own.
   2. Print a page with blocks without colour.
 
-  **Good when** the preview shows the whole notebook from any note, and you can tell the blocks apart on paper.
+  **Good when** the preview shows the whole notebook from the main file, and from any note in Typst, and you can tell the blocks apart on paper.
   **Settles:** a part of [#115](https://github.com/t1sk3/ream/issues/115)
 
 ## Slides

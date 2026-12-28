@@ -32,10 +32,10 @@ On Linux and macOS a sandbox of the system keeps every LaTeX build from writing 
 
 The preview of a LaTeX document is built when you save, and the whole of a long one takes a while: a notebook of thirty lectures took about 5 to 10 seconds with TeX Live and 15 with Tectonic, and one note of it 1 to 2 seconds.
 
-Open the project folder and one of its LaTeX files, and choose *Document → Build Only the Open Note*. Ream remembers it for this project folder on this computer; choose it again to turn it off. From then on:
+Open the project folder and one of its LaTeX files, and choose *Document → Build Only the Open Note*. Ream remembers it for this project folder on this computer; choose it again to turn it off. It is on already in a new [notebook from the template](notebook.md). From then on:
 
 - The preview shows the note that is open, and the status bar ends in "Only this note". When you go to another note, that one is built. The main file shows the whole document.
-- Chapters, sections, theorems, formulas and sources have the numbers of the whole document, and references to other notes work. The contents list only the open note. The lines of the main file between the notes, such as the headings of other chapters, stay.
+- Chapters, sections, theorems, formulas and sources have the numbers of the whole document, and references to other notes work. The contents list only the open note. The lines of the main file between the notes, such as the title page and the headings of other chapters, stay.
 - Exporting, printing, presenting, and an AI agent that checks the document or asks for its PDF build the whole first. The preview then shows the whole until the next build.
 
 For this, the main file brings in at least two notes, each with a line of its own and nothing else on it:

@@ -139,6 +139,53 @@ fn only_the_open_note_is_built_where_the_user_wants_it(cx: &mut TestAppContext) 
 }
 
 #[gpui_kit::test]
+fn new_latex_notebooks_build_only_the_open_note(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[], cx);
+    for (title, is_on) in [
+        ("Notebook in LaTeX", true),
+        ("Notebook in Typst", false),
+        ("Thesis in LaTeX", false),
+    ] {
+        let mut templates = crate::templates::TEMPLATES.iter();
+        let template = templates.find(|it| it.title == title).unwrap();
+        let folder = fixture.folder.path().join(title);
+        fixture.update(cx, |this, window, cx| {
+            let start = new_project::Start::Own(template);
+            this.create_project(start, folder.clone(), window, cx);
+        });
+        fixture.finish_build(cx);
+        fixture.workspace.read_with(cx, |this, cx| {
+            assert_eq!(this.folder, Some(folder.canonicalize().unwrap()));
+            assert_eq!(this.builds_one_note(cx), is_on, "{title}");
+        });
+    }
+}
+
+/// Its preview follows each key, and shows the whole.
+#[gpui_kit::test]
+fn a_part_in_typst_is_not_built_again_when_it_comes_to_the_front(cx: &mut TestAppContext) {
+    let files = [("main.typ", "#include \"part.typ\""), ("part.typ", "Part")];
+    let fixture = Fixture::new(&files, cx);
+    fixture.update(cx, |this, _, cx| this.toggle_one_note(cx));
+    for name in ["main.typ", "part.typ", "main.typ"] {
+        fixture.open(name, cx);
+        fixture.finish_build(cx);
+    }
+    let preview = fixture.update(cx, |this, _, cx| {
+        let preview = this.active_preview(cx).unwrap();
+        // A build would write its own status.
+        preview.update(cx, |it, _| it.status = "Untouched".into());
+        preview
+    });
+    fixture.open("part.typ", cx);
+    fixture.finish_build(cx);
+    fixture.update(cx, |this, _, cx| {
+        assert_eq!(this.active_preview(cx), Some(preview.clone()));
+        assert_eq!(preview.read(cx).status.as_ref(), "Untouched");
+    });
+}
+
+#[gpui_kit::test]
 fn what_leaves_the_preview_is_the_whole_document(cx: &mut TestAppContext) {
     let notebook = Notebook::new(cx);
     let fixture = &notebook.fixture;

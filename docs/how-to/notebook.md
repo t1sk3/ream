@@ -71,7 +71,7 @@ In LaTeX, a note is a part of the main file, so:
 - Paths in a note, such as those of pictures, start from the folder of `main.tex`: `\includegraphics{linear-algebra/plane.png}`.
 - A label may be used only once in the whole notebook.
 
-The preview shows the whole notebook from any note. The order of the lines in the main file is the order in the PDF.
+In Typst, the preview shows the whole notebook from any note. In LaTeX, a new notebook shows only the open note, with the numbers it has in the whole, as that builds faster; see [The preview in LaTeX](#the-preview-in-latex). The order of the lines in the main file is the order in the PDF.
 
 ## 4. Use the blocks
 
@@ -101,6 +101,16 @@ A title is optional and comes first:
 Blocks have no numbers of their own, because those would differ from the ones in the lecture. Put the lecturer's number in the title, such as `Theorem 2.3`.
 
 Each block has its word above it, so a print without colour is clear too. To change a word, for example into your own language, or a colour, edit the lines at the end of `notebook.typ` or `notebook.sty`.
+
+## The preview in LaTeX
+
+A notebook that you start from the template in LaTeX has *Document → Build Only the Open Note* on:
+
+- From a note, the preview shows the title page, the contents, the headings of the courses and this note. The status bar ends in "Only this note".
+- From `main.tex`, it shows the whole notebook.
+- Exporting, printing and presenting always use the whole notebook, which Ream builds first.
+
+Choose *Build Only the Open Note* again to see the whole notebook from any note. A notebook from someone else, or one that you open on another computer, starts with it off. When Ream still builds the whole is in [Building only the open note](latex.md#building-only-the-open-note).
 
 ## When it does not work
 
