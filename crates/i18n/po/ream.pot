@@ -77,7 +77,7 @@ msgstr ""
 msgid "Goes with the next message"
 msgstr ""
 
-#: crates/app/src/chat.rs crates/app/src/spelling.rs crates/app/src/tools.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/friends.rs crates/app/src/workspace/history.rs crates/app/src/workspace/library.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/preferences.rs crates/app/src/workspace/sharing.rs
+#: crates/app/src/chat.rs crates/app/src/spelling.rs crates/app/src/tools.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/friends.rs crates/app/src/workspace/guests.rs crates/app/src/workspace/history.rs crates/app/src/workspace/library.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/preferences.rs crates/app/src/workspace/sharing.rs
 msgid "Remove"
 msgstr ""
 
@@ -997,8 +997,17 @@ msgstr ""
 msgid "The connection could not be made safe"
 msgstr ""
 
+#: crates/app/src/session/guests.rs
+#, ream-format
+msgid "Ream cannot write down who may come back: {error}"
+msgstr ""
+
 #: crates/app/src/session.rs
 msgid "The server gave no useful answer"
+msgstr ""
+
+#: crates/app/src/session.rs
+msgid "Another session of yours is open. Friends and people with an earlier invite only find you in that one."
 msgstr ""
 
 #: crates/app/src/session.rs
@@ -2482,6 +2491,42 @@ msgstr ""
 
 #: crates/app/src/workspace/go_to.rs
 msgid "No problems"
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "The invite stays valid, also the next time you share this project. Whoever you let in before comes in without asking you, and may do what they could do before. You are asked about everyone else."
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "The invite ends with this session. Friends whom you let in before come in without asking you, and may do what they could do before. You are asked about everyone else."
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "The invite ends with this session, and you are asked about everyone who joins."
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "Everyone with the invite"
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "Only friends"
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "Nobody"
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "Who can come back later"
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "not here, may come back to view"
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "not here, may come back to edit"
 msgstr ""
 
 #: crates/app/src/workspace/history.rs
@@ -4241,6 +4286,10 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: crates/app/src/workspace/sharing.rs
+msgid "Send this invite only to people you trust: they can read and change every file. It contains the network address of this computer."
+msgstr ""
+
+#: crates/app/src/workspace/sharing.rs
 #, ream-format
 msgid "This is a new invite ({number}), and the one before no longer works. Those already in stay."
 msgstr ""
@@ -4262,7 +4311,7 @@ msgid "New invite"
 msgstr ""
 
 #: crates/app/src/workspace/sharing.rs
-msgid "The invite you sent stops working. Those already in stay"
+msgid "The invite you sent stops working for good. Those already in stay, and need the new one to come back"
 msgstr ""
 
 #: crates/app/src/workspace/sharing.rs
