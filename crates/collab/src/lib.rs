@@ -5,10 +5,12 @@
 extern crate ream_i18n;
 
 pub mod comments;
+mod guestbook;
 mod identity;
 mod memory;
 mod network;
 pub mod node;
+mod private;
 mod project;
 mod renames;
 mod shared_text;
@@ -18,12 +20,14 @@ mod wire;
 
 pub use iroh::RelayUrl;
 
+pub use guestbook::{Guestbook, Known, Returning, Verdict};
 pub use identity::{Friend, PersonKey};
 pub use memory::{ProjectId, was_in_session};
 pub use network::{
     Event, Events, Host, Link, Peer, REFUSED, Reach, Secret, host, host_with, is_same_secret, join,
     join_friend, new_secret, relay_address,
 };
+pub use private::write_secret;
 pub use project::{Change, SharedProject, Taken, is_safe_path};
 pub use renames::FolderRename;
 pub use shared_text::{SharedText, merge_texts};
