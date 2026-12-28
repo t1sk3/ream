@@ -41,11 +41,11 @@ For each release, on each system, with the files that people download.
 - [ ] **REL-07 · Between text and preview**
   1. In a document of several pages, Ctrl+click (⌘+click on macOS) a word in the text.
   2. Double-click a paragraph in the preview.
-  3. Try the other two choices of *Settings → Writing → Jump between text and preview*.
+  3. Do both in LaTeX too, in a long paragraph on one line of the source: a word that occurs several times, one with an accent, and one that is broken at the end of a row. Change the text without saving, and double-click a word again.
+  4. Try the other two choices of *Settings → Writing → Jump between text and preview*.
 
-  **Good when** each goes to the right place: to the word in Typst, to the line in LaTeX. Only the click that you chose jumps from the text, and a double-click there still selects the word.
-  **Settles:** [#168](https://github.com/t1sk3/ream/issues/168)
-  **Known:** [#169](https://github.com/t1sk3/ream/issues/169) (LaTeX is exact to the line only)
+  **Good when** each goes to that very word. For a formula in LaTeX, the line or a word beside it is enough. Only the click that you chose jumps from the text, and a double-click there still selects the word.
+  **Settles:** [#168](https://github.com/t1sk3/ream/issues/168) and [#169](https://github.com/t1sk3/ream/issues/169)
 - [ ] **REL-08 · A larger project**
   1. *File → New from Template…*, and choose a thesis.
   2. Change a chapter and save. Click a heading in the outline. Insert a reference with *Insert → Reference…*.
