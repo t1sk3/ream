@@ -10,6 +10,8 @@ use serde_json::{Value, json};
 use super::*;
 use crate::workspace::Start;
 
+mod login;
+
 /// A chat whose agent is played by the test.
 struct Fixture {
     folder: PathBuf,
@@ -56,6 +58,8 @@ impl Fixture {
             agent: fake,
         };
         let request = this.receive();
+        let can = &request["params"]["clientCapabilities"];
+        assert_eq!(can["auth"]["terminal"], true);
         let result = json!({ "protocolVersion": 1 });
         this.send(json!({ "id": request["id"], "result": result }), cx);
         let request = this.receive();

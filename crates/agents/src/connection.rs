@@ -21,13 +21,13 @@ use serde_json::{Value, json};
 use crate::{
     Command,
     protocol::{
-        AuthMethodId, AuthenticateRequest, AuthenticateResponse, CancelNotification,
-        ClientCapabilities, ContentBlock, FileSystemCapabilities, Implementation,
-        InitializeRequest, InitializeResponse, ListSessionsRequest, ListSessionsResponse,
-        LoadSessionRequest, LoadSessionResponse, McpServer, NewSessionRequest, NewSessionResponse,
-        PromptRequest, PromptResponse, ReadTextFileRequest, ReadTextFileResponse,
-        RequestPermissionRequest, RequestPermissionResponse, SessionId, SessionInfo,
-        SessionNotification, WriteTextFileRequest, WriteTextFileResponse,
+        AuthCapabilities, AuthMethodId, AuthenticateRequest, AuthenticateResponse,
+        CancelNotification, ClientCapabilities, ContentBlock, FileSystemCapabilities,
+        Implementation, InitializeRequest, InitializeResponse, ListSessionsRequest,
+        ListSessionsResponse, LoadSessionRequest, LoadSessionResponse, McpServer,
+        NewSessionRequest, NewSessionResponse, PromptRequest, PromptResponse, ReadTextFileRequest,
+        ReadTextFileResponse, RequestPermissionRequest, RequestPermissionResponse, SessionId,
+        SessionInfo, SessionNotification, WriteTextFileRequest, WriteTextFileResponse,
     },
 };
 
@@ -240,7 +240,12 @@ impl Agent {
             .read_text_file(true)
             .write_text_file(true);
         let request = InitializeRequest::new(ProtocolVersion::V1)
-            .client_capabilities(ClientCapabilities::new().fs(files))
+            .client_capabilities(
+                ClientCapabilities::new()
+                    .fs(files)
+                    // The user can run the login of the agent in a terminal.
+                    .auth(AuthCapabilities::new().terminal(true)),
+            )
             .client_info(Implementation::new("ream", env!("CARGO_PKG_VERSION")).title("Ream"));
         let answer = self.ask::<InitializeResponse, _>("initialize", &request);
         async move {

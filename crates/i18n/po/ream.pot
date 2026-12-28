@@ -27,6 +27,53 @@ msgid_plural "{n} more lines are not shown"
 msgstr[0] ""
 msgstr[1] ""
 
+#: crates/app/src/chat/login.rs
+#, ream-format
+msgid "Ream does not run this login: {error}"
+msgstr ""
+
+#: crates/app/src/chat/login.rs
+#, ream-format
+msgid "Ream could not open a terminal: {error}"
+msgstr ""
+
+#: crates/app/src/chat/login.rs
+msgid "Try again"
+msgstr ""
+
+#: crates/app/src/chat/login.rs
+#, ream-format
+msgid "{agent} needs you to log in. If no button here works, log in with its own program in a terminal, then try again."
+msgstr ""
+
+#: crates/app/src/chat/login.rs
+msgid "Shows the command first, and then opens a terminal."
+msgstr ""
+
+#: crates/app/src/chat/login.rs
+msgid "Log in there. When that is done, choose \"Try again\"."
+msgstr ""
+
+#: crates/app/src/chat/login.rs
+msgid "This login needs a terminal. Ream opens one with the command below, which comes in part from the agent. Run it only if you trust the agent."
+msgstr ""
+
+#: crates/app/src/chat/login.rs
+msgid "This login needs a terminal, and Ream knows none here. Open one yourself and paste the command below, which comes in part from the agent. Run it only if you trust the agent."
+msgstr ""
+
+#: crates/app/src/chat/login.rs
+msgid "Run in a terminal"
+msgstr ""
+
+#: crates/app/src/chat/login.rs
+msgid "Copy command"
+msgstr ""
+
+#: crates/app/src/chat/login.rs
+msgid "Back"
+msgstr ""
+
 #: crates/app/src/chat.rs
 msgid "Ask or describe a change"
 msgstr ""
@@ -156,10 +203,6 @@ msgstr ""
 
 #: crates/app/src/chat.rs crates/app/src/document.rs crates/app/src/workspace/start.rs
 msgid "Untitled"
-msgstr ""
-
-#: crates/app/src/chat.rs
-msgid "Try again"
 msgstr ""
 
 #: crates/app/src/chat.rs crates/app/src/workspace/git_panel.rs
@@ -1274,6 +1317,30 @@ msgstr ""
 
 #: crates/app/src/templates.rs
 msgid "Your Name"
+msgstr ""
+
+#: crates/app/src/terminal.rs
+msgid "the path of the program has characters that cannot be shown"
+msgstr ""
+
+#: crates/app/src/terminal.rs
+msgid "the command has characters that cannot be shown"
+msgstr ""
+
+#: crates/app/src/terminal.rs
+msgid "the command sets a variable with a name that is not allowed"
+msgstr ""
+
+#: crates/app/src/terminal.rs
+msgid "the command is too long to look over"
+msgstr ""
+
+#: crates/app/src/terminal.rs
+msgid "It is finished. Press Enter to close this window."
+msgstr ""
+
+#: crates/app/src/terminal.rs
+msgid "It ended with an error. Press Enter to close this window."
 msgstr ""
 
 #: crates/app/src/themes/own.rs
