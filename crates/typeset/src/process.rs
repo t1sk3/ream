@@ -141,9 +141,20 @@ fn stop(child: &mut Child) {
     child.kill().ok();
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Writes a file at the start, and one at the end, which takes long.
+    #[cfg(unix)]
+    const SLOW: [&str; 3] = ["sh", "-c", "touch started; sleep 30; touch over"];
+    /// `timeout` needs a console, so this waits with `ping`.
+    #[cfg(windows)]
+    const SLOW: [&str; 3] = [
+        "cmd",
+        "/C",
+        "echo x> started & ping -n 30 127.0.0.1 > nul & echo x> over",
+    ];
 
     #[test]
     fn a_cancelled_program_is_waited_for() {
@@ -153,9 +164,9 @@ mod tests {
         let start = |cancel: &Cancel| {
             let (cancel, folder) = (cancel.clone(), folder.path().to_path_buf());
             thread::spawn(move || {
-                let mut command = Command::new("sh");
-                command.args(["-c", "touch started; sleep 30; touch over"]);
-                run(command.current_dir(folder), "sh", &cancel).unwrap()
+                let mut command = Command::new(SLOW[0]);
+                command.args(&SLOW[1..]);
+                run(command.current_dir(folder), SLOW[0], &cancel).unwrap()
             })
         };
         let program = start(&cancel);

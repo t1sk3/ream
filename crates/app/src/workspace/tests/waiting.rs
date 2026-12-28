@@ -485,18 +485,38 @@ fn a_guest_who_shares_the_copy_waits_for_nobody(cx: &mut TestAppContext) {
     assert!(!pair.remembers_host());
 }
 
+/// A latexmk that writes down how it was called. A real program, as Windows
+/// starts no scripts under this name.
+fn latexmk_that_notes_calls() -> tempfile::TempDir {
+    const SOURCE: &str = r#"
+        use std::{env, fs::OpenOptions, io::Write};
+        fn main() {
+            let call: Vec<_> = env::args().skip(1).collect();
+            let mut calls = OpenOptions::new().create(true).append(true).open("calls").unwrap();
+            writeln!(calls, "{}", call.join(" ")).unwrap();
+        }
+    "#;
+    let folder = tempfile::tempdir().unwrap();
+    let source = folder.path().join("latexmk.rs");
+    fs::write(&source, SOURCE).unwrap();
+    let program = format!("latexmk{}", std::env::consts::EXE_SUFFIX);
+    let compiler = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
+    let output = std::process::Command::new(compiler)
+        .arg(&source)
+        .arg("-o")
+        .arg(folder.path().join(program))
+        .output()
+        .unwrap();
+    let errors = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{errors}");
+    folder
+}
+
 /// Before the first of the others' files, and also for a build that started
 /// while the user was alone.
-#[cfg(unix)]
 #[gpui_kit::test]
 fn nothing_of_others_is_built_with_what_was_allowed_alone(cx: &mut TestAppContext) {
-    use std::os::unix::fs::PermissionsExt as _;
-
-    // A latexmk that writes down how it was called.
-    let programs = tempfile::tempdir().unwrap();
-    let latexmk = programs.path().join("latexmk");
-    fs::write(&latexmk, "#!/bin/sh\necho \"$*\" >> calls\n").unwrap();
-    fs::set_permissions(&latexmk, fs::Permissions::from_mode(0o755)).unwrap();
+    let programs = latexmk_that_notes_calls();
     let guest = Fixture::new(&[("main.tex", "\\documentclass{article}")], cx);
     let root = guest.folder.path().canonicalize().unwrap();
     let tools = cx.update(|cx| crate::tools::Tools::shared(cx));
