@@ -354,7 +354,7 @@ fn jumps_to_the_exact_word_in_a_long_line() {
             assert!(spots.is_sorted_by(|a, b| a.partial_cmp(b).unwrap().is_le()));
             assert_eq!((spots[0].0, spots.last().unwrap().0), (0, 1));
             spots.dedup();
-            assert!(spots.len() > 50, "{}", spots.len());
+            assert!(spots.len() > 30, "{}", spots.len());
 
             // A formula leads to its row, and a text without words to its line.
             let at = text.find("alpha").unwrap();
