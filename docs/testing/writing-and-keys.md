@@ -28,3 +28,38 @@ One computer, with a keyboard layout that you use every day; note which one. The
 
   **Good when** the recorded keys work, and typing is as before.
   **Settles:** [#103](https://github.com/t1sk3/ream/issues/103)
+
+## Vim keys
+
+Turn on *Vim keys* in *Settings → Writing* first. The guide is [Vim keys](https://github.com/t1sk3/ream/blob/master/docs/how-to/vim.md).
+
+- [ ] **WRI-05 · Select a block**
+  1. In a file with several lines, press Escape, then Ctrl+V, `jj` and `l`.
+  2. Press `I`, type `% ` and press Escape. Then press `u`.
+
+  **Good when** the block is clearly visible in all three lines, the bar below says VISUAL BLOCK, the text comes in all three lines, and one `u` takes it all away.
+  **Settles:** a part of [#105](https://github.com/t1sk3/ream/issues/105)
+- [ ] **WRI-06 · Write over text**
+  1. Press `R`, type some letters, and take them back with Backspace.
+  2. Do it again with an é from a dead key, or a word from an input method.
+
+  **Good when** the caret is a block, the old letters come back, and nothing is lost or doubled. Write down what happens with the é.
+  **Settles:** a part of [#105](https://github.com/t1sk3/ream/issues/105)
+- [ ] **WRI-07 · Record a macro**
+  1. On the first of ten lines, press `qa`, `A;`, Escape, `j` and `q`. Then press `9@a`, and after that `u`.
+
+  **Good when** the bar shows `@a` while recording, all ten lines end in `;` at once, and one `u` takes back nine of them.
+  **Settles:** a part of [#105](https://github.com/t1sk3/ream/issues/105)
+- [ ] **WRI-08 · Paste with Vim keys**
+  1. In normal mode, press Ctrl+V. Press Escape, then `i`, and paste as you always do.
+  2. On macOS, also paste with ⌘+V in normal mode.
+
+  **Good when** Ctrl+V starts a block in normal mode, and pasting works in the other cases.
+  **Settles:** a part of [#105](https://github.com/t1sk3/ream/issues/105)
+- [ ] **WRI-09 · A vimrc**
+  1. In *Settings → Writing*, click *Open* next to *vimrc*. Take away the quote in front of `inoremap jk <Esc>`, and save.
+  2. In a document, press `i`, type `hello`, and then `jk` quickly. Type some words with a single j too.
+  3. Add a line `!ls` to the vimrc and save. Take it out again in another program, and go back to Ream.
+
+  **Good when** `jk` leaves insert mode and `hello` stays, a single j is never slow, Ream names the line with the mistake, and the change from the other program works at once.
+  **Settles:** a part of [#105](https://github.com/t1sk3/ream/issues/105)
