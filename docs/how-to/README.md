@@ -12,6 +12,7 @@ New to Ream, Typst or LaTeX? **[Your first document](first-document.md)**: from 
 - [Page design](page-design.md): paper, margins, font, spacing, headers and footers, headings and a title page, without touching the preamble
 - [Sources, spelling and grammar](sources-and-language.md): a source from its DOI, citing, Zotero, sources added twice, spelling, and grammar in any language with LanguageTool
 - [Moving a project from Overleaf](from-overleaf.md)
+- [Keys of your own](keys.md): other shortcuts, also of several keys after each other
 
 ## Tables, diagrams, plots, figures, code and slides, without code
 
