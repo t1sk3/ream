@@ -2667,7 +2667,7 @@ msgstr ""
 msgid "Go to line"
 msgstr ""
 
-#: crates/app/src/workspace/go_to.rs
+#: crates/app/src/workspace/go_to.rs crates/app/src/workspace/news.rs
 msgid "No problems"
 msgstr ""
 
@@ -3319,6 +3319,22 @@ msgstr ""
 
 #: crates/app/src/workspace/new_source.rs
 msgid "Add and cite"
+msgstr ""
+
+#. {n} is the number.
+#: crates/app/src/workspace/news.rs
+#, ream-format
+msgid "{n} problem. {first}"
+msgid_plural "{n} problems. {first}"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/app/src/workspace/news.rs
+msgid "Error"
+msgstr ""
+
+#: crates/app/src/workspace/news.rs
+msgid "Warning"
 msgstr ""
 
 #: crates/app/src/workspace/outline.rs
@@ -4942,6 +4958,16 @@ msgid "Alignment of this column. Click to change it. “At the point” lines nu
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
+#, ream-format
+msgid "Width of column {column}"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+#, ream-format
+msgid "Row {row}, column {column}"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
 msgid "Align"
 msgstr ""
 
@@ -5272,14 +5298,6 @@ msgstr ""
 
 #: crates/app/src/workspace.rs
 msgid "Export PDF"
-msgstr ""
-
-#: crates/app/src/workspace.rs
-msgid "Error"
-msgstr ""
-
-#: crates/app/src/workspace.rs
-msgid "Warning"
 msgstr ""
 
 #: crates/app/src/workspace.rs

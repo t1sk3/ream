@@ -41,7 +41,7 @@ use std::{env, io, path::PathBuf, process::ExitCode, sync::Arc, time::Duration};
 
 use futures_util::StreamExt as _;
 use gpui_kit::{
-    App, AppContext as _, KeyBinding, TaskExt as _, TitlebarOptions, WindowOptions,
+    App, AppContext as _, KeyBinding, NoAction, TaskExt as _, TitlebarOptions, WindowOptions,
     base::input::{Redo, ShowCompletions},
 };
 use ream_agents::tools::{ARGUMENT, connect};
@@ -261,6 +261,8 @@ fn init(settings: Settings, cx: &mut App) {
 
 fn usual_keys() -> Vec<KeyBinding> {
     vec![
+        // Enter would close the window instead of pressing what has the focus.
+        KeyBinding::new("enter", NoAction {}, Some(workspace::PREFERENCES_CONTEXT)),
         KeyBinding::new(
             "tab",
             workspace::NextPlace,

@@ -112,7 +112,7 @@ Settings are under *File → Settings…*, or Ctrl+, (*Ream → Settings…* on 
 | Ctrl+Shift+N | Start a project from a template |
 | Ctrl+Shift+Y | Insert a symbol or a part of a formula |
 | Ctrl+Shift+E, Ctrl+Shift+T | Insert an equation, insert a table |
-| F8, Shift+F8 | Go to the next or previous problem |
+| F8, Shift+F8 | Go to the next or previous problem. A screen reader then says what it is, and it also says a new problem by itself, after a short pause |
 | F6, Shift+F6 | Next or previous part of the window, such as from the text to the preview. Tab goes on from there |
 | Ctrl+Tab, Ctrl+Shift+Tab | Next or previous tab |
 | Ctrl+E | Export the preview as PDF |

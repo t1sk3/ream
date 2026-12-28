@@ -104,6 +104,7 @@ mod editable;
 mod equation_creator;
 mod figure_creator;
 mod new_source;
+mod news;
 pub use created::{InsertCreated, KEY_CONTEXT as CREATOR_CONTEXT};
 pub use diagram_creator::{
     Deselect, Duplicate, EditText, KEY_CONTEXT as DIAGRAM_CONTEXT, NextShape, NudgeDown, NudgeLeft,
@@ -111,6 +112,7 @@ pub use diagram_creator::{
 };
 pub use editable::Editable;
 pub use equation_creator::{KEY_CONTEXT as EQUATION_CONTEXT, NextPlace};
+pub use preferences::KEY_CONTEXT as PREFERENCES_CONTEXT;
 mod listing_creator;
 mod page_creator;
 mod plot_creator;
@@ -238,6 +240,7 @@ pub struct Workspace {
     start: start::StartPage,
     /// Of each preview, after its last build.
     page_counts: HashMap<gpui_kit::EntityId, usize>,
+    news: news::News,
     /// What the project in the folder asks for.
     versions: Versions,
     files: Entity<TreeState>,
@@ -349,6 +352,7 @@ impl Workspace {
             recent: recent::existing(cx),
             start: start::StartPage::default(),
             page_counts: HashMap::new(),
+            news: news::News::default(),
             versions: Versions::default(),
             files: cx.new(|cx| TreeState::new(cx)),
             outline: Outline::new(cx),
@@ -1351,6 +1355,7 @@ impl Workspace {
                     this.status = tr!("That's a full ream.").into();
                 }
                 this.mark_problems(&preview, cx);
+                this.tell_problems(&preview, cx);
                 cx.notify();
             }),
             cx.subscribe_in(
@@ -2648,16 +2653,7 @@ impl Workspace {
         } else {
             (IconName::TriangleAlert, cx.theme().warning)
         };
-        let kind = if problem.is_error {
-            tr!("Error")
-        } else {
-            tr!("Warning")
-        };
-        let label = format!("{kind}: {}{hints}", problem.message);
-        let label = match &place {
-            Some(place) => format!("{label}, {place}"),
-            None => label,
-        };
+        let label = news::label(problem);
         let row = div()
             .id(("problem", index))
             .h(px(PROBLEM_HEIGHT))
@@ -2681,6 +2677,9 @@ impl Workspace {
             .children(install)
             .children(font)
             .children(biber.flatten())
+            .when(target.is_none(), |row| {
+                row.role(Role::Label).aria_value(label.clone())
+            })
             .when_some(target, |row, (path, place)| {
                 row.cursor_pointer()
                     .hover(|row| row.bg(cx.theme().muted))
@@ -3222,6 +3221,7 @@ impl Workspace {
             )
             .children(self.render_edit_here(cx))
             .children(self.render_settings_trouble(cx))
+            .child(self.render_news())
             .children(self.render_crash_offer(cx))
             .children(self.render_update_offer(cx))
             .children(self.render_waiting(window))
