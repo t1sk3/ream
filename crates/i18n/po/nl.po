@@ -2003,6 +2003,16 @@ msgstr "Vergelijking bewerken…"
 msgid "Nothing here was made with one of Ream's creators"
 msgstr "Niets hier is gemaakt met een van de makers van Ream"
 
+#: crates/app/src/workspace/encodings.rs
+#, ream-format
+msgid "{file} is not in UTF-8. Ream reads and saves it as {encoding}."
+msgstr "{file} is geen UTF-8. Ream leest en bewaart het als {encoding}."
+
+#: crates/app/src/workspace/encodings.rs
+#, ream-format
+msgid "{encoding}: convert to UTF-8…"
+msgstr "{encoding}: omzetten naar UTF-8…"
+
 #: crates/app/src/workspace/equation_creator.rs
 msgid "Such as eq:energy"
 msgstr "Zoals vgl:energie"
@@ -2197,6 +2207,32 @@ msgstr "Kan {name} niet daarheen verplaatsen: {error}"
 #: crates/app/src/workspace/files.rs crates/app/src/workspace/insert_files.rs crates/app/src/workspace/rename.rs
 msgid "You can only view this project"
 msgstr "Je kunt dit project alleen bekijken"
+
+#: crates/app/src/workspace/encodings.rs
+#, ream-format
+msgid "Ream writes these files again as UTF-8, with the same letters: {files}."
+msgstr "Ream schrijft deze bestanden opnieuw als UTF-8, met dezelfde letters: {files}."
+
+#: crates/app/src/workspace/encodings.rs
+#, ream-format
+msgid "These files name the old encoding, as the option latin1 of inputenc does, and will name utf8 instead: {files}."
+msgstr "Deze bestanden noemen de oude codering, zoals de optie latin1 van inputenc, en noemen straks utf8: {files}."
+
+#: crates/app/src/workspace/encodings.rs
+msgid "What is not saved yet is saved too."
+msgstr "Wat nog niet is opgeslagen, wordt ook opgeslagen."
+
+#: crates/app/src/workspace/encodings.rs
+msgid "Convert to UTF-8?"
+msgstr "Omzetten naar UTF-8?"
+
+#: crates/app/src/workspace/encodings.rs
+msgid "Convert"
+msgstr "Omzetten"
+
+#: crates/app/src/workspace/encodings.rs
+msgid "Converted to UTF-8"
+msgstr "Omgezet naar UTF-8"
 
 #: crates/app/src/workspace/files.rs
 #, ream-format
@@ -4362,6 +4398,11 @@ msgstr "Niet opgeslagen: dat bestand is open in een ander tabblad"
 msgid "Another program changed {name}."
 msgstr "Een ander programma heeft {name} gewijzigd."
 
+#: crates/app/src/workspace/encodings.rs
+#, ream-format
+msgid "{file} is in the encoding {name}, which Ream does not know"
+msgstr "{file} is in de codering {name}, die Ream niet kent"
+
 #: crates/app/src/workspace.rs
 msgid "Saving replaces that version with yours."
 msgstr "Opslaan vervangt die versie door de jouwe."
@@ -5079,6 +5120,11 @@ msgstr "Vietnamees"
 msgid "Welsh"
 msgstr "Welsh"
 
+#: crates/project/src/encoding.rs
+#, ream-format
+msgid "The file is in {encoding}, which does not have: {letters}. Convert it to UTF-8, or leave them out."
+msgstr "Het bestand is in {encoding}, dat deze tekens niet heeft: {letters}. Zet het om naar UTF-8, of laat ze weg."
+
 #: crates/project/src/history.rs
 #, ream-format
 msgid "Before going back to “{name}”"
@@ -5328,6 +5374,18 @@ msgstr "{files} gekopieerd naar {folder}, want documenten lezen alleen bestanden
 
 msgid "Not converted: {error}"
 msgstr "Niet omgezet: {error}"
+
+#. {n} is the number.
+#: crates/app/src/workspace/encodings.rs
+#, ream-format
+msgid "and {n} more"
+msgid_plural "and {n} more"
+msgstr[0] "en nog {n}"
+msgstr[1] "en nog {n}"
+
+#: crates/app/src/workspace/encodings.rs
+msgid "save your document first"
+msgstr "sla eerst je document op"
 
 msgid "{file} is not UTF-8, so Ream read it as Windows-1252. Typst can only read UTF-8."
 msgstr "{file} is geen UTF-8, dus Ream las het als Windows-1252. Typst kan alleen UTF-8 lezen."

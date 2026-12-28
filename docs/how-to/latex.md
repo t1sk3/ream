@@ -28,6 +28,20 @@ LuaLaTeX lets a document read and write any of your files while it builds, also 
 
 On Linux and macOS a sandbox of the system keeps every LaTeX build from writing outside the project and TeX's own folders, and in shared projects from reading the rest of your home folder. With Linux 6.7 or newer, or macOS, LuaLaTeX and Tectonic then build shared projects without being allowed (with Linux 6.2 to 6.6, only Tectonic). The top of *Settings → Running programs* says what your computer has. A document of your own that writes a file outside its project, which is rare, cannot do so any more; with shell escape or a `latexmkrc` allowed, there is no sandbox.
 
+## Older files that are not in UTF-8
+
+LaTeX files from before about 2010 are often in Latin-1 or Windows-1252 instead of UTF-8. Ream opens a `.tex`, `.ltx`, `.bib`, `.sty` or `.cls` file like that, builds it, and keeps its encoding when you save. The status bar says which encoding it took, with a button such as *Windows-1252: convert to UTF-8…*.
+
+Ream takes the encoding that `\usepackage[latin1]{inputenc}` or a similar line names, in the file itself or in its main file, and otherwise Windows-1252, which has all letters of Latin-1. It knows Latin-1, 2, 4, 5, 9 and 10, Windows-1250, 1251 and 1252, Mac Roman, KOI8-R, KOI8-U and CP866. If you see wrong letters, the file is in another encoding: do not convert it then. A file with only plain letters, without é or ß, is the same in all of them; if its document names an older encoding, letters that you add are saved in that one.
+
+An older encoding has few letters. If you type one that it lacks, such as →, saving says so and leaves the file on disk as it is; your text stays open.
+
+The button converts all LaTeX files of the project that are not in UTF-8 yet, as LaTeX reads all files of a document in one encoding. It first shows which files those are. The lines that name the old encoding change along: `\usepackage[latin1]{inputenc}` becomes `\usepackage[utf8]{inputenc}`, also with `\RequirePackage`, and so do `\inputencoding` and the option `bibencoding` of `biblatex`. An encoding among the options of `\documentclass` you have to change yourself. Files that Git ignores and hidden files are converted only when you open them and click the button there.
+
+- In a [live session](working-live.md), a file that is not in UTF-8 goes to the others as a whole each time it is saved. You do not see each other type in it until it is converted.
+- In a project in a [shared folder](shared-folders.md) or kept sealed on a server, such a file also travels as a whole. If two people save it before they have each other's version, only one of the two stays. If one of the two converted it, that one stays, and the other goes to the trash of the person who saved it. Once it is converted, what everyone writes is combined, as in other texts.
+- Tectonic, XeLaTeX and LuaLaTeX expect UTF-8 and show wrong letters for older files, unless the document says otherwise. Convert the files, or build with pdfLaTeX.
+
 ## Common problems
 
 - **"LaTeX was not found"**: the message in the status bar lists the folders where Ream looked for `latexmk`; point at it with the mouse to read all of it. If you have LaTeX, see [LaTeX in another folder](#latex-in-another-folder). If you do not, choose *Get LaTeX…* beside the message.
@@ -37,4 +51,5 @@ On Linux and macOS a sandbox of the system keeps every LaTeX build from writing 
 - **`minted`, `svg` or other packages that run programs fail**: Ream turns off shell escape, because a document could otherwise run any program on your computer. Use `listings` instead of `minted`, and convert SVG files to PDF; Ream does that by itself for SVG files you drop into a LaTeX document.
 - **"LuaLaTeX is not allowed for this project"**: the project is shared, and the document asks for LuaLaTeX, or a package in it needs LuaLaTeX. See [Choosing pdfLaTeX, XeLaTeX or LuaLaTeX](#choosing-pdflatex-xelatex-or-lualatex).
 - **"Tectonic is not allowed for this project"**: the project is shared, and Tectonic is the only LaTeX that Ream has, or the project asks for a version of Tectonic under *Tools → Versions for This Project…*. In the first case, install TeX Live, for example under *Tools → Programs…*; in the second, remove the version of Tectonic there, and TeX Live builds it. If you trust everyone who can change the project, see [Choosing pdfLaTeX, XeLaTeX or LuaLaTeX](#choosing-pdflatex-xelatex-or-lualatex).
+- **"Invalid UTF-8 byte", or wrong letters in the PDF**: the document is in an older encoding, or only some of its files are. See [Older files that are not in UTF-8](#older-files-that-are-not-in-utf-8).
 - **Ream builds the wrong file**: right-click the main file in the file list and choose *Main file*, or put `% !TEX root = ../thesis.tex` at the top of a chapter.

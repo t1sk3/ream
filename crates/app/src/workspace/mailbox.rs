@@ -315,6 +315,7 @@ impl Workspace {
         vault: Option<Vault>,
         cx: &mut Context<Self>,
     ) {
+        self.prefer_utf8(cx);
         let invite = vault.as_ref().and_then(|it| invite_of(it, &project));
         let access = vault.as_ref().map(|it| it.keys().newest().access());
         let store = access.and_then(|it| project.store(it).ok());

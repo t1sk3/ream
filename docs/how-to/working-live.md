@@ -41,6 +41,7 @@ Ream knows people by a key on their computer, not by their name. On another comp
 - **The coloured circles** in the status bar are the others. Hold the mouse on one to see which file they are in, and click it to go there.
 - **New, renamed and deleted files and folders** are the same for everyone who can edit. What someone else deletes goes to your trash. If you had just typed in it, it stays open, and only saving it brings it back.
 - **Hidden files**, such as `.gitignore`, are not shared, and nobody hears which ones you have. When someone renames or moves a folder, those in your copy of it go along. One stays in the old folder if the new one has a file of that name already, and all of them do while someone still has a shared file in the old folder, or when the host or the one who renames has a Ream from before 0.11. When someone else deletes a folder, your hidden files in it stay.
+- **LaTeX files that are not in UTF-8** are shared as a whole each time they are saved, without seeing each other type. [Convert them](latex.md#older-files-that-are-not-in-utf-8) first.
 - **Follow** jumps to wherever someone else is in the project, until you type or scroll yourself.
 - **Friends**: during a session, add each other as friends. Next time you can join each other without a new invite, though the one sharing still lets you in the first time.
 - **New invite** replaces the invite you sent, if it reached someone it should not have. Those already in stay, but need the new one to come back, unless they are friends.

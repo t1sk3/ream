@@ -75,6 +75,8 @@ Ream starts with its logo, a button for a new document and the projects you open
 
 Saving changes only what you changed: lines that stayed the same keep their line ending, also in a file that has both those of Windows and those of Linux and macOS. New lines get the ending that most lines of the file have. The old file, also one that *File → Save As…* replaces, stays as it is until the new one is complete, so a full disk or a crash does not cost you the file.
 
+LaTeX files in an older encoding, such as Latin-1, open too. Ream says which encoding it took, keeps it when you save, and converts the project to UTF-8 only when you ask for it: see [older files that are not in UTF-8](how-to/latex.md#older-files-that-are-not-in-utf-8).
+
 When another program changes a file of the project, such as another editor, a script that draws a figure, or Stata writing a table or a PDF graph, Ream builds again by itself, and open files show the change unless you have edited them here too.
 
 To build LaTeX, Ream uses the LaTeX installed on your computer, or else offers to download Tectonic, which fetches the packages a document needs while building. If Ream does not find your LaTeX, name its folder under *Settings → Running programs*; see [getting LaTeX to build](how-to/latex.md#latex-in-another-folder). Under *Tools → Programs…* you can also download the language servers that give better completion.

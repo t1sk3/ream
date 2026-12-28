@@ -264,11 +264,11 @@ msgstr ""
 msgid "No results"
 msgstr ""
 
-#: crates/app/src/component_texts.rs
+#: crates/app/src/component_texts.rs crates/app/src/workspace.rs
 msgid "OK"
 msgstr ""
 
-#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/files.rs crates/app/src/workspace/listing_creator.rs crates/app/src/workspace/new_source.rs crates/app/src/workspace/page_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/printing.rs crates/app/src/workspace/report_window.rs crates/app/src/workspace/slide_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/encodings.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/files.rs crates/app/src/workspace/listing_creator.rs crates/app/src/workspace/new_source.rs crates/app/src/workspace/page_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/printing.rs crates/app/src/workspace/report_window.rs crates/app/src/workspace/slide_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Cancel"
 msgstr ""
 
@@ -2163,6 +2163,73 @@ msgstr ""
 msgid "Nothing here was made with one of Ream's creators"
 msgstr ""
 
+#: crates/app/src/workspace/encodings.rs
+#, ream-format
+msgid "{file} is not in UTF-8. Ream reads and saves it as {encoding}."
+msgstr ""
+
+#: crates/app/src/workspace/encodings.rs
+#, ream-format
+msgid "{encoding}: convert to UTF-8…"
+msgstr ""
+
+#: crates/app/src/workspace/encodings.rs crates/app/src/workspace/files.rs crates/app/src/workspace/insert_files.rs crates/app/src/workspace/rename.rs
+msgid "You can only view this project"
+msgstr ""
+
+#: crates/app/src/workspace/encodings.rs
+#, ream-format
+msgid "Ream writes these files again as UTF-8, with the same letters: {files}."
+msgstr ""
+
+#: crates/app/src/workspace/encodings.rs
+#, ream-format
+msgid "These files name the old encoding, as the option latin1 of inputenc does, and will name utf8 instead: {files}."
+msgstr ""
+
+#: crates/app/src/workspace/encodings.rs
+msgid "What is not saved yet is saved too."
+msgstr ""
+
+#: crates/app/src/workspace/encodings.rs
+msgid "Convert to UTF-8?"
+msgstr ""
+
+#: crates/app/src/workspace/encodings.rs
+msgid "Convert"
+msgstr ""
+
+#: crates/app/src/workspace/encodings.rs
+msgid "Converted to UTF-8"
+msgstr ""
+
+#: crates/app/src/workspace/encodings.rs crates/app/src/workspace/table_creator.rs
+#, ream-format
+msgid "Not converted: {error}"
+msgstr ""
+
+#. {n} is the number.
+#: crates/app/src/workspace/encodings.rs
+#, ream-format
+msgid "and {n} more"
+msgid_plural "and {n} more"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/app/src/workspace/encodings.rs
+msgid "save your document first"
+msgstr ""
+
+#: crates/app/src/workspace.rs crates/app/src/workspace/encodings.rs
+#, ream-format
+msgid "Another program changed {name}."
+msgstr ""
+
+#: crates/app/src/workspace/encodings.rs
+#, ream-format
+msgid "{file} is in the encoding {name}, which Ream does not know"
+msgstr ""
+
 #: crates/app/src/workspace/equation_creator.rs
 msgid "Such as eq:energy"
 msgstr ""
@@ -2352,10 +2419,6 @@ msgstr ""
 #: crates/app/src/workspace/files.rs
 #, ream-format
 msgid "Cannot move {name} there: {error}"
-msgstr ""
-
-#: crates/app/src/workspace/files.rs crates/app/src/workspace/insert_files.rs crates/app/src/workspace/rename.rs
-msgid "You can only view this project"
 msgstr ""
 
 #: crates/app/src/workspace/files.rs
@@ -4803,11 +4866,6 @@ msgid "Values only: a formula shows the value that was saved last. Number format
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
-#, ream-format
-msgid "Not converted: {error}"
-msgstr ""
-
-#: crates/app/src/workspace/table_creator.rs
 msgid "Nothing imported: it has no sheets"
 msgstr ""
 
@@ -5166,11 +5224,6 @@ msgstr ""
 
 #: crates/app/src/workspace.rs
 msgid "Not saved: that file is open in another tab"
-msgstr ""
-
-#: crates/app/src/workspace.rs
-#, ream-format
-msgid "Another program changed {name}."
 msgstr ""
 
 #: crates/app/src/workspace.rs
@@ -5948,6 +6001,11 @@ msgstr ""
 
 #: crates/language/src/spelling.rs
 msgid "Welsh"
+msgstr ""
+
+#: crates/project/src/encoding.rs
+#, ream-format
+msgid "The file is in {encoding}, which does not have: {letters}. Convert it to UTF-8, or leave them out."
 msgstr ""
 
 #: crates/project/src/history.rs

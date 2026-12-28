@@ -4,6 +4,7 @@
 //! links to the project's own.
 
 use std::{
+    borrow::Cow,
     collections::{HashMap, HashSet},
     fs, io,
     path::{Path, PathBuf},
@@ -52,7 +53,7 @@ impl Mirror {
 
     /// Makes the mirror match `root`, with `unsaved` texts, by their path in
     /// the project, in place of the files.
-    pub fn update(&mut self, root: &Path, unsaved: &HashMap<PathBuf, &str>) -> Result<()> {
+    pub fn update(&mut self, root: &Path, unsaved: &HashMap<PathBuf, Cow<'_, [u8]>>) -> Result<()> {
         let mut seen = HashSet::new();
         let mut folders = vec![PathBuf::new()];
         while let Some(inside) = folders.pop() {
@@ -96,7 +97,7 @@ impl Mirror {
         Ok(())
     }
 
-    fn write(&mut self, path: &Path, text: &str) -> Result<()> {
+    fn write(&mut self, path: &Path, text: &[u8]) -> Result<()> {
         let place = self.path().join(path);
         // Never through a link, into the project.
         remove(&place)?;
@@ -165,7 +166,10 @@ mod tests {
         let read =
             |mirror: &Mirror, path: &str| fs::read_to_string(mirror.path().join(path)).unwrap();
 
-        let unsaved = HashMap::from([(PathBuf::from("chapters/one.tex"), "unsaved one")]);
+        let unsaved = HashMap::from([(
+            PathBuf::from("chapters/one.tex"),
+            Cow::from(&b"unsaved one"[..]),
+        )]);
         mirror.update(&root, &unsaved).unwrap();
         assert_eq!(read(&mirror, "main.tex"), "saved main");
         assert_eq!(read(&mirror, "chapters/one.tex"), "unsaved one");

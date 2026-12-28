@@ -2,7 +2,6 @@
 
 use std::{
     collections::HashMap,
-    fs,
     ops::Range,
     path::{Path, PathBuf},
     time::Duration,
@@ -20,6 +19,7 @@ use ream_language::{
     spelling::{Stated, other_languages, stated},
     structure::{Heading, outline},
 };
+use ream_project::encoding::read_text;
 use ream_typeset::Place;
 
 use super::Workspace;
@@ -285,7 +285,7 @@ fn read(
 ) -> Report {
     let read = |path: &Path| {
         let text = open.get(path).cloned();
-        text.or_else(|| fs::read_to_string(path).ok())
+        text.or_else(|| read_text(path).ok())
     };
     let only_file = |path: &Path| (path == file).then(|| read(path)).flatten();
     let whole = main

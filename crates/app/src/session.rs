@@ -1054,6 +1054,19 @@ impl Session {
         }
     }
 
+    /// A file that went to the others as a whole is text from now on. Looking
+    /// at the files next finds it as a new one.
+    pub fn became_text(&mut self, path: &Path) {
+        let project = self.project.as_ref();
+        let was_whole = project.is_some_and(|it| {
+            let id = it.id_of(path);
+            id.is_some_and(|id| it.text(id).is_none())
+        });
+        if was_whole {
+            self.removed(path);
+        }
+    }
+
     fn send_all(&mut self, messages: Vec<Message>) {
         for message in messages {
             self.send(message, None);

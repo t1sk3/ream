@@ -820,3 +820,44 @@ fn latex_examples_build() {
     }
     assert!(built >= 2, "only {built} examples");
 }
+
+#[test]
+#[ignore = "needs LaTeX"]
+fn builds_a_main_file_in_an_older_encoding() {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path().canonicalize().unwrap();
+    let main = root.join("main.tex");
+    let text = "\\documentclass{article}\n\\usepackage[latin1]{inputenc}\n\\usepackage[T1]{fontenc}\n\
+                \\begin{document}\nCafé, größer\n\\end{document}\n";
+    let latin1 = |text: &str| -> Vec<u8> { text.chars().map(|it| it as u8).collect() };
+    fs::write(&main, latin1(text)).unwrap();
+    let builder = Builder::new(&root, &main).unwrap();
+    let engine = Engine::Latexmk(None);
+    let cancel = Cancel::default();
+    let output = builder.build(&engine, &cancel).unwrap().unwrap();
+    assert!(output.pdf.is_some(), "{:?}", output.problems);
+    // Jumps go by lines, whatever the bytes in them.
+    let spot = builder.spot_of(&main, 5).unwrap().unwrap();
+    let Some(Target::Source(source)) = builder.target_at(spot).unwrap() else {
+        panic!("no source");
+    };
+    assert_eq!((source.file, source.line), (main.clone(), 5));
+
+    // Text that is not saved yet gets the same encoding. In UTF-8, LaTeX
+    // would find a letter that Latin-1 does not have, or show two wrong ones.
+    let encoding = ream_project::OldEncoding::WINDOWS_1252;
+    builder.set_encodings([(main.clone(), encoding)].into());
+    let changed = text.replace("Café", "\\ifnum`é=233 \\else\\undefinedthing\\fi Café");
+    let open = vec![(main.clone(), changed)];
+    let output = builder.build_open(&engine, &open, &cancel);
+    let output = output.unwrap().unwrap();
+    assert!(
+        output.problems.iter().all(|it| !it.is_error),
+        "{:?}",
+        output.problems
+    );
+    // A letter that it lacks is an error that says so.
+    let open = vec![(main.clone(), text.replace("Café", "→"))];
+    let error = builder.build_open(&engine, &open, &cancel).err().unwrap();
+    assert!(format!("{error:#}").contains('→'), "{error:#}");
+}
