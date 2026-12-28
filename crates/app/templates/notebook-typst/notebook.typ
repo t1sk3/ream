@@ -19,7 +19,7 @@
   block(width: 100%, fill: tint, stroke: (left: 2.5pt + color), inset: 8pt)[
     #block(sticky: true, below: 0.65em, text(fill: color, strong({
       word
-      if parts.len() == 2 [: #parts.first()]
+      if parts.len() == 2 and parts.first() != [] [: #parts.first()]
     })))
     #parts.last()
   ]

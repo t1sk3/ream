@@ -161,6 +161,7 @@ fn menus(state: &MenuState) -> Vec<Menu> {
                 ws::InsertSymbol,
             )),
             document(MenuItem::action(tr!("Equation…"), ws::InsertEquation)),
+            document(MenuItem::action(tr!("Short Code…"), ws::InsertShortCode)),
             document(MenuItem::action(tr!("Table…"), ws::InsertTable)),
             document(MenuItem::action(tr!("Diagram…"), ws::InsertDiagram)),
             document(MenuItem::action(tr!("Plot…"), ws::InsertPlot)),

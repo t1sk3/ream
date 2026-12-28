@@ -492,6 +492,52 @@ mod tests {
         }
     }
 
+    /// Tab after a short code writes the blocks of the notebook, also in a note
+    /// that does not load them itself, and the title may stay empty.
+    #[test]
+    fn short_codes_use_the_blocks_of_a_notebook() {
+        use ream_language::{
+            Snippet,
+            blocks::{Blocks, Origin},
+            short_codes::{BUILT_IN, Kind},
+        };
+        for (title, language, note) in [
+            ("Typst", "typst", "mechanics/2026-09-08-motion.typ"),
+            ("LaTeX", "latex", "mechanics/2026-09-08-motion.tex"),
+        ] {
+            let folder = tempfile::tempdir().unwrap();
+            let folder = folder.path().canonicalize().unwrap();
+            let main = notebook(title).create(&folder, AUTHOR, "en-gb").unwrap();
+            let file = folder.join(note);
+            let mut text = fs::read_to_string(&file).unwrap();
+            let blocks = Blocks::find(&Origin {
+                language,
+                file: &file,
+                caret: text.len(),
+                main: &main,
+                project: Some(&folder),
+                read: &|path| fs::read_to_string(path).ok(),
+            });
+            for short in BUILT_IN {
+                if let Kind::Block(block) = short.kind {
+                    let code = Snippet::parse(&blocks.code(block, language)).text;
+                    let start = match language {
+                        "typst" => format!("#{}[", block.name()),
+                        _ => format!("\\begin{{{}}}", block.name()),
+                    };
+                    assert!(code.starts_with(&start), "{code}");
+                    text += &format!("\n{code}\n");
+                }
+            }
+            if language == "typst" {
+                fs::write(&file, text).unwrap();
+                let mut compiler = ream_typeset::typst::Compiler::new(&folder, &file).unwrap();
+                let output = compiler.compile(&[]);
+                assert!(output.problems.is_empty(), "{:?}", output.problems);
+            }
+        }
+    }
+
     /// For looking at them.
     fn keep(template: &Template, ending: &str, data: &[u8]) {
         if let Ok(folder) = std::env::var("REAM_TEMPLATES") {

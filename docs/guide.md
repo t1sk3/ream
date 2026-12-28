@@ -95,6 +95,7 @@ Settings are under *File → Settings…*, or Ctrl+, (*Ream → Settings…* on 
 | Ctrl+click on an `\include`, `\input` or `#include` line | Open that file |
 | Ctrl+Space | Show completions |
 | Tab, Shift+Tab | Take a suggestion, then go to the next or previous place to fill in |
+| Tab behind a short code | Write what it stands for, such as a fraction for `ff` in a formula. [All short codes](#short-codes) |
 | Ctrl+/ | Make the selected lines comments, or text again |
 | Ctrl+B, Ctrl+I, Ctrl+U | Bold, italic, underline |
 | Ctrl+Shift+M | Formula |
@@ -187,6 +188,49 @@ Enter in an item of a list starts the next one: `-`, `+`, a number such as `3.`,
 Enter in an empty item ends the list. An item of a list inside another one first moves one level out. In LaTeX the caret then goes below `\end{…}`, or to a new item of the list around it; if `\end{…}` is missing, Ream writes it. An environment whose only item is empty goes away.
 
 Enter stays a new line where a list would be a mistake: in formulas, code, comments and `verbatim`, inside of braces or bold text, before the marker of an item, and on a line of an item that is still empty. So for a second paragraph in an item, press Shift+Enter, and type on. In LaTeX, an empty `\item` with other items or text below it does not end the list either. When you add an item between numbers that are written out, the numbers below it do not change.
+
+### Short codes
+
+Type a short code and press Tab, and Ream writes what it stands for. The codes are the same in Typst and LaTeX; each gets its own code. Only Tab does this, so a code that you type on past stays text. *Insert → Short Code…* lists them too, and puts in the one you choose.
+
+In a formula:
+
+| Type, then Tab | For | Typst | LaTeX |
+| --- | --- | --- | --- |
+| `ff` | Fraction | `frac(a, b)` | `\frac{a}{b}` |
+| `sq` | Square root | `sqrt(x)` | `\sqrt{x}` |
+| `sum` | Sum | `sum_(i = 1)^(n)` | `\sum_{i = 1}^{n}` |
+| `int` | Integral | `integral_(a)^(b) … dif x` | `\int_{a}^{b} … \,dx` |
+| `lim` | Limit | `lim_(n -> oo)` | `\lim_{n \to \infty}` |
+| `vv` | Vector | `arrow(v)` | `\vec{v}` |
+| `xsr` | Squared | `x^2` | `x^2` |
+| `xcb` | Cubed | `x^3` | `x^3` |
+| `xpw` | Power | `x^()` | `x^{}` |
+| `xix` | Index | `x_()` | `x_{}` |
+
+The last four add to what is before them: a letter, a number, a name or something in brackets, also with a space in between. They do nothing if there is a power or an index already. The others stand alone: a number may be right before them, as in `2ff`, but not a letter.
+
+In text, alone on a line:
+
+| Type, then Tab | For |
+| --- | --- |
+| `def` | Definition |
+| `thm` | Theorem |
+| `exa` | Example |
+| `que` | Question |
+| `todo` | To do |
+| `sum` | Summary |
+
+These write a block if your document has one with the name `definition`, `theorem`, `example`, `question`, `todo` or `summary`. A [notebook](how-to/notebook.md) has all six. In other documents, Ream finds:
+
+- in Typst, a function that takes the text, such as `#let definition(body) = …`, in the file itself or in a file of the project that it imports. Functions from a package are not found; for them, write a function of your own.
+- in LaTeX, an environment from `\newtheorem`, `\declaretheorem` or `\newenvironment`, in the main file or in a file of the project that it loads before `\begin{document}`. In Beamer, `definition`, `theorem` and `example` are there already.
+
+Without such a block, Ream writes plain code, such as `*Definition.*` in Typst and `\textbf{Definition.}` in LaTeX, with the word in the language of Ream. It never adds anything to the preamble for a short code.
+
+After a code, Tab goes to the next place to fill in, and Shift+Tab back. A letter that is selected there, such as the `a` in `frac(a, b)`, is only there to type over. You can use a code inside a place of another one: `ff`, Tab, `xsr`, Tab gives `frac(x^2, b)`, and the next Tab goes to the `b`. Undo gives back the code as you typed it.
+
+A short code goes before the suggestions: with `sq` typed in a formula of Typst, Tab writes the square root, also with the menu open. Enter takes the suggestion, and so does Tab once you have moved to one with the arrow keys. With more than one caret, all of them need the same code. With text selected, Tab indents.
 
 ### Working together
 

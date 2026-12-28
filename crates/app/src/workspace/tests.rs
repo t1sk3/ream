@@ -26,6 +26,7 @@ mod notes;
 mod saving;
 mod screen_reader;
 mod settings_trouble;
+mod short_codes;
 mod versions;
 mod waiting;
 
