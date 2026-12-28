@@ -70,6 +70,7 @@ Turn on *Vim keys* in *Settings → Writing* first. The guide is [Vim keys](http
   1. In *Settings → Appearance*, click *Open folder* next to *Your own themes*. Put the two files of [the guide](https://github.com/t1sk3/ream/blob/master/docs/how-to/themes.md) in it, and choose *Harbour Light* and *Harbour Dark*.
   2. Look at the text, the files, tabs, menus, a dialog, selected text and a mistake in the document, in light and in dark.
   3. With Ream open, change `background` in one of the files in another program. Then make it `blue`, look below *Your own themes*, and put it right again.
+  4. Go to *Writing* in the settings, and look whether the settings for Vim keys and the vimrc are there too.
 
   **Good when** both themes appear without starting Ream again, all text can be read, a change shows within a second or so, and the settings name the file, the line and the mistake.
   **Settles:** [#104](https://github.com/t1sk3/ream/issues/104)
