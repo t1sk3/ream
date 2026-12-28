@@ -106,6 +106,11 @@ impl Keyring {
         }
     }
 
+    /// Whether we have the key that this says it is sealed with.
+    pub fn has_key_of(&self, sealed: &[u8]) -> bool {
+        self.0.iter().any(|it| sealed.starts_with(&it.id))
+    }
+
     pub fn open(&self, sealed: &[u8]) -> Result<Vec<u8>> {
         let id = sealed.get(..ID).context("too short")?;
         let key = self.0.iter().find(|it| it.id == id);

@@ -602,9 +602,10 @@ impl Workspace {
         sealed.vault = Some(vault);
         match result {
             Ok(mut synced) => {
-                sealed.state = match &synced.needs {
-                    Some(theirs) => State::Failed(version::cannot_read(theirs)),
-                    None => State::Synced,
+                sealed.state = match (&synced.needs, synced.problem.take()) {
+                    (_, Some(problem)) => State::Failed(problem),
+                    (Some(theirs), None) => State::Failed(version::cannot_read(theirs)),
+                    (None, None) => State::Synced,
                 };
                 let is_news = sealed.needs != synced.needs;
                 sealed.needs = synced.needs.take();
