@@ -580,3 +580,28 @@ fn searches_take_patterns() {
     assert!(desk.vim.status().contains("takes too long"));
     assert_eq!(desk.text.len(), 400_000);
 }
+
+#[test]
+fn blocks_take_carriage_returns() {
+    // Such as from Enter in a macro, or the clipboard.
+    let paste = |shape: Shape, new: &str, before: &str, keys: &str| {
+        let mut desk = Desk::new(before);
+        let text = new.to_string();
+        desk.registers.insert('a', Register { text, shape });
+        desk.keys(keys);
+        desk.text
+    };
+    let block = paste(Shape::Block, "x\r\ny", "|ab\ncd", "\"aP");
+    assert_eq!(block, "x\rab\ny cd");
+    let over = "<c-v>j\"ap";
+    let same = paste(Shape::Letters, "x\r", "|ab\ncd", over);
+    assert_eq!(same, "x\rb\nx\rd");
+    let block = paste(Shape::Block, "x\r\ny", "|ab\ncd", over);
+    assert_eq!(block, "x\rb\ny d");
+    let lines = paste(Shape::Letters, "x\r\ny", "|ab\ncd", over);
+    assert_eq!(lines, "x\r\nyb\nd");
+    // A macro with Enter in it, over a block.
+    let mut desk = Desk::new("|ab\ncd\nef");
+    desk.keys("qa<cr>xq<c-v>j\"ap");
+    assert_eq!(desk.text, "ab\n\rx\n\rxf");
+}
