@@ -52,9 +52,10 @@ One computer, with a keyboard layout that you use every day; note which one. The
 - [ ] **WRI-13 · Codes in text**
   1. In a document without blocks of its own, type `def` alone on a line and press Tab. Do it with `todo` too, and with `undef`.
   2. In a LaTeX document with `\newtheorem{definition}{Definition}` in its preamble, do the same with `def`, and build.
-  3. Open *Insert → Short Code…*, look for `limit`, and choose it with the caret in a sentence.
+  3. In a project from the template *Notebook in Typst*, and in *Notebook in LaTeX*, use all six codes in a note.
+  4. Open *Insert → Short Code…*, look for `limit`, and choose it with the caret in a sentence.
 
-  **Good when** the first gives the word in bold, `undef` only gets spaces, the second gives an environment and builds, and the list shows every code and puts the limit in a formula of its own.
+  **Good when** the first gives the word in bold, `undef` only gets spaces, the second gives an environment and builds, the notebooks give their coloured blocks, and the list shows every code and puts the limit in a formula of its own.
   **Settles:** [#113](https://github.com/t1sk3/ream/issues/113)
 
 ## Vim keys

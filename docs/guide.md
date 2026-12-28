@@ -221,10 +221,10 @@ In text, alone on a line:
 | `todo` | To do |
 | `sum` | Summary |
 
-These write a block if your document has one with the name `definition`, `theorem`, `example`, `question`, `todo` or `summary`:
+These write a block if your document has one with the name `definition`, `theorem`, `example`, `question`, `todo` or `summary`. A [notebook](how-to/notebook.md) has all six. In other documents, Ream finds:
 
-- In Typst, a function that takes the text, such as `#let definition(body) = …`, in the file itself or in a file of the project that it imports. Functions from a package are not found; for them, write a function of your own.
-- In LaTeX, an environment from `\newtheorem`, `\declaretheorem` or `\newenvironment`, in the main file or in a file of the project that it loads before `\begin{document}`. In Beamer, `definition`, `theorem` and `example` are there already.
+- in Typst, a function that takes the text, such as `#let definition(body) = …`, in the file itself or in a file of the project that it imports. Functions from a package are not found; for them, write a function of your own.
+- in LaTeX, an environment from `\newtheorem`, `\declaretheorem` or `\newenvironment`, in the main file or in a file of the project that it loads before `\begin{document}`. In Beamer, `definition`, `theorem` and `example` are there already.
 
 Without such a block, Ream writes plain code, such as `*Definition.*` in Typst and `\textbf{Definition.}` in LaTeX, with the word in the language of Ream. It never adds anything to the preamble for a short code.
 
