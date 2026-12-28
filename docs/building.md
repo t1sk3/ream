@@ -36,6 +36,10 @@ The first build compiles several hundred crates and takes a while. In RustRover,
 
 Every push to GitHub that changes more than documents runs the tests and builds Ream and `ream-node` for Linux (x86-64, from RHEL 9, Ubuntu 22.04 and Debian 12 on), macOS (Intel and Apple chips) and Windows (x86-64). The programs and the Linux packages are under "Artifacts" on the page of the run, for 14 days. The Linux packages are installed on clean Fedora, Rocky Linux 9, Ubuntu 22.04, Debian 12 and Arch Linux systems first, to see that they start. They are not signed, so macOS and Windows warn before opening them.
 
+## Testing by hand
+
+What only a person can see, such as real windows, two computers or paper, is in the [test plans](testing/README.md): step by step, with the issues that belong to each check. A test run is an issue with the checks of one plan, for one version on one system.
+
 ## Code layout
 
 | Crate | Contents |
