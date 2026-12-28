@@ -360,7 +360,7 @@ msgstr ""
 msgid "Restore"
 msgstr ""
 
-#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace/about.rs crates/app/src/workspace/history.rs
+#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace/about.rs crates/app/src/workspace/history.rs crates/app/src/workspace/settings_trouble.rs
 msgid "Close"
 msgstr ""
 
@@ -1590,7 +1590,20 @@ msgid "The compiler cannot read this format"
 msgstr ""
 
 #: crates/app/src/vim.rs
+msgid "The macro was stopped: it goes on for too long"
+msgstr ""
+
+#: crates/app/src/vim.rs
 msgid "You can only view this file"
+msgstr ""
+
+#: crates/app/src/vim.rs
+msgid "There is no macro in this register"
+msgstr ""
+
+#: crates/app/src/vim.rs
+#, ream-format
+msgid "The mark {name} is not set"
 msgstr ""
 
 #: crates/app/src/vim.rs
@@ -1598,8 +1611,16 @@ msgid "Nothing to paste"
 msgstr ""
 
 #: crates/app/src/vim.rs
+msgid "This is not a valid pattern"
+msgstr ""
+
+#: crates/app/src/vim.rs
 #, ream-format
 msgid "Not found: {what}"
+msgstr ""
+
+#: crates/app/src/vim.rs
+msgid "This pattern takes too long here"
 msgstr ""
 
 #: crates/app/src/vim.rs
@@ -1617,10 +1638,6 @@ msgstr[1] ""
 #: crates/app/src/vim.rs
 #, ream-format
 msgid "Not a command here: {name}"
-msgstr ""
-
-#: crates/app/src/vim.rs
-msgid "This is not a valid pattern"
 msgstr ""
 
 #: crates/app/src/workbook.rs
@@ -4174,6 +4191,28 @@ msgstr ""
 msgid "Chat"
 msgstr ""
 
+#: crates/app/src/workspace/settings_trouble.rs
+msgid "The settings file was damaged. Show the old one"
+msgstr ""
+
+#: crates/app/src/workspace/settings_trouble.rs
+#, ream-format
+msgid "Ream went on without it. The old one is {file}"
+msgstr ""
+
+#: crates/app/src/workspace/settings_trouble.rs
+msgid "The settings cannot be read"
+msgstr ""
+
+#: crates/app/src/workspace/settings_trouble.rs
+msgid "The settings are not saved"
+msgstr ""
+
+#: crates/app/src/workspace/settings_trouble.rs
+#, ream-format
+msgid "{error}. Ream tries again when you change a setting"
+msgstr ""
+
 #: crates/app/src/workspace/sharing.rs
 #, ream-format
 msgid "Someone deleted {name}. It is in your trash."
@@ -4747,6 +4786,15 @@ msgstr ""
 
 #: crates/app/src/workspace/unneeded.rs
 msgid "Remove them"
+msgstr ""
+
+#: crates/app/src/workspace/update_notice.rs
+msgid "Update it with your system"
+msgstr ""
+
+#: crates/app/src/workspace/update_notice.rs
+#, ream-format
+msgid "It comes with the updates of your system. Click to copy the command for a terminal: {command}"
 msgstr ""
 
 #: crates/app/src/workspace.rs crates/app/src/workspace/viewers.rs
