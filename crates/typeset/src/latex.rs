@@ -22,9 +22,11 @@ pub use crate::process::Cancel;
 use crate::{
     Output, Place, Problem, Spot, Target,
     mirror::Mirror,
+    pdf::Document,
     process::run,
     sandbox::{self, Places, Strength},
-    synctex::Links,
+    synctex::{Links, RowPlace},
+    words::Asked,
 };
 
 /// What builds the documents.
@@ -726,6 +728,49 @@ impl Builder {
     pub fn spot_of(&self, file: &Path, line: usize) -> Result<Option<Spot>> {
         let is_file = |path: &Path| self.resolve(path).is_ok_and(|path| path == file);
         Ok(self.links()?.spot_of(is_file, line))
+    }
+
+    /// Like [`Self::spot_of`] for the word at an offset in the text of the
+    /// file: the row where it is in `document`, the last good one. If the word
+    /// is not there as it is written, it is the place of the line.
+    pub fn word_spot_of(
+        &self,
+        document: &Document,
+        file: &Path,
+        text: &str,
+        (offset, line): (usize, usize),
+    ) -> Result<Option<Spot>> {
+        /// Of a line on more pages, such as a slide with steps.
+        const PAGES: usize = 10;
+        let is_file = |path: &Path| self.resolve(path).is_ok_and(|path| path == file);
+        let links = self.links()?;
+        let rows = links.rows_of(is_file, line);
+        let mut pages: Vec<_> = rows.iter().map(|row| row.page).collect();
+        pages.sort_unstable();
+        pages.dedup();
+        pages.truncate(PAGES);
+        let words = || {
+            let asked = Asked::new(text, offset, line)?;
+            let (places, words): (Vec<_>, Vec<_>) = pages
+                .iter()
+                .flat_map(|page| document.words(*page).into_iter().map(|it| (*page, it)))
+                .filter_map(|(page, word)| Some(((page, *word.parts.first()?), word.plain)))
+                .unzip();
+            let found = asked.find_in(&words, |index| {
+                let (page, part) = places[index];
+                let is_in = |row: &RowPlace| {
+                    row.page == page && (row.top - 1. ..=row.bottom + 1.).contains(&part.baseline)
+                };
+                usize::from(!rows.iter().any(is_in))
+            })?;
+            let (page, part) = places[found];
+            Some(Spot {
+                page,
+                x: part.left as f32,
+                y: part.baseline as f32,
+            })
+        };
+        Ok(words().or_else(|| links.spot_of(is_file, line)))
     }
 
     /// Files are recorded as `/folder/./main.tex`. A text without a file is

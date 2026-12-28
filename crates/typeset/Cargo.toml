@@ -25,6 +25,7 @@ typst-ide.workspace = true
 typst-kit.workspace = true
 typst-layout.workspace = true
 typst-pdf.workspace = true
+unicode-normalization.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 rustix.workspace = true
