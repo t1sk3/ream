@@ -14,25 +14,46 @@ use std::{
 use anyhow::{Result, ensure};
 
 /// More files than a document project has; a home folder opened by mistake.
-const MAX_FILES: usize = 20_000;
+pub const MAX_FILES: usize = 20_000;
 
 pub struct Mirror {
     folder: tempfile::TempDir,
-    /// Its path with links resolved, as LaTeX and SyncTeX report it.
-    real: PathBuf,
+    place: Place,
     /// What each copied file was when it was copied: size and time.
     copied: HashMap<PathBuf, (u64, Option<SystemTime>)>,
     /// Files that hold unsaved text instead of the project's.
     written: HashSet<PathBuf>,
 }
 
+/// Where a mirror is, to know its paths also while a build uses it.
+#[derive(Clone)]
+pub struct Place {
+    folder: PathBuf,
+    /// The path with links resolved, as LaTeX and SyncTeX report it.
+    real: PathBuf,
+}
+
+impl Place {
+    /// A path in the mirror as the path in the project, if it is one.
+    pub fn to_project(&self, path: &Path, root: &Path) -> Option<PathBuf> {
+        let inside = path
+            .strip_prefix(&self.real)
+            .or_else(|_| path.strip_prefix(&self.folder))
+            .ok()?;
+        Some(root.join(inside))
+    }
+}
+
 impl Mirror {
     pub fn new() -> Result<Self> {
         let folder = crate::scratch::new_folder("mirror-")?;
-        let real = folder.path().canonicalize()?;
+        let place = Place {
+            folder: folder.path().to_path_buf(),
+            real: folder.path().canonicalize()?,
+        };
         Ok(Self {
             folder,
-            real,
+            place,
             copied: HashMap::new(),
             written: HashSet::new(),
         })
@@ -42,13 +63,8 @@ impl Mirror {
         self.folder.path()
     }
 
-    /// A path in the mirror as the path in the project, if it is one.
-    pub fn to_project(&self, path: &Path, root: &Path) -> Option<PathBuf> {
-        let inside = path
-            .strip_prefix(&self.real)
-            .or_else(|_| path.strip_prefix(self.folder.path()))
-            .ok()?;
-        Some(root.join(inside))
+    pub fn place(&self) -> &Place {
+        &self.place
     }
 
     /// Makes the mirror match `root`, with `unsaved` texts, by their path in
@@ -97,7 +113,9 @@ impl Mirror {
         Ok(())
     }
 
-    fn write(&mut self, path: &Path, text: &[u8]) -> Result<()> {
+    /// Puts a text in place of a file, or beside the files, until the next
+    /// update.
+    pub fn write(&mut self, path: &Path, text: &[u8]) -> Result<()> {
         let place = self.path().join(path);
         // Never through a link, into the project.
         remove(&place)?;
@@ -196,9 +214,9 @@ mod tests {
             .unwrap()
             .join("chapters/one.tex");
         assert_eq!(
-            mirror.to_project(&inside, &root),
+            mirror.place().to_project(&inside, &root),
             Some(root.join("chapters/one.tex"))
         );
-        assert_eq!(mirror.to_project(&root.join("x"), &root), None);
+        assert_eq!(mirror.place().to_project(&root.join("x"), &root), None);
     }
 }

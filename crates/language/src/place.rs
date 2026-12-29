@@ -59,9 +59,10 @@ pub fn place_at(text: &str, offset: usize, language: &str) -> Place {
         "typst" => in_typst(&typst_syntax::parse(text), offset),
         "latex" => {
             let marks = latex::marks(text);
-            let is_literal = marks
-                .iter()
-                .any(|it| matches!(it.mark, Mark::Literal { .. }) && it.is_around(offset));
+            let is_literal = marks.iter().any(|it| {
+                let is_name = matches!(it.mark, Mark::Begin(_) | Mark::End(_));
+                (is_name || matches!(it.mark, Mark::Literal { .. })) && it.is_around(offset)
+            });
             if is_literal {
                 Place::Literal
             } else {
@@ -129,6 +130,7 @@ pub(crate) fn in_typst(root: &SyntaxNode, offset: usize) -> Place {
                 SyntaxKind::Raw
                 | SyntaxKind::LineComment
                 | SyntaxKind::BlockComment
+                | SyntaxKind::Label
                 | SyntaxKind::Str => return Place::Literal,
                 // Raw text or a string without an end.
                 SyntaxKind::Error if here.leaf_text().starts_with(['`', '"']) => {
@@ -175,6 +177,8 @@ mod tests {
             ("```\n- a|\n```", Place::Literal),
             ("// a|\nb", Place::Literal),
             ("/* a| */", Place::Literal),
+            ("= A <a|>", Place::Literal),
+            ("= A <a>|", Place::Text),
             ("/* a|", Place::Literal),
             ("/* a */|", Place::Text),
             ("#{ - 1| }", Place::Code),
@@ -204,6 +208,9 @@ mod tests {
             ("$\\text{if $a$ b|}$", Place::Text),
             ("\\begin{align}\\label{a|}\\end{align}", Place::Literal),
             ("$\\operatorname{a|}$", Place::Literal),
+            ("\\begin{a|}", Place::Literal),
+            ("\\begin{a}|", Place::Text),
+            ("\\label{a|}", Place::Literal),
             ("% a|\nb", Place::Literal),
             ("% a\n|b", Place::Text),
             ("\\verb|a|", Place::Text),

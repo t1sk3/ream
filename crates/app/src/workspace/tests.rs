@@ -24,6 +24,8 @@ mod guests;
 mod key_sequences;
 mod note_keys;
 mod notes;
+mod one_note;
+mod own_codes;
 mod saving;
 mod screen_reader;
 mod settings_trouble;
@@ -3517,7 +3519,7 @@ fn files_that_other_programs_replace_are_built(cx: &mut TestAppContext) {
         fixture.update(cx, |this, _, cx| {
             let preview = this.active_preview(cx).unwrap();
             let preview = preview.read(cx);
-            let text = (preview.pdf.clone())
+            let text = (preview.whole_pdf())
                 .and_then(|it| ream_typeset::pdf::Document::open(it).ok())
                 .and_then(|it| it.text(0))
                 .unwrap_or_default();

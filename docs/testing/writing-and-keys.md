@@ -57,6 +57,15 @@ One computer, with a keyboard layout that you use every day; note which one. The
 
   **Good when** the first gives the word in bold, `undef` only gets spaces, the second gives an environment and builds, the notebooks give their coloured blocks, and the list shows every code and puts the limit in a formula of its own.
   **Settles:** [#113](https://github.com/t1sk3/ream/issues/113)
+- [ ] **WRI-14 · Codes of your own**
+  1. With a Typst and a LaTeX document open, add the three examples of [the guide](https://github.com/t1sk3/ream/blob/master/docs/guide.md#short-codes-of-your-own) in *Settings → Short codes*. Do one of them without the mouse, and look at what stands below each text.
+  2. Use each in both documents, `wrt` in the middle of a sentence. Undo a few times.
+  3. Add a code `def` for text. Then try to add `def` again, a code with a space in it, and one without a text.
+  4. Look at *Insert → Short Code…*. Then remove your `def`, put it back, and remove it again.
+  5. Make the window small, and change a code with a text of ten lines.
+
+  **Good when** the codes work without starting Ream again, the window says that your `def` goes before the one of Ream, each mistake gets a clear message and loses nothing that you typed, *Save* can always be reached, and Ream's `def` is back at the end.
+  **Settles:** [#114](https://github.com/t1sk3/ream/issues/114)
 
 ## Shortcuts for notes
 

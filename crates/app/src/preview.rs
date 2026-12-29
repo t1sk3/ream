@@ -85,7 +85,8 @@ const NO_JUMPS: &str = "only the Typst that is part of Ream knows where text end
 /// A compiler with the program it needs.
 enum Job {
     Typst(Arc<Mutex<typst::Compiler>>),
-    Latex(Arc<latex::Builder>, Engine),
+    /// The whole document, or only this note of it.
+    Latex(Arc<latex::Builder>, Engine, Option<PathBuf>),
     OtherTypst(Arc<typst_program::Builder>, PathBuf),
 }
 
@@ -116,8 +117,14 @@ pub struct Preview {
     drawing: Option<Task<()>>,
     /// What a screen reader gets to read.
     reading: reading::Reading,
-    /// The document the pages show.
-    pub pdf: Option<Arc<Vec<u8>>>,
+    /// The document the pages show, which may be one note.
+    pdf: Option<Arc<Vec<u8>>>,
+    /// The note to build instead of the whole LaTeX document.
+    note: Option<PathBuf>,
+    /// The note that the pages show, if they do not show the whole.
+    only: Option<PathBuf>,
+    /// Who waits for the PDF of the whole. Until then, notes wait.
+    waiting_for_whole: Vec<oneshot::Sender<Option<Arc<Vec<u8>>>>>,
     /// Lines of the raw LaTeX log.
     pub log: Option<Rc<Vec<SharedString>>>,
     /// What Biber or BibTeX wrote, and what the programs printed.
@@ -174,6 +181,9 @@ impl Preview {
             drawing: None,
             reading: reading::Reading::default(),
             pdf: None,
+            note: None,
+            only: None,
+            waiting_for_whole: Vec::new(),
             log: None,
             bibliography: None,
             console: None,
@@ -213,7 +223,9 @@ impl Preview {
         Ok(match &self.compiler {
             Compiler::Typst(compiler) => Job::Typst(compiler.clone()),
             Compiler::Latex(builder) => {
-                Job::Latex(builder.clone(), tools.latex_engine(&self.versions)?)
+                let note = self.note.clone();
+                let note = note.filter(|_| self.waiting_for_whole.is_empty());
+                Job::Latex(builder.clone(), tools.latex_engine(&self.versions)?, note)
             }
             Compiler::OtherTypst(builder, version) => {
                 Job::OtherTypst(builder.clone(), tools.version(Tool::Typst, version)?)
@@ -565,6 +577,51 @@ impl Preview {
         })
     }
 
+    pub fn is_latex(&self) -> bool {
+        matches!(self.compiler, Compiler::Latex(_))
+    }
+
+    /// Builds only this note of a LaTeX document from the next build on, or
+    /// the whole again.
+    pub fn set_note(&mut self, note: Option<PathBuf>) {
+        self.note = note.filter(|_| self.is_latex());
+    }
+
+    /// The note that is built instead of the whole.
+    pub fn note(&self) -> Option<&Path> {
+        self.note.as_deref()
+    }
+
+    /// The note that the pages show, if they do not show the whole.
+    pub fn only(&self) -> Option<&Path> {
+        self.only.as_deref()
+    }
+
+    pub fn has_pdf(&self) -> bool {
+        self.pdf.is_some()
+    }
+
+    /// The PDF of the whole document, for everything outside the preview.
+    /// Where notes are built alone, there is none to take: it has to be built
+    /// first, with [`Self::next_whole`].
+    pub fn whole_pdf(&self) -> Option<Arc<Vec<u8>>> {
+        let is_whole = self.note.is_none() && self.only.is_none();
+        self.pdf.clone().filter(|_| is_whole)
+    }
+
+    /// Whether [`Self::whole_pdf`] needs a build first.
+    pub fn builds_notes(&self) -> bool {
+        self.note.is_some() || self.only.is_some()
+    }
+
+    /// Resolves after the next build, which is of the whole document, with
+    /// its PDF, or `None` if it has mistakes. Start that build after this.
+    pub fn next_whole(&mut self) -> oneshot::Receiver<Option<Arc<Vec<u8>>>> {
+        let (sender, receiver) = oneshot::channel();
+        self.waiting_for_whole.push(sender);
+        receiver
+    }
+
     pub fn page_count(&self) -> usize {
         self.pages.len()
     }
@@ -595,6 +652,7 @@ impl Preview {
             _ => Trust::default(),
         };
         let allowed = allowed(trust);
+        let note = self.note.clone();
         self.building = Some(trust);
         self.cancel.cancel();
         self.cancel = Cancel::default();
@@ -604,7 +662,7 @@ impl Preview {
         let job = self.job(cx);
         if !quick {
             self.status = match &job {
-                Ok(Job::Latex(_, Engine::Tectonic { .. })) if self.pages.is_empty() => tr!(
+                Ok(Job::Latex(_, Engine::Tectonic { .. }, _)) if self.pages.is_empty() => tr!(
                     "Building… Tectonic downloads missing packages, so the first time takes minutes"
                 )
                 .into(),
@@ -649,10 +707,18 @@ impl Preview {
                         log,
                         bibliography,
                         console,
+                        is_alone,
                     })) => {
+                        if !is_alone {
+                            let pdf = document.as_ref().map(|it| it.0.clone());
+                            for waiting in this.waiting_for_whole.drain(..) {
+                                waiting.send(pdf.clone()).ok();
+                            }
+                        }
                         // Keep the last good pages while the text has errors.
                         if let Some((pdf, document)) = document {
                             this.pdf = Some(pdf);
+                            this.only = note.filter(|_| is_alone);
                             this.replace_document(document, cx);
                         }
                         this.log = log.map(|log| {
@@ -668,10 +734,16 @@ impl Preview {
                                 seconds = ream_i18n::decimal(start.elapsed().as_secs_f64(), 1)
                             )
                         });
-                        let parts = built.into_iter().chain(allowed.map(String::from));
+                        let only = this.note.as_ref().map(|_| match this.only {
+                            Some(_) => tr!("Only this note").into(),
+                            None => tr!("The whole document").into(),
+                        });
+                        let parts = built.into_iter().chain(only);
+                        let parts = parts.chain(allowed.map(String::from));
                         this.status = parts.collect::<Vec<_>>().join(" · ").into();
                     }
                     Err(error) => {
+                        this.waiting_for_whole.clear();
                         this.status = tr!(
                             "Preview failed: {error}",
                             error = crate::problem::explain(&error)
@@ -710,6 +782,8 @@ struct Built {
     log: Option<String>,
     bibliography: Option<String>,
     console: Option<String>,
+    /// Only a note, instead of the whole document.
+    is_alone: bool,
 }
 
 /// `None` if cancelled.
@@ -724,9 +798,17 @@ fn allowed(trust: Trust) -> Option<&'static str> {
 }
 
 fn build(job: Job, open: &[(PathBuf, String)], cancel: &Cancel) -> Result<Option<Built>> {
+    let mut is_alone = false;
     let output = match job {
         Job::Typst(compiler) => Some(compiler.lock().expect("compiler lock").compile(open)),
-        Job::Latex(builder, engine) => builder.build_open(&engine, open, cancel)?,
+        Job::Latex(builder, engine, None) => builder.build_open(&engine, open, cancel)?,
+        Job::Latex(builder, engine, Some(note)) => {
+            let built = builder.build_note(&engine, open, &note, cancel)?;
+            built.map(|it| {
+                is_alone = it.is_alone;
+                it.output
+            })
+        }
         Job::OtherTypst(builder, program) => builder.build(&program, cancel)?,
     };
     let Some(Output {
@@ -751,6 +833,7 @@ fn build(job: Job, open: &[(PathBuf, String)], cancel: &Cancel) -> Result<Option
         log,
         bibliography,
         console,
+        is_alone,
     }))
 }
 

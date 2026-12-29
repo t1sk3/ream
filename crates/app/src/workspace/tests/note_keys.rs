@@ -1,7 +1,7 @@
 //! The shortcuts for notes behind Ctrl+K, and the blocks that they insert.
 
 use super::*;
-use crate::shortcuts;
+use crate::{settings::OwnCode, shortcuts};
 
 const NOTEBOOK: &str = "#let note-block(word, ..parts) = block(parts.pos().last())
 #let definition = note-block.with(\"Definition\")
@@ -83,6 +83,22 @@ fn every_block_has_its_keys(cx: &mut TestAppContext) {
     let fixture = open("a.tex", "|", cx);
     chord(&fixture, "t", cx);
     assert_eq!(text(&fixture, cx), "\\textbf{To do.} ");
+}
+
+#[gpui_kit::test]
+fn a_def_of_the_user_does_not_change_the_block(cx: &mut TestAppContext) {
+    let mut settings = Settings::default();
+    let own = OwnCode {
+        typst: "mine".into(),
+        latex: "mine".into(),
+        ..OwnCode::default()
+    };
+    settings.short_codes.insert("def".into(), own);
+    let fixture = open_with(settings, "a.typ", "def|", cx);
+    fixture.press("tab", cx);
+    assert_eq!(text(&fixture, cx), "mine");
+    chord(&fixture, "d", cx);
+    assert_eq!(text(&fixture, cx), "mine\n*Definition.* ");
 }
 
 #[gpui_kit::test]

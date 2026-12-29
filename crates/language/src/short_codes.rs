@@ -1,13 +1,18 @@
 //! Short codes that Tab expands, such as `def` for a definition and, in a
-//! formula, `ff` for a fraction.
+//! formula, `ff` for a fraction, and those of the user's own.
+
+mod own;
 
 use std::{borrow::Cow, ops::Range};
 
 use crate::{
+    Snippet,
     blocks::{Block, Blocks},
     place::{Place, place_at},
     structure::only_code,
 };
+
+pub use own::{SIGNS, Where, is_code, shown, with_built_in};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShortCode {
@@ -32,6 +37,13 @@ pub enum Kind {
     /// places start at 2, because the first is for what it adds to.
     Script {
         sign: char,
+        typst: Cow<'static, str>,
+        latex: Cow<'static, str>,
+    },
+    /// Made by the user, whose texts are written as the settings explain. One
+    /// that is empty is not for that language.
+    Own {
+        place: Where,
         typst: Cow<'static, str>,
         latex: Cow<'static, str>,
     },
@@ -155,8 +167,7 @@ pub fn expand<'a>(
     let (before, after) = text.split_at_checked(offset)?;
     // The text is read only once a code is there, and then once for all.
     let mut place = None;
-    let mut is_in =
-        |wanted| *place.get_or_insert_with(|| place_at(text, offset, language)) == wanted;
+    let mut place = || *place.get_or_insert_with(|| place_at(text, offset, language));
     for short in codes {
         let Some(rest) = before.strip_suffix(&*short.code) else {
             continue;
@@ -166,7 +177,7 @@ pub fn expand<'a>(
             Kind::Block(block) => {
                 let is_alone =
                     is_blank(rest.rsplit('\n').next()) && is_blank(after.split('\n').next());
-                if is_alone && is_in(Place::Text) && !is_in_preamble(text, offset, language) {
+                if is_alone && place() == Place::Text && !is_in_preamble(text, offset, language) {
                     let source = blocks().code(*block, language);
                     return Some(Expansion {
                         short,
@@ -176,7 +187,7 @@ pub fn expand<'a>(
                 }
             }
             Kind::Formula { typst, latex } => {
-                if stands_alone(rest, after, language) && is_in(Place::Formula) {
+                if stands_alone(rest, after, language) && place() == Place::Formula {
                     let code = pick(language, typst, latex);
                     let source = beside(rest, code, language);
                     return Some(Expansion {
@@ -188,11 +199,31 @@ pub fn expand<'a>(
             }
             Kind::Script { sign, typst, latex } => {
                 let base = rest.trim_end_matches([' ', '\t']);
-                if !goes_on(after) && takes_script(base, *sign, language) && is_in(Place::Formula) {
+                if !goes_on(after)
+                    && takes_script(base, *sign, language)
+                    && place() == Place::Formula
+                {
                     return Some(Expansion {
                         short,
                         range: base.len()..offset,
                         source: pick(language, typst, latex).to_string(),
+                    });
+                }
+            }
+            Kind::Own {
+                place: wanted,
+                typst,
+                latex,
+            } => {
+                let code = (&*short.code, *wanted);
+                let own = pick(language, typst, latex);
+                if short.is_for(language)
+                    && let Some(source) = own::source(code, own, (rest, after), place(), language)
+                {
+                    return Some(Expansion {
+                        short,
+                        range,
+                        source,
                     });
                 }
             }
@@ -203,11 +234,20 @@ pub fn expand<'a>(
 
 impl ShortCode {
     /// Its code as people see it in a list.
-    pub fn example(&self, language: &str, blocks: &Blocks) -> String {
+    fn example(&self, language: &str, blocks: &Blocks) -> String {
         match &self.kind {
             Kind::Block(block) => blocks.code(*block, language),
             Kind::Formula { typst, latex } => pick(language, typst, latex).to_string(),
             Kind::Script { typst, latex, .. } => format!("x{}", pick(language, typst, latex)),
+            Kind::Own { typst, latex, .. } => own::snippet(pick(language, typst, latex)),
+        }
+    }
+
+    /// The text of that, for a list.
+    pub fn shown(&self, language: &str, blocks: &Blocks) -> String {
+        match &self.kind {
+            Kind::Own { typst, latex, .. } => shown(pick(language, typst, latex)),
+            _ => Snippet::parse(&self.example(language, blocks)).text,
         }
     }
 
@@ -225,6 +265,22 @@ impl ShortCode {
                     return code.to_string();
                 }
                 format!("${{1:x}}{code}")
+            }
+            Kind::Own {
+                place,
+                typst,
+                latex,
+            } => {
+                let code = own::snippet(pick(language, typst, latex));
+                let is_plain = match place {
+                    Where::Text => true,
+                    Where::Formula => false,
+                    Where::Anywhere => !is_formula,
+                };
+                if is_plain {
+                    return code;
+                }
+                code
             }
         };
         if !is_formula {
@@ -276,10 +332,13 @@ fn ends_with_backslash(text: &str) -> bool {
 /// What stands alone, behind `before`.
 fn beside(before: &str, code: &str, language: &str) -> String {
     if before.ends_with(['^', '_']) {
-        // Only the first part of it would be raised or lowered.
+        // Only the first part of it would be raised or lowered. The caret ends
+        // behind it, unless a code of the user says where.
+        let end = code.strip_suffix("$0").filter(|it| !it.ends_with('\\'));
+        let code = end.unwrap_or(code).trim_end();
         return match language {
-            "typst" => format!("({})$0", code.replace("$0", "").trim_end()),
-            _ => format!("{{{}}}$0", code.replace("$0", "").trim_end()),
+            "typst" => format!("({code})"),
+            _ => format!("{{{code}}}"),
         };
     }
     // In Typst, `x2frac` would be a name.

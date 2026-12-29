@@ -108,6 +108,7 @@ mod equation_creator;
 mod figure_creator;
 mod new_source;
 mod news;
+mod one_note;
 pub use created::{InsertCreated, KEY_CONTEXT as CREATOR_CONTEXT};
 pub use diagram_creator::{
     Deselect, Duplicate, EditText, KEY_CONTEXT as DIAGRAM_CONTEXT, NextShape, NudgeDown, NudgeLeft,
@@ -117,6 +118,7 @@ pub use editable::Editable;
 pub use equation_creator::{KEY_CONTEXT as EQUATION_CONTEXT, NextPlace};
 pub use preferences::KEY_CONTEXT as PREFERENCES_CONTEXT;
 mod listing_creator;
+mod own_codes;
 mod page_creator;
 mod plot_creator;
 mod server;
@@ -177,6 +179,7 @@ gpui_kit::actions!(
         DarkMode,
         ToggleDimPages,
         BuildNow,
+        ToggleOneNote,
         ShowPrograms,
         ShowVersions,
         ShowPackages,
@@ -570,8 +573,7 @@ impl Workspace {
         self.servers.clear();
         self.attach_language_servers(cx);
         // Perhaps the missing compiler or package is there now.
-        let has_failed =
-            |it: &Preview| it.pdf.is_none() || it.problems.iter().any(|it| it.is_error);
+        let has_failed = |it: &Preview| !it.has_pdf() || it.problems.iter().any(|it| it.is_error);
         self.refresh_previews(true, has_failed, cx);
     }
 
@@ -993,6 +995,7 @@ impl Workspace {
             if let Some(preview) = self.preview_of(&document, cx) {
                 self.mark_problems(&preview, cx);
             }
+            self.follow_note(cx);
             window.focus(&document.read(cx).editor.focus_handle(cx), cx);
         } else {
             window.focus(&self.focus, cx);
@@ -1437,7 +1440,9 @@ impl Workspace {
         let main = preview.read(cx).main().to_path_buf();
         let trust = self.trust(Some(&main), cx);
         let encodings = self.encodings(cx);
+        let note = self.note_for(preview, cx);
         preview.update(cx, |preview, cx| {
+            preview.set_note(note);
             preview.set_encodings(encodings);
             preview.refresh(open, trust, cx);
         });
@@ -1947,11 +1952,14 @@ impl Workspace {
             self.status = tr!("This file has no preview to export").into();
             return cx.notify();
         };
-        let Some(pdf) = preview.read(cx).pdf.clone() else {
+        let pdf = preview.read(cx).whole_pdf();
+        let builds_notes = preview.read(cx).builds_notes();
+        if pdf.is_none() && !builds_notes {
             self.status = tr!("Nothing to export yet: there is no finished preview").into();
             return cx.notify();
-        };
-        let outdated = preview.read(cx).problems.iter().any(|it| it.is_error);
+        }
+        // One that is built for this is not older than its mistakes.
+        let outdated = !builds_notes && preview.read(cx).problems.iter().any(|it| it.is_error);
         let folder = match main.parent() {
             Some(folder) if main.exists() => folder.to_path_buf(),
             _ => dirs::home_dir().unwrap_or_default(),
@@ -1968,7 +1976,14 @@ impl Workspace {
                 Ok(Ok(Some(path))) => {
                     this.update(cx, |this, cx| say(this, tr!("Exporting…").into(), cx))
                         .ok();
-                    match cx.background_spawn(async move { write(pdf, path) }).await {
+                    let pdf = match pdf {
+                        Some(pdf) => Task::ready(Ok(pdf)),
+                        None => this
+                            .update(cx, |this, cx| this.build_whole(&preview, cx))
+                            .unwrap_or_else(|error| Task::ready(Err(error))),
+                    };
+                    let written = cx.background_spawn(async move { write(pdf.await?, path) });
+                    match written.await {
                         Ok(shown) if outdated => {
                             tr!(
                                 "Exported {shown}, from before the current errors",
@@ -2459,6 +2474,8 @@ impl Workspace {
             shows_log: self.show_log,
             fits: preview.is_some_and(Preview::fits),
             shows_outline: !settings.hide_outline,
+            has_notes: self.folder.is_some() && preview.is_some_and(Preview::is_latex),
+            builds_one_note: self.builds_one_note(cx),
             autosave: settings.autosave,
             dim_pages: settings.dim_pages,
             appearance: settings.appearance,
@@ -3384,6 +3401,7 @@ impl Workspace {
             this.show_log = !this.show_log;
             cx.notify();
         }))
+        .on_action(cx.listener(|this, _: &ToggleOneNote, _, cx| this.toggle_one_note(cx)))
         .on_action(cx.listener(|this, _: &BuildNow, window, cx| this.build_now(window, cx)))
         .on_action(after_menu(cx, |_, _: &ShowAgents, window, cx| {
             tools::open_agents(window, cx);

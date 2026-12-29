@@ -5,9 +5,8 @@ use std::{collections::HashMap, fs, path::Path, rc::Rc};
 
 use gpui_kit::{App, Context, Entity, Window};
 use ream_language::{
-    Snippet,
     blocks::{Block, Blocks, Origin, place},
-    short_codes::{BUILT_IN, Kind, ShortCode},
+    short_codes::{Kind, ShortCode, Where},
 };
 use ream_project::encoding::read_text;
 
@@ -15,7 +14,7 @@ use super::{
     Workspace,
     picker::{Choice, Pick},
 };
-use crate::{document::Document, languages::language_of};
+use crate::{document::Document, languages::language_of, settings::Settings};
 
 /// Files with definitions are much smaller.
 const MAX_FILE: u64 = 1_000_000;
@@ -78,14 +77,33 @@ impl Workspace {
         let caret = document.editor.read(cx).caret(cx).0;
         let blocks = self.blocks_at(document, &document.text(cx), caret, cx);
         let list = self.open_picker(tr!("Short codes"), "", window, cx);
-        let choices = BUILT_IN.iter().map(|short| {
-            let title = format!("{}   {}", short.code, ream_i18n::text(&short.name));
-            let example = Snippet::parse(&short.example(language, &blocks)).text;
+        // Without what the document's language has no text for, and without
+        // those of Ream that typing them would not give.
+        let codes = Settings::all_short_codes(cx);
+        let hidden = codes.iter().flat_map(|it| it.hidden(language));
+        let hidden: Vec<_> = hidden.collect();
+        let (mut own, built_in): (Vec<_>, Vec<_>) = codes
+            .iter()
+            .filter(|it| it.is_for(language) && !hidden.contains(it))
+            .partition(|it| matches!(it.kind, Kind::Own { .. }));
+        own.sort_by_key(|it| &it.code);
+        let choices = own.into_iter().chain(built_in).map(|short| {
+            let name = match short.kind {
+                Kind::Own { .. } => &short.name,
+                _ => ream_i18n::lookup(&short.name),
+            };
+            let title = format!("{}   {name}", short.code);
+            let example = short.shown(language, &blocks);
             let lines: Vec<_> = example.split_whitespace().collect();
             let place = match short.kind {
                 Kind::Block(_) => tr!("on a line of its own"),
                 Kind::Formula { .. } => tr!("in a formula"),
                 Kind::Script { .. } => tr!("in a formula, right behind a letter or bracket"),
+                Kind::Own { place, .. } => match place {
+                    Where::Text => tr!("in text"),
+                    Where::Formula => tr!("in a formula"),
+                    Where::Anywhere => tr!("anywhere"),
+                },
             };
             let detail = format!("{} · {place}", lines.join(" "));
             Choice::new(title, detail, Pick::ShortCode(short.clone()))

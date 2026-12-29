@@ -158,6 +158,8 @@ The outline below the files shows the headings of the whole document. In LaTeX, 
 
 Parts of a document, such as chapters, show the preview of the main file that includes them, with `\include` or `\input` in LaTeX and `#include` in Typst. If Ream picks the wrong one, right-click the main file in the file tree and choose "Main file"; `% !TEX root = ../thesis.tex` at the top of a LaTeX part works too. Ctrl+click (⌘+click on macOS) on an `\include`, `\input` or `#include` line opens that file; the mouse pointer becomes a hand over such a line while you hold Ctrl. A table, diagram or other file that Ream made opens in its window.
 
+In a long LaTeX document of many notes or chapters, *Document → Build Only the Open Note* keeps the preview quick: it then shows only the note in front of you, with the numbers it has in the whole. It works for parts that the main file brings in with `\input`. Exporting, printing and presenting still use the whole document. See [Getting LaTeX to build](how-to/latex.md#building-only-the-open-note).
+
 Ctrl+click (⌘+click on macOS) anywhere else in the text shows that place in the preview, in LaTeX as it was last built. In the preview, Ctrl+click or a double-click goes to the text. To use a double-click for both instead, or no click at all, change *Jump between text and preview* under *Settings → Writing*. Whatever you choose, Ctrl+click still opens included files, and both clicks still follow links in the preview of a Typst document. If a double-click has no place to go to, nothing happens; *Document → Show in Preview* (Ctrl+Shift+J) says why the place cannot be shown. Jumping does not work when the project asks for another version of Typst than the one in Ream.
 
 In LaTeX, SyncTeX tells Ream the line, and Ream then looks for the word itself, by the words around it. So a paragraph on one long line leads to the right row, also on the next page, and a word that occurs several times leads to the right one. Accents, ligatures such as "ffi" and words broken at the end of a row are recognised. What the source does not contain as it is printed cannot be found this way: formulas, the text of your own commands, numbers and references. A click on those in the preview goes to the start of the line or to a word close by, and from the text the preview shows a word beside them, or else the start of the line. After you change the text, the lines can be off until the next build.
@@ -234,6 +236,33 @@ After a code, Tab goes to the next place to fill in, and Shift+Tab back. A lette
 
 A short code goes before the suggestions: with `sq` typed in a formula of Typst, Tab writes the square root, also with the menu open. Enter takes the suggestion, and so does Tab once you have moved to one with the arrow keys. With more than one caret, all of them need the same code. With text selected, Tab indents.
 
+#### Short codes of your own
+
+*Settings → Short codes* has the codes that you make yourself. Click *Add…*, and fill in:
+
+- *Code*: what you type. Letters, digits and the signs `. , ; : ! ? + - = / < > |`, so `->` and `;eq` are codes too. Capitals and small letters differ.
+- *Name, if you like*: for the list in the Insert menu.
+- *Where it works*: *In text*, *In formulas*, or *Anywhere*, which is both, and code of Typst as well. No code works in comments, strings and names, such as that of a label.
+- A text for Typst, for LaTeX, or for both. It may have several lines. A code does nothing in a language whose text is empty. Below each text you see what it gives, with `…` for an empty place.
+
+Three examples:
+
+| Code | Where it works | Typst | LaTeX |
+| --- | --- | --- | --- |
+| `wrt` | *In text* | `with respect to` | `with respect to` |
+| `pf` | *In text* | `_Proof._ $1 #h(1fr) $square$` | `\begin{proof} $1 \end{proof}` |
+| `nn` | *In formulas* | `norm(${1:x})` | `\left\\| ${1:x} \right\\|` |
+
+The `proof` of LaTeX needs the package `amsthm`; Ream does not add it.
+
+In a text, `$1`, `$2` and so on are places to fill in, and Tab goes from one to the next. `${1:x}` puts an `x` there to type over. Two places with the same number are filled in together. The caret ends at `$0`, or else behind the text. Any other dollar is just a dollar: `$x$` is a formula, and `$$1$` is a formula with a place in it. For a real dollar right before a number, write `\$1`, so `\$1/2$` gives `$1/2$`.
+
+Unlike `def`, your own codes in text work in the middle of a line. A code of letters or digits has to be a word of its own: with `eg`, nothing happens in `beg` or `pre-eg`. A code that starts with a sign may be right behind a word. If several of your codes fit, the longest one counts.
+
+Your codes go before those of Ream, so you can make a `def` of your own; the settings say so when a code does that. *Insert → Short Code…* then lists yours instead. A code of yours that has only a text for Typst leaves the one of Ream as it is in LaTeX.
+
+A new or changed code works at once in every open document. *Remove* takes one away, and *Put back* next to it undoes that until you close the settings or remove another one. The codes are kept with your other settings on this computer. A project cannot bring codes along, and people you work with see only the text that a code gave.
+
 ### Blocks for notes
 
 Ctrl+K and then a letter puts a block in a Typst or LaTeX document, without a short code:
@@ -249,7 +278,7 @@ Ctrl+K and then a letter puts a block in a Typst or LaTeX document, without a sh
 
 On macOS, the first key is Command+K. You can keep Ctrl or Command down for the second key too. *Insert → Block for Notes* has the same blocks, and their keys can be [changed](how-to/keys.md) like all others.
 
-The block is the one that the [short code](#short-codes) gives: a real block if your document has one, or else the word in bold. The keys also work in the middle of a line, where the block gets lines of its own.
+The block is the one that Ream's own [short code](#short-codes) gives, also if you made another `def` yourself: a real block if your document has one, or else the word in bold. The keys also work in the middle of a line, where the block gets lines of its own.
 
 With text selected, the block goes around it, and one Undo takes the block away again. With several carets, each gets a block.
 

@@ -26,6 +26,9 @@ pub struct MenuState {
     pub shows_git: bool,
     pub shows_log: bool,
     pub shows_outline: bool,
+    /// A LaTeX document in a project, which may consist of notes.
+    pub has_notes: bool,
+    pub builds_one_note: bool,
     pub fits: bool,
     pub autosave: bool,
     pub dim_pages: bool,
@@ -262,6 +265,9 @@ fn menus(state: &MenuState) -> Vec<Menu> {
         ]),
         Menu::new(tr!("Document")).items([
             preview(MenuItem::action(tr!("Build Now"), ws::BuildNow)),
+            MenuItem::action(tr!("Build Only the Open Note"), ws::ToggleOneNote)
+                .checked(state.has_notes && state.builds_one_note)
+                .disabled(!state.has_notes),
             preview(MenuItem::action(tr!("Show in Preview"), ws::ShowInPreview)),
             MenuItem::action(tr!("Present Slides"), ws::Present).disabled(!state.has_pdf),
             MenuItem::action(tr!("Rehearse Slides"), ws::Rehearse).disabled(!state.has_pdf),

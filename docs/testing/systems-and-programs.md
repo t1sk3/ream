@@ -45,6 +45,14 @@ Each check needs something of its own. Do those that you have the things for, an
   **Good when** the first build makes place for the second, and none of these programs is left after Ream quits.
   **Settles:** [#133](https://github.com/t1sk3/ream/issues/133), on Windows
 
+- [ ] **SYS-20 · Build only the open note**
+  1. Open a LaTeX project whose main file brings in several notes, each with a line `\input{…}`, and choose *Document → Build Only the Open Note*.
+  2. Go through the notes, change some, and click in the preview and in the text to jump. Compare numbers and references with the main file, which shows the whole.
+  3. Export the PDF, and print or present it, with a note open.
+
+  **Good when** the status bar says "Only this note", the numbers are those of the whole, jumps lead to the right place, and what you export, print or present is the whole document.
+  **Settles:** [#117](https://github.com/t1sk3/ream/issues/117)
+
 ## Paper, programs and agents
 
 - [ ] **SYS-06 · Print**
