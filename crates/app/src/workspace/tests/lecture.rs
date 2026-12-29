@@ -9,6 +9,8 @@ use super::{
 };
 use crate::dates;
 
+const GUIDE: &str = include_str!("../../../../../docs/how-to/taking-notes.md");
+
 const LANGUAGES: [(&str, &str); 2] = [("Typst", "typ"), ("LaTeX", "tex")];
 
 /// Something that is not one colour, so that its file has a real size.
@@ -183,6 +185,10 @@ fn the_lecture_of_the_guide(cx: &mut TestAppContext) {
         let text = fixture.disk(&note);
         let (body, wanted) = (text.trim_end(), format!("\n\n{wanted}"));
         assert!(body.ends_with(&wanted), "{body}");
+        // The guide has the result before the summary is written.
+        let end = wanted.rfind("picture.png").unwrap();
+        let shown = wanted[..end].trim_start();
+        assert!(GUIDE.replace("\r\n", "\n").contains(shown), "{shown}");
         // Paths start at the note in Typst, and at the main file in LaTeX.
         let picture = match language {
             "Typst" => "linear-algebra/picture.png",
