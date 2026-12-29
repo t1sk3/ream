@@ -2,15 +2,17 @@
 //! the compiler and bibliography tools as often as needed.
 
 use std::{
-    collections::HashMap,
+    borrow::Cow,
+    collections::{BTreeSet, HashMap},
     env,
     ffi::OsString,
     fs,
+    hash::{DefaultHasher, Hash as _, Hasher as _},
     io::{self, Read as _, Seek as _},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::{
-        Mutex,
+        Mutex, OnceLock,
         atomic::{AtomicBool, Ordering},
     },
 };
@@ -21,7 +23,8 @@ use ream_project::OldEncoding;
 pub use crate::process::Cancel;
 use crate::{
     Output, Place, Problem, Spot, Target,
-    mirror::Mirror,
+    mirror::{self, Mirror},
+    notes::{self, Counters, Notebook},
     pdf::Document,
     process::run,
     sandbox::{self, Places, Strength},
@@ -52,12 +55,18 @@ pub struct Builder {
     /// The project with the unsaved text of open documents, when there is
     /// any. Also keeps two builds from using it at the same time.
     mirror: Mutex<Option<Mirror>>,
+    /// Where the mirror is, for jumps, which do not wait for a build.
+    mirror_place: OnceLock<mirror::Place>,
     /// Also keeps two builds from using the folder at the same time.
-    build_dir: Mutex<tempfile::TempDir>,
+    build_dir: Mutex<BuildFolder>,
+    /// The same for builds of one note, which would confuse the others.
+    note_dir: Mutex<BuildFolder>,
+    /// What the last build of the whole says about its notes. Also keeps two
+    /// builds of notes apart.
+    record: Mutex<Option<Record>>,
     /// The last good PDF with its SyncTeX data. Kept apart, so that jumping
     /// neither waits for a build nor sees half of one.
     shown: Mutex<tempfile::TempDir>,
-    has_failed: AtomicBool,
     /// What the last error asked for, if the document does not say it itself.
     needed: Mutex<Option<Program>>,
     /// Folders with fonts of the project.
@@ -73,6 +82,57 @@ pub struct Builder {
     unsaved: Option<(PathBuf, tempfile::TempDir)>,
     /// Those of open documents that are not in UTF-8.
     encodings: Mutex<HashMap<PathBuf, OldEncoding>>,
+}
+
+struct BuildFolder {
+    folder: tempfile::TempDir,
+    has_failed: bool,
+}
+
+impl BuildFolder {
+    fn new() -> io::Result<Self> {
+        Ok(Self {
+            folder: crate::scratch::new_folder("latex-")?,
+            has_failed: false,
+        })
+    }
+
+    fn path(&self) -> &Path {
+        self.folder.path()
+    }
+}
+
+/// How the build of one note differs from the others.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Purpose {
+    /// The whole document.
+    Whole,
+    /// The whole, which also says what a note needs to know.
+    Recorded,
+    /// One note. It is only shown if it turns out right.
+    Alone,
+}
+
+/// What a build of the whole said, for builds of one note.
+struct Record {
+    engine: Engine,
+    /// What was in the files that LaTeX reads as text.
+    files: HashMap<PathBuf, u64>,
+    /// The text of each note, and the counters before it.
+    notes: Vec<(String, Option<Counters>)>,
+    /// With the labels.
+    aux: String,
+    /// The finished list of sources.
+    list: Option<Vec<u8>>,
+    /// Labels and sources that are not in the whole either.
+    missing: BTreeSet<String>,
+}
+
+/// What [`Builder::build_note`] made.
+pub struct Built {
+    pub output: Output,
+    /// Only the note, instead of the whole document.
+    pub is_alone: bool,
 }
 
 /// What a build may let the document do, which all mean that it can reach
@@ -146,9 +206,11 @@ impl Builder {
             main: main.to_path_buf(),
             root: root.canonicalize().unwrap_or_else(|_| root.to_path_buf()),
             mirror: Mutex::default(),
-            build_dir: Mutex::new(crate::scratch::new_folder("latex-")?),
+            mirror_place: OnceLock::new(),
+            build_dir: Mutex::new(BuildFolder::new()?),
+            note_dir: Mutex::new(BuildFolder::new()?),
+            record: Mutex::default(),
             shown: Mutex::new(crate::scratch::new_folder("shown-")?),
-            has_failed: AtomicBool::new(false),
             needed: Mutex::default(),
             fonts,
             trust: Mutex::default(),
@@ -213,6 +275,16 @@ impl Builder {
             fs::write(&self.main, text.map_or("", |(_, text)| text.as_str()))?;
             return self.build(engine, cancel);
         }
+        let unsaved = self.unsaved_texts(open)?;
+        if unsaved.is_empty() {
+            return self.build(engine, cancel);
+        }
+        self.build_copy(&unsaved, &[], engine, Purpose::Whole, cancel)
+    }
+
+    /// The open documents in the project that differ from their files, as
+    /// they would be saved.
+    fn unsaved_texts<'a>(&self, open: &'a [(PathBuf, String)]) -> Result<Texts<'a>> {
         let encodings = self.encodings.lock().expect("encodings lock").clone();
         let mut unsaved = HashMap::new();
         for (path, text) in open {
@@ -229,21 +301,36 @@ impl Builder {
                 unsaved.insert(inside.to_path_buf(), bytes);
             }
         }
-        if unsaved.is_empty() {
-            return self.build(engine, cancel);
-        }
+        Ok(unsaved)
+    }
+
+    /// Builds in the mirror, with other `texts` in place of the files, and
+    /// with `extra` files.
+    fn build_copy(
+        &self,
+        texts: &Texts,
+        extra: &[(PathBuf, Vec<u8>)],
+        engine: &Engine,
+        purpose: Purpose,
+        cancel: &Cancel,
+    ) -> Result<Option<Output>> {
         let mut mirror = self.mirror.lock().expect("mirror lock");
         if mirror.is_none() {
-            *mirror = Some(Mirror::new()?);
+            let new = Mirror::new()?;
+            self.mirror_place.set(new.place().clone()).ok();
+            *mirror = Some(new);
         }
         let mirror = mirror.as_mut().expect("made above");
-        mirror.update(&self.root, &unsaved)?;
+        mirror.update(&self.root, texts)?;
+        for (path, text) in extra {
+            mirror.write(path, text)?;
+        }
         let main = self.main.strip_prefix(&self.root)?;
-        let output = self.build_at(&mirror.path().join(main), engine, cancel)?;
+        let output = self.build_at(&mirror.path().join(main), engine, purpose, cancel)?;
         Ok(output.map(|mut output| {
             for problem in &mut output.problems {
                 if let Some(place) = &mut problem.place
-                    && let Some(real) = mirror.to_project(&place.file, &self.root)
+                    && let Some(real) = mirror.place().to_project(&place.file, &self.root)
                 {
                     place.file = real;
                 }
@@ -252,13 +339,266 @@ impl Builder {
         }))
     }
 
+    /// Builds only `note`, a file that the main file brings in with a line
+    /// `\input{…}`, with the numbers that it has in the whole. The whole is
+    /// built first when something else changed since, and instead when it is
+    /// not clear that the note alone would look the same.
+    pub fn build_note(
+        &self,
+        engine: &Engine,
+        open: &[(PathBuf, String)],
+        note: &Path,
+        cancel: &Cancel,
+    ) -> Result<Option<Built>> {
+        let whole = |output: Output| Built {
+            output,
+            is_alone: false,
+        };
+        let build_all = || Ok(self.build_open(engine, open, cancel)?.map(whole));
+        if self.unsaved.is_some() {
+            return build_all();
+        }
+        let Ok(main) = self.main.strip_prefix(&self.root) else {
+            return build_all();
+        };
+        let folder = main.parent().unwrap_or(Path::new(""));
+        let unsaved = self.unsaved_texts(open)?;
+        let read = |file: &Path| -> Option<String> {
+            let bytes = match unsaved.get(file) {
+                Some(text) => text.to_vec(),
+                None => fs::read(self.root.join(file)).ok()?,
+            };
+            String::from_utf8(bytes).ok()
+        };
+        let Some(text) = read(main) else {
+            return build_all();
+        };
+        let Some(notebook) = Notebook::read(&text) else {
+            return build_all();
+        };
+        let mut files = notebook.files().map(|it| folder.join(it));
+        let Some(index) = files.position(|it| self.root.join(it) == note) else {
+            return build_all();
+        };
+        if self.root.join(folder).join(notes::OTHERS).exists() {
+            return build_all();
+        }
+        let name = folder.join(notebook.files().nth(index).expect("found above"));
+        let Some(texts) = self.text_files(&unsaved) else {
+            return build_all();
+        };
+        if !notebook
+            .files()
+            .all(|it| texts.contains_key(&folder.join(it)))
+        {
+            return build_all();
+        }
+        let mut record = self.record.lock().expect("record lock");
+        let mut is_new = false;
+        let mut last = None;
+        loop {
+            let is_current = record.as_ref().is_some_and(|it| {
+                let others = |files: &HashMap<PathBuf, u64>| {
+                    let mut files = files.clone();
+                    files.remove(&name);
+                    files
+                };
+                it.engine == *engine && others(&it.files) == others(&texts)
+            });
+            if let Some(record) = record
+                .as_ref()
+                .filter(|_| is_current && (is_new || !self.must_run.load(Ordering::Relaxed)))
+                && let Some(counters) = &record.notes[index].1
+            {
+                let has_list = matches!(engine, Engine::Tectonic { .. }) && record.list.is_some();
+                let mut changed = unsaved.clone();
+                let alone = notebook.alone(index, counters, has_list);
+                changed.insert(main.to_path_buf(), alone.into_bytes().into());
+                let labels = notes::labels(&record.aux, &record.notes[index].0);
+                let mut extra = vec![(folder.join(notes::OTHERS), labels.into_bytes())];
+                extra.extend(self.hand_over(record, engine, main)?);
+                let output = self.build_copy(&changed, &extra, engine, Purpose::Alone, cancel)?;
+                let Some(mut output) = output else {
+                    return Ok(None);
+                };
+                notes::without_remarks(&mut output.problems);
+                let is_right = if output.pdf.is_some() {
+                    notes::missing(&output.problems).is_subset(&record.missing)
+                } else {
+                    // A mistake in the note itself is one in the whole too.
+                    let in_note = |place: &Place| self.root.join(folder).join(&place.file) == note;
+                    let mut errors = output.problems.iter().filter(|it| it.is_error);
+                    errors
+                        .next()
+                        .is_some_and(|it| it.place.as_ref().is_some_and(in_note))
+                };
+                if is_right {
+                    if output.pdf.is_some() {
+                        self.show(self.note_dir.lock().expect("build folder lock").path())?;
+                    }
+                    return Ok(Some(Built {
+                        output,
+                        is_alone: true,
+                    }));
+                }
+            }
+            if is_new {
+                break;
+            }
+            *record = None;
+            let mut changed = unsaved.clone();
+            changed.insert(main.to_path_buf(), notebook.recording().into_bytes().into());
+            let output = self.build_copy(&changed, &[], engine, Purpose::Recorded, cancel)?;
+            let Some(mut output) = output else {
+                return Ok(None);
+            };
+            let log = output.log.take().unwrap_or_default();
+            output.log = Some(notes::without_records(&log));
+            if output.pdf.is_none() {
+                return Ok(Some(whole(output)));
+            }
+            let log = match engine {
+                Engine::Latexmk(_) => log,
+                Engine::Tectonic { .. } => join_broken_lines(&log),
+            };
+            let build_dir = self.build_dir.lock().expect("build folder lock");
+            let result = |ending: &str| {
+                let name = main.file_name().unwrap_or_default();
+                fs::read(build_dir.path().join(name).with_extension(ending)).ok()
+            };
+            // Tectonic runs Biber each time, which would number the sources
+            // of one note differently.
+            let has_biber = matches!(engine, Engine::Tectonic { .. }) && result("bcf").is_some();
+            let all: Vec<_> = notebook.files().map(|it| folder.join(it)).collect();
+            let mut counters = notes::counters(&log, all.len());
+            let mut is_plain = !has_biber;
+            for (file, counters) in all.iter().zip(&mut counters) {
+                if !is_plain {
+                    *counters = None;
+                }
+                is_plain &= !sets_something(folder, file, &read, 0);
+            }
+            *record = Some(Record {
+                engine: engine.clone(),
+                files: texts.clone(),
+                notes: all
+                    .iter()
+                    .map(|it| read(it).unwrap_or_default())
+                    .zip(counters)
+                    .collect(),
+                aux: String::from_utf8_lossy(&result("aux").unwrap_or_default()).into_owned(),
+                list: result("bbl"),
+                missing: notes::missing(&output.problems),
+            });
+            drop(build_dir);
+            is_new = true;
+            last = Some(output);
+        }
+        // The preview got it when it was built.
+        Ok(last.map(whole))
+    }
+
+    /// Puts what a build of one note needs from others into its folder.
+    /// Returns what Tectonic needs beside the main file, as it reads nothing
+    /// from the folder of its results.
+    fn hand_over(
+        &self,
+        record: &Record,
+        engine: &Engine,
+        main: &Path,
+    ) -> Result<Vec<(PathBuf, Vec<u8>)>> {
+        let note_dir = self.note_dir.lock().expect("build folder lock");
+        let result = |ending: &str| {
+            let name = main.file_name().unwrap_or_default();
+            note_dir.path().join(name).with_extension(ending)
+        };
+        match (engine, &record.list) {
+            (Engine::Latexmk(_), Some(list)) => fs::write(result("bbl"), list)?,
+            (Engine::Latexmk(_), None) => {
+                fs::remove_file(result("bbl")).ok();
+            }
+            (Engine::Tectonic { .. }, list) => {
+                let mut extra = Vec::new();
+                extra.extend(list.clone().map(|it| (main.with_extension("bbl"), it)));
+                for ending in ["aux", "toc", "out"] {
+                    let old = fs::read(result(ending)).ok();
+                    extra.extend(old.map(|it| (main.with_extension(ending), it)));
+                }
+                return Ok(extra);
+            }
+        }
+        Ok(Vec::new())
+    }
+
+    /// What is in each file of the project that LaTeX reads as text. `None`
+    /// if that is too much to look at each time, or not all in the project.
+    fn text_files(&self, unsaved: &Texts) -> Option<HashMap<PathBuf, u64>> {
+        let mut found = HashMap::new();
+        let mut count = 0;
+        let mut folders = vec![PathBuf::new()];
+        while let Some(inside) = folders.pop() {
+            for entry in fs::read_dir(self.root.join(&inside)).ok()? {
+                let entry = entry.ok()?;
+                count += 1;
+                if count > mirror::MAX_FILES {
+                    return None;
+                }
+                let name = entry.file_name();
+                let path = inside.join(&name);
+                if entry.file_type().is_ok_and(|it| it.is_dir()) {
+                    if !name.to_string_lossy().starts_with('.') {
+                        folders.push(path);
+                    }
+                    continue;
+                }
+                // A link to a folder.
+                if self.root.join(&path).is_dir() {
+                    return None;
+                }
+                let ending = path.extension().and_then(|it| it.to_str()).unwrap_or("");
+                if !TEXT_FILES.contains(&ending) {
+                    continue;
+                }
+                // Reading a pipe or a device might never end.
+                if !self.root.join(&path).is_file() {
+                    return None;
+                }
+                let mut hasher = DefaultHasher::new();
+                match unsaved.get(&path) {
+                    Some(text) => text.hash(&mut hasher),
+                    None => fs::read(self.root.join(&path)).ok().hash(&mut hasher),
+                }
+                found.insert(path, hasher.finish());
+            }
+        }
+        Some(found)
+    }
+
     /// Builds the saved files. Returns `None` if cancelled.
     pub fn build(&self, engine: &Engine, cancel: &Cancel) -> Result<Option<Output>> {
-        self.build_at(&self.main, engine, cancel)
+        self.build_at(&self.main, engine, Purpose::Whole, cancel)
+    }
+
+    /// Keeps the PDF in this folder as the one that the preview shows.
+    fn show(&self, build_dir: &Path) -> Result<()> {
+        let name = self.main.file_name().context("the file has no name")?;
+        let stem = build_dir.join(name);
+        let shown = self.shown.lock().expect("shown folder lock");
+        fs::copy(stem.with_extension("pdf"), shown.path().join(SHOWN))
+            .context("LaTeX produced no PDF")?;
+        let synctex = shown.path().join(SHOWN).with_extension("synctex.gz");
+        fs::copy(stem.with_extension("synctex.gz"), synctex).ok();
+        Ok(())
     }
 
     /// Builds `main`, which is the main file or its copy in the mirror.
-    fn build_at(&self, main: &Path, engine: &Engine, cancel: &Cancel) -> Result<Option<Output>> {
+    fn build_at(
+        &self,
+        main: &Path,
+        engine: &Engine,
+        purpose: Purpose,
+        cancel: &Cancel,
+    ) -> Result<Option<Output>> {
         // It may be in an older encoding. What is looked for has plain letters.
         let source = fs::read(main)?;
         let chosen = chosen_program(&String::from_utf8_lossy(&source));
@@ -267,7 +607,7 @@ impl Builder {
             .or_else(|| configured_program(self.main.parent()?))
             .unwrap_or(Program::Pdf);
         loop {
-            let output = self.build_with(main, engine, program, cancel)?;
+            let output = self.build_with(main, engine, (program, purpose), cancel)?;
             let failed = output.as_ref().filter(|it| it.pdf.is_none());
             let log = failed.and_then(|it| it.log.as_deref());
             // Many documents need a certain program without saying which one.
@@ -286,10 +626,14 @@ impl Builder {
         &self,
         main: &Path,
         engine: &Engine,
-        program: Program,
+        (program, purpose): (Program, Purpose),
         cancel: &Cancel,
     ) -> Result<Option<Output>> {
-        let build_dir = self.build_dir.lock().expect("build folder lock");
+        let build_dir = match purpose {
+            Purpose::Alone => &self.note_dir,
+            _ => &self.build_dir,
+        };
+        let mut build_dir = build_dir.lock().expect("build folder lock");
         let folder = main.parent().context("the file has no folder")?;
         let name = main.file_name().context("the file has no name")?;
         let mut console = tempfile::tempfile()?;
@@ -384,6 +728,8 @@ impl Builder {
                 if !trust.latexmkrc {
                     command.args(["-e", "$biber = 'biber --noconf %O %S'"]);
                 }
+                // The list of sources is that of the whole.
+                command.args((purpose == Purpose::Alone).then_some("-bibtex-"));
                 command
                     .args(["-interaction=nonstopmode", "-file-line-error", "-synctex=1"])
                     .arg(program.option())
@@ -391,7 +737,7 @@ impl Builder {
                     // It would repeat an error as long as the text is the same,
                     // even if the missing package has been installed, and not
                     // build again when only what is allowed changed.
-                    .args((must_run || self.has_failed.load(Ordering::Relaxed)).then_some("-g"))
+                    .args((must_run || build_dir.has_failed).then_some("-g"))
                     // Do not break log lines after 79 characters.
                     .env("max_print_line", "10000")
                     // TeX writes only below the folder it builds in and the
@@ -410,6 +756,9 @@ impl Builder {
                 } else {
                     &["--untrusted"][..]
                 });
+                if purpose != Purpose::Whole {
+                    command.arg("--keep-intermediates");
+                }
                 command.arg("--outdir").arg(build_dir.path());
             }
         }
@@ -427,7 +776,7 @@ impl Builder {
             }
             return Ok(None);
         };
-        self.has_failed.store(!success, Ordering::Relaxed);
+        build_dir.has_failed = !success;
 
         let stem = build_dir.path().join(name);
         let log = fs::read(stem.with_extension("log")).unwrap_or_default();
@@ -467,12 +816,10 @@ impl Builder {
             );
         }
         let pdf = if success {
-            let pdf = stem.with_extension("pdf");
-            let shown = self.shown.lock().expect("shown folder lock");
-            fs::copy(&pdf, shown.path().join(SHOWN)).context("LaTeX produced no PDF")?;
-            let synctex = shown.path().join(SHOWN).with_extension("synctex.gz");
-            fs::copy(stem.with_extension("synctex.gz"), synctex).ok();
-            Some(fs::read(pdf)?)
+            if purpose != Purpose::Alone {
+                self.show(build_dir.path())?;
+            }
+            Some(fs::read(stem.with_extension("pdf")).context("LaTeX produced no PDF")?)
         } else {
             None
         };
@@ -546,6 +893,32 @@ impl Builder {
 }
 
 const SHOWN: &str = "shown.pdf";
+
+/// Texts by their path in the project.
+type Texts<'a> = HashMap<PathBuf, Cow<'a, [u8]>>;
+
+/// The endings of files that can change numbers and references.
+const TEXT_FILES: &[&str] = &[
+    "tex", "ltx", "sty", "cls", "clo", "def", "cfg", "ldf", "bib", "bst", "bbx", "cbx", "lbx",
+];
+
+/// Whether a note, or what it brings in, sets something for those after it.
+fn sets_something(
+    folder: &Path,
+    file: &Path,
+    read: &dyn Fn(&Path) -> Option<String>,
+    depth: usize,
+) -> bool {
+    // One that cannot be read may do anything.
+    let Some(text) = read(file) else {
+        return true;
+    };
+    depth > 10
+        || notes::sets_something(&text)
+        || notes::parts(&text)
+            .iter()
+            .any(|it| sets_something(folder, &folder.join(it), read, depth + 1))
+}
 
 /// The setting of TeX Live that allows writing files anywhere, and its forms
 /// for single programs, which win over it.
@@ -779,9 +1152,9 @@ impl Builder {
         let folder = self.main.parent().unwrap_or(Path::new("."));
         let real = folder.join(file).canonicalize()?;
         // A build from the mirror names the files there.
-        let mirror = self.mirror.lock().expect("mirror lock");
-        if let Some(real) = mirror
-            .as_ref()
+        if let Some(real) = self
+            .mirror_place
+            .get()
             .and_then(|it| it.to_project(&real, &self.root))
         {
             return Ok(real);

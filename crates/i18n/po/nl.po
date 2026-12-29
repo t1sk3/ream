@@ -6310,6 +6310,30 @@ msgid "{error}. Ream tries again when you change a setting"
 msgstr "{error}. Ream probeert het opnieuw als je een instelling wijzigt"
 
 #: crates/app/src/menus.rs
+msgid "Build Only the Open Note"
+msgstr "Alleen de open notitie bouwen"
+
+#: crates/app/src/preview.rs
+msgid "Only this note"
+msgstr "Alleen deze notitie"
+
+#: crates/app/src/preview.rs
+msgid "The whole document"
+msgstr "Het hele document"
+
+#: crates/app/src/workspace/one_note.rs
+msgid "the whole document could not be built"
+msgstr "het hele document kon niet worden gebouwd"
+
+#: crates/app/src/workspace/one_note.rs
+msgid "Building the whole document…"
+msgstr "Het hele document bouwen…"
+
+#: crates/app/src/workspace/one_note.rs
+#, ream-format
+msgid "Cannot go on: {error}"
+msgstr "Kan niet verdergaan: {error}"
+
 msgid "New Note…"
 msgstr "Nieuwe notitie…"
 

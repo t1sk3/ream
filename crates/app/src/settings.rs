@@ -143,6 +143,9 @@ pub struct Settings {
     pub recent_folders: Vec<PathBuf>,
     /// The chosen main file of each project folder.
     pub main_files: BTreeMap<PathBuf, PathBuf>,
+    /// Project folders in which the preview of a LaTeX document builds only
+    /// the note that is open.
+    pub one_note: BTreeSet<PathBuf>,
     /// Project folders in which agents may edit without asking.
     pub accept_edits: BTreeSet<PathBuf>,
     /// Do not share a project again when it is opened.
@@ -300,6 +303,7 @@ impl Settings {
         self.accepted = file.accepted;
         self.recent_folders = file.recent_folders;
         self.main_files = file.main_files;
+        self.one_note = file.one_note;
         self.accept_edits = file.accept_edits;
         self.friends = file.friends;
         self.server_projects = file.server_projects;
@@ -586,6 +590,7 @@ impl Settings {
             no_server_offer: true,
             recent_folders: vec![place()],
             main_files: BTreeMap::from([(place(), place())]),
+            one_note: BTreeSet::from([place()]),
             accept_edits: BTreeSet::from([place()]),
             no_sharing_again: false,
             name: text(),

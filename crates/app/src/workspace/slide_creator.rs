@@ -827,7 +827,12 @@ impl Workspace {
 
     /// The PDF to show as slides: the preview of the active document, or a
     /// PDF file that is open. With its notes, when Ream made the slides.
-    fn slides_to_show(&mut self, cx: &mut Context<Self>) -> Option<(Arc<Pdf>, Vec<String>)> {
+    /// `whole` is the PDF of the whole document, if it was built for this.
+    fn slides_to_show(
+        &mut self,
+        whole: Option<Arc<Vec<u8>>>,
+        cx: &mut Context<Self>,
+    ) -> Option<(Arc<Pdf>, Vec<String>)> {
         if let Some(viewer) = self.shown_viewer() {
             let Some(path) = viewer.read(cx).pdf_path().map(Path::to_path_buf) else {
                 self.status = tr!("Open the slides first").into();
@@ -850,7 +855,11 @@ impl Workspace {
             cx.notify();
             return None;
         };
-        let Some(pdf) = preview.read(cx).document() else {
+        let pdf = match whole {
+            Some(whole) => Pdf::open(whole).ok().map(Arc::new),
+            None => preview.read(cx).document(),
+        };
+        let Some(pdf) = pdf else {
             self.status = tr!("Build the slides first: there is nothing to show yet").into();
             cx.notify();
             return None;
@@ -866,7 +875,25 @@ impl Workspace {
     /// Shows the PDF of the active document as slides, from the first. A
     /// document whose pages are not wider than high asks first.
     pub(super) fn present(&mut self, mode: Mode, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((pdf, notes)) = self.slides_to_show(cx) else {
+        let preview = self.active_preview(cx);
+        let preview = preview.filter(|_| self.shown_viewer().is_none());
+        if let Some(preview) = preview.filter(|it| it.read(cx).builds_notes()) {
+            self.with_whole(&preview, window, cx, move |this, pdf, window, cx| {
+                this.present_pdf(mode, Some(pdf), window, cx);
+            });
+        } else {
+            self.present_pdf(mode, None, window, cx);
+        }
+    }
+
+    fn present_pdf(
+        &mut self,
+        mode: Mode,
+        whole: Option<Arc<Vec<u8>>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((pdf, notes)) = self.slides_to_show(whole, cx) else {
             return;
         };
         let first = pdf.page_sizes().first().copied();
