@@ -46,6 +46,7 @@ use ream_typeset::{
 
 use crate::{
     chats::Chats,
+    dates,
     document::Document,
     language_server::{self, LanguageFeatures, Offered},
     languages::language_of,
@@ -86,6 +87,7 @@ mod insert_files;
 mod library;
 mod mailbox;
 mod main_files;
+mod new_note;
 mod new_project;
 mod outline;
 mod panes;
@@ -166,6 +168,7 @@ gpui_kit::actions!(
         NewTypstDocument,
         NewLatexDocument,
         NewFromTemplate,
+        NewNote,
         SaveAs,
         ToggleAutosave,
         ToggleLog,
@@ -2175,6 +2178,7 @@ impl Workspace {
         let this = cx.weak_entity();
         let main = self.chosen_main_file(cx).cloned();
         let menu_main = main.clone();
+        let note_folders = self.main_files.note_folders();
         let menu_this = this.clone();
         tree(&self.files, move |index, entry, selected, _, _| {
             let path = path_of(entry);
@@ -2266,7 +2270,13 @@ impl Workspace {
             };
             // New things go into a folder, or next to a file.
             let menu = if entry.is_folder() {
-                menu.item(item(tr!("New file…"), |this, path, window, cx| {
+                let has_notes = note_folders.contains(&path);
+                menu.when(has_notes, |menu| {
+                    menu.item(item(tr!("New note…"), |this, path, window, cx| {
+                        this.ask_for_new_note(Some(path), window, cx);
+                    }))
+                })
+                .item(item(tr!("New file…"), |this, path, window, cx| {
                     this.ask_for_name(Naming::NewFile(path), window, cx);
                 }))
                 .item(item(tr!("New folder…"), |this, path, window, cx| {
@@ -3006,7 +3016,7 @@ impl Workspace {
                                     cx,
                                 )),
                         )
-                        .when_some(start::day_note(start::today()), |page, note| {
+                        .when_some(start::day_note(dates::today()), |page, note| {
                             page.child(note)
                         })
                         .when(typewriter, |page| {
@@ -3345,6 +3355,9 @@ impl Workspace {
         }))
         .on_action(after_menu(cx, |this, _: &NewFromTemplate, window, cx| {
             this.pick_template(window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &NewNote, window, cx| {
+            this.ask_for_new_note(None, window, cx);
         }))
         .on_action(after_menu(cx, |this, _: &NewDocument, window, cx| {
             this.new_document(window, cx);

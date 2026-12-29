@@ -6309,6 +6309,68 @@ msgstr "De instellingen zijn niet opgeslagen"
 msgid "{error}. Ream tries again when you change a setting"
 msgstr "{error}. Ream probeert het opnieuw als je een instelling wijzigt"
 
+#: crates/app/src/menus.rs
+msgid "New Note…"
+msgstr "Nieuwe notitie…"
+
+#: crates/app/src/workspace.rs
+msgid "New note…"
+msgstr "Nieuwe notitie…"
+
+#: crates/app/src/workspace/new_note.rs
+msgid "New note"
+msgstr "Nieuwe notitie"
+
+#: crates/app/src/workspace/new_note.rs
+msgid "New course…"
+msgstr "Nieuw vak…"
+
+#: crates/app/src/workspace/new_note.rs
+msgid "Course"
+msgstr "Vak"
+
+#: crates/app/src/workspace/new_note.rs
+msgid "Name of the course"
+msgstr "Naam van het vak"
+
+#: crates/app/src/workspace/new_note.rs
+msgid "What the lecture is about, or leave it empty"
+msgstr "Waar het college over gaat, of laat het leeg"
+
+#: crates/app/src/workspace/new_note.rs
+msgid "No notebook here. Start one with File → New from Template…, or open the folder of yours."
+msgstr "Hier is geen notitieboek. Begin er een met Bestand → Nieuw uit sjabloon…, of open de map van het jouwe."
+
+#: crates/app/src/workspace/new_note.rs
+msgid "The note is not in {file} yet"
+msgstr "De notitie staat nog niet in {file}"
+
+#: crates/app/src/workspace/new_note.rs
+msgid ""
+"Ream found no safe place for it there. Add this yourself, where the note belongs:\n"
+"\n"
+"{lines}"
+msgstr ""
+"Ream vond daar geen veilige plek voor. Voeg dit zelf toe, waar de notitie hoort:\n"
+"\n"
+"{lines}"
+
+#: crates/app/src/workspace/new_note.rs
+msgid "{course} is no longer in the main file"
+msgstr "{course} staat niet meer in het hoofdbestand"
+
+#: crates/app/src/workspace/new_note.rs
+msgid "Give the course a name"
+msgstr "Geef het vak een naam"
+
+#: crates/app/src/workspace/new_note.rs
+msgid "Added {note} to {main}"
+msgstr "{note} toegevoegd aan {main}"
+
+#: crates/app/src/workspace/new_note.rs
+msgid "Added {note} to {main}. Happy Pi Day!"
+msgstr "{note} toegevoegd aan {main}. Fijne pi-dag!"
+
 #: crates/app/src/workspace/short_codes.rs
 msgid "Short codes"
 msgstr "Korte codes"
