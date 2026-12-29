@@ -2,7 +2,7 @@
 
 At the end you have a notebook for lecture notes: a folder for each course, a file for each lecture, one PDF of everything, and blocks for definitions, theorems, examples, questions, to-dos and summaries. It works the same in Typst and LaTeX.
 
-Typst is lighter to type and its preview follows each key; LaTeX builds when you save.
+This guide sets up the notebook and explains its parts. For how to type along in a lecture, see [Taking notes in a lecture](taking-notes.md), which also compares the two languages.
 
 ## 1. Start from the template
 
@@ -27,6 +27,8 @@ One notebook holds all your courses. If you rather have a PDF for each course, s
 2. In the main file, change the heading of the course and the folder in the lines below it.
 
 For another course, choose *New course…* when you make its first note, as in the next step.
+
+The example notes in the folders show the blocks. To throw one away, delete its line in the main file, and move its file to the trash in the file list.
 
 ## 3. Add a note
 
@@ -93,23 +95,23 @@ Good to know:
 In LaTeX, a note is a part of the main file, so:
 
 - Packages and your own commands go in `main.tex` or `notebook.sty`, not in a note.
-- Paths in a note, such as those of pictures, start from the folder of `main.tex`: `\includegraphics{linear-algebra/plane.png}`.
+- Paths in a note, such as those of pictures, start from the folder of `main.tex`: `\includegraphics{linear-algebra/plane.png}`. Ream writes them so when you drag or paste a picture into a note.
 - A label may be used only once in the whole notebook.
-
-In Typst, the preview shows the whole notebook from any note. In LaTeX, a new notebook shows only the open note, with the numbers it has in the whole, as that builds faster; see [The preview in LaTeX](#the-preview-in-latex). The order of the lines in the main file is the order in the PDF.
 
 ## 4. Use the blocks
 
-| Block | Typst | LaTeX |
-| --- | --- | --- |
-| Definition | `#definition[…]` | `\begin{definition} … \end{definition}` |
-| Theorem | `#theorem[…]` | `\begin{theorem} … \end{theorem}` |
-| Example | `#example[…]` | `\begin{example} … \end{example}` |
-| Question | `#question[…]` | `\begin{question} … \end{question}` |
-| To do | `#todo[…]` | `\begin{todo} … \end{todo}` |
-| Summary | `#summary[…]` | `\begin{summary} … \end{summary}` |
+| Block | Keys | Short code | Typst | LaTeX |
+| --- | --- | --- | --- | --- |
+| Definition | Ctrl+K, then D | `def` | `#definition[…]` | `\begin{definition} … \end{definition}` |
+| Theorem | Ctrl+K, then H | `thm` | `#theorem[…]` | `\begin{theorem} … \end{theorem}` |
+| Example | Ctrl+K, then E | `exa` | `#example[…]` | `\begin{example} … \end{example}` |
+| Question | Ctrl+K, then Q | `que` | `#question[…]` | `\begin{question} … \end{question}` |
+| To do | Ctrl+K, then T | `todo` | `#todo[…]` | `\begin{todo} … \end{todo}` |
+| Summary | Ctrl+K, then S | `sum` | `#summary[…]` | `\begin{summary} … \end{summary}` |
 
-A title is optional and comes first:
+The keys work anywhere in the text, and put text that you selected in the block; on macOS, the first is Command+K. A short code stands alone on a line, and Tab turns it into the block. *Insert → Block for Notes* has the blocks too. The user guide has the details of [the keys](../guide.md#blocks-for-notes) and [the short codes](../guide.md#short-codes).
+
+A title is optional and comes first. In a new definition or theorem, type the title and press Tab to go to the text, or press Tab at once for one without a title.
 
 ```typst
 #theorem[Pythagoras][
@@ -123,17 +125,17 @@ A title is optional and comes first:
 \end{theorem}
 ```
 
-You do not have to type all that: `def` alone on a line and then Tab writes a definition, and `thm`, `exa`, `que`, `todo` and `sum` the others. In a definition and a theorem, type the title and press Tab to go to the text, or press Tab at once for one without a title. There are [short codes](../guide.md#short-codes) for formulas too, such as `ff` for a fraction.
-
-Or press Ctrl+K and then a letter: D for a definition, H for a theorem, E for an example, Q for a question, T for a to-do and S for a summary. On macOS, that is Command+K. This also works in the middle of a line, and puts text that you selected in the block. *Insert → Block for Notes* has them too; see [blocks for notes](../guide.md#blocks-for-notes).
-
 Blocks have no numbers of their own, because those would differ from the ones in the lecture. Put the lecturer's number in the title, such as `Theorem 2.3`.
 
 Each block has its word above it, so a print without colour is clear too. To change a word, for example into your own language, or a colour, edit the lines at the end of `notebook.typ` or `notebook.sty`.
 
-## The preview in LaTeX
+## The preview
 
-A notebook that you start from the template in LaTeX has *Document → Build Only the Open Note* on:
+The order of the lines in the main file is the order in the PDF.
+
+In Typst, the preview shows the whole notebook from any note, and follows each key.
+
+LaTeX builds when you save. To keep that quick, a notebook that you start from the template in LaTeX has *Document → Build Only the Open Note* on:
 
 - From a note, the preview shows the title page, the contents, the headings of the courses and this note. The status bar ends in "Only this note".
 - From `main.tex`, it shows the whole notebook.

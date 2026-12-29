@@ -7,6 +7,7 @@ use ream_project::TextEdit;
 
 use super::{PeerCaret, SharedEditor};
 
+mod brackets;
 mod short_codes;
 
 struct Session {

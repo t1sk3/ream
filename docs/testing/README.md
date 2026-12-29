@@ -7,7 +7,7 @@ The automatic tests cover most of Ream. These plans are for what only a person c
 | [Release check](release.md) | for each release, on Linux, macOS and Windows | one computer per system |
 | [Working together](working-together.md) | when sharing changed, and before 1.0 | two computers, for some checks a third person, a sync program or a server |
 | [Creators and slides](creators-and-slides.md) | when a creator or the player changed, and before 1.0 | one computer, for the slides a second screen |
-| [Writing and keys](writing-and-keys.md) | when shortcuts, Vim keys or themes changed, and before 1.0 | one computer, with your own keyboard |
+| [Writing and keys](writing-and-keys.md) | when shortcuts, lists, short codes, notes, Vim keys or themes changed, and before 1.0 | one computer, with your own keyboard; for some checks a lecture |
 | [Systems and other programs](systems-and-programs.md) | when one of these parts changed, and before 1.0 | what each check names, such as a printer, Zotero or a screen reader |
 
 ## Do a test run
