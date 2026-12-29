@@ -243,7 +243,7 @@ fn is_blank(line: Option<&str>) -> bool {
 }
 
 /// Text there would be loaded before the document starts.
-fn is_in_preamble(text: &str, offset: usize, language: &str) -> bool {
+pub(crate) fn is_in_preamble(text: &str, offset: usize, language: &str) -> bool {
     if language != "latex" {
         return false;
     }

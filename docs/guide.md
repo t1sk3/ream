@@ -96,6 +96,8 @@ Settings are under *File → Settings…*, or Ctrl+, (*Ream → Settings…* on 
 | Ctrl+Space | Show completions |
 | Tab, Shift+Tab | Take a suggestion, then go to the next or previous place to fill in |
 | Tab behind a short code | Write what it stands for, such as a fraction for `ff` in a formula. [All short codes](#short-codes) |
+| Ctrl+K, then D, H, E, Q, T or S | Insert a definition, theorem, example, question, to-do or summary. [Blocks for notes](#blocks-for-notes) |
+| Ctrl+K, then N | Make a note for today in a [notebook](how-to/notebook.md) |
 | Ctrl+/ | Make the selected lines comments, or text again |
 | Ctrl+B, Ctrl+I, Ctrl+U | Bold, italic, underline |
 | Ctrl+Shift+M | Formula |
@@ -134,13 +136,13 @@ Settings are under *File → Settings…*, or Ctrl+, (*Ream → Settings…* on 
 | Ctrl+0 | Fit the preview to its pane |
 | Ctrl+Shift+D | Switch between light and dark mode |
 
-"New from Template…" in the File menu starts a paper, thesis, [notebook for lecture notes](how-to/notebook.md), presentation or letter in LaTeX or Typst, or any template from Typst Universe, in a folder of its own. In a notebook, "New Note…" in the same menu makes a note for today's lecture and adds it to the main file.
+"New from Template…" in the File menu starts a paper, thesis, [notebook for lecture notes](how-to/notebook.md), presentation or letter in LaTeX or Typst, or any template from Typst Universe, in a folder of its own. In a notebook, "New Note…" in the same menu (Ctrl+K, then N) makes a note for today's lecture and adds it to the main file.
 
 "Versions with Git" in the View menu shows what changed since the last commit, also in documents that are not saved yet, and commits, pushes and pulls. It uses the Git that is installed, with your keys and settings. "History" lists the latest commits: "Uncommit" takes away the newest one while it is not pushed, and keeps its changes in the files; "Revert" makes a new commit that takes an older or pushed one back. The branch button lists the branches, switches to one, and starts a new one from where you are. The File menu also exports the pages as PNG or SVG, and prints the document: choose the printer, the number of copies, which pages and whether to use both sides of the paper. On Linux and macOS this goes through CUPS, which both have; printers are set up in the settings of the system. On Windows, the document goes to the program that prints PDF files there, or opens in your PDF reader to print it from there.
 
 The menu bar holds all commands. Settings are in its View and File menus, such as following the system theme and saving automatically. Besides the themes of Ream, you can use [colour themes of your own](how-to/themes.md), from a file. Spelling is checked in the language that the document states, with `#set text(lang: "nl")` in Typst or babel and polyglossia in LaTeX. Ream offers to download the dictionary; "Spelling and Grammar…" in the Tools menu has all languages and sets the one for documents that state none. Parts in another language are checked in that one, if its dictionary is there: `\foreignlanguage{german}{…}`, `\begin{otherlanguage}{german}`, `\selectlanguage` and polyglossia's `\textgerman{…}` in LaTeX, and `#text(lang: "de")[…]` or a later `#set text(lang: "de")` in Typst. Right-click a marked word for suggestions. In English, the grammar is checked too, on your own computer; point at a green line to read what may be wrong. For other languages, Ream can use [LanguageTool](https://languagetool.org/dev): start its server on your computer, or its Docker image, and choose "Find it on this computer" in "Spelling and Grammar…". You can also give the address of another LanguageTool server; your text then goes there, so choose only one you trust. Ream never sends your text anywhere without that. The status bar counts the words, without formulas, code and comments.
 
-Every shortcut can be changed in the settings, under Shortcuts, also to several keys after each other, such as Ctrl+K and then D. While Ream waits for the next key, the bar at the bottom shows the ones so far, and Escape stops. The settings say which other command loses its keys before you save. See [keys of your own](how-to/keys.md).
+Every shortcut can be changed in the settings, under Shortcuts, also to several keys after each other, such as Ctrl+K and then L. While Ream waits for the next key, the bar at the bottom shows the ones so far, and Escape stops. The settings say which other command loses its keys before you save. See [keys of your own](how-to/keys.md).
 
 "Vim keys" in the settings, under Writing, edits the text as in Vim. Normal mode takes Ctrl+D, U, F, B, R and V for itself; in insert mode all shortcuts work as usual. `"+y` and `"+p` use the clipboard. Macros, marks from `a` to `z`, blocks with Ctrl+V and replace mode are there too. Searches take patterns, in the way of the regex library of Rust and not quite that of Vim. A vimrc with keys and a few options of your own opens from the settings; it cannot run programs. See [Vim keys](how-to/vim.md).
 
@@ -231,6 +233,27 @@ Without such a block, Ream writes plain code, such as `*Definition.*` in Typst a
 After a code, Tab goes to the next place to fill in, and Shift+Tab back. A letter that is selected there, such as the `a` in `frac(a, b)`, is only there to type over. You can use a code inside a place of another one: `ff`, Tab, `xsr`, Tab gives `frac(x^2, b)`, and the next Tab goes to the `b`. Undo gives back the code as you typed it.
 
 A short code goes before the suggestions: with `sq` typed in a formula of Typst, Tab writes the square root, also with the menu open. Enter takes the suggestion, and so does Tab once you have moved to one with the arrow keys. With more than one caret, all of them need the same code. With text selected, Tab indents.
+
+### Blocks for notes
+
+Ctrl+K and then a letter puts a block in a Typst or LaTeX document, without a short code:
+
+| Keys | Block |
+| --- | --- |
+| Ctrl+K, then D | Definition |
+| Ctrl+K, then H | Theorem (T is for the to-do) |
+| Ctrl+K, then E | Example |
+| Ctrl+K, then Q | Question |
+| Ctrl+K, then T | To do |
+| Ctrl+K, then S | Summary |
+
+On macOS, the first key is Command+K. You can keep Ctrl or Command down for the second key too. *Insert → Block for Notes* has the same blocks, and their keys can be [changed](how-to/keys.md) like all others.
+
+The block is the one that the [short code](#short-codes) gives: a real block if your document has one, or else the word in bold. The keys also work in the middle of a line, where the block gets lines of its own.
+
+With text selected, the block goes around it, and one Undo takes the block away again. With several carets, each gets a block.
+
+A block does not go inside a formula or code. From a formula in a line, it goes below that line. In a formula, code or comment that goes on to the end of the line, and in the preamble of LaTeX, nothing changes, and the bar at the bottom says why.
 
 ### Working together
 

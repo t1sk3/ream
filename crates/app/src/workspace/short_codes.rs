@@ -6,7 +6,7 @@ use std::{collections::HashMap, fs, path::Path, rc::Rc};
 use gpui_kit::{App, Context, Entity, Window};
 use ream_language::{
     Snippet,
-    blocks::{Blocks, Origin},
+    blocks::{Block, Blocks, Origin, place},
     short_codes::{BUILT_IN, Kind, ShortCode},
 };
 use ream_project::encoding::read_text;
@@ -102,6 +102,10 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let Kind::Block(block) = short.kind {
+            self.insert_note_block(block, window, cx);
+            return;
+        }
         if !self.may_write(cx) {
             return;
         }
@@ -115,10 +119,45 @@ impl Workspace {
         let blocks = self.blocks_at(document, &text, start, cx);
         let language = language_of(&document.place());
         let code = short.insertion(&text, start, language, &blocks);
-        if matches!(short.kind, Kind::Block(_)) {
-            self.insert_block(|_| code, window, cx);
-        } else {
-            editor.update(cx, |it, cx| it.insert_form(&code, window, cx));
+        editor.update(cx, |it, cx| it.insert_form(&code, window, cx));
+    }
+
+    /// Puts a block of notes at each caret, or around what is selected.
+    pub(super) fn insert_note_block(
+        &mut self,
+        block: Block,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.may_write(cx) {
+            return;
         }
+        let Some(document) = self.active_document() else {
+            return;
+        };
+        let document = document.read(cx);
+        let (text, editor) = (document.text(cx), document.editor.clone());
+        let language = language_of(&document.place());
+        let places = editor.read(cx).places_for_blocks(cx).into_iter();
+        let places = places.map(|it| {
+            let blocks = self.blocks_at(document, &text, it.start, cx);
+            place(&text, it, language, &blocks.code(block, language))
+        });
+        let Some(mut placed) = places.collect::<Option<Vec<_>>>() else {
+            self.status = tr!("A block for notes does not fit in a formula or in code").into();
+            cx.notify();
+            return;
+        };
+        // Carets that are close to each other get one block together.
+        let mut last_end = None;
+        placed.retain(|it| {
+            let start = it.edits.first().map(|it| it.range.start);
+            let is_free = start > last_end;
+            if is_free {
+                last_end = it.edits.last().map(|it| it.range.end);
+            }
+            is_free
+        });
+        editor.update(cx, |it, cx| it.insert_blocks(placed, window, cx));
     }
 }

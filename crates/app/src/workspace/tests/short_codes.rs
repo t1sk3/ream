@@ -96,5 +96,6 @@ fn short_codes_are_in_a_list(cx: &mut TestAppContext) {
     choose("squared", cx);
     assert_eq!(text(&fixture, cx), "Text $frac(1, 2^2)$");
     choose("question", cx);
-    assert_eq!(text(&fixture, cx), "Text $frac(1, 2^2\n*Question.* \n)$");
+    // Not in the formula, where it would be a mistake.
+    assert_eq!(text(&fixture, cx), "Text $frac(1, 2^2)$\n*Question.* ");
 }

@@ -112,6 +112,17 @@ impl SharedEditor {
         Some((range, cx.theme().caret.opacity(0.45)))
     }
 
+    /// Leaves what Vim was doing for insert mode, because Ream put something
+    /// in the text to type in.
+    pub(super) fn start_typing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !cx.global::<Settings>().vim || self.vim.mode() == Mode::Insert {
+            return;
+        }
+        let was_in_one_step = self.vim.is_in_one_step();
+        let outcome = self.with_vim(cx, Vim::start_typing);
+        self.follow_vim(outcome, was_in_one_step, window, cx);
+    }
+
     /// Returns whether the key has done its work.
     fn press_for_vim(
         &mut self,
