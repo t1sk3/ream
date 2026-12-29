@@ -73,6 +73,21 @@ pub fn place_at(text: &str, offset: usize, language: &str) -> Place {
     }
 }
 
+/// Whether a variable of one letter ends at `offset`, as the `d` in `$4 d$`.
+/// Typst has a longer name for nearly every letter, but such a letter is
+/// complete.
+pub fn ends_variable(text: &str, offset: usize, language: &str) -> bool {
+    let before = text.get(..offset).filter(|_| language == "typst");
+    let mut letters = before.unwrap_or_default().chars().rev();
+    let is_letter = letters.next().is_some_and(char::is_alphabetic);
+    let mut before = letters.skip_while(char::is_ascii_digit);
+    // `x2d` and `#d` are names, and `arrow.r` is a form of a symbol.
+    let is_name = |it: char| it.is_alphabetic() || "#@.\\".contains(it);
+    is_letter
+        && !before.next().is_some_and(is_name)
+        && place_at(text, offset, language) == Place::Formula
+}
+
 /// Text inside of a formula, such as in `\text{…}`, is no formula.
 fn in_latex(text: &str, marks: &[Marked], offset: usize) -> Place {
     let mut open = Vec::new();
@@ -156,6 +171,23 @@ mod tests {
         let offset = marked.find('|').unwrap();
         let text = marked.replacen('|', "", 1);
         assert_eq!(place_at(&text, offset, language), expected, "{marked}");
+    }
+
+    #[test]
+    fn variables_of_one_letter() {
+        let is_variable = |marked: &str| {
+            let offset = marked.find('|').unwrap();
+            ends_variable(&marked.replacen('|', "", 1), offset, "typst")
+        };
+        for marked in ["$x|$", "$ 4 d| $", "$2x|$", "$a_i|$", "$frac(é|, b)$"] {
+            assert!(is_variable(marked), "{marked}");
+        }
+        for marked in [
+            "|", "x|", "$|$", "$xi|$", "$x2d|$", "$#x|$", "$dot.o|$", "$2|$", "$\"x|\"$",
+        ] {
+            assert!(!is_variable(marked), "{marked}");
+        }
+        assert!(!ends_variable("$x$", 2, "latex"));
     }
 
     #[test]

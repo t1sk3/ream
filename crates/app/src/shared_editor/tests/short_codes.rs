@@ -112,9 +112,9 @@ fn others_type_while_a_code_is_filled_in(cx: &mut TestAppContext) {
     session.expect("één $\\frac{1}{2}$", cx);
 }
 
-#[gpui_kit::test]
-fn a_code_comes_before_the_suggestions(cx: &mut TestAppContext) {
-    let mut session = Session::start_in("typst", "$$", cx);
+/// A Typst document whose menu with suggestions opens while typing.
+fn with_suggestions(text: &str, cx: &mut TestAppContext) -> Session {
+    let session = Session::start_in("typst", text, cx);
     session.with_window(cx, |editor, _, cx| {
         let builtin = Builtin {
             project: None,
@@ -128,12 +128,45 @@ fn a_code_comes_before_the_suggestions(cx: &mut TestAppContext) {
         };
         editor.update(cx, |it, cx| it.set_language_features(Some(features), cx));
     });
-    let has_menu = |session: &Session, cx: &mut TestAppContext| {
-        session.with_window(cx, |_, window, cx| window.render_frame(cx));
-        session.editor.read_with(cx, |editor, cx| {
-            editor.state.read(cx).completion_menu_state().open
-        })
-    };
+    session
+}
+
+fn has_menu(session: &Session, cx: &mut TestAppContext) -> bool {
+    session.with_window(cx, |_, window, cx| window.render_frame(cx));
+    session.editor.read_with(cx, |editor, cx| {
+        editor.state.read(cx).completion_menu_state().open
+    })
+}
+
+#[gpui_kit::test]
+fn a_variable_in_a_place_is_no_suggestion(cx: &mut TestAppContext) {
+    let mut session = with_suggestions("$$", cx);
+    session.caret(1, cx);
+    session.keys("f f tab x", cx);
+    assert!(has_menu(&session, cx));
+    session.keys("tab", cx);
+    assert!(!has_menu(&session, cx));
+    session.keys("y tab", cx);
+    session.expect("$frac(x, y)$", cx);
+    assert_eq!(session.selection(cx), 11..11);
+
+    // One that was looked for is taken, and so is one for more letters.
+    for (word, keys) in [("x", "down tab"), ("a l", "tab")] {
+        let session = with_suggestions("$$", cx);
+        session.caret(1, cx);
+        session.keys(&format!("f f tab {word}"), cx);
+        assert!(has_menu(&session, cx));
+        session.keys(keys, cx);
+        session.editor.read_with(cx, |editor, _| {
+            let text = editor.text();
+            assert!(!text.contains("(x,") && !text.contains("(al,"), "{text}");
+        });
+    }
+}
+
+#[gpui_kit::test]
+fn a_code_comes_before_the_suggestions(cx: &mut TestAppContext) {
+    let mut session = with_suggestions("$$", cx);
     session.caret(1, cx);
     session.keys("s q", cx);
     assert!(has_menu(&session, cx));

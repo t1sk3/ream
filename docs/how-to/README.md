@@ -10,6 +10,7 @@ New to Ream, Typst or LaTeX? **[Your first document](first-document.md)**: from 
 
 - [Writing a thesis](thesis.md): from a template, with a file per chapter, an outline, labels and references, named versions and backups
 - [A notebook for your courses](notebook.md): lecture notes with a folder per course, one PDF, and blocks for definitions, questions and to-dos
+- [Taking notes in a lecture](taking-notes.md): lists, blocks, formulas and slides as fast as someone talks, in Typst and LaTeX, and what to do before and after
 - [Page design](page-design.md): paper, margins, font, spacing, headers and footers, headings and a title page, without touching the preamble
 - [Sources, spelling and grammar](sources-and-language.md): a source from its DOI, citing, Zotero, sources added twice, spelling, and grammar in any language with LanguageTool
 - [Vim keys](vim.md): macros, marks, columns, replace mode, searching with patterns, and a vimrc of your own

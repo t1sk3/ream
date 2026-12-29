@@ -147,7 +147,7 @@ impl Workspace {
         self.insert_from(document, files, None, window, cx);
     }
 
-    /// `temporary` holds the files and is removed afterwards.
+    /// `temporary` holds pasted files and is removed afterwards.
     fn insert_from(
         &mut self,
         document: &Entity<Document>,
@@ -172,7 +172,12 @@ impl Workspace {
         let work = cx.background_spawn(async move {
             let (mut codes, mut problems, mut others) = (Vec::new(), Vec::new(), 0);
             for file in files {
-                match target.prepare(&file) {
+                let code = if temporary.is_some() {
+                    target.prepare_pasted(&file)
+                } else {
+                    target.prepare(&file)
+                };
+                match code {
                     Ok(Some(code)) => codes.push(code),
                     Ok(None) => others += 1,
                     Err(error) => problems.push(format!("{error:#}")),

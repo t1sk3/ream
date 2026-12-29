@@ -21,7 +21,7 @@ use crate::{
 const DAY: dates::Date = (2026, 9, 21);
 
 /// Opens a notebook in "Typst" or "LaTeX".
-fn notebook(language: &str, cx: &mut TestAppContext) -> Fixture {
+pub(super) fn notebook(language: &str, cx: &mut TestAppContext) -> Fixture {
     let fixture = Fixture::new(&[], cx);
     let title = format!("Notebook in {language}");
     let template = TEMPLATES.iter().find(|it| it.title == title).unwrap();
@@ -40,7 +40,7 @@ fn ask(fixture: &Fixture, cx: &mut TestAppContext) -> Entity<NoteForm> {
     form.expect("this is a notebook")
 }
 
-fn draw(fixture: &Fixture, cx: &mut TestAppContext) {
+pub(super) fn draw(fixture: &Fixture, cx: &mut TestAppContext) {
     cx.update_window(fixture.window, |_, window, cx| window.render_frame(cx))
         .unwrap();
     cx.run_until_parked();
@@ -82,7 +82,7 @@ fn status(fixture: &Fixture, cx: &mut TestAppContext) -> String {
     fixture.workspace.read_with(cx, status)
 }
 
-fn active(fixture: &Fixture, cx: &mut TestAppContext) -> (String, String, usize) {
+pub(super) fn active(fixture: &Fixture, cx: &mut TestAppContext) -> (String, String, usize) {
     fixture.workspace.read_with(cx, |this, cx| {
         let document = this.active_document().unwrap().read(cx);
         let caret = document.editor.read(cx).caret(cx).0;
@@ -90,7 +90,7 @@ fn active(fixture: &Fixture, cx: &mut TestAppContext) -> (String, String, usize)
     })
 }
 
-fn compiles(folder: &Path) {
+pub(super) fn compiles(folder: &Path) {
     let main = folder.join("main.typ");
     let mut compiler = ream_typeset::typst::Compiler::new(folder, &main).unwrap();
     let output = compiler.compile(&[]);

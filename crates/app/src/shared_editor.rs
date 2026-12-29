@@ -26,6 +26,7 @@ use ream_collab::SharedText;
 use ream_language::{
     Builtin, Snippet,
     blocks::{Blocks, Placed},
+    place,
     short_codes::{Expansion, expand},
 };
 use ream_project::TextEdit;
@@ -811,6 +812,7 @@ impl SharedEditor {
         }
         self.seeks_suggestion = false;
         let mut taken = None;
+        let mut closer = None;
         for (edit, after) in event.edits() {
             let edit = TextEdit::new(
                 edit.start_byte..edit.old_end_byte,
@@ -818,6 +820,7 @@ impl SharedEditor {
             );
             let snippet = self.offered.take(&edit.new_text);
             taken = snippet.map(|it| (edit.range.clone(), it));
+            closer = self.unwanted_closer(&edit, cx);
             if let Err(error) = self.record(edit) {
                 // Only possible if the editor and the document disagree.
                 eprintln!("ream: lost an edit: {error:#}");
@@ -833,7 +836,31 @@ impl SharedEditor {
         cx.notify();
         if let Some((range, snippet)) = taken {
             self.fill_in(range, &snippet, window, cx);
+        } else if let Some(closer) = closer {
+            let edit = TextEdit::new(closer, "");
+            self.state
+                .update(cx, |state, cx| apply_edit(state, &edit, window, cx));
         }
+    }
+
+    /// The bracket that the editor puts behind one that is typed, if that is
+    /// the wrong one: `\[` ends in `\]`, and `\{` in `\}`. One types those, and
+    /// the bracket alone would stay behind as a mistake.
+    fn unwanted_closer(&self, edit: &TextEdit, cx: &App) -> Option<Range<usize>> {
+        let start = edit.range.start;
+        let is_pair = edit.range.is_empty() && matches!(&*edit.new_text, "()" | "[]" | "{}");
+        // Behind pasted text, the caret is elsewhere.
+        if !is_pair
+            || !matches!(self.language, "latex" | "typst")
+            || self.state.read(cx).cursor() != start + 1
+        {
+            return None;
+        }
+        let text = self.doc.text();
+        let before = text.get(..start)?;
+        let signs = before.len() - before.trim_end_matches('\\').len();
+        // `\\[2pt]` starts a line.
+        (signs % 2 == 1).then_some(start + 1..start + 2)
     }
 
     /// Takes pictures and files from the clipboard. Returns whether there was
@@ -1091,6 +1118,17 @@ impl SharedEditor {
             return true;
         }
         if !back && has_menu {
+            // Not `xi` for `x` in a fraction.
+            let caret = self.state.read(cx).cursor();
+            if !self.seeks_suggestion
+                && place::ends_variable(&self.doc.text(), caret, self.language)
+                && let Some(places) = self.stops.step(caret, false)
+            {
+                let state = self.state.clone();
+                state.update(cx, |state, cx| state.dismiss_lsp_overlays(cx));
+                self.go_to_places(places, window, cx);
+                return true;
+            }
             let enter = Enter {
                 secondary: false,
                 shift: false,
