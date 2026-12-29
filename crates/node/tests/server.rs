@@ -351,6 +351,10 @@ fn hidden_files_go_along_with_a_folder() {
     let mut at_ada = Guest::join(&ada, &kept.invite, "Ada").unwrap();
     at_ada.until("invites", |it| it.invites.is_some());
     let invites = at_ada.invites.clone().unwrap();
+    // Someone who stays sees when the server has all that Ada sent.
+    let cleo = folder.path().join("cleo");
+    fs::create_dir(&cleo).unwrap();
+    let mut at_cleo = Guest::join(&cleo, &invites.to_edit, "Cleo").unwrap();
     let mut at_bob = Guest::join(&bob, &invites.to_edit, "Bob").unwrap();
     fs::write(at_bob.folder.join("parts/.gitignore"), "bob").unwrap();
 
@@ -371,6 +375,9 @@ fn hidden_files_go_along_with_a_folder() {
     at_bob.leave();
     rename("chapters", "sections");
     at_ada.leave();
+    at_cleo.until("Ada leaving", |it| {
+        it.read("sections/a.tex") == "a" && it.people.len() == 1
+    });
     drop(server);
     let _server = Running::start(&data);
     let at_bob = Guest::join(&bob, &invites.to_edit, "Bob").unwrap();

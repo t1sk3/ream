@@ -13,7 +13,7 @@ use std::{
 };
 
 use anyhow::{Context as _, Result, bail};
-use futures_util::StreamExt as _;
+use futures_util::{FutureExt as _, Stream, StreamExt as _};
 use ream_collab::{
     Caret, Event, Events, Host, Invites, Manage, Message, Peer, Person, PersonKey, Place as Spot,
     ProjectId, Reach, Remark, Role, SharedProject, comments::Comments, host_with, join,
@@ -205,7 +205,7 @@ impl Work {
 
     async fn run(
         &mut self,
-        mut events: Events,
+        mut events: impl Stream<Item = Event> + Unpin,
         mut stopped: oneshot::Receiver<()>,
         ready: &Ready,
     ) -> Result<()> {
@@ -214,7 +214,13 @@ impl Work {
                 PAUSE.saturating_sub(since.elapsed())
             });
             let event = tokio::select! {
-                _ = &mut stopped => break,
+                _ = &mut stopped => {
+                    // Those who sent it know that it arrived, and may be gone.
+                    while let Some(Some(event)) = events.next().now_or_never() {
+                        self.take_last(event);
+                    }
+                    break;
+                }
                 event = events.next() => event,
                 () = tokio::time::sleep(wait) => {
                     self.save()?;
@@ -243,6 +249,15 @@ impl Work {
             }
         }
         self.save()
+    }
+
+    /// Takes what still came in before the end. Nobody new gets in.
+    fn take_last(&mut self, event: Event) {
+        if let Event::Message { .. } | Event::Left(_) = event
+            && let Err(error) = self.handle(event)
+        {
+            eprintln!("{}: {error:#}", self.record.name);
+        }
     }
 
     fn save(&mut self) -> Result<()> {
@@ -535,4 +550,49 @@ fn tidy(text: &str) -> Option<String> {
     let text: String = letters.take(MAX_REMARK).collect();
     let text = text.trim();
     (!text.is_empty()).then(|| text.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use futures_util::stream;
+
+    use super::*;
+
+    /// Someone renames a folder and leaves, and the server stops right then.
+    #[test]
+    fn what_arrived_counts_when_the_server_stops() {
+        let folder = tempfile::tempdir().unwrap();
+        let place = Place::new(folder.path(), [1; 16]);
+        fs::create_dir_all(place.files()).unwrap();
+        let mut project = SharedProject::share(&place.files(), &[], Some(&place.store())).unwrap();
+        project.save(true).unwrap();
+        drop(project);
+        let record = Record::new("Thesis", None).unwrap();
+        let (mut work, _events) = Work::open(place, record, Reach::LocalNetwork).unwrap();
+        work.people.push(Person {
+            id: 1,
+            name: "Ada".into(),
+            role: Role::Editor,
+        });
+
+        // So many that it is no luck if all are taken.
+        let names: Vec<_> = (0..30).map(|it| format!("folder {it}")).collect();
+        let news = names.iter().map(|path| Event::Message {
+            from: 1,
+            message: Message::Folder {
+                path: path.clone(),
+                is_there: true,
+            },
+        });
+        let events = stream::iter(news.chain([Event::Left(1)]).collect::<Vec<_>>());
+        let (stop, stopped) = oneshot::channel();
+        drop(stop);
+        let (ready, _started) = std::sync::mpsc::channel();
+        let run = work.run(events.chain(stream::pending()), stopped, &ready);
+        runtime().unwrap().block_on(run).unwrap();
+        for name in names {
+            assert!(work.place.files().join(&name).is_dir(), "{name}");
+        }
+        assert!(work.people.is_empty());
+    }
 }
