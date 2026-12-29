@@ -30,7 +30,7 @@ use gpui_kit::{
     px, uniform_list,
 };
 use panes::{Pane, Panes};
-use ream_language::{Builtin, Server, structure};
+use ream_language::{Builtin, Server, blocks::Block, structure};
 use ream_project::{Entry, Unsaved, scan};
 use ream_toolchain::{
     Tool, Versions,
@@ -203,6 +203,12 @@ gpui_kit::actions!(
         ToggleOutline,
         InsertSymbol,
         InsertShortCode,
+        InsertDefinition,
+        InsertTheorem,
+        InsertExample,
+        InsertQuestion,
+        InsertTodo,
+        InsertSummary,
         InsertTable,
         InsertDiagram,
         InsertPlot,
@@ -3448,6 +3454,24 @@ impl Workspace {
         }))
         .on_action(after_menu(cx, |this, _: &InsertShortCode, window, cx| {
             this.pick_short_code(window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &InsertDefinition, window, cx| {
+            this.insert_note_block(Block::Definition, window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &InsertTheorem, window, cx| {
+            this.insert_note_block(Block::Theorem, window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &InsertExample, window, cx| {
+            this.insert_note_block(Block::Example, window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &InsertQuestion, window, cx| {
+            this.insert_note_block(Block::Question, window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &InsertTodo, window, cx| {
+            this.insert_note_block(Block::Todo, window, cx);
+        }))
+        .on_action(after_menu(cx, |this, _: &InsertSummary, window, cx| {
+            this.insert_note_block(Block::Summary, window, cx);
         }))
         .on_action(after_menu(cx, |this, _: &InsertSymbol, window, cx| {
             this.pick_symbol(window, cx);

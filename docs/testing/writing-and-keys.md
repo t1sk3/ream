@@ -5,7 +5,7 @@ One computer, with a keyboard layout that you use every day; note which one. The
 ## Shortcuts of several keys
 
 - [ ] **WRI-01 · Record a shortcut**
-  1. In *Settings → Shortcuts*, give *Duplicate Line* the keys Ctrl+K and then D, as the guide says.
+  1. In *Settings → Shortcuts*, give *Duplicate Line* the keys Ctrl+K and then L, as the guide says.
   2. Use it in a document. Look for it in the menu too.
 
   **Good when** you see the keys while you press them, the line is there twice, no letter is typed, and the menu shows the keys behind the name.
@@ -66,6 +66,25 @@ One computer, with a keyboard layout that you use every day; note which one. The
 
   **Good when** the codes work without starting Ream again, the window says that your `def` goes before the one of Ream, each mistake gets a clear message and loses nothing that you typed, *Save* can always be reached, and Ream's `def` is back at the end.
   **Settles:** [#114](https://github.com/t1sk3/ream/issues/114)
+
+## Shortcuts for notes
+
+- [ ] **WRI-15 · Blocks behind Ctrl+K**
+  1. In a project from the template *Notebook in Typst*, press Ctrl+K and then D in a note. Type a title, press Tab, and type a sentence. Do the same with H, E, Q, T and S, some of them with Ctrl still down for the letter, as fast as you can.
+  2. Select two lines, and press Ctrl+K and then E. Undo it.
+  3. Press Ctrl+K and then D with the caret in a formula in a sentence, and in a formula on several lines.
+  4. Press Ctrl+K and then N.
+  5. Open *Insert → Block for Notes*, and choose a block there.
+  6. On macOS, use ⌘+K, and look whether ⌃K still deletes to the end of the line. Try ⌘+K and then ⌘+Q too.
+
+  **Good when** no letter is typed or lost, each block comes with the caret in it, the selected lines go into the block and come back with one undo, a formula stays whole, the menu shows the keys, and Ream does not quit.
+  **Settles:** [#118](https://github.com/t1sk3/ream/issues/118)
+- [ ] **WRI-16 · Blocks with Vim keys**
+  1. With *Vim keys* on, press Ctrl+K and then T in normal mode, type a few words, and press Escape and `u`.
+  2. Select a line with `V`, and press Ctrl+K and then D.
+
+  **Good when** the block comes below the line, you can type in it at once, `u` first takes back the words, and the selected line ends up in the definition.
+  **Settles:** [#118](https://github.com/t1sk3/ream/issues/118)
 
 ## Vim keys
 

@@ -354,6 +354,25 @@ impl Vim {
         self.work(around.read_only, run)
     }
 
+    /// What Escape and `i` do, without moving the caret, and whatever the
+    /// vimrc makes of these keys. A macro gets them too, because it also gets
+    /// what is typed next.
+    pub fn start_typing(&mut self, around: Around, registers: &mut Registers) -> Outcome {
+        self.recent.clear();
+        self.pending.clear();
+        self.queue.clear();
+        let mut run = self.start(&around, registers);
+        let caret = run.caret;
+        for key in [Key::Escape, Key::Char('i')] {
+            self.step(key, around.read_only, &mut run);
+            run.caret = caret;
+            if let Some((_, keys)) = &mut self.recording {
+                keys.extend(letter_of(key));
+            }
+        }
+        self.work(around.read_only, run)
+    }
+
     fn start<'r>(&mut self, around: &Around, registers: &'r mut Registers) -> Run<'r> {
         self.sync(around.text, &around.selections);
         let (range, is_reversed) = around.selections.first().cloned().unwrap_or_default();

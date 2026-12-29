@@ -6,6 +6,8 @@ use gpui_kit::{
     component::GlobalState,
 };
 
+use ream_language::blocks::Block;
+
 use crate::{settings::Appearance, shared_editor as ed, shortcuts, workspace as ws};
 
 /// What decides which items are available and checked.
@@ -46,12 +48,43 @@ pub fn set_menus(state: &MenuState, cx: &mut App) {
 
 /// Shortcuts of several keys go behind the title.
 fn with_keys(mut menus: Vec<Menu>, cx: &App) -> Vec<Menu> {
-    for item in menus.iter_mut().flat_map(|it| &mut it.items) {
-        if let MenuItem::Action { name, action, .. } = item {
-            *name = shortcuts::label(name, action.as_ref(), cx).into();
+    menus.iter_mut().for_each(|it| add_keys(it, cx));
+    menus
+}
+
+fn add_keys(menu: &mut Menu, cx: &App) {
+    for item in &mut menu.items {
+        match item {
+            MenuItem::Action { name, action, .. } => {
+                *name = shortcuts::label(name, action.as_ref(), cx).into();
+            }
+            MenuItem::Submenu(menu) => add_keys(menu, cx),
+            _ => {}
         }
     }
-    menus
+}
+
+/// Inserts a block of notes.
+fn insert(block: Block) -> Box<dyn Action> {
+    match block {
+        Block::Definition => Box::new(ws::InsertDefinition),
+        Block::Theorem => Box::new(ws::InsertTheorem),
+        Block::Example => Box::new(ws::InsertExample),
+        Block::Question => Box::new(ws::InsertQuestion),
+        Block::Todo => Box::new(ws::InsertTodo),
+        Block::Summary => Box::new(ws::InsertSummary),
+    }
+}
+
+fn insert_blocks(state: &MenuState) -> Menu {
+    let item = |block: Block| MenuItem::Action {
+        name: block.word().into(),
+        action: insert(block),
+        os_action: None,
+        checked: false,
+        disabled: !state.has_document,
+    };
+    Menu::new(tr!("Block for Notes")).items(Block::ALL.map(item))
 }
 
 fn menus(state: &MenuState) -> Vec<Menu> {
@@ -165,6 +198,7 @@ fn menus(state: &MenuState) -> Vec<Menu> {
             )),
             document(MenuItem::action(tr!("Equation…"), ws::InsertEquation)),
             document(MenuItem::action(tr!("Short Code…"), ws::InsertShortCode)),
+            MenuItem::submenu(insert_blocks(state)),
             document(MenuItem::action(tr!("Table…"), ws::InsertTable)),
             document(MenuItem::action(tr!("Diagram…"), ws::InsertDiagram)),
             document(MenuItem::action(tr!("Plot…"), ws::InsertPlot)),
@@ -343,6 +377,11 @@ pub fn commands(state: &MenuState) -> Vec<Command> {
                 (tr!("New Line Below"), Box::new(ed::InsertLineBelow)),
                 (tr!("Show Suggestions"), Box::new(ShowCompletions)),
             ],
+            // From the submenu.
+            "Insert" => {
+                let blocks = Block::ALL.into_iter();
+                blocks.map(|it| (it.word(), insert(it))).collect()
+            }
             "View" => vec![
                 (
                     tr!("Switch Between Light and Dark"),
@@ -361,7 +400,7 @@ pub fn commands(state: &MenuState) -> Vec<Command> {
             title: title.into(),
             action,
             is_on: false,
-            is_available: state.has_document || name != "Edit",
+            is_available: state.has_document || name == "View",
         }));
     }
     commands

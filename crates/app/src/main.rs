@@ -60,11 +60,12 @@ use crate::{
     tools::Tools,
     workspace::{
         AddComment, BuildNow, CloseTab, ExportPdf, FitPreview, Format, GoToHeading, GoToLine,
-        InsertCitation, InsertEquation, InsertReference, InsertSymbol, InsertTable, NewDocument,
-        NewFromTemplate, NextMistake, NextPart, NextProblem, NextTab, OpenFile, OpenFolder,
-        Present, PreviousPart, PreviousProblem, PreviousTab, Print, Quit, Rename, RestartWith,
-        Save, SaveAs, ShowCommands, ShowInPreview, ShowSettings, Start, ToggleAppearance,
-        ToggleChat, ToggleGit, Workspace, ZoomIn, ZoomOut,
+        InsertCitation, InsertDefinition, InsertEquation, InsertExample, InsertQuestion,
+        InsertReference, InsertSummary, InsertSymbol, InsertTable, InsertTheorem, InsertTodo,
+        NewDocument, NewFromTemplate, NewNote, NextMistake, NextPart, NextProblem, NextTab,
+        OpenFile, OpenFolder, Present, PreviousPart, PreviousProblem, PreviousTab, Print, Quit,
+        Rename, RestartWith, Save, SaveAs, ShowCommands, ShowInPreview, ShowSettings, Start,
+        ToggleAppearance, ToggleChat, ToggleGit, Workspace, ZoomIn, ZoomOut,
     },
 };
 
@@ -314,6 +315,16 @@ fn usual_keys() -> Vec<KeyBinding> {
         KeyBinding::new(key!("u"), Underline, EDITOR),
         KeyBinding::new(key!("shift-m"), Formula, EDITOR),
         KeyBinding::new(key!("shift-z"), Redo, EDITOR),
+        // For notes. The first key is free on every system: on macOS, the one
+        // that deletes to the end of the line has Control.
+        KeyBinding::new(key!("k d"), InsertDefinition, EDITOR),
+        // T is for the to-do.
+        KeyBinding::new(key!("k h"), InsertTheorem, EDITOR),
+        KeyBinding::new(key!("k e"), InsertExample, EDITOR),
+        KeyBinding::new(key!("k q"), InsertQuestion, EDITOR),
+        KeyBinding::new(key!("k t"), InsertTodo, EDITOR),
+        KeyBinding::new(key!("k s"), InsertSummary, EDITOR),
+        KeyBinding::new(key!("k n"), NewNote, None),
         KeyBinding::new("ctrl-g", GoToLine, None),
         KeyBinding::new(key!("shift-g"), GoToHeading, None),
         KeyBinding::new(key!("shift-c"), InsertCitation, None),

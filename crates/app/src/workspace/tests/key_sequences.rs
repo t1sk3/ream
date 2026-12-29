@@ -128,12 +128,12 @@ fn many_commands_share_a_first_key(cx: &mut TestAppContext) {
         let os = cx.update(|cx| cx.platform_info().os);
         [key!("k"), second].map(|it| gpui_kit::Keystroke::parse_with_os(it, os).unwrap())
     };
-    let (for_save, for_bold) = (keys("s"), keys("b"));
+    let (for_save, for_bold) = (keys("a"), keys("b"));
     cx.update(|cx| {
         assert!(shortcuts::set(SAVE, &for_save, cx).unwrap().is_empty());
         assert!(shortcuts::set(BOLD, &for_bold, cx).unwrap().is_empty());
         // Older versions of Ream read this form too.
-        assert_eq!(cx.global::<Settings>().shortcuts[SAVE], key!("k s"));
+        assert_eq!(cx.global::<Settings>().shortcuts[SAVE], key!("k a"));
         let shown = shortcuts::keys_of(SAVE, cx);
         assert_eq!(shown, [shortcuts::display(&for_save)]);
         let label = shortcuts::label("Save", &crate::workspace::Save, cx);
@@ -142,7 +142,7 @@ fn many_commands_share_a_first_key(cx: &mut TestAppContext) {
     fixture.press(key!("k"), cx);
     fixture.press("d", cx);
     fixture.press(key!("k"), cx);
-    fixture.press("s", cx);
+    fixture.press("a", cx);
     assert_eq!(fixture.disk("note.txt"), "text\ntext");
 }
 

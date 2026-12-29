@@ -39,6 +39,9 @@ pub const EDITOR: &str = "Input && mode == editor";
 #[action(namespace = ream, no_json)]
 pub struct Sequence {
     name: &'static str,
+    /// With Ctrl still down for the keys after the first one. Nobody chose
+    /// that, so it is not shown and in nobody's way.
+    is_held: bool,
 }
 
 impl Sequence {
@@ -126,19 +129,45 @@ pub fn apply(cx: &mut App) {
             }
         }
     }
-    for (text, action, place) in sequences {
-        match bind_sequence(&text, action.name(), &place, cx) {
-            Ok(it) => bindings.extend(it),
-            Err(error) => eprintln!("ream: unknown keys for {}: {error}", action.name()),
+    let written: Vec<_> = sequences.iter().map(|it| parse(&it.0, cx)).collect();
+    for ((text, action, place), keys) in sequences.iter().zip(&written) {
+        let is_free = |held: &Vec<Keystroke>| {
+            let mut others = written.iter();
+            !others.any(|it| Clash::between(held, it).is_some())
+        };
+        let held = held(keys).filter(is_free);
+        let held = held.map(|it| (unparse(&it, cx), true));
+        for (text, is_held) in held.into_iter().chain([(text.clone(), false)]) {
+            let name = action.name();
+            match bind_sequence(&text, Sequence { name, is_held }, place, cx) {
+                Ok(it) => bindings.extend(it),
+                Err(error) => eprintln!("ream: unknown keys for {name}: {error}"),
+            }
         }
     }
     cx.clear_key_bindings();
     cx.bind_keys(bindings);
 }
 
+/// The same keys for people who do not let go of Ctrl after the first one, as
+/// happens when they are fast.
+fn held(keys: &[Keystroke]) -> Option<Vec<Keystroke>> {
+    let (first, rest) = keys.split_first()?;
+    let holds = first.modifiers.control || first.modifiers.platform;
+    let is_letter = |it: &Keystroke| it.key.chars().count() == 1 && !it.modifiers.modified();
+    let fits = holds && !rest.is_empty() && rest.iter().all(is_letter);
+    fits.then(|| {
+        let mut keys = keys.to_vec();
+        for key in &mut keys {
+            key.modifiers = first.modifiers;
+        }
+        keys
+    })
+}
+
 fn bind_sequence(
     text: &str,
-    name: &'static str,
+    sequence: Sequence,
     place: &Place,
     cx: &App,
 ) -> Result<Vec<KeyBinding>, InvalidKeystrokeError> {
@@ -152,7 +181,7 @@ fn bind_sequence(
     for count in 1..parts.len() {
         bindings.push(bind(&parts[..count].join(" "), Box::new(NoAction))?);
     }
-    bindings.push(bind(text, Box::new(Sequence { name }))?);
+    bindings.push(bind(text, Box::new(sequence))?);
     Ok(bindings)
 }
 
@@ -172,6 +201,12 @@ fn unparse(keys: &[Keystroke], cx: &App) -> String {
 fn strokes(binding: &KeyBinding) -> Vec<Keystroke> {
     let keys = binding.keystrokes().iter();
     keys.map(|it| it.inner().clone()).collect()
+}
+
+/// Whether someone chose these keys, we or the user.
+fn is_chosen(binding: &KeyBinding) -> bool {
+    let sequence = binding.action().as_any().downcast_ref::<Sequence>();
+    sequence.is_none_or(|it| !it.is_held)
 }
 
 /// The command that a binding is for.
@@ -196,7 +231,7 @@ pub fn keys_of(name: &str, cx: &App) -> Vec<String> {
     let keymap = keymap.borrow();
     let mut all = Vec::new();
     for binding in keymap.bindings().rev() {
-        if name_of(binding) == name {
+        if name_of(binding) == name && is_chosen(binding) {
             let keys = display(&strokes(binding));
             if !all.contains(&keys) {
                 all.push(keys);
@@ -212,7 +247,7 @@ pub fn label(title: &str, action: &dyn Action, cx: &App) -> String {
     let keymap = cx.key_bindings();
     let keymap = keymap.borrow();
     let mut all = keymap.bindings().rev();
-    let shown = all.find(|it| name_of(it) == action.name());
+    let shown = all.find(|it| name_of(it) == action.name() && is_chosen(it));
     match shown.map(strokes) {
         Some(keys) if keys.len() > 1 => format!("{title}  [{}]", display(&keys)),
         _ => title.to_string(),
@@ -277,6 +312,7 @@ pub fn clashes(keys: &[Keystroke], name: &str, cx: &App) -> Vec<(&'static str, C
         let is_other = action != name
             && !binding.action().partial_eq(&NoAction)
             && is_shared(binding)
+            && is_chosen(binding)
             && others.iter().all(|it| it.0 != action);
         if is_other && let Some(clash) = Clash::between(keys, &strokes(binding)) {
             others.push((action, clash));

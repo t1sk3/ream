@@ -10,6 +10,10 @@ use typst_syntax::{
     ast::{self, AstNode as _},
 };
 
+mod around;
+
+pub use around::{Placed, place};
+
 use crate::structure::{argument, group, only_code};
 
 /// Enough for any real document, and the end of files that include each other.
@@ -26,6 +30,15 @@ pub enum Block {
 }
 
 impl Block {
+    pub const ALL: [Self; 6] = [
+        Self::Definition,
+        Self::Theorem,
+        Self::Example,
+        Self::Question,
+        Self::Todo,
+        Self::Summary,
+    ];
+
     /// Its name in the style files of the notebooks, in both languages.
     pub fn name(self) -> &'static str {
         match self {

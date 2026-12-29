@@ -440,6 +440,10 @@ msgstr ""
 msgid "Menus"
 msgstr ""
 
+#: crates/app/src/menus.rs
+msgid "Block for Notes"
+msgstr ""
+
 #: crates/app/src/menus.rs crates/app/src/workspace/about.rs
 msgid "About Ream"
 msgstr ""
@@ -5129,6 +5133,10 @@ msgstr ""
 
 #: crates/app/src/workspace/short_codes.rs
 msgid "anywhere"
+msgstr ""
+
+#: crates/app/src/workspace/short_codes.rs
+msgid "A block for notes does not fit in a formula or in code"
 msgstr ""
 
 #: crates/app/src/workspace/slide_creator.rs

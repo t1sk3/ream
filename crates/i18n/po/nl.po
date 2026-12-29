@@ -6475,6 +6475,14 @@ msgstr "Macht"
 msgid "Index"
 msgstr "Index"
 
+#: crates/app/src/menus.rs
+msgid "Block for Notes"
+msgstr "Blok voor notities"
+
+#: crates/app/src/workspace/short_codes.rs
+msgid "A block for notes does not fit in a formula or in code"
+msgstr "Een blok voor notities past niet in een formule of in code"
+
 #: crates/app/src/workspace/own_codes.rs
 msgid "In text"
 msgstr "In tekst"

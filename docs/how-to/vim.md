@@ -81,6 +81,7 @@ Everything else is a mistake, also what would run a program. The line does nothi
 - Normal mode takes Ctrl+D, U, F, B, R and V for itself. On Linux and Windows, Ctrl+V only pastes in insert mode; use `"+p` in normal mode.
 - In insert mode, Enter in a [list](../guide.md#lists) starts the next item or ends the list. `o` and `O` only start a line. A macro plays the text of the items, but not the step out of a list of LaTeX.
 - In insert mode, Tab also expands a [short code](../guide.md#short-codes). `.` and macros repeat what it wrote.
+- Ctrl+K does not start a digraph in insert mode: it is the first key of the [blocks for notes](../guide.md#blocks-for-notes) and of a new note. In normal mode, a block goes below the line with the caret; in visual mode, around the selection. After it you are in insert mode. A macro and `.` repeat what you type in the block, but not the block.
 - Marks with capitals, which go to other files, are not there.
 - `u` inside a macro takes back all that this run of the macro did before.
 - What someone else changes while you are in replace mode, or typing in a block, splits what you did into two steps for `u`.

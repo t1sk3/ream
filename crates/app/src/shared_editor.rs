@@ -25,14 +25,14 @@ use gpui_kit::{
 use ream_collab::SharedText;
 use ream_language::{
     Builtin, Snippet,
-    blocks::Blocks,
+    blocks::{Blocks, Placed},
     short_codes::{Expansion, expand},
 };
 use ream_project::TextEdit;
 use ream_typeset::{Problem, words::Clicked};
 use similar::{DiffTag, TextDiff};
 
-use crate::vim::Vim;
+use crate::vim::{Mode, Vim};
 use crate::{
     language_server::{LanguageFeatures, Offered},
     languages::bibtex,
@@ -679,6 +679,13 @@ impl SharedEditor {
     }
 
     #[cfg(test)]
+    pub fn set_carets(&mut self, places: &[usize], cx: &mut Context<Self>) {
+        let places = places.iter().map(|it| (*it..*it, false)).collect();
+        self.state
+            .update(cx, |state, cx| state.set_selections(places, cx));
+    }
+
+    #[cfg(test)]
     pub fn peers(&self) -> &[PeerCaret] {
         &self.peers
     }
@@ -874,33 +881,67 @@ impl SharedEditor {
         let line = &text[text[..range.start].rfind('\n').map_or(0, |it| it + 1)..range.start];
         let indent = &line[..line.len() - line.trim_start().len()];
         let snippet = Snippet::parse_indented(code, indent);
-        self.put_in(vec![(range, snippet)], window, cx);
+        self.put_in(vec![form(range, snippet)], window, cx);
         self.state.update(cx, |state, cx| state.focus(window, cx));
     }
 
-    /// Puts code in the place of each range, in one step for undoing, and goes
-    /// to the first places to fill in. The ranges are in order.
-    fn put_in(
+    /// The carets and selections that blocks of notes go to, in order.
+    pub fn places_for_blocks(&self, cx: &App) -> Vec<Range<usize>> {
+        let state = self.state.read(cx);
+        let mut places: Vec<_> = state.selections().into_iter().map(|it| it.0).collect();
+        places.sort_by_key(|it| it.start);
+        if cx.global::<Settings>().vim && self.vim.mode() != Mode::Insert {
+            // The caret is on a letter there, and not between two.
+            let text = state.text().to_string();
+            for place in places.iter_mut().filter(|it| it.start == it.end) {
+                let end = text_commands::line_at(&text, place.start).end;
+                *place = end..end;
+            }
+        }
+        places.dedup();
+        places
+    }
+
+    /// Puts blocks of notes in the text. One can type in them at once, also
+    /// with Vim keys.
+    pub fn insert_blocks(
         &mut self,
-        forms: Vec<(Range<usize>, Snippet)>,
+        blocks: Vec<Placed>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.read_only {
+            return;
+        }
+        self.state.update(cx, |state, cx| {
+            state.dismiss_lsp_overlays(cx);
+            state.focus(window, cx);
+        });
+        self.put_in(blocks, window, cx);
+        // Once the caret is in its place.
+        cx.defer_in(window, |this, window, cx| this.start_typing(window, cx));
+    }
+
+    /// Makes the edits of each form, in one step for undoing, and goes to the
+    /// first places to fill in. The forms are in order.
+    fn put_in(&mut self, forms: Vec<Placed>, window: &mut Window, cx: &mut Context<Self>) {
         self.doc.start_undo_group();
         let mut starts = Vec::new();
         let mut grown = 0;
-        for (range, snippet) in &forms {
-            starts.push(range.start.saturating_add_signed(grown));
-            grown += snippet.text.len() as isize - range.len() as isize;
+        for form in &forms {
+            let start = form.edits.first().map_or(0, |it| it.range.start);
+            starts.push(start.saturating_add_signed(grown));
+            for edit in &form.edits {
+                grown += edit.new_text.len() as isize - edit.range.len() as isize;
+            }
         }
         self.state.update(cx, |state, cx| {
             // From the back, so that the places of the others stay right.
-            for (range, snippet) in forms.iter().rev() {
-                let edit = TextEdit::new(range.clone(), &*snippet.text);
-                apply_edit(state, &edit, window, cx);
+            for edit in forms.iter().flat_map(|it| &it.edits).rev() {
+                apply_edit(state, edit, window, cx);
             }
-            let ends = starts.iter().zip(&forms).map(|(start, (_, snippet))| {
-                let end = start + snippet.text.len();
+            let ends = starts.iter().zip(&forms).map(|(start, form)| {
+                let end = start + form.snippet.text.len();
                 (end..end, false)
             });
             state.set_selections(ends.collect(), cx);
@@ -912,9 +953,9 @@ impl SharedEditor {
             this.doc.start_undo_step();
             let texts = starts.iter().zip(&forms);
             let texts: Vec<_> = texts
-                .map(|(start, (_, snippet))| (*start, &snippet.stops[..]))
+                .map(|(start, form)| (*start, &form.snippet.stops[..]))
                 .collect();
-            let is_block = forms.iter().any(|it| it.1.text.contains('\n'));
+            let is_block = forms.iter().any(|it| it.snippet.text.contains('\n'));
             if let Some(places) = this.stops.start(&texts, is_block) {
                 this.go_to_places(places, window, cx);
             }
@@ -958,7 +999,7 @@ impl SharedEditor {
             }
             let line = &text[text[..range.start].rfind('\n').map_or(0, |it| it + 1)..range.start];
             let indent = &line[..line.len() - line.trim_start().len()];
-            forms.push((range, Snippet::parse_indented(&source, indent)));
+            forms.push(form(range, Snippet::parse_indented(&source, indent)));
         }
         self.state
             .update(cx, |state, cx| state.dismiss_lsp_overlays(cx));
@@ -1302,6 +1343,14 @@ fn line_edits(old: &str, new: &str) -> Vec<TextEdit> {
 
 fn lines_in(text: &str) -> i64 {
     text.matches('\n').count() as i64
+}
+
+/// Code in the place of a range.
+fn form(range: Range<usize>, snippet: Snippet) -> Placed {
+    Placed {
+        edits: vec![TextEdit::new(range, &*snippet.text)],
+        snippet,
+    }
 }
 
 fn apply_edit(

@@ -30,7 +30,7 @@ For another course, choose *New course…* when you make its first note, as in t
 
 ## 3. Add a note
 
-1. Choose *File → New Note…*, or right-click the folder of a course in the file list and choose *New note…*.
+1. Choose *File → New Note…*, press Ctrl+K and then N, or right-click the folder of a course in the file list and choose *New note…*.
 2. Type what the lecture is about. You can leave it empty: the note then has the date as its heading.
 3. Check the course under *Course*. It is that of the open note, or else the one with the newest note. For another course, click it, or click *New course…* and type its name.
 4. Press Enter.
@@ -124,6 +124,8 @@ A title is optional and comes first:
 ```
 
 You do not have to type all that: `def` alone on a line and then Tab writes a definition, and `thm`, `exa`, `que`, `todo` and `sum` the others. In a definition and a theorem, type the title and press Tab to go to the text, or press Tab at once for one without a title. There are [short codes](../guide.md#short-codes) for formulas too, such as `ff` for a fraction.
+
+Or press Ctrl+K and then a letter: D for a definition, H for a theorem, E for an example, Q for a question, T for a to-do and S for a summary. On macOS, that is Command+K. This also works in the middle of a line, and puts text that you selected in the block. *Insert → Block for Notes* has them too; see [blocks for notes](../guide.md#blocks-for-notes).
 
 Blocks have no numbers of their own, because those would differ from the ones in the lecture. Put the lecturer's number in the title, such as `Theorem 2.3`.
 
