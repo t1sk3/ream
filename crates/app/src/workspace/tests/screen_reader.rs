@@ -259,6 +259,20 @@ fn all_fields_of_the_windows_have_names(cx: &mut TestAppContext) {
     cx.run_until_parked();
     let found = fields(&fixture, cx);
     assert!(found.iter().any(|it| it == "Name"), "{found:?}");
+    fixture.update(cx, |_, window, cx| window.close_all_dialogs(cx));
+    let folder = fixture.folder.path();
+    std::fs::write(folder.join("main.typ"), "= A\n").unwrap();
+    std::fs::write(folder.join("notebook.typ"), "").unwrap();
+    fixture.update(cx, |it, window, cx| {
+        let form = it.ask_for_new_note(None, window, cx).unwrap();
+        form.update(cx, |it, cx| it.choose(new_note::Target::New, window, cx));
+    });
+    let found = fields(&fixture, cx);
+    for name in ["Title", "Name of the course"] {
+        assert!(found.iter().any(|it| it.starts_with(name)), "{found:?}");
+    }
+    nameless.extend(found.into_iter().filter(|it| it.starts_with('?')));
+    nameless.extend(unreachable(&fixture, cx));
     assert!(nameless.is_empty(), "{nameless:#?}");
 }
 
