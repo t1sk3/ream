@@ -12,6 +12,7 @@ pub mod grammar;
 mod latex;
 pub mod lists;
 pub mod names;
+pub mod notebook;
 pub mod place;
 pub mod prose;
 pub mod short_codes;

@@ -861,3 +861,283 @@ fn builds_a_main_file_in_an_older_encoding() {
     let error = builder.build_open(&engine, &open, &cancel).err().unwrap();
     assert!(format!("{error:#}").contains('→'), "{error:#}");
 }
+
+/// A notebook with a note per lecture, in the way of Ream's template.
+struct Notebook {
+    _folder: tempfile::TempDir,
+    root: std::path::PathBuf,
+    builder: Builder,
+    engine: Engine,
+}
+
+impl Notebook {
+    fn new(engine: &Engine, program: &str) -> Self {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path().canonicalize().unwrap();
+        fs::create_dir(root.join("maths")).unwrap();
+        fs::write(
+            root.join("main.tex"),
+            format!(
+                "% !TEX program = {program}\n\\documentclass{{report}}\n\
+                 \\usepackage[T1]{{fontenc}}\n\\newtheorem{{theorem}}{{Theorem}}[section]\n\
+                 \\usepackage{{hyperref}}\n\\begin{{document}}\n\\tableofcontents\n\
+                 \\chapter{{Maths}}\n\\input{{maths/one}}\n\\input{{maths/two}}\n\
+                 \\input{{maths/three}}\n\\bibliographystyle{{plain}}\n\
+                 \\bibliography{{refs}}\n\\end{{document}}\n"
+            ),
+        )
+        .unwrap();
+        fs::write(
+            root.join("refs.bib"),
+            "@book{a, author={Ann A}, title={A}, year={1984}, publisher={A}}\n\
+             @book{b, author={Bob B}, title={B}, year={1985}, publisher={B}}\n",
+        )
+        .unwrap();
+        for (name, word) in [("one", "Limits"), ("two", "Series"), ("three", "Spaces")] {
+            let cite = if name == "one" { "a" } else { "b" };
+            let text = format!(
+                "\\section{{{word}}}\\label{{sec:{name}}}\n\
+                 Lecture{word} \\cite{{{cite}}} before \\ref{{thm:three}}.\n\
+                 \\begin{{equation}}x\\end{{equation}}\n\
+                 \\begin{{theorem}}\\label{{thm:{name}}}Theorem{word}.\\end{{theorem}}\n"
+            );
+            fs::write(root.join(format!("maths/{name}.tex")), text).unwrap();
+        }
+        let main = root.join("main.tex");
+        let builder = Builder::new(&root, &main).unwrap();
+        builder.set_trust(Trust {
+            lualatex: true,
+            ..Trust::default()
+        });
+        Self {
+            _folder: folder,
+            root,
+            builder,
+            engine: engine.clone(),
+        }
+    }
+
+    fn note(&self, name: &str) -> std::path::PathBuf {
+        self.root.join(format!("maths/{name}.tex"))
+    }
+
+    fn change(&self, name: &str, from: &str, to: &str) {
+        let text = fs::read_to_string(self.note(name)).unwrap();
+        assert!(text.contains(from));
+        fs::write(self.note(name), text.replace(from, to)).unwrap();
+    }
+
+    fn build_open(&self, name: &str, open: &[(std::path::PathBuf, String)]) -> (bool, String) {
+        let built = self.output(name, open);
+        assert!(built.output.pdf.is_some(), "{:?}", built.output.problems);
+        assert!(!built.output.log.unwrap().contains("ream-note:"));
+        (built.is_alone, text_of(built.output.pdf.unwrap()))
+    }
+
+    fn output(
+        &self,
+        name: &str,
+        open: &[(std::path::PathBuf, String)],
+    ) -> ream_typeset::latex::Built {
+        self.builder
+            .build_note(&self.engine, open, &self.note(name), &Cancel::default())
+            .unwrap()
+            .unwrap()
+    }
+
+    fn build(&self, name: &str) -> (bool, String) {
+        self.build_open(name, &[])
+    }
+
+    fn whole(&self) -> ream_typeset::Output {
+        self.builder
+            .build_open(&self.engine, &[], &Cancel::default())
+            .unwrap()
+            .unwrap()
+    }
+}
+
+/// Without spaces, as those around numbers differ between programs.
+fn text_of(pdf: Vec<u8>) -> String {
+    let document = ream_typeset::pdf::Document::open(std::sync::Arc::new(pdf)).unwrap();
+    let pages = 0..document.page_sizes().len();
+    let text: Vec<_> = pages.filter_map(|page| document.text(page)).collect();
+    text.concat().split_whitespace().collect()
+}
+
+#[test]
+#[ignore = "needs LaTeX"]
+fn builds_one_note_with_the_numbers_of_the_whole() {
+    let all = engines().into_iter().flat_map(|engine| {
+        let programs: &[&str] = match engine {
+            Engine::Latexmk(_) => &["pdflatex", "xelatex", "lualatex"],
+            Engine::Tectonic { .. } => &["xelatex"],
+        };
+        programs.iter().map(move |it| (engine.clone(), *it))
+    });
+    for (engine, program) in all {
+        println!("{engine:?} with {program}");
+        let notebook = Notebook::new(&engine, program);
+        let built = notebook.output("two", &[]);
+        assert!(built.is_alone);
+        let name = match program {
+            "pdflatex" => "This is pdfTeX",
+            "xelatex" => "This is XeTeX",
+            _ => "This is LuaHBTeX",
+        };
+        let log = built.output.log.unwrap();
+        assert!(log.starts_with(name) || matches!(engine, Engine::Tectonic { .. }));
+        let text = text_of(built.output.pdf.unwrap());
+        assert!(!text.contains("LectureLimits") && !text.contains("LectureSpaces"));
+        assert!(
+            text.contains("1.2SeriesLectureSeries[2]before1.3.1."),
+            "{text}"
+        );
+        assert!(
+            text.contains("(1.2)") && text.contains("Theorem1.2.1"),
+            "{text}"
+        );
+
+        // A label of its own that is new needs nothing of the others.
+        notebook.change("two", "Theorem", "\\label{new}See \\ref{new}. Theorem");
+        let (is_alone, text) = notebook.build("two");
+        assert!(is_alone && text.contains("See1.2.1."), "{text}");
+
+        // Jumps lead to the real files, and back.
+        let two = notebook.note("two");
+        let spot = notebook.builder.spot_of(&two, 2).unwrap().unwrap();
+        let Some(Target::Source(place)) = notebook.builder.target_at(spot).unwrap() else {
+            panic!("no source");
+        };
+        assert_eq!((place.file, place.line), (two.clone(), 2));
+        let one = notebook.note("one");
+        assert_eq!(notebook.builder.spot_of(&one, 2).unwrap(), None);
+
+        // The whole can always be built too, and then jumps lead there.
+        let output = notebook.whole();
+        let text = text_of(output.pdf.unwrap());
+        for word in ["LectureLimits", "LectureSeries", "LectureSpaces"] {
+            assert!(text.contains(word));
+        }
+        assert!(notebook.builder.spot_of(&one, 2).unwrap().is_some());
+
+        // Unsaved text, with a mistake and without.
+        let text = fs::read_to_string(&two).unwrap();
+        let open = vec![(two.clone(), text.replace("LectureSeries", "\\wrong"))];
+        let built = notebook.output("two", &open);
+        let error = &built.output.problems[0];
+        assert!(built.output.pdf.is_none() && error.is_error, "{error:?}");
+        let place = error.place.as_ref().unwrap();
+        assert!(place.file.ends_with("maths/two.tex") && place.line == 2);
+        let open = vec![(two.clone(), text.replace("LectureSeries", "Unsaved"))];
+        let (is_alone, text) = notebook.build_open("two", &open);
+        assert!(is_alone && text.contains("Unsaved"));
+
+        // Another note that changed counts for the numbers.
+        notebook.change(
+            "one",
+            "\\begin{theorem}",
+            "\\begin{equation}y\\end{equation}\\begin{theorem}",
+        );
+        let (is_alone, text) = notebook.build("three");
+        assert!(is_alone && text.contains("(1.4)"), "{text}");
+        assert!(text.contains("1.3Spaces"), "{text}");
+
+        // Only the user's own files are there.
+        assert_eq!(fs::read_dir(&notebook.root).unwrap().count(), 3);
+        assert_eq!(
+            fs::read_dir(notebook.root.join("maths")).unwrap().count(),
+            3
+        );
+    }
+}
+
+#[test]
+#[ignore = "needs LaTeX"]
+fn builds_the_whole_when_a_note_alone_is_not_clear() {
+    for engine in engines() {
+        let notebook = Notebook::new(&engine, "pdflatex");
+        assert!(notebook.build("three").0);
+
+        // A source that the whole did not have is there at once.
+        notebook.change("three", "\\cite{b}", "\\cite{b,a}");
+        fs::write(
+            notebook.root.join("maths/four.tex"),
+            "LectureFour \\ref{sec:one}\n",
+        )
+        .unwrap();
+        let main = notebook.root.join("main.tex");
+        let text = fs::read_to_string(&main).unwrap();
+        // A note that is not in the notebook yet.
+        let (is_alone, whole) = notebook.build("four");
+        assert!(!is_alone && whole.contains("LectureLimits"));
+        // Added, and then removed.
+        let line = "\\input{maths/three}\n";
+        fs::write(
+            &main,
+            text.replace(line, &format!("{line}\\input{{maths/four}}\n")),
+        )
+        .unwrap();
+        let (is_alone, four) = notebook.build("four");
+        assert!(is_alone && four.contains("LectureFour1.1"), "{four}");
+        fs::write(&main, text.replace("\\input{maths/one}\n", "")).unwrap();
+        let (is_alone, two) = notebook.build("two");
+        assert!(is_alone && two.contains("1.1Series"), "{two}");
+        fs::write(&main, &text).unwrap();
+
+        // A label that is nowhere does not keep a note from being alone.
+        notebook.change("two", "LectureSeries", "LectureSeries \\ref{nowhere}");
+        assert!(notebook.build("two").0);
+
+        // A command of a note counts for the notes after it.
+        notebook.change(
+            "one",
+            "LectureLimits",
+            "\\newcommand{\\own}{Own}LectureLimits",
+        );
+        notebook.change("two", "LectureSeries", "\\own LectureSeries");
+        assert!(notebook.build("one").0);
+        let (is_alone, whole) = notebook.build("two");
+        assert!(!is_alone && whole.contains("OwnLectureSeries"), "{whole}");
+        notebook.change("one", "\\newcommand{\\own}{Own}", "");
+        notebook.change("two", "\\own ", "");
+
+        // A mistake in another note: the whole says it, and when it is gone,
+        // the note is built again.
+        notebook.change("one", "LectureLimits", "\\wrong");
+        let built = notebook.output("two", &[]);
+        assert!(!built.is_alone && built.output.pdf.is_none());
+        let place = built.output.problems[0].place.as_ref().unwrap();
+        assert!(place.file.ends_with("maths/one.tex") && place.line == 2);
+        assert!(notebook.whole().pdf.is_none());
+        notebook.change("one", "\\wrong", "LectureLimits");
+        assert!(notebook.build("two").0);
+    }
+}
+
+#[test]
+#[ignore = "needs LaTeX and Biber"]
+fn a_note_alone_keeps_the_numbers_of_biblatex() {
+    let notebook = Notebook::new(&Engine::Latexmk(None), "pdflatex");
+    let main = notebook.root.join("main.tex");
+    let text = fs::read_to_string(&main).unwrap();
+    let text = text
+        .replace(
+            "\\begin{document}",
+            "\\usepackage{biblatex}\\addbibresource{refs.bib}\n\\begin{document}",
+        )
+        .replace(
+            "\\bibliographystyle{plain}\n\\bibliography{refs}",
+            "\\printbibliography",
+        );
+    fs::write(&main, text).unwrap();
+    let built = notebook.output("two", &[]);
+    assert!(built.is_alone);
+    assert_eq!(built.output.problems, []);
+    let text = text_of(built.output.pdf.unwrap());
+    assert!(text.contains("LectureSeries[2]"), "{text}");
+    // One that the whole did not have in this note.
+    notebook.change("two", "\\cite{b}", "\\cite{b,a}");
+    let (is_alone, text) = notebook.build("two");
+    assert!(is_alone && text.contains("[2,1]"), "{text}");
+}

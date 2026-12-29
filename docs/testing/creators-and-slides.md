@@ -47,8 +47,16 @@ After each creator, open what you made again with its button in the status bar, 
   1. Follow the guide [A notebook for your courses](https://github.com/t1sk3/ream/blob/master/docs/how-to/notebook.md), and add a course and a note of your own.
   2. Print a page with blocks without colour.
 
-  **Good when** the preview shows the whole notebook from any note, and you can tell the blocks apart on paper.
+  **Good when** the preview shows the whole notebook from the main file, and from any note in Typst, and you can tell the blocks apart on paper.
   **Settles:** a part of [#115](https://github.com/t1sk3/ream/issues/115)
+- [ ] **CRE-12 · New Note**
+  1. In a notebook from the template, open a note of the second course. Choose *File → New Note…*, type a title, and press Enter. Type a sentence at once.
+  2. Do it again without a title, and with *New course…*.
+  3. Right-click the folder of a course and choose *New note…*.
+  4. Do this in Typst and in LaTeX.
+
+  **Good when** the title has the focus and the right course is chosen when the window opens, the sentence is below the title of the new note, the file has today's date, and the note is in the preview below the others of its course.
+  **Settles:** a part of [#116](https://github.com/t1sk3/ream/issues/116)
 
 ## Slides
 

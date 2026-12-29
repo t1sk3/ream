@@ -24,6 +24,9 @@ pub struct MenuState {
     pub shows_git: bool,
     pub shows_log: bool,
     pub shows_outline: bool,
+    /// A LaTeX document in a project, which may consist of notes.
+    pub has_notes: bool,
+    pub builds_one_note: bool,
     pub fits: bool,
     pub autosave: bool,
     pub dim_pages: bool,
@@ -73,6 +76,7 @@ fn menus(state: &MenuState) -> Vec<Menu> {
         MenuItem::action(tr!("New Typst Document"), ws::NewTypstDocument),
         MenuItem::action(tr!("New LaTeX Document"), ws::NewLatexDocument),
         MenuItem::action(tr!("New from Template…"), ws::NewFromTemplate),
+        folder(MenuItem::action(tr!("New Note…"), ws::NewNote)),
         MenuItem::action(tr!("Open File…"), ws::OpenFile),
         MenuItem::action(tr!("Open Folder…"), ws::OpenFolder),
         MenuItem::submenu(Menu::new(tr!("Open Recent")).items(open_recent(state))),
@@ -227,6 +231,9 @@ fn menus(state: &MenuState) -> Vec<Menu> {
         ]),
         Menu::new(tr!("Document")).items([
             preview(MenuItem::action(tr!("Build Now"), ws::BuildNow)),
+            MenuItem::action(tr!("Build Only the Open Note"), ws::ToggleOneNote)
+                .checked(state.has_notes && state.builds_one_note)
+                .disabled(!state.has_notes),
             preview(MenuItem::action(tr!("Show in Preview"), ws::ShowInPreview)),
             MenuItem::action(tr!("Present Slides"), ws::Present).disabled(!state.has_pdf),
             MenuItem::action(tr!("Rehearse Slides"), ws::Rehearse).disabled(!state.has_pdf),
