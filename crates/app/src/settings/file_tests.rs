@@ -199,3 +199,49 @@ fn what_could_not_be_saved_goes_with_the_next_change(cx: &mut TestAppContext) {
     names.sort();
     assert_eq!(names, ["settings.json", "settings.json.lock"]);
 }
+
+#[gpui_kit::test]
+fn short_codes_that_are_not_understood_stay_in_the_file(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("settings.json");
+    // One is damaged, one is from a newer Ream, and one has something more.
+    let text = r#"{"vim": true, "short_codes": {
+        "eg": {"typst": "for example", "colour": "red"},
+        "bad": 5,
+        "new": {"place": "title", "typst": "x"}
+    }}"#;
+    fs::write(&path, text).unwrap();
+    let (mut one, mut two) = (start(cx, &path), start(cx, &path));
+    assert_eq!(trouble(&mut one), None);
+    let own = |text: &str| OwnCode {
+        latex: text.into(),
+        ..OwnCode::default()
+    };
+    change(&mut one, |it| {
+        assert!(it.vim);
+        assert_eq!(it.short_codes.len(), 1);
+        it.short_codes.insert("a".into(), own("one"));
+    });
+    // Another Ream that started before that adds one too.
+    change(&mut two, |it| {
+        it.short_codes.insert("b".into(), own("two"));
+        it.short_codes.get_mut("eg").unwrap().latex = "e.g.".into();
+    });
+    two.update(|cx| assert_eq!(cx.global::<Settings>().short_codes.len(), 3));
+    let file: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let codes = &file["short_codes"];
+    assert_eq!(codes["bad"], 5);
+    assert_eq!(codes["new"]["place"], "title");
+    assert_eq!(codes["eg"]["colour"], "red");
+    assert_eq!(codes["eg"]["typst"], "for example");
+    assert_eq!(codes["eg"]["latex"], "e.g.");
+    assert_eq!(codes["a"]["latex"], "one");
+    assert_eq!(codes["b"]["latex"], "two");
+    change(&mut two, |it| {
+        it.short_codes.remove("a");
+    });
+    assert_eq!(saved(&path).short_codes.len(), 2);
+    // All of it damaged.
+    fs::write(&path, r#"{"vim": true, "short_codes": []}"#).unwrap();
+    assert!(saved(&path).vim);
+}

@@ -234,6 +234,33 @@ After a code, Tab goes to the next place to fill in, and Shift+Tab back. A lette
 
 A short code goes before the suggestions: with `sq` typed in a formula of Typst, Tab writes the square root, also with the menu open. Enter takes the suggestion, and so does Tab once you have moved to one with the arrow keys. With more than one caret, all of them need the same code. With text selected, Tab indents.
 
+#### Short codes of your own
+
+*Settings → Short codes* has the codes that you make yourself. Click *Add…*, and fill in:
+
+- *Code*: what you type. Letters, digits and the signs `. , ; : ! ? + - = / < > |`, so `->` and `;eq` are codes too. Capitals and small letters differ.
+- *Name, if you like*: for the list in the Insert menu.
+- *Where it works*: *In text*, *In formulas*, or *Anywhere*, which is both, and code of Typst as well. No code works in comments, strings and names, such as that of a label.
+- A text for Typst, for LaTeX, or for both. It may have several lines. A code does nothing in a language whose text is empty. Below each text you see what it gives, with `…` for an empty place.
+
+Three examples:
+
+| Code | Where it works | Typst | LaTeX |
+| --- | --- | --- | --- |
+| `wrt` | *In text* | `with respect to` | `with respect to` |
+| `pf` | *In text* | `_Proof._ $1 #h(1fr) $square$` | `\begin{proof} $1 \end{proof}` |
+| `nn` | *In formulas* | `norm(${1:x})` | `\left\\| ${1:x} \right\\|` |
+
+The `proof` of LaTeX needs the package `amsthm`; Ream does not add it.
+
+In a text, `$1`, `$2` and so on are places to fill in, and Tab goes from one to the next. `${1:x}` puts an `x` there to type over. Two places with the same number are filled in together. The caret ends at `$0`, or else behind the text. Any other dollar is just a dollar: `$x$` is a formula, and `$$1$` is a formula with a place in it. For a real dollar right before a number, write `\$1`, so `\$1/2$` gives `$1/2$`.
+
+Unlike `def`, your own codes in text work in the middle of a line. A code of letters or digits has to be a word of its own: with `eg`, nothing happens in `beg` or `pre-eg`. A code that starts with a sign may be right behind a word. If several of your codes fit, the longest one counts.
+
+Your codes go before those of Ream, so you can make a `def` of your own; the settings say so when a code does that. *Insert → Short Code…* then lists yours instead. A code of yours that has only a text for Typst leaves the one of Ream as it is in LaTeX.
+
+A new or changed code works at once in every open document. *Remove* takes one away, and *Put back* next to it undoes that until you close the settings or remove another one. The codes are kept with your other settings on this computer. A project cannot bring codes along, and people you work with see only the text that a code gave.
+
 ### Working together
 
 Open a folder and choose "Work Together…" in the Tools menu, or the button with two people. Sharing creates an invite to send to people you trust: everyone you let in can read and change every file of the project. They paste it in the same place, and you decide who comes in. If an invite reached someone it should not have, "New invite" replaces it: the old one stops working, and those already in stay. The invite stays valid when you share the project again, and whoever you let in before then comes in without asking you; "Who can come back later" in the same window changes that. Everyone then types in the same files and sees where the others are.

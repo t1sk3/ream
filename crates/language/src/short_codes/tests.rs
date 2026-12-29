@@ -199,3 +199,173 @@ fn each_code_has_one_meaning_in_a_place() {
         }
     }
 }
+
+/// The text after Tab at `|` with a code of the user's own.
+fn tab_own(codes: &[(&str, Where, &str)], marked: &str, language: &str) -> Option<String> {
+    let own = codes
+        .iter()
+        .map(|(code, place, text)| ShortCode::own(code, "", *place, text, text));
+    let codes = with_built_in(own);
+    let offset = marked.find('|').unwrap();
+    let text = marked.replacen('|', "", 1);
+    let it = expand(&codes, &text, offset, language, Blocks::default)?;
+    let new = Snippet::parse(&it.source).text;
+    Some(format!(
+        "{}{new}{}",
+        &text[..it.range.start],
+        &text[offset..]
+    ))
+}
+
+#[test]
+fn own_codes_stand_as_words() {
+    let codes = [
+        ("eg", Where::Text, "for example"),
+        ("->", Where::Anywhere, "TO"),
+        ("eps", Where::Formula, "epsilon"),
+        ("any", Where::Anywhere, "ALL"),
+        ("2x", Where::Formula, "TWO"),
+    ];
+    for (text, expected) in [
+        ("eg|", "for example"),
+        ("See (eg| this", "See (for example this"),
+        ("é eg|, b", "é for example, b"),
+        ("a->|b", "aTOb"),
+        ("$eps|$", "$epsilon$"),
+        ("$3eps|$", "$3 epsilon$"),
+        ("$x^eps|$", "$x^(epsilon)$"),
+        ("$any|$ b", "$ALL$ b"),
+        ("#let a = any|", "#let a = ALL"),
+        ("$-2x|$", "$-TWO$"),
+    ] {
+        assert_eq!(
+            tab_own(&codes, text, "typst").as_deref(),
+            Some(expected),
+            "{text}"
+        );
+    }
+    for text in [
+        "beg|",
+        "1eg|",
+        "eg|g",
+        "eg|_1",
+        "#eg|",
+        "@eg|",
+        "@sec:eg|",
+        "= A <eg|>",
+        "\\eg|",
+        "pre-eg|",
+        "$eg|$",
+        "eps|",
+        "$xeps|$",
+        "$eps|_1$",
+        "$12x|$",
+        "-->|",
+        "// any|",
+        "#f(\"any|\")",
+    ] {
+        assert_eq!(tab_own(&codes, text, "typst"), None, "{text}");
+    }
+    // Also before the document, where packages are loaded.
+    let preamble = "\\documentclass{a}\neg|\n\\begin{document}";
+    assert!(tab_own(&codes, preamble, "latex").is_some());
+    assert_eq!(
+        tab_own(&codes, "a \\\\eg|", "latex").unwrap(),
+        "a \\\\for example"
+    );
+    assert_eq!(
+        tab_own(&codes, "$x_eps|$", "latex").unwrap(),
+        "$x_{epsilon}$"
+    );
+    for text in ["\\eg|", "\\begin{any|}", "$\\label{any|}$"] {
+        assert_eq!(tab_own(&codes, text, "latex"), None, "{text}");
+    }
+    assert_eq!(tab_own(&codes, "eg|", "text"), None);
+}
+
+#[test]
+fn the_longest_own_code_counts_and_goes_before_those_of_ream() {
+    let codes = [
+        (">", Where::Text, "ONE"),
+        ("->", Where::Text, "TWO"),
+        ("f", Where::Text, "F"),
+        ("ff", Where::Text, "FF"),
+        ("def", Where::Text, "MINE"),
+        ("xsr", Where::Formula, "OWN"),
+        ("sum", Where::Text, "TOTAL"),
+        ("thm", Where::Text, " "),
+        ("", Where::Anywhere, "NOTHING"),
+        ("a b", Where::Anywhere, "SPACE"),
+    ];
+    for (text, expected) in [
+        ("a ->|", "a TWO"),
+        ("a >|", "a ONE"),
+        ("ff|", "FF"),
+        ("$ff|$", "$frac(a, b)$"),
+        ("def|", "MINE"),
+        ("$xsr|$", "$OWN$"),
+        ("$ysr|$", "$y^2$"),
+        ("sum|", "TOTAL"),
+        ("$sum|$", "$sum_(i = 1)^(n) $"),
+        // Nothing of the user for this language.
+        ("thm|", "*Theorem.* "),
+    ] {
+        assert_eq!(
+            tab_own(&codes, text, "typst").as_deref(),
+            Some(expected),
+            "{text}"
+        );
+    }
+    assert_eq!(tab_own(&codes, "|", "typst"), None);
+    assert_eq!(tab_own(&codes, "a b|", "typst"), None);
+
+    let names = |place, typst, language| {
+        let own = ShortCode::own("sum", "", place, typst, "x");
+        own.hidden(language).map(|it| &*it.name).collect::<Vec<_>>()
+    };
+    assert_eq!(names(Where::Text, "x", "typst"), ["Summary"]);
+    assert_eq!(names(Where::Formula, "x", "typst"), ["Sum"]);
+    assert_eq!(names(Where::Anywhere, "x", "typst"), ["Summary", "Sum"]);
+    assert!(names(Where::Anywhere, "", "typst").is_empty());
+    assert_eq!(names(Where::Text, "", "latex"), ["Summary"]);
+}
+
+#[test]
+fn only_numbered_dollars_are_places() {
+    for (text, expected, places) in [
+        ("$x$", "$x$", 0),
+        ("$$1$", "$$", 2),
+        ("$${1:x}$ and $2", "$x$ and ", 3),
+        ("a $0 b", "a  b", 1),
+        ("$ x $ ${y} ${1 + 2}$ $", "$ x $ ${y} ${1 + 2}$ $", 0),
+        ("\\$1 \\$x \\\\", "$1 \\$x \\\\", 0),
+        ("$1 & $2 \\\\$3", " &  \\\\", 4),
+        ("\\frac{$1}{${2:\\sqrt{b}}}", "\\frac{}{\\sqrt{b}}", 3),
+        ("${1:\\}a} }", "\\}a }", 2),
+        ("${1:a", "${1:a", 0),
+        ("${1:f(${2:é})}", "f(é)", 3),
+        ("{$1} {$1}", "{} {}", 2),
+        ("$99999999999", "$99999999999", 0),
+    ] {
+        let snippet = Snippet::parse(&own::snippet(text));
+        assert_eq!(snippet.text, expected, "{text}");
+        assert_eq!(snippet.stops.len(), places, "{text}");
+    }
+    assert_eq!(shown("a $1 b ${2:c} $0"), "a … b c ");
+    assert_eq!(shown("{$1} {$1}"), "{…} {…}");
+}
+
+#[test]
+fn own_codes_from_the_list_fit_their_place() {
+    let insert = |place, text: &str, language: &str| {
+        let own = ShortCode::own("a", "", place, "T$1", "L$1");
+        let at = text.find('|').unwrap();
+        let code = own.insertion(&text.replace('|', ""), at, language, &Blocks::default());
+        Snippet::parse(&code).text
+    };
+    assert_eq!(insert(Where::Formula, "|", "typst"), "$T$");
+    assert_eq!(insert(Where::Formula, "$x^|$", "latex"), "{L}");
+    assert_eq!(insert(Where::Text, "$2|$", "typst"), "T");
+    assert_eq!(insert(Where::Anywhere, "|", "latex"), "L");
+    assert_eq!(insert(Where::Anywhere, "$2|$", "typst"), " T");
+}

@@ -26,7 +26,7 @@ use ream_collab::SharedText;
 use ream_language::{
     Builtin, Snippet,
     blocks::Blocks,
-    short_codes::{BUILT_IN, Expansion, expand},
+    short_codes::{Expansion, expand},
 };
 use ream_project::TextEdit;
 use ream_typeset::{Problem, words::Clicked};
@@ -935,6 +935,7 @@ impl SharedEditor {
         }
         selections.sort_by_key(|(it, _)| it.start);
         let text = self.doc.text();
+        let codes = Settings::all_short_codes(cx);
         let mut forms = Vec::new();
         let mut code = None;
         for (caret, _) in selections {
@@ -943,7 +944,7 @@ impl SharedEditor {
                 Some(find) => find(&text, at, cx),
                 None => Blocks::default(),
             };
-            let found = expand(BUILT_IN, &text, at, self.language, blocks);
+            let found = expand(&codes, &text, at, self.language, blocks);
             let Some(Expansion {
                 range,
                 short,

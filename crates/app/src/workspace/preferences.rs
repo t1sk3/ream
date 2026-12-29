@@ -23,7 +23,7 @@ use gpui_kit::{
 
 use ream_typeset::sandbox::Strength;
 
-use super::Workspace;
+use super::{Workspace, own_codes::OwnCodes};
 use crate::{
     access::ListButton,
     menus::{Command, MenuState, commands},
@@ -52,6 +52,7 @@ pub(super) struct Preferences {
     pressed: Vec<Keystroke>,
     /// What to say about a command.
     note: Option<(&'static str, SharedString)>,
+    own_codes: OwnCodes,
     _subscription: Subscription,
 }
 
@@ -82,6 +83,8 @@ impl Workspace {
         let workspace = cx.weak_entity();
         // In case the system did not tell about changes.
         themes::own::look_again(cx).detach();
+        // Another Ream may have added short codes.
+        Settings::look_again(cx);
         let view = cx.new(|cx| Preferences::new(workspace, cx));
         window.open_dialog(cx, move |dialog, window, _| {
             let room = window.viewport_size();
@@ -269,6 +272,8 @@ impl Preferences {
         cx.observe(&Tools::shared(cx), |_, _, cx| cx.notify())
             .detach();
         cx.observe_global::<OwnThemes>(|_, cx| cx.notify()).detach();
+        // The window for a short code is another one.
+        cx.observe_global::<Settings>(|_, cx| cx.notify()).detach();
         let mut fonts = cx.text_system().all_font_names();
         fonts.retain(|it| is_for_code(it));
         fonts.sort();
@@ -280,6 +285,7 @@ impl Preferences {
             recording: None,
             pressed: Vec::new(),
             note: None,
+            own_codes: OwnCodes::default(),
             _subscription: subscription,
         }
     }
@@ -998,9 +1004,16 @@ fn switch(
     )
 }
 
+impl AsMut<OwnCodes> for Preferences {
+    fn as_mut(&mut self) -> &mut OwnCodes {
+        &mut self.own_codes
+    }
+}
+
 impl Render for Preferences {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let shortcuts = self.shortcuts_page(cx);
+        let short_codes = self.own_codes.page(cx.entity(), cx);
         div()
             .size_full()
             .rounded(cx.theme().radius)
@@ -1014,6 +1027,7 @@ impl Render for Preferences {
                         self.appearance_page(cx),
                         self.writing_page(cx),
                         shortcuts,
+                        short_codes,
                         Self::sharing_page(),
                         self.programs_page(cx),
                         Self::updates_page(),
@@ -1026,6 +1040,10 @@ impl Render for Preferences {
 impl Preferences {
     pub(super) fn programs(&self, cx: &App) -> SettingPage {
         self.programs_page(cx)
+    }
+
+    pub(super) fn short_codes(this: &gpui_kit::Entity<Self>, cx: &App) -> SettingPage {
+        this.read(cx).own_codes.page(this.clone(), cx)
     }
 
     pub(super) fn record(&mut self, name: &'static str) {

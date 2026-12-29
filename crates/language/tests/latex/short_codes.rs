@@ -5,7 +5,7 @@ use std::{env, fs, path::Path};
 use ream_language::{
     Snippet,
     blocks::{Blocks, Origin},
-    short_codes::{BUILT_IN, Kind, expand},
+    short_codes::{BUILT_IN, Kind, ShortCode, Where, expand},
 };
 use ream_typeset::{
     latex::{Builder, Cancel, Engine},
@@ -22,6 +22,7 @@ fn document(main: &Path, start: &str, end: &str, language: &str) -> String {
             Kind::Block(_) => &[("\n\n", "\n\n")],
             Kind::Formula { .. } => &[("$", "$ "), ("$2", "$ "), ("$x_1^", "$ "), ("$(a) ", "x$ ")],
             Kind::Script { .. } => &[("$x", "$ "), ("$(a + 2)", " y$ "), ("$x'", "$ ")],
+            Kind::Own { .. } => unreachable!("Ream has none of the user"),
         };
         for (before, after) in places {
             // A space keeps the code apart from the next letter.
@@ -51,6 +52,38 @@ fn document(main: &Path, start: &str, end: &str, language: &str) -> String {
     text + end
 }
 
+/// The examples of the guide for codes of the user's own, each where it works.
+fn own_examples(language: &str) -> String {
+    let proof = (
+        "_Proof._ $1 #h(1fr) $square$",
+        "\\begin{proof}\n  $1\n\\end{proof}",
+    );
+    let codes = [
+        ("wrt", Where::Text, "with respect to", "with respect to"),
+        ("pf", Where::Text, proof.0, proof.1),
+        (
+            "nn",
+            Where::Formula,
+            "norm(${1:x})",
+            "\\left\\| ${1:x} \\right\\|",
+        ),
+    ]
+    .map(|(code, place, typst, latex)| ShortCode::own(code, "", place, typst, latex));
+    let mut text = String::new();
+    for (code, (before, after)) in codes
+        .iter()
+        .zip([("so ", ""), ("\n\n", "\n\n"), ("$", "$")])
+    {
+        text += before;
+        let whole = format!("{text}{}{after}", code.code);
+        let caret = whole.len() - after.len();
+        let it = expand(&codes, &whole, caret, language, Blocks::default).unwrap();
+        text += &Snippet::parse(&it.source).text;
+        text += after;
+    }
+    text
+}
+
 const NOTEBOOK: &str = "#let note-block(word, ..parts) = block[#word #parts.pos().join()]
 #let definition = note-block.with(\"Definition\")
 #let theorem = note-block.with(\"Theorem\")
@@ -64,7 +97,7 @@ fn short_codes_compile_in_typst() {
     let root = folder.path().canonicalize().unwrap();
     let main = root.join("main.typ");
     for start in ["", NOTEBOOK] {
-        let text = document(&main, start, "", "typst");
+        let text = document(&main, start, &own_examples("typst"), "typst");
         fs::write(&main, &text).unwrap();
         let output = Compiler::new(&root, &main).unwrap().compile(&[]);
         assert!(
@@ -85,11 +118,18 @@ fn short_codes_compile_in_latex() {
     let own = "\\newtheorem{definition}{Definition}\n\\newenvironment{todo}[1][]{#1}{}\n";
     for engine in [Engine::Latexmk(None)].into_iter().chain(tectonic) {
         // Without any package, and with blocks of its own.
-        for preamble in ["", own] {
+        let examples = own_examples("latex");
+        let amsthm = "\\usepackage{amsthm}\n";
+        for (preamble, examples) in [("", ""), (own, ""), (amsthm, &*examples)] {
             let folder = tempfile::tempdir().unwrap();
             let main = folder.path().join("main.tex");
             let start = format!("\\documentclass{{article}}\n{preamble}\\begin{{document}}\n");
-            let text = document(&main, &start, "\n\\end{document}\n", "latex");
+            let text = document(
+                &main,
+                &start,
+                &format!("\n{examples}\n\\end{{document}}\n"),
+                "latex",
+            );
             fs::write(&main, &text).unwrap();
             let builder = Builder::new(folder.path(), &main).unwrap();
             let output = builder.build(&engine, &Cancel::default());
