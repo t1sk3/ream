@@ -5098,6 +5098,58 @@ fn a_document_that_is_not_slides_asks_before_it_is_presented(cx: &mut TestAppCon
 }
 
 #[gpui_kit::test]
+fn quitting_works_while_a_dialog_is_open(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.txt", "a")], cx);
+    fixture.open("a.txt", cx);
+    fixture.type_text("x", cx);
+    let windows = cx.windows().len();
+    cx.dispatch_action(fixture.window, ShowAbout);
+    cx.run_until_parked();
+    cx.update_window(fixture.window, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.has_active_dialog(cx));
+        // What macOS asks to know whether the menu item is grey.
+        assert!(window.is_action_available(&Quit, cx));
+    })
+    .unwrap();
+    // It asks about unsaved changes, once.
+    fixture.press(key!("q"), cx);
+    cx.simulate_prompt_answer("Cancel");
+    cx.run_until_parked();
+    assert!(!cx.has_pending_prompt());
+    assert_eq!(cx.windows().len(), windows);
+    fixture.press(key!("q"), cx);
+    cx.simulate_prompt_answer("Discard");
+    cx.run_until_parked();
+    assert_eq!(cx.windows().len(), windows - 1);
+    assert_eq!(fixture.disk("a.txt"), "a");
+}
+
+#[gpui_kit::test]
+fn quitting_ends_a_talk(cx: &mut TestAppContext) {
+    let slides = "#set page(paper: \"presentation-16-9\")\nHello";
+    let fixture = Fixture::new(&[("talk.typ", slides)], cx);
+    let before = cx.windows().len();
+    fixture.open("talk.typ", cx);
+    fixture.finish_build(cx);
+    fixture.update(cx, |this, window, cx| this.present(Mode::Talk, window, cx));
+    assert_eq!(cx.windows().len(), before + 1);
+    let talk = *cx.windows().last().unwrap();
+    // Not while Ream asks about changes, nor when the answer is to go on.
+    fixture.type_text("x", cx);
+    cx.simulate_keystrokes(talk, key!("q"));
+    cx.run_until_parked();
+    cx.simulate_prompt_answer("Cancel");
+    cx.run_until_parked();
+    assert_eq!(cx.windows().len(), before + 1);
+    cx.simulate_keystrokes(talk, key!("q"));
+    cx.run_until_parked();
+    cx.simulate_prompt_answer("Discard");
+    cx.run_until_parked();
+    assert_eq!(cx.windows().len(), before - 1);
+}
+
+#[gpui_kit::test]
 fn restarting_after_an_update_closes_ream(cx: &mut TestAppContext) {
     let fixture = Fixture::new(&[("a.txt", "a")], cx);
     fixture.open("a.txt", cx);

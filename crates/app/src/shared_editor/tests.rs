@@ -4,6 +4,7 @@ use gpui_kit::{
 };
 use ream_collab::SharedText;
 use ream_project::TextEdit;
+use ream_typeset::{Place, Problem};
 
 use super::{PeerCaret, SharedEditor};
 
@@ -554,4 +555,54 @@ fn vim_goes_on_with_a_list_in_insert_mode(cx: &mut TestAppContext) {
     session.type_text("d", cx);
     session.keys("escape", cx);
     session.expect("- a\nd\n- b\nc", cx);
+}
+
+/// The box with the message of a problem, which the mouse opens.
+#[gpui_kit::test]
+fn the_box_of_a_problem_goes_with_it(cx: &mut TestAppContext) {
+    let session = Session::start("\\sectoin{One} two", cx);
+    let problem = |message: &str| Problem {
+        is_error: true,
+        message: message.into(),
+        hints: Vec::new(),
+        place: Some(Place {
+            file: "main.tex".into(),
+            line: 1,
+            range: Some(0..8),
+        }),
+    };
+    let show = |problems: &[&Problem], cx: &mut TestAppContext| {
+        session.with_window(cx, |editor, _, cx| {
+            editor.update(cx, |it, cx| it.show_problems(problems, cx));
+        });
+    };
+    let open_box = |cx: &mut TestAppContext| {
+        session.with_window(cx, |editor, _, cx| {
+            let state = editor.read(cx).state.clone();
+            state.update(cx, |state, cx| {
+                let mark = state.diagnostics().unwrap().for_offset(2).unwrap().clone();
+                state.present_diagnostic(mark, cx);
+            });
+        });
+    };
+    let is_open = |cx: &mut TestAppContext| {
+        let state = session.editor.read_with(cx, |it, _| it.state.clone());
+        state.read_with(cx, |state, _| state.diagnostic_popover().is_some())
+    };
+    let (first, other) = (problem("Undefined control sequence"), problem("Other"));
+    show(&[&first], cx);
+    open_box(cx);
+    // Checked again, with the same result.
+    show(&[&first], cx);
+    assert!(is_open(cx));
+    show(&[&other], cx);
+    assert!(!is_open(cx));
+    open_box(cx);
+    show(&[], cx);
+    assert!(!is_open(cx));
+    // The mark goes while one types, and so does the box.
+    show(&[&first], cx);
+    open_box(cx);
+    session.type_text("x", cx);
+    assert!(!is_open(cx));
 }
