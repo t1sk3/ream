@@ -8,12 +8,12 @@ use std::{
 
 use crate::access::Reachable as _;
 use gpui_kit::{
-    AccessibleAction, AnyElement, App, AppContext as _, Context, Decorations, Entity,
+    AccessibleAction, AnyElement, AnyView, App, AppContext as _, Context, Decorations, Entity,
     ExternalPaths, FocusHandle, Focusable as _, Global, Hsla, InteractiveElement as _, IntoElement,
     KeyDownEvent, ParentElement as _, PathPromptOptions, PromptButton, PromptLevel, Render, Role,
     SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
     assets::IconName,
-    base::actions::Confirm,
+    base::{Root, actions::Confirm},
     component::{
         ActiveTheme as _, Disableable as _, Icon, Selectable as _, Sizable as _, TitleBar,
         button::{Button, ButtonVariants as _},
@@ -317,7 +317,7 @@ impl Workspace {
         apply_appearance(window, cx);
         let this = cx.weak_entity();
         window.on_window_should_close(cx, move |window, cx| {
-            this.update(cx, |this, cx| this.may_close(window, cx))
+            this.update(cx, |this, cx| this.may_close(false, window, cx))
                 .unwrap_or(true)
         });
         let tools = Tools::shared(cx);
@@ -2108,8 +2108,8 @@ impl Workspace {
     }
 
     /// Whether the window may close right now. Otherwise asks, and closes it
-    /// afterwards if the user agrees.
-    fn may_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    /// afterwards if the user agrees, and with `quits` also what else is open.
+    fn may_close(&mut self, quits: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let documents: Vec<_> = self
             .tabs
             .documents
@@ -2124,7 +2124,13 @@ impl Workspace {
         cx.spawn_in(window, async move |this, cx| {
             if settled.await {
                 this.update(cx, |this, cx| this.end_session(cx)).ok();
-                cx.update(|window, _| window.remove_window()).ok();
+                cx.update(|window, cx| {
+                    window.remove_window();
+                    if quits {
+                        end_talks(cx);
+                    }
+                })
+                .ok();
             }
         })
         .detach();
@@ -2405,7 +2411,7 @@ impl Workspace {
                 .child(menus)
                 .child(title)
                 .on_close_window(move |_, window, cx| {
-                    let may_close = this.update(cx, |this, cx| this.may_close(window, cx));
+                    let may_close = this.update(cx, |this, cx| this.may_close(false, window, cx));
                     if may_close.unwrap_or(true) {
                         window.remove_window();
                     }
@@ -2814,14 +2820,48 @@ fn after_menu<A: Clone + 'static>(
     }
 }
 
-/// Asks every window to quit. Only after the current event: the window that it
-/// is for cannot be reached before.
-fn quit_all(cx: &mut App) {
+/// Quits, after asking about unsaved changes. Only after the current event: the
+/// window that it is for cannot be reached before.
+pub fn quit_all(cx: &mut App) {
     cx.defer(|cx| {
         for window in cx.windows() {
             window
-                .update(cx, |_, window, cx| {
-                    window.dispatch_action(Box::new(Quit), cx)
+                .update(cx, |root, window, cx| {
+                    let Some(workspace) = workspace_in(&root, cx) else {
+                        return;
+                    };
+                    if workspace.update(cx, |this, cx| this.may_close(true, window, cx)) {
+                        window.remove_window();
+                    }
+                })
+                .ok();
+        }
+        end_talks(cx);
+    });
+}
+
+fn workspace_in(root: &AnyView, cx: &App) -> Option<Entity<Workspace>> {
+    let root = root.clone().downcast::<Root>().ok()?;
+    root.read(cx).view().clone().downcast().ok()
+}
+
+/// The slides of a talk would keep Ream running. They stay while a window with
+/// documents does, as the answer to its question may be to go on.
+fn end_talks(cx: &mut App) {
+    cx.defer(|cx| {
+        let windows = cx.windows();
+        let goes_on = windows.iter().any(|window| {
+            window
+                .update(cx, |root, _, cx| workspace_in(&root, cx).is_some())
+                .unwrap_or(false)
+        });
+        if goes_on {
+            return;
+        }
+        for window in windows {
+            window
+                .update(cx, |root, window, cx| {
+                    crate::player::close_if_player(&root, window, cx);
                 })
                 .ok();
         }
@@ -3322,11 +3362,6 @@ impl Workspace {
         .on_action(after_menu(cx, |this, _: &CloseTab, window, cx| {
             if !this.close_shown_viewer(window, cx) {
                 this.close_tab(this.tabs.active, window, cx);
-            }
-        }))
-        .on_action(after_menu(cx, |this, _: &Quit, window, cx| {
-            if this.may_close(window, cx) {
-                window.remove_window();
             }
         }))
         .on_action(cx.listener(|this, _: &ZoomIn, _, cx| this.zoom_preview(ZOOM_STEP, cx)))

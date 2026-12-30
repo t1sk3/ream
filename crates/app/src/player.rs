@@ -603,6 +603,16 @@ pub fn present(pdf: Arc<Document>, notes: Vec<String>, mode: Mode, cx: &mut App)
     }
 }
 
+/// Closes the window if it shows slides.
+pub fn close_if_player(root: &gpui_kit::AnyView, window: &mut Window, cx: &App) {
+    let root = root.clone().downcast::<gpui_kit::base::Root>();
+    let is_player =
+        root.is_ok_and(|it| it.read(cx).view().clone().downcast::<PlayerView>().is_ok());
+    if is_player {
+        window.remove_window();
+    }
+}
+
 /// Whether pages of `width` by `height` look like slides: wider than high.
 pub fn looks_like_slides(width: f32, height: f32) -> bool {
     width > height

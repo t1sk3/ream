@@ -255,6 +255,8 @@ fn init(settings: Settings, cx: &mut App) {
     Spelling::init(None, cx);
     Tools::init(None, cx);
     shortcuts::init(usual_keys(), cx);
+    // For all of Ream, not in the workspace: a dialog has the focus outside it.
+    cx.on_action(|_: &Quit, cx| workspace::quit_all(cx));
 }
 
 fn usual_keys() -> Vec<KeyBinding> {
