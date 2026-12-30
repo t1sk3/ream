@@ -9,6 +9,7 @@ mod chats;
 mod component_texts;
 mod crash;
 mod document;
+mod first_place;
 mod insert;
 mod language_server;
 mod languages;
@@ -177,6 +178,7 @@ fn main() -> ExitCode {
             }),
             app_id: Some("ream".into()),
             icon: window_icon(),
+            window_bounds: first_place::first_place(cx),
             ..Default::default()
         };
         let window = gpui_kit::open_window(options, cx, |window, cx| {
