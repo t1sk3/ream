@@ -17,7 +17,7 @@ The finished examples are in [examples/first-document](examples/first-document):
 
    The preview on the right shows it as soon as you stop typing.
 3. Leave an empty line and type a paragraph. An empty line starts a new paragraph. Put a word between stars for bold and between underscores for italic: `*blue*`, `_sixteen times_`. Ctrl+B and Ctrl+I do the same for selected text.
-4. Add a smaller heading with `==` and a list: each item starts with `- ` on a line of its own.
+4. Add a smaller heading with `==`, an empty line, and a list. Each item starts with `- ` on a line of its own. You only type the first one: Enter begins the next item with `- `. After the last item, press Enter twice to end the list. It looks like this:
 
    ```typst
    == What scatters it
@@ -47,7 +47,7 @@ LaTeX needs a LaTeX distribution. If your computer has none, Ream offers *Get La
 1. *File → New LaTeX Document*, or *Or in LaTeX* on the start page. You get a short document that is ready to build: a title, the date, a first section, and the caret below it.
 2. Look at the top part, before `\begin{document}`. It is the *preamble*: `\documentclass` chooses the kind of document, and each `\usepackage` adds something, such as `amsmath` for formulas. Change `\title{Untitled}` to your title and `\author{…}` to your name. Everything you write goes between `\begin{document}` and `\end{document}`.
 3. At the caret, under `\section{Introduction}`, type a paragraph. As in Typst, an empty line starts a new one. Bold is `\textbf{blue}`, italic is `\emph{sixteen times}`; Ctrl+B and Ctrl+I write them for selected text.
-4. Add a smaller heading and a list:
+4. Add a smaller heading, `\subsection{What scatters it}`, an empty line, and a list. Type `\begin{itemize}` and press Enter: Ream writes the first `\item` and the `\end{itemize}`. Type the first item, and press Enter for the next `\item`. After the last item, press Enter twice: that ends the list, and the caret goes below it. It looks like this:
 
    ```latex
    \subsection{What scatters it}
