@@ -1513,6 +1513,48 @@ fn shortcuts_change_the_text(cx: &mut TestAppContext) {
     assert_eq!(line, 2);
 }
 
+/// Key by key, as docs/how-to/first-document.md says. Change them together.
+#[gpui_kit::test]
+fn the_lists_of_the_first_guide(cx: &mut TestAppContext) {
+    let guide = include_str!("../../../../docs/how-to/first-document.md").replace("\r\n", "\n");
+    let fixture = Fixture::new(&[("a.typ", ""), ("a.tex", "")], cx);
+    for (file, heading, begin) in [
+        ("a.typ", "== What scatters it", "- "),
+        (
+            "a.tex",
+            "\\subsection{What scatters it}",
+            "\\begin{itemize}\n",
+        ),
+    ] {
+        fixture.open(file, cx);
+        // Each key on its own, with time for suggestions.
+        let write = |text: &str, cx: &mut TestAppContext| {
+            for letter in text.chars() {
+                match letter {
+                    '\n' => fixture.press("enter", cx),
+                    _ => fixture.type_text(letter.encode_utf8(&mut [0; 4]), cx),
+                }
+                cx.run_until_parked();
+            }
+        };
+        write(&format!("{heading}\n\n{begin}"), cx);
+        write("molecules of nitrogen and oxygen\n", cx);
+        write("tiny drops of water and dust\n\n", cx);
+        write("x", cx);
+        let text = fixture.workspace.read_with(cx, |this, cx| {
+            let document = this.active_document().unwrap().read(cx);
+            document.editor.read(cx).text()
+        });
+        let list = text.strip_suffix("\nx").expect(&text);
+        // In the guide it is indented, as part of a step.
+        let shown = list.lines().map(|it| match it {
+            "" => "\n".into(),
+            _ => format!("   {it}\n"),
+        });
+        assert!(guide.contains(&shown.collect::<String>()), "{list}");
+    }
+}
+
 #[gpui_kit::test]
 fn completes_without_a_server(cx: &mut TestAppContext) {
     let fixture = Fixture::new(&[("a.tex", ""), ("b.tex", "\\label{sec:bee}")], cx);
