@@ -628,6 +628,15 @@ impl SharedEditor {
                     Diagnostic::new(start..end, problem.message.clone()).with_severity(severity),
                 );
             }
+            // The library only looks again when the mouse moves. The box of a
+            // problem that is still there stays, so that it does not flicker.
+            let is_gone = state
+                .diagnostic_popover()
+                .zip(state.diagnostics())
+                .is_some_and(|(open, marks)| !marks.iter().any(|it| *it == *open));
+            if is_gone {
+                state.clear_diagnostic_popover(cx);
+            }
             cx.notify();
         });
     }
@@ -806,6 +815,9 @@ impl SharedEditor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // The marks go with every change, until the next check.
+        self.state
+            .update(cx, |state, cx| state.clear_diagnostic_popover(cx));
         if self.replayed > 0 {
             self.replayed -= 1;
             return;
