@@ -25,6 +25,11 @@ use crate::preview::to_image;
 const STRIP_AROUND: usize = 4;
 /// Pixels of a slide in the strip.
 const STRIP_WIDTH: f32 = 120.;
+/// How much of the speaker's width the slide and the next one may take.
+const CURRENT_SHARE: f32 = 0.55;
+const NEXT_SHARE: f32 = 0.34;
+/// The height of the clock and the lines around the next slide, in rem.
+const CLOCK_HEIGHT: f32 = 9.5;
 
 /// How the slides are given.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -80,6 +85,8 @@ fn places_windows(cx: &App) -> bool {
 /// The pages and where the talk is.
 pub struct Player {
     pdf: Arc<Document>,
+    /// Of each page, in points.
+    sizes: Vec<(f32, f32)>,
     count: usize,
     page: usize,
     mode: Mode,
@@ -106,7 +113,8 @@ pub struct Player {
 
 impl Player {
     fn new(pdf: Arc<Document>, notes: Vec<String>, mode: Mode, cx: &mut Context<Self>) -> Self {
-        let count = pdf.page_sizes().len();
+        let sizes = pdf.page_sizes();
+        let count = sizes.len();
         // The clock in the speaker's view goes on.
         let clock = cx.spawn(async move |this, cx| {
             loop {
@@ -119,6 +127,7 @@ impl Player {
         let now = Instant::now();
         Self {
             pdf,
+            sizes,
             count,
             page: 0,
             mode,
@@ -168,7 +177,7 @@ impl Player {
         if let Some(image) = self.images.get(&(page, width)) {
             return Some(image.clone());
         }
-        let (page_width, _) = *self.pdf.page_sizes().get(page)?;
+        let (page_width, _) = *self.sizes.get(page)?;
         let scale = width as f32 / page_width.max(1.);
         let image = to_image(self.pdf.render(page, scale)?);
         // The strip shows nine small ones and the views two large ones.
@@ -285,15 +294,30 @@ fn strip(page: usize, count: usize) -> std::ops::Range<usize> {
     start..(start + shown).min(count)
 }
 
+/// The size of a page that is as large as fits in `width` by `height`.
+fn fit(page: (f32, f32), width: f32, height: f32) -> (f32, f32) {
+    let scale = (width / page.0.max(1.)).min(height / page.1.max(1.));
+    (page.0 * scale.max(0.), page.1 * scale.max(0.))
+}
+
 impl PlayerView {
     fn shows_speaker(&self, cx: &App) -> bool {
         (self.role == Role::Speaker) != self.player.read(cx).is_swapped
     }
 
+    /// Fills the box around it, which has to be `relative`, and never more:
+    /// in the flow, a high page would push what is below it away or cover it.
     fn slide(&self, page: usize, width: f32, cx: &mut Context<Self>) -> Option<gpui_kit::Img> {
         self.player
             .update(cx, |it, _| it.image(page, width))
-            .map(|it| img(it).size_full().object_fit(ObjectFit::Contain))
+            .map(|it| {
+                img(it)
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .object_fit(ObjectFit::Contain)
+            })
     }
 }
 
@@ -359,9 +383,19 @@ impl Render for PlayerView {
         // The speaker: this slide large, the next one small, notes below,
         // and a strip of slides to jump to.
         let width = f32::from(size.width);
-        let current = self.slide(page, width * 0.55, cx);
+        let half = f32::from(size.height) * 0.5;
+        let sizes = &self.player.read(cx).sizes;
+        let size_of = |page: usize| sizes.get(page).copied().unwrap_or((16., 9.));
+        let current_size = fit(size_of(page), width * CURRENT_SHARE, half);
+        // The last slide keeps the space, so that the clock stays in place.
+        let next_size = fit(
+            size_of((page + 1).min(count.saturating_sub(1))),
+            width * NEXT_SHARE,
+            half - f32::from(window.rem_size()) * CLOCK_HEIGHT,
+        );
+        let current = self.slide(page, current_size.0, cx);
         let next = (page + 1 < count)
-            .then(|| self.slide(page + 1, width * 0.34, cx))
+            .then(|| self.slide(page + 1, next_size.0, cx))
             .flatten();
         let notes: SharedString = if notes.trim().is_empty() {
             tr!("No notes for this slide.").into()
@@ -385,6 +419,7 @@ impl Render for PlayerView {
                     })
                     .child(
                         div()
+                            .relative()
                             .w(px(STRIP_WIDTH))
                             .h(px(STRIP_WIDTH * 9. / 16.))
                             .border_2()
@@ -421,11 +456,15 @@ impl Render for PlayerView {
                 div()
                     .flex()
                     .gap_4()
-                    .h(px(f32::from(size.height) * 0.5))
+                    .flex_none()
+                    .h(px(half))
                     .child(
                         div()
-                            .w(px(width * 0.55))
-                            .h_full()
+                            .debug_selector(|| "current".into())
+                            .relative()
+                            .flex_none()
+                            .w(px(current_size.0))
+                            .h(px(current_size.1))
                             .opacity(if is_black { 0.3 } else { 1. })
                             .children(current),
                     )
@@ -436,8 +475,21 @@ impl Render for PlayerView {
                             .gap_2()
                             .flex_1()
                             .child(div().text_sm().child(tr!("Next")))
-                            .child(div().h(px(width * 0.34 * 9. / 16.)).children(next))
-                            .child(div().text_3xl().child(time(elapsed)))
+                            .child(
+                                div()
+                                    .debug_selector(|| "next".into())
+                                    .relative()
+                                    .flex_none()
+                                    .w(px(next_size.0))
+                                    .h(px(next_size.1))
+                                    .children(next),
+                            )
+                            .child(
+                                div()
+                                    .debug_selector(|| "clock".into())
+                                    .text_3xl()
+                                    .child(time(elapsed)),
+                            )
                             .child(
                                 div()
                                     .text_sm()
@@ -454,7 +506,14 @@ impl Render for PlayerView {
                             })),
                     ),
             )
-            .child(div().flex_1().overflow_hidden().text_xl().child(notes))
+            .child(
+                div()
+                    .debug_selector(|| "notes".into())
+                    .flex_1()
+                    .overflow_hidden()
+                    .text_xl()
+                    .child(notes),
+            )
             .child(div().flex().gap_2().justify_center().children(thumbs))
             .child(div().text_xs().child(keys))
     }
@@ -551,17 +610,20 @@ pub fn looks_like_slides(width: f32, height: f32) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use gpui_kit::TestAppContext;
+    use gpui_kit::{TestAppContext, VisualTestContext, size};
 
     use super::*;
 
-    /// Three pages of slides, made by Typst.
+    /// Three pages of slides.
     fn pdf() -> Arc<Document> {
+        pdf_of("#set page(paper: \"presentation-16-9\")\nOne #pagebreak() Two #pagebreak() Three")
+    }
+
+    /// Made by Typst.
+    fn pdf_of(text: &str) -> Arc<Document> {
         let folder = tempfile::tempdir().unwrap();
         let main = folder.path().join("main.typ");
         let mut compiler = ream_typeset::typst::Compiler::new(folder.path(), &main).unwrap();
-        let text =
-            "#set page(paper: \"presentation-16-9\")\nOne #pagebreak() Two #pagebreak() Three";
         let pdf = compiler.compile(&[(main, text.into())]).pdf.unwrap();
         Arc::new(Document::open(Arc::new(pdf)).unwrap())
     }
@@ -650,6 +712,52 @@ mod tests {
         cx.simulate_keystrokes(window, "escape");
         cx.run_until_parked();
         assert_eq!(cx.windows().len(), before);
+    }
+
+    /// Slides of 4:3, and pages that are no slides at all.
+    #[gpui_kit::test]
+    fn the_speaker_can_read_everything(cx: &mut TestAppContext) {
+        cx.update(|cx| crate::init(crate::settings::Settings::default(), cx));
+        for paper in ["presentation-16-9", "presentation-4-3", "a4"] {
+            let text = format!("#set page(paper: \"{paper}\")\nOne #pagebreak() Two");
+            cx.update(|cx| present(pdf_of(&text), Vec::new(), Mode::Rehearsal, cx));
+            cx.run_until_parked();
+            let window = *cx.windows().last().unwrap();
+            let mut visual = VisualTestContext::from_window(window, cx);
+            for (width, height) in [(1280., 760.), (800., 500.), (1800., 1169.), (1000., 1400.)] {
+                visual.simulate_resize(size(px(width), px(height)));
+                for keys in ["1 enter", "2 enter"] {
+                    visual.simulate_keystrokes(keys);
+                    visual.run_until_parked();
+                    let what = format!("{paper} in {width} x {height}, {keys}");
+                    let mut at = |name| visual.debug_bounds(name).expect(name);
+                    let (current, next) = (at("current"), at("next"));
+                    let (clock, notes) = (at("clock"), at("notes"));
+                    assert!(current.size.width > px(100.), "{what}: {current:?}");
+                    assert!(next.bottom() <= clock.top(), "{what}: {next:?} {clock:?}");
+                    assert!(
+                        current.right() <= clock.left(),
+                        "{what}: {current:?} {clock:?}"
+                    );
+                    assert!(
+                        current.bottom() <= notes.top(),
+                        "{what}: {current:?} {notes:?}"
+                    );
+                    assert!(clock.bottom() <= notes.top(), "{what}: {clock:?} {notes:?}");
+                }
+            }
+            visual.simulate_keystrokes("escape");
+            visual.run_until_parked();
+        }
+    }
+
+    #[test]
+    fn a_page_fits_in_its_space() {
+        assert_eq!(fit((160., 90.), 320., 900.), (320., 180.));
+        assert_eq!(fit((160., 90.), 320., 90.), (160., 90.));
+        assert_eq!(fit((100., 200.), 300., 100.), (50., 100.));
+        // A window too low for anything.
+        assert_eq!(fit((160., 90.), 320., -10.), (0., 0.));
     }
 
     #[test]
