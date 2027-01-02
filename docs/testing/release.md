@@ -106,8 +106,9 @@ Use copies of files here, never your only one.
   **Known:** [#153](https://github.com/t1sk3/ream/issues/153) (*Open Folder…* does not start next to the project)
 - [ ] **REL-16 · The menu bar of macOS** *(only macOS)*
   1. Open every menu once. Use *Settings…* and *About Ream* from the menu *Ream*, and undo and paste from *Edit*.
+  2. Look at *Edit* in a file that was just opened, after typing, after undoing, and with text selected.
 
-  **Good when** the menus are at the top of the screen, items that cannot be used are grey, and the others work.
+  **Good when** the menus are at the top of the screen, items that cannot be used are grey, and the others work. In step 2, *Undo* and *Redo* are grey when there is nothing to undo or redo, and *Cut* and *Copy* when nothing is selected.
   **Settles:** [#132](https://github.com/t1sk3/ream/issues/132)
 - [ ] **REL-17 · Report a problem**
   1. *Help → Report a Problem…*, read the details, and click *Open on GitHub*. Do not send the issue.
