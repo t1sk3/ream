@@ -171,15 +171,32 @@ impl Document {
         self.file.as_mut().is_none_or(TextFile::prefer_utf8)
     }
 
-    /// Saves the file as UTF-8, now and from now on.
-    pub fn convert_to_utf8(&mut self, cx: &mut Context<Self>) -> io::Result<()> {
-        let before = self.file.clone();
-        self.file = before.clone().map(|it| it.in_encoding(None));
-        let result = self.save(cx);
-        if result.is_err() {
-            self.file = before;
+    /// Saves the file as UTF-8, now and from now on. `new` is the text that it
+    /// gets, if that has to change along. The editor follows once the file is
+    /// written: what changes in the editor is only in [`Self::text`] later.
+    pub fn convert_to_utf8(
+        &mut self,
+        new: Option<&str>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> io::Result<()> {
+        let Some(file) = self.file.clone() else {
+            return Err(io::Error::other(tr!("the document has no file yet")));
+        };
+        let file = file.in_encoding(None);
+        let text = new.map_or_else(|| self.text(cx), str::to_string);
+        file.save(&text)?;
+        self.file = Some(file);
+        self.saved = text;
+        self.dirty = false;
+        self.deleted = false;
+        self.forget_backup(cx);
+        if let Some(new) = new {
+            self.editor
+                .update(cx, |editor, cx| editor.change_lines(new, window, cx));
         }
-        result
+        cx.notify();
+        Ok(())
     }
 
     /// Where the file is. Documents without one pretend to be somewhere, for

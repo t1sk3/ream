@@ -137,6 +137,9 @@ pub struct Preview {
     building: Option<Trust>,
     /// Who waits for the end of the current build.
     waiting: Vec<oneshot::Sender<()>>,
+    /// The texts of open files that the last build got.
+    #[cfg(test)]
+    pub built_from: Vec<(PathBuf, String)>,
 }
 
 /// Whether a file of this name can be compiled on its own.
@@ -187,6 +190,8 @@ impl Preview {
             cancel: Cancel::default(),
             building: None,
             waiting: Vec::new(),
+            #[cfg(test)]
+            built_from: Vec::new(),
         })
     }
 
@@ -586,6 +591,8 @@ impl Preview {
     /// Compiles in the background with the unsaved text of `open` files. A
     /// newer build replaces an older one, whose result is dropped.
     pub fn refresh(&mut self, open: Vec<(PathBuf, String)>, trust: Trust, cx: &mut Context<Self>) {
+        #[cfg(test)]
+        self.built_from.clone_from(&open);
         // Typst never runs programs.
         let trust = match &self.compiler {
             Compiler::Latex(builder) => {

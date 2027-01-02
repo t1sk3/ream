@@ -326,13 +326,9 @@ impl Workspace {
                 Found::Closed(file, text) => {
                     file.in_encoding(None).save(new.as_deref().unwrap_or(&text))
                 }
-                Found::Open(document) => {
-                    if let Some(new) = &new {
-                        let editor = document.read(cx).editor.clone();
-                        editor.update(cx, |it, cx| it.change_lines(new, window, cx));
-                    }
-                    document.update(cx, |document, cx| document.convert_to_utf8(cx))
-                }
+                Found::Open(document) => document.update(cx, |document, cx| {
+                    document.convert_to_utf8(new.as_deref(), window, cx)
+                }),
             };
             if let Err(error) = written {
                 result = Err(error).with_context(|| path.display().to_string());
@@ -351,7 +347,11 @@ impl Workspace {
         }
         self.follow_documents(cx);
         self.look_for_outside_changes(window, cx);
-        self.refresh_previews(true, |_| true, cx);
+        // The texts of open files follow their editors only after this, and a
+        // build takes those texts.
+        cx.defer_in(window, |this, _, cx| {
+            this.refresh_previews(true, |_| true, cx);
+        });
         result
     }
 }

@@ -408,12 +408,12 @@ msgid "Close"
 msgstr ""
 
 #: crates/app/src/document.rs
-#, ream-format
-msgid "Untitled {number}"
+msgid "the document has no file yet"
 msgstr ""
 
 #: crates/app/src/document.rs
-msgid "the document has no file yet"
+#, ream-format
+msgid "Untitled {number}"
 msgstr ""
 
 #: crates/app/src/logo.rs
