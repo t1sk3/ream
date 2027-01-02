@@ -6,7 +6,7 @@ use std::rc::Rc;
 use gpui_kit::{
     Action, App, Global, InvalidKeystrokeError, KeyBinding, KeyBindingContextPredicate, Keystroke,
     NoAction, SharedString, Window,
-    base::input::{Copy, Cut, Paste, SelectAll, Undo},
+    base::input::{Copy, Cut, Paste, Redo, SelectAll, Undo},
     component::kbd::Kbd,
 };
 
@@ -50,6 +50,41 @@ impl Sequence {
         if let Ok(action) = cx.build_action(self.name, None) {
             window.dispatch_action(action, cx);
         }
+    }
+}
+
+/// Stands in the menu bar of macOS for a command that cannot be used now.
+/// Nothing listens to it. It has the keys of the command, so that the menu
+/// shows them, but only there: pressing them does what it always does.
+#[derive(Debug, Clone, PartialEq, Action)]
+#[action(namespace = ream, no_json)]
+pub struct Unavailable {
+    name: &'static str,
+}
+
+impl Unavailable {
+    /// Only for the commands that text fields always listen to.
+    pub fn instead_of(action: &dyn Action) -> Option<Self> {
+        let all: [&dyn Action; 4] = [&Undo, &Redo, &Cut, &Copy];
+        let name = action.name();
+        all.iter()
+            .any(|it| it.name() == name)
+            .then_some(Self { name })
+    }
+
+    /// For the menu, which shows the first that it finds.
+    fn bindings(all: &[KeyBinding], cx: &App) -> Vec<KeyBinding> {
+        // No part of the window has this name.
+        let nowhere = KeyBindingContextPredicate::parse("OnlyInMenus").ok();
+        let nowhere = nowhere.map(Rc::new);
+        // It takes those for the whole window before the others.
+        let (wide, narrow): (Vec<_>, Vec<_>) = all.iter().partition(|it| it.predicate().is_none());
+        let bindings = wide.into_iter().chain(narrow).filter_map(|it| {
+            let action = Box::new(Self::instead_of(it.action())?);
+            let keys = unparse(&strokes(it), cx);
+            KeyBinding::load(&keys, action, nowhere.clone(), false, None, cx).ok()
+        });
+        bindings.collect()
     }
 }
 
@@ -144,6 +179,9 @@ pub fn apply(cx: &mut App) {
                 Err(error) => eprintln!("ream: unknown keys for {name}: {error}"),
             }
         }
+    }
+    if cfg!(target_os = "macos") {
+        bindings.extend(Unavailable::bindings(&bindings, cx));
     }
     cx.clear_key_bindings();
     cx.bind_keys(bindings);

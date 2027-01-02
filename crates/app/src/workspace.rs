@@ -13,10 +13,12 @@ use gpui_kit::{
     KeyDownEvent, ParentElement as _, PathPromptOptions, PromptButton, PromptLevel, Render, Role,
     SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
     assets::IconName,
-    base::{Root, actions::Confirm},
+    base::{Root, TextSelection, actions::Confirm},
     component::{
         ActiveTheme as _, Disableable as _, Icon, Selectable as _, Sizable as _, TitleBar,
+        WindowExt as _,
         button::{Button, ButtonVariants as _},
+        input::AnyInputState,
         list::ListItem,
         live_region::LiveRegion,
         menu::PopupMenuItem,
@@ -52,7 +54,7 @@ use crate::{
     languages::language_of,
     logo::{Mood, logo, turning_logo},
     menu_bar::MenuBar,
-    menus::{MenuState, set_menus},
+    menus::{EditState, MenuState, set_menus},
     player::Mode,
     preview::{OpenSource, Preview, can_compile},
     report,
@@ -2455,12 +2457,14 @@ impl Workspace {
     }
 
     /// Brings the menus up to date with what can be done now.
-    fn update_menus(&mut self, window: &Window, cx: &mut Context<Self>) {
+    fn update_menus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let edit = self.edit_state(window, cx);
         let preview = self.active_preview(cx);
         let preview = preview.as_ref().map(|it| it.read(cx));
         let settings = cx.global::<Settings>();
         let state = MenuState {
             has_document: self.active_document().is_some(),
+            edit,
             has_preview: preview.is_some(),
             has_pdf: preview.is_some_and(|it| it.document().is_some())
                 || self
@@ -2496,11 +2500,55 @@ impl Workspace {
             return;
         }
         self.menu_state = Some(state.clone());
-        // Not while drawing.
-        cx.defer_in(window, move |this, window, cx| {
-            set_menus(&state, cx);
-            this.menu_bar.update(cx, |it, cx| it.reload(window, cx));
-        });
+        set_menus(&state, cx);
+        self.menu_bar.update(cx, |it, cx| it.reload(window, cx));
+    }
+
+    /// What can be done with the text that has the focus, in the document or
+    /// in any other field.
+    fn edit_state(&self, window: &mut Window, cx: &mut Context<Self>) -> EditState {
+        if self.menu_bar.read(cx).is_open() {
+            // The commands go to what had the focus before.
+            let before = self.menu_state.as_ref();
+            return before.map(|it| it.edit).unwrap_or_default();
+        }
+        // Such as an answer in the chat. Copying takes it if nothing is
+        // selected in the field.
+        let is_text_selected = TextSelection::has_selection(window, cx);
+        let of_field = |is_copyable: bool, is_editable: bool| EditState {
+            // Only the field knows its history, and it does not tell.
+            can_undo: is_editable,
+            can_redo: is_editable,
+            can_cut: is_copyable && is_editable,
+            can_copy: is_copyable || is_text_selected,
+        };
+        match window.focused_input(cx) {
+            Some(AnyInputState::Input(field)) => {
+                let field = field.read(cx);
+                of_field(field.is_copyable(), field.is_editable())
+            }
+            Some(AnyInputState::Textarea(field)) => {
+                let field = field.read(cx);
+                of_field(field.is_copyable(), field.is_editable())
+            }
+            Some(AnyInputState::Editor(field)) => {
+                let documents = self.tabs.documents.iter();
+                let editor = documents
+                    .map(|it| it.document.read(cx).editor.read(cx))
+                    .find(|it| it.is_written_in(&field));
+                let field = field.read(cx);
+                let edit = of_field(field.is_copyable(), field.is_editable());
+                editor.map_or(edit, |it| EditState {
+                    can_undo: it.can_undo(),
+                    can_redo: it.can_redo(),
+                    ..edit
+                })
+            }
+            _ => EditState {
+                can_copy: is_text_selected,
+                ..EditState::default()
+            },
+        }
     }
 
     fn render_tabs(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -2940,7 +2988,8 @@ impl Render for Workspace {
             window.set_window_title(&title);
             self.title = title;
         }
-        self.update_menus(window, cx);
+        // After drawing, which finds out which field has the focus.
+        cx.defer_in(window, Self::update_menus);
         let sharing = self.sharing.for_report(cx);
         report::note_window(self.folder.as_deref(), sharing, window, cx);
         if self.main_files.take_changed() && !self.tabs.documents.is_empty() {

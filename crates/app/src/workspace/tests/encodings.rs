@@ -114,6 +114,25 @@ fn a_project_is_converted_when_asked(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn an_open_main_file_names_utf8_on_disk_too(cx: &mut TestAppContext) {
+    let fixture = Fixture::with_bytes(&[("main.tex", MAIN)], cx);
+    fixture.open("main.tex", cx);
+    fixture.type_text("% ü\n", cx);
+    fixture.convert("Convert", cx);
+    let main = fixture.disk("main.tex");
+    assert!(main.starts_with("% ü\n"), "{main}");
+    assert!(main.contains("\\usepackage[utf8]{inputenc}"), "{main}");
+    assert!(main.contains("Café"), "{main}");
+    assert_eq!(fixture.text(cx), main);
+    fixture.workspace.read_with(cx, |this, cx| {
+        assert!(!this.active_is_dirty(cx));
+        // The preview is built from the same text.
+        let preview = this.active_preview(cx).unwrap().read(cx);
+        assert_eq!(preview.built_from[0].1, main);
+    });
+}
+
+#[gpui_kit::test]
 fn an_unknown_encoding_is_not_converted(cx: &mut TestAppContext) {
     let main = b"\\documentclass{article}\\usepackage[cp850]{inputenc} \x82";
     let fixture = Fixture::with_bytes(&[("main.tex", main)], cx);
@@ -202,6 +221,17 @@ fn a_shared_project_has_older_files_as_a_whole(cx: &mut TestAppContext) {
         assert!(is_text(name, cx), "{name}");
     }
     assert_eq!(fixture.disk("two.tex"), "é\n");
+    let main = fixture.disk("main.tex");
+    assert_eq!(main.matches("[utf8]{inputenc}").count(), 1, "{main}");
+    assert_eq!(fixture.text(cx), main);
+    let file = fixture.folder.path().canonicalize().unwrap();
+    let file = file.join("main.tex");
+    let shared = session.read_with(cx, |it, _| {
+        let project = it.project();
+        let text = project.text(project.id_of(&file).unwrap());
+        text.unwrap().text()
+    });
+    assert_eq!(shared, main);
     session.update(cx, |it, _| it.sent());
     fixture.type_text("x", cx);
     let sent = session.update(cx, |it, _| it.sent());
