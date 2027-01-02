@@ -63,6 +63,16 @@ impl MenuBar {
         })
     }
 
+    #[cfg(test)]
+    pub fn open_first(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_menu(0, window, cx);
+    }
+
+    /// While it is, the focus is here and not in the text.
+    pub fn is_open(&self) -> bool {
+        self.open.is_some()
+    }
+
     /// Shows the menus as they are now. An open menu closes, because its items
     /// may have moved.
     pub fn reload(&mut self, window: &mut Window, cx: &mut Context<Self>) {

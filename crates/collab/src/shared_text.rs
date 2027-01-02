@@ -172,6 +172,16 @@ impl SharedText {
         edits
     }
 
+    /// Whether there is a local change to undo. It may turn out to change
+    /// nothing, if others took its text away.
+    pub fn can_undo(&self) -> bool {
+        self.undo.can_undo()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        self.undo.can_redo()
+    }
+
     /// Reverts the last local change and returns the edits to mirror.
     pub fn undo(&mut self) -> Result<Vec<TextEdit>> {
         self.end_undo_group();
