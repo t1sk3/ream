@@ -196,3 +196,26 @@ fn others_split_a_group() {
     mine.undo().unwrap();
     assert_eq!(mine.text(), "aTHEIRSbc");
 }
+
+#[test]
+fn only_own_changes_can_be_undone() {
+    let can = |it: &Peer| (it.doc.can_undo(), it.doc.can_redo());
+    let first = SharedText::new("text").unwrap();
+    let snapshot = first.snapshot().unwrap();
+    let [mut alice, mut bob] = [0, 1].map(|_| Peer::join(&snapshot));
+    assert_eq!(can(&alice), (false, false));
+
+    bob.edit(TextEdit::new(0..0, "his "));
+    alice.pull(&bob);
+    assert_eq!(can(&alice), (false, false));
+    assert_eq!(can(&bob), (true, false));
+
+    alice.edit(TextEdit::new(0..0, "her "));
+    assert_eq!(can(&alice), (true, false));
+    let edits = alice.doc.undo().unwrap();
+    alice.mirror(&edits);
+    assert_eq!(can(&alice), (false, true));
+    let edits = alice.doc.redo().unwrap();
+    alice.mirror(&edits);
+    assert_eq!(can(&alice), (true, false));
+}

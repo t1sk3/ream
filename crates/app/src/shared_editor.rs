@@ -982,6 +982,19 @@ impl SharedEditor {
         }
     }
 
+    /// Whether this is the field that the text is written in.
+    pub fn is_written_in(&self, state: &Entity<EditorState>) -> bool {
+        self.state == *state
+    }
+
+    pub fn can_undo(&self) -> bool {
+        !self.read_only && self.doc.can_undo()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        !self.read_only && self.doc.can_redo()
+    }
+
     fn undo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.step_history(SharedText::undo, window, cx);
     }
