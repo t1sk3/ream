@@ -1,0 +1,76 @@
+# Writing and keys
+
+One computer, with a keyboard layout that you use every day; note which one. The guide is [Keys of your own](https://github.com/t1sk3/ream/blob/master/docs/how-to/keys.md).
+
+## Shortcuts of several keys
+
+- [ ] **WRI-01 · Record a shortcut**
+  1. In *Settings → Shortcuts*, give *Duplicate Line* the keys Ctrl+K and then D, as the guide says.
+  2. Use it in a document. Look for it in the menu too.
+
+  **Good when** you see the keys while you press them, the line is there twice, no letter is typed, and the menu shows the keys behind the name.
+  **Settles:** [#103](https://github.com/t1sk3/ream/issues/103)
+- [ ] **WRI-02 · Change your mind**
+  1. Press Ctrl+K, and wait. Then press Escape. Do it again with a click in the text, and by going to another program and back.
+  2. Press Ctrl+K and then a key that belongs to no shortcut. Type on.
+
+  **Good when** the status bar shows what Ream waits for, each of these ends the wait, and no letter that you type is lost or late.
+  **Settles:** [#103](https://github.com/t1sk3/ream/issues/103)
+- [ ] **WRI-03 · Keys that are in use**
+  1. Give a command the keys Ctrl+B and then X, and read what the settings say before you save.
+  2. Use *Reset All* afterwards.
+
+  **Good when** it is clear which command loses its keys, before it happens, and *Reset All* brings back all of them.
+  **Settles:** [#103](https://github.com/t1sk3/ream/issues/103)
+- [ ] **WRI-04 · Your own keyboard**
+  1. Record shortcuts with keys that need Shift or AltGr on your keyboard, such as / or @, and with a letter with an accent.
+  2. Type a paragraph with accents and dead keys.
+
+  **Good when** the recorded keys work, and typing is as before.
+  **Settles:** [#103](https://github.com/t1sk3/ream/issues/103)
+
+## Vim keys
+
+Turn on *Vim keys* in *Settings → Writing* first. The guide is [Vim keys](https://github.com/t1sk3/ream/blob/master/docs/how-to/vim.md).
+
+- [ ] **WRI-05 · Select a block**
+  1. In a file with several lines, press Escape, then Ctrl+V, `jj` and `l`.
+  2. Press `I`, type `% ` and press Escape. Then press `u`.
+
+  **Good when** the block is clearly visible in all three lines, the bar below says VISUAL BLOCK, the text comes in all three lines, and one `u` takes it all away.
+  **Settles:** a part of [#105](https://github.com/t1sk3/ream/issues/105)
+- [ ] **WRI-06 · Write over text**
+  1. Press `R`, type some letters, and take them back with Backspace.
+  2. Do it again with an é from a dead key, or a word from an input method.
+
+  **Good when** the caret is a block, the old letters come back, and nothing is lost or doubled. Write down what happens with the é.
+  **Settles:** a part of [#105](https://github.com/t1sk3/ream/issues/105)
+- [ ] **WRI-07 · Record a macro**
+  1. On the first of ten lines, press `qa`, `A;`, Escape, `j` and `q`. Then press `9@a`, and after that `u`.
+
+  **Good when** the bar shows `@a` while recording, all ten lines end in `;` at once, and one `u` takes back nine of them.
+  **Settles:** a part of [#105](https://github.com/t1sk3/ream/issues/105)
+- [ ] **WRI-08 · Paste with Vim keys**
+  1. In normal mode, press Ctrl+V. Press Escape, then `i`, and paste as you always do.
+  2. On macOS, also paste with ⌘+V in normal mode.
+
+  **Good when** Ctrl+V starts a block in normal mode, and pasting works in the other cases.
+  **Settles:** a part of [#105](https://github.com/t1sk3/ream/issues/105)
+- [ ] **WRI-09 · A vimrc**
+  1. In *Settings → Writing*, click *Open* next to *vimrc*. Take away the quote in front of `inoremap jk <Esc>`, and save.
+  2. In a document, press `i`, type `hello`, and then `jk` quickly. Type some words with a single j too.
+  3. Add a line `!ls` to the vimrc and save. Take it out again in another program, and go back to Ream.
+
+  **Good when** `jk` leaves insert mode and `hello` stays, a single j is never slow, Ream names the line with the mistake, and the change from the other program works at once.
+  **Settles:** a part of [#105](https://github.com/t1sk3/ream/issues/105)
+
+## Colours
+
+- [ ] **WRI-10 · A theme of your own**
+  1. In *Settings → Appearance*, click *Open folder* next to *Your own themes*. Put the two files of [the guide](https://github.com/t1sk3/ream/blob/master/docs/how-to/themes.md) in it, and choose *Harbour Light* and *Harbour Dark*.
+  2. Look at the text, the files, tabs, menus, a dialog, selected text and a mistake in the document, in light and in dark.
+  3. With Ream open, change `background` in one of the files in another program. Then make it `blue`, look below *Your own themes*, and put it right again.
+  4. Go to *Writing* in the settings, and look whether the settings for Vim keys and the vimrc are there too.
+
+  **Good when** both themes appear without starting Ream again, all text can be read, a change shows within a second or so, and the settings name the file, the line and the mistake.
+  **Settles:** [#104](https://github.com/t1sk3/ream/issues/104)

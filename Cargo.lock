@@ -10746,7 +10746,7 @@ dependencies = [
 
 [[package]]
 name = "ream"
-version = "0.10.4"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -10789,7 +10789,7 @@ dependencies = [
 
 [[package]]
 name = "ream-agents"
-version = "0.10.4"
+version = "0.11.0"
 dependencies = [
  "agent-client-protocol-schema",
  "anyhow",
@@ -10805,11 +10805,12 @@ dependencies = [
 
 [[package]]
 name = "ream-collab"
-version = "0.10.4"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
  "futures-channel",
+ "futures-util",
  "getrandom 0.4.4",
  "iroh",
  "iroh-relay",
@@ -10828,7 +10829,7 @@ dependencies = [
 
 [[package]]
 name = "ream-creators"
-version = "0.10.4"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "ream-i18n",
@@ -10841,7 +10842,7 @@ dependencies = [
 
 [[package]]
 name = "ream-i18n"
-version = "0.10.4"
+version = "0.11.0"
 dependencies = [
  "proc-macro2",
  "syn 2.0.119",
@@ -10850,7 +10851,7 @@ dependencies = [
 
 [[package]]
 name = "ream-language"
-version = "0.10.4"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "futures-channel",
@@ -10858,6 +10859,7 @@ dependencies = [
  "harper-core",
  "lsp-types",
  "ream-i18n",
+ "ream-project",
  "ream-typeset",
  "serde",
  "serde_json",
@@ -10872,7 +10874,7 @@ dependencies = [
 
 [[package]]
 name = "ream-node"
-version = "0.10.4"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -10886,13 +10888,15 @@ dependencies = [
 
 [[package]]
 name = "ream-project"
-version = "0.10.4"
+version = "0.11.0"
 dependencies = [
+ "encoding_rs",
  "ignore",
  "ream-i18n",
  "serde",
  "serde_json",
  "sha2 0.11.3",
+ "similar",
  "tempfile",
  "trash",
  "zip 9.10.0",
@@ -10900,7 +10904,7 @@ dependencies = [
 
 [[package]]
 name = "ream-toolchain"
-version = "0.10.4"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -10925,7 +10929,7 @@ dependencies = [
 
 [[package]]
 name = "ream-typeset"
-version = "0.10.4"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "flate2",
@@ -10936,6 +10940,7 @@ dependencies = [
  "libc",
  "lofty",
  "ream-i18n",
+ "ream-project",
  "ream-toolchain",
  "rustix",
  "serde",
@@ -10947,6 +10952,7 @@ dependencies = [
  "typst-kit",
  "typst-layout",
  "typst-pdf",
+ "unicode-normalization",
 ]
 
 [[package]]

@@ -5,8 +5,8 @@ use gpui_kit::{
     App, AppContext as _, Bounds, ClipboardEntry, ContentMask, Context, DragMoveEvent, Entity,
     EventEmitter, ExternalPaths, FocusHandle, Focusable, Hsla, Image, InteractiveElement as _,
     IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement as _, Pixels, Point,
-    Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, TextAlign,
-    TextRun, Window,
+    Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task,
+    TextAlign, TextRun, Window,
     base::input::{
         Diagnostic, DiagnosticSeverity, Enter, Escape, IndentInline, InputEditsEvent,
         OutdentInline, Paste, Position, RangeDecoration, RangeDecorationCollection,
@@ -16,7 +16,7 @@ use gpui_kit::{
     canvas,
     component::{
         ActiveTheme as _, Theme,
-        input::{Editor, EditorState, default_context_menu},
+        input::{Editor, EditorState, InputHitArea, default_context_menu},
     },
     div, fill, point,
     prelude::FluentBuilder as _,
@@ -25,13 +25,15 @@ use gpui_kit::{
 use ream_collab::SharedText;
 use ream_language::{Builtin, Snippet};
 use ream_project::TextEdit;
-use ream_typeset::Problem;
+use ream_typeset::{Problem, words::Clicked};
 use similar::{DiffTag, TextDiff};
 
 use crate::vim::Vim;
 use crate::{
     language_server::{LanguageFeatures, Offered},
     languages::bibtex,
+    settings::{JumpClick, Settings},
+    shortcuts,
     text_commands::{self, Change, Selection},
     workspace::{AddComment, EditIncluded, Editable, comment_color},
 };
@@ -85,8 +87,13 @@ pub struct Dropped(pub Vec<PathBuf>);
 /// line, which the workspace opens.
 pub struct Followed(pub String);
 
-/// Text was clicked to see it in the preview: its offset, and its line from 1.
-pub struct Located(pub usize, pub usize);
+/// Text was clicked to see it in the preview.
+pub struct Located {
+    /// Its offset, and its line from 1.
+    pub place: (usize, usize),
+    /// The click also selects a word, so it may not be meant to go anywhere.
+    pub is_double: bool,
+}
 
 /// A picture came from the clipboard.
 pub struct PastedPicture(pub Image);
@@ -158,6 +165,10 @@ pub struct SharedEditor {
     builtin: Option<Builtin>,
     mistakes: Mistakes,
     vim: Vim,
+    /// Edits by Vim whose editor events have not come back yet.
+    by_vim: usize,
+    /// Until keys do what they can without the ones that could follow.
+    vim_wait: Option<Task<()>>,
     _keys: Subscription,
     _subscriptions: [Subscription; 3],
 }
@@ -231,6 +242,8 @@ impl SharedEditor {
             builtin: None,
             mistakes,
             vim: Vim::default(),
+            by_vim: 0,
+            vim_wait: None,
             _keys: Self::listen_for_vim(window, cx),
             _subscriptions: subscriptions,
         };
@@ -250,6 +263,25 @@ impl SharedEditor {
 
     pub fn text(&self) -> String {
         self.doc.text()
+    }
+
+    /// Asks for the place in the preview, if this is the click for it.
+    fn locate(&self, event: &MouseDownEvent, cx: &mut Context<Self>) {
+        let click = JumpClick::of(event, cx);
+        let is_wanted = click != JumpClick::None && click == cx.global::<Settings>().jump_click;
+        // With these, a click adds carets or selects.
+        if !is_wanted || event.modifiers.alt || event.modifiers.shift {
+            return;
+        }
+        let hit = self.state.read(cx).hit_test(event.position);
+        // Not beside the text, such as on the line numbers.
+        if !hit.is_some_and(|it| matches!(it.area, InputHitArea::Text { .. })) {
+            return;
+        }
+        cx.emit(Located {
+            place: self.place_at(event.position, cx),
+            is_double: click == JumpClick::Double,
+        });
     }
 
     /// The offset under the mouse, and its line from 1.
@@ -502,6 +534,19 @@ impl SharedEditor {
         self.state.update(cx, |state, cx| state.focus(window, cx));
     }
 
+    /// Goes to a word clicked in the preview, if it is near this line.
+    pub fn go_to_word(
+        &mut self,
+        word: &Clicked,
+        line: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(offset) = word.find_in(&self.text(), line) {
+            self.go_to_offset(offset, window, cx);
+        }
+    }
+
     /// Moves the caret and scrolls to it, and leaves the focus where it is.
     pub fn show_offset(&mut self, offset: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.state.update(cx, |state, cx| {
@@ -538,6 +583,15 @@ impl SharedEditor {
                 marks.push(
                     Diagnostic::new(start..end, problem.message.clone()).with_severity(severity),
                 );
+            }
+            // The library only looks again when the mouse moves. The box of a
+            // problem that is still there stays, so that it does not flicker.
+            let is_gone = state
+                .diagnostic_popover()
+                .zip(state.diagnostics())
+                .is_some_and(|(open, marks)| !marks.iter().any(|it| *it == *open));
+            if is_gone {
+                state.clear_diagnostic_popover(cx);
             }
             cx.notify();
         });
@@ -710,6 +764,9 @@ impl SharedEditor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // The marks go with every change, until the next check.
+        self.state
+            .update(cx, |state, cx| state.clear_diagnostic_popover(cx));
         if self.replayed > 0 {
             self.replayed -= 1;
             return;
@@ -882,6 +939,8 @@ impl SharedEditor {
     }
 
     fn record(&mut self, mut edit: TextEdit) -> Result<()> {
+        let is_by_vim = self.by_vim > 0;
+        self.by_vim = self.by_vim.saturating_sub(1);
         // A finished input method composition arrives as a replacement of the
         // whole document.
         if !edit.range.is_empty() && !edit.new_text.is_empty() {
@@ -895,6 +954,9 @@ impl SharedEditor {
             return Ok(());
         }
         self.move_peers(&edit);
+        if !is_by_vim {
+            self.vim.follow(&edit, true, || self.doc.text());
+        }
         self.doc.apply_local(&[edit])
     }
 
@@ -918,6 +980,19 @@ impl SharedEditor {
             };
             *range = start..end.max(start);
         }
+    }
+
+    /// Whether this is the field that the text is written in.
+    pub fn is_written_in(&self, state: &Entity<EditorState>) -> bool {
+        self.state == *state
+    }
+
+    pub fn can_undo(&self) -> bool {
+        !self.read_only && self.doc.can_undo()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        !self.read_only && self.doc.can_redo()
     }
 
     fn undo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1005,6 +1080,7 @@ impl SharedEditor {
         self.replayed += edits.len();
         for edit in &edits {
             self.move_peers(edit);
+            self.vim.follow(edit, false, String::new);
         }
         self.show_peer_selections(cx);
         if !self.comments.is_empty() {
@@ -1071,10 +1147,13 @@ fn paint_name(
 /// What to change in which lines, from the first to the last. All places are
 /// those in `old`.
 fn line_edits(old: &str, new: &str) -> Vec<TextEdit> {
+    // The difference of lines would also end one at a carriage return.
+    let old_lines: Vec<_> = old.split_inclusive('\n').collect();
+    let new_lines: Vec<_> = new.split_inclusive('\n').collect();
     let difference = TextDiff::configure()
         // A rough result is better than a window that hangs.
         .timeout(Duration::from_millis(500))
-        .diff_lines(old, new);
+        .diff_slices(&old_lines, &new_lines);
     let starts = |text: &str| {
         let mut end = 0;
         let ends = text.split_inclusive('\n').map(move |line| {
@@ -1172,22 +1251,21 @@ impl Render for SharedEditor {
                 if event.button == MouseButton::Right {
                     this.prepare_menu(event.position, cx);
                 }
-                if event.button == MouseButton::Left && event.modifiers.secondary(cx) {
-                    if let Some(line) = this.link_at(event.position, cx) {
-                        cx.stop_propagation();
-                        this.on_link = false;
-                        cx.emit(Followed(line));
-                    } else if event.click_count == 1
-                        // With these, a click adds carets or selects.
-                        && !event.modifiers.alt
-                        && !event.modifiers.shift
-                    {
-                        // The editor still puts the caret there.
-                        let (offset, line) = this.place_at(event.position, cx);
-                        cx.emit(Located(offset, line));
-                    }
+                if event.button == MouseButton::Left
+                    && event.modifiers.secondary(cx)
+                    && let Some(line) = this.link_at(event.position, cx)
+                {
+                    cx.stop_propagation();
+                    this.on_link = false;
+                    cx.emit(Followed(line));
                 }
             }))
+            // After the editor, which puts the caret there or selects the
+            // word, and keeps clicks on its scrollbar to itself.
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, event: &MouseDownEvent, _, cx| this.locate(event, cx)),
+            )
             .on_drag_move(
                 cx.listener(|this, event: &DragMoveEvent<ExternalPaths>, _, cx| {
                     this.drag_over(event, cx);
@@ -1307,7 +1385,8 @@ impl Render for SharedEditor {
                         let editable = this.as_ref().and_then(|it| it.read(cx).editable.clone());
                         let found = this.and_then(|it| it.read(cx).mistakes.suggestions.clone());
                         let menu = add_suggestions(menu, found);
-                        let menu = menu.menu(tr!("Comment…"), Box::new(AddComment)).separator();
+                        let label = shortcuts::label(tr!("Comment…"), &AddComment, cx);
+                        let menu = menu.menu(label, Box::new(AddComment)).separator();
                         let (text, caret) = (state.value(), state.cursor());
                         let label = editable.and_then(|it| it(text.as_ref(), caret, cx));
                         let menu = if let Some(label) = label {

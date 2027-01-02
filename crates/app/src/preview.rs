@@ -1,4 +1,5 @@
 use std::{
+    collections::HashMap,
     path::{Path, PathBuf},
     rc::Rc,
     sync::{Arc, Mutex},
@@ -14,27 +15,35 @@ use gpui_kit::{
     KeyDownEvent, MouseButton, MouseDownEvent, ParentElement as _, PinchEvent, Pixels, Point,
     Render, RenderImage, Role, ScrollEvent, ScrollHandle, SharedString,
     StatefulInteractiveElement as _, Styled as _, Task, Window, black, canvas,
-    component::ActiveTheme as _, div, img, px, rgba, white,
+    component::ActiveTheme as _, div, img, prelude::FluentBuilder as _, px, rgba, white,
 };
+use ream_project::OldEncoding;
 use ream_toolchain::{Tool, Version, Versions};
 use ream_typeset::{
     Output, Place, Problem, Spot, Target,
     latex::{self, Cancel, Engine, Trust},
     pdf::{Document, PageImage},
     typst, typst_program,
+    words::Clicked,
 };
 
-use crate::{languages::language_of, settings::Settings, tools::Tools};
+use crate::{
+    languages::language_of,
+    settings::{JumpClick, Settings},
+    tools::Tools,
+};
 
 mod layout;
+mod reading;
 
 use layout::{FULL_SIZE, LIMITS, Layout};
 
 /// A page at a high zoom is drawn less sharply than this, to bound memory.
 const MAX_PIXELS: f32 = 24e6;
 
-/// The user wants to see the source of something in the preview.
-pub struct OpenSource(pub Place);
+/// The user wants to see the source of something in the preview. LaTeX only
+/// knows the line; the clicked word says where in it.
+pub struct OpenSource(pub Place, pub Option<Clicked>);
 
 impl EventEmitter<OpenSource> for Preview {}
 
@@ -105,6 +114,8 @@ pub struct Preview {
     /// Tells images of different builds apart.
     build: u64,
     drawing: Option<Task<()>>,
+    /// What a screen reader gets to read.
+    reading: reading::Reading,
     /// The document the pages show.
     pub pdf: Option<Arc<Vec<u8>>>,
     /// Lines of the raw LaTeX log.
@@ -122,8 +133,13 @@ pub struct Preview {
     jump: Task<()>,
     task: Task<()>,
     cancel: Cancel,
+    /// What the build that runs or is about to start may do.
+    building: Option<Trust>,
     /// Who waits for the end of the current build.
     waiting: Vec<oneshot::Sender<()>>,
+    /// The texts of open files that the last build got.
+    #[cfg(test)]
+    pub built_from: Vec<(PathBuf, String)>,
 }
 
 /// Whether a file of this name can be compiled on its own.
@@ -159,6 +175,7 @@ impl Preview {
             document: None,
             build: 0,
             drawing: None,
+            reading: reading::Reading::default(),
             pdf: None,
             log: None,
             bibliography: None,
@@ -171,7 +188,10 @@ impl Preview {
             jump: Task::ready(()),
             task: Task::ready(()),
             cancel: Cancel::default(),
+            building: None,
             waiting: Vec::new(),
+            #[cfg(test)]
+            built_from: Vec::new(),
         })
     }
 
@@ -229,14 +249,20 @@ impl Preview {
         self.folder.join(&place.file)
     }
 
-    /// Scrolls to where the text at a caret ended up.
+    /// Scrolls to where the text at a caret ended up. `text` is all of the file.
     pub fn show_text_at(
         &mut self,
         file: PathBuf,
+        text: String,
         (offset, line): (usize, usize),
+        is_quiet: bool,
         cx: &mut Context<Self>,
     ) {
+        // The task that would remove it ends here.
+        self.marker = None;
+        cx.notify();
         let compiler = self.compiler.clone();
+        let document = self.document.clone();
         self.jump = cx.spawn(async move |this, cx| {
             let spot = cx.background_spawn(async move {
                 match compiler {
@@ -244,13 +270,17 @@ impl Preview {
                         let compiler = compiler.lock().expect("compiler lock");
                         Ok(compiler.spot_of(&file, offset))
                     }
-                    Compiler::Latex(builder) => builder.spot_of(&file, line),
+                    Compiler::Latex(builder) => match document {
+                        Some(it) => builder.word_spot_of(&it, &file, &text, (offset, line)),
+                        None => builder.spot_of(&file, line),
+                    },
                     Compiler::OtherTypst(..) => bail!(NO_JUMPS),
                 }
             });
             let spot = spot.await;
             this.update(cx, |this, cx| match spot {
                 Ok(Some(spot)) => this.show(spot, cx),
+                _ if is_quiet => {}
                 Ok(None) => this.report(tr!("This text is not in the preview"), cx),
                 Err(error) => this.report(
                     tr!(
@@ -264,31 +294,46 @@ impl Preview {
         });
     }
 
-    /// Goes where a point on a page leads: to its source or along its link.
-    fn follow(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
+    /// Goes where a point on a page leads: along its link, whichever click
+    /// this is, or to its source if it is the click for that. A double-click
+    /// has no other use here, so it also works where Ctrl+click is chosen.
+    fn follow(&mut self, position: Point<Pixels>, click: JumpClick, cx: &mut Context<Self>) {
+        let chosen = cx.global::<Settings>().jump_click;
+        let to_source =
+            click == chosen || (click == JumpClick::Double && chosen == JumpClick::Ctrl);
+        let is_quiet = !to_source || click == JumpClick::Double;
+        self.marker = None;
+        cx.notify();
         let origin = self.scroll.bounds().origin + self.scroll.offset();
         let position = position - origin;
         let (page, (x, y)) = self.layout.locate((position.x.into(), position.y.into()));
         let spot = Spot { page, x, y };
         let compiler = self.compiler.clone();
+        let document = self.document.clone().filter(|_| to_source);
         self.jump = cx.spawn(async move |this, cx| {
             let target = cx.background_spawn(async move {
                 match compiler {
                     Compiler::Typst(compiler) => {
                         let compiler = compiler.lock().expect("compiler lock");
-                        Ok(compiler.target_at(spot))
+                        Ok((compiler.target_at(spot), None))
                     }
-                    Compiler::Latex(builder) => builder.target_at(spot),
+                    Compiler::Latex(builder) => {
+                        let word = document.and_then(|it| it.word_at(spot));
+                        builder.target_at(spot).map(|it| (it, word))
+                    }
                     Compiler::OtherTypst(..) => bail!(NO_JUMPS),
                 }
             });
             let target = target.await;
             this.update(cx, |this, cx| match target {
-                Ok(Some(Target::Source(place))) => cx.emit(OpenSource(place)),
-                Ok(Some(Target::Spot(spot))) => this.show(spot, cx),
+                Ok((Some(Target::Source(place)), word)) if to_source => {
+                    cx.emit(OpenSource(place, word))
+                }
+                Ok((Some(Target::Spot(spot)), _)) => this.show(spot, cx),
                 // A shared document must not start other programs.
-                Ok(Some(Target::Url(url))) if is_web_address(&url) => cx.open_url(&url),
+                Ok((Some(Target::Url(url)), _)) if is_web_address(&url) => cx.open_url(&url),
                 Ok(_) => {}
+                Err(_) if is_quiet => {}
                 Err(error) => this.report(
                     tr!(
                         "Cannot jump: {error}",
@@ -439,7 +484,11 @@ impl Preview {
         }));
     }
 
-    fn on_key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.read_on(event, window, cx) {
+            cx.stop_propagation();
+            return;
+        }
         let keys = &event.keystroke;
         if keys.modifiers.modified() {
             return;
@@ -457,6 +506,7 @@ impl Preview {
             _ => return,
         };
         cx.stop_propagation();
+        self.stop_reading();
         let top = px(-top.clamp(0., end));
         self.scroll
             .set_offset(Point::new(self.scroll.offset().x, top));
@@ -470,6 +520,7 @@ impl Preview {
         self.scroll
             .set_offset(Point::new(self.scroll.offset().x, px(-y)));
         self.marker = Some(spot);
+        self.stop_reading();
         cx.notify();
         self.jump = cx.spawn(async move |this, cx| {
             cx.background_executor()
@@ -489,12 +540,34 @@ impl Preview {
         self.marker.as_ref().map(|it| it.page)
     }
 
+    /// Where the text that the last jump went to is in the window.
+    #[cfg(test)]
+    pub fn marker_position(&self) -> Option<Point<Pixels>> {
+        let spot = self.marker?;
+        let (x, y) = self.layout.position_of(spot.page, (spot.x, spot.y));
+        let origin = self.scroll.bounds().origin + self.scroll.offset();
+        // Inside the first letter, which stands on that point.
+        let inside = 3. * self.layout.zoom;
+        Some(origin + Point::new(px(x + inside), px(y - inside)))
+    }
+
     /// Resolves after the build that runs or is about to start. Fails if the
     /// preview is closed before.
     pub fn next_build(&mut self) -> oneshot::Receiver<()> {
         let (sender, receiver) = oneshot::channel();
         self.waiting.push(sender);
         receiver
+    }
+
+    /// Whether a build that runs or is about to start may do something that
+    /// `trust` does not allow.
+    pub fn builds_beyond(&self, trust: Trust) -> bool {
+        self.building.is_some_and(|it| {
+            (it.shell_escape && !trust.shell_escape)
+                || (it.latexmkrc && !trust.latexmkrc)
+                || (it.lualatex && !trust.lualatex)
+                || (it.reads_home && !trust.reads_home)
+        })
     }
 
     pub fn page_count(&self) -> usize {
@@ -508,9 +581,18 @@ impl Preview {
         }
     }
 
+    /// Which open files are not in UTF-8, for the next build.
+    pub fn set_encodings(&self, encodings: HashMap<PathBuf, OldEncoding>) {
+        if let Compiler::Latex(builder) = &self.compiler {
+            builder.set_encodings(encodings);
+        }
+    }
+
     /// Compiles in the background with the unsaved text of `open` files. A
     /// newer build replaces an older one, whose result is dropped.
     pub fn refresh(&mut self, open: Vec<(PathBuf, String)>, trust: Trust, cx: &mut Context<Self>) {
+        #[cfg(test)]
+        self.built_from.clone_from(&open);
         // Typst never runs programs.
         let trust = match &self.compiler {
             Compiler::Latex(builder) => {
@@ -520,6 +602,7 @@ impl Preview {
             _ => Trust::default(),
         };
         let allowed = allowed(trust);
+        self.building = Some(trust);
         self.cancel.cancel();
         self.cancel = Cancel::default();
         let cancel = self.cancel.clone();
@@ -604,6 +687,7 @@ impl Preview {
                     }
                 }
                 this.is_busy = false;
+                this.building = None;
                 for waiting in this.waiting.drain(..) {
                     waiting.send(()).ok();
                 }
@@ -712,8 +796,11 @@ impl Preview {
 impl Render for Preview {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.render_pages(window, cx);
+        self.read_pages(window, cx);
         let dim = cx.theme().is_dark() && cx.global::<Settings>().dim_pages;
+        let page_read = self.page_read(window);
         let layout = &self.layout;
+        let count = self.pages.len();
         let zoom = layout.zoom;
         let pages = self.pages.iter().enumerate().map(|(index, page)| {
             let marker = self.marker.filter(|spot| spot.page == index);
@@ -722,8 +809,13 @@ impl Render for Preview {
             let image = page.image.clone();
             div()
                 .id(("page", index))
-                .role(Role::Image)
-                .aria_label(format!("Page {}", index + 1))
+                .role(Role::Article)
+                .aria_label(tr!(
+                    "Page {number} of {count}",
+                    number = index + 1,
+                    count = count
+                ))
+                .when(page_read == Some(index), |it| it.aria_active_descendant())
                 .absolute()
                 .left(px(layout.left_of(index)))
                 .top(px(layout.top_of(index)))
@@ -733,8 +825,9 @@ impl Render for Preview {
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                        if event.click_count == 2 || event.modifiers.secondary(cx) {
-                            this.follow(event.position, cx);
+                        let click = JumpClick::of(event, cx);
+                        if click != JumpClick::None {
+                            this.follow(event.position, click, cx);
                         }
                     }),
                 )
@@ -754,8 +847,9 @@ impl Render for Preview {
                         .h(px(16. * zoom))
                         .bg(rgba(0xffc80055))
                 }))
+                .children(self.render_text(index, cx))
         });
-        let count = self.pages.len();
+        let pages: Vec<_> = pages.collect();
         // Covers everything, to get zoom gestures before they scroll.
         let content = div()
             .relative()
@@ -765,6 +859,7 @@ impl Render for Preview {
             .min_h_full()
             .on_scroll(cx.listener(|this, event: &ScrollEvent, window, cx| {
                 if !event.modifiers.secondary(cx) {
+                    this.stop_reading();
                     return;
                 }
                 cx.stop_propagation();
@@ -799,7 +894,13 @@ impl Render for Preview {
                     .size_full()
                     .overflow_scroll()
                     .track_scroll(&self.scroll)
-                    .reachable(Role::Document, format!("Preview, pages: {count}"), cx)
+                    // As a document, Orca takes the arrows and Home and End for
+                    // itself. As a group, it reads all pages at once.
+                    .reachable(
+                        Role::Section,
+                        tr!("Preview, pages: {count}", count = count),
+                        cx,
+                    )
                     .on_key_down(cx.listener(Self::on_key))
                     .child(content),
             )

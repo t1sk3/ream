@@ -8,6 +8,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use ream_project::encoding::read_text;
+
 use crate::builtin::{Builtin, MAX_SOURCE};
 
 const MAX_FILES: usize = 500;
@@ -326,7 +328,7 @@ fn main_files_in(
     .files(endings);
     let read = |path: &Path| {
         let is_small = fs::metadata(path).is_ok_and(|it| it.len() < MAX_SOURCE);
-        is_small.then(|| fs::read_to_string(path).ok()).flatten()
+        is_small.then(|| read_text(path).ok()).flatten()
     };
     let texts = files
         .into_iter()
@@ -947,6 +949,17 @@ mod tests {
         assert_eq!(main_of("style.typ"), None);
         assert_eq!(main_of("other.typ"), None);
         assert_eq!(main_of("main.typ"), None);
+    }
+
+    #[test]
+    fn a_main_file_in_an_older_encoding_has_parts() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path().to_path_buf();
+        let main = b"\\documentclass{book} % \xe9\n\\include{one}\n";
+        fs::write(root.join("main.tex"), main).unwrap();
+        fs::write(root.join("one.tex"), b"\\section{\xc9t\xe9}\n").unwrap();
+        let mains = main_files(&root);
+        assert_eq!(mains[&root.join("one.tex")], root.join("main.tex"));
     }
 
     #[test]

@@ -6,12 +6,22 @@ use gpui_kit::{
     component::GlobalState,
 };
 
-use crate::{settings::Appearance, shared_editor as ed, workspace as ws};
+use crate::{settings::Appearance, shared_editor as ed, shortcuts, workspace as ws};
+
+/// What can be done with the text that has the focus.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct EditState {
+    pub can_undo: bool,
+    pub can_redo: bool,
+    pub can_cut: bool,
+    pub can_copy: bool,
+}
 
 /// What decides which items are available and checked.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct MenuState {
     pub has_document: bool,
+    pub edit: EditState,
     pub has_preview: bool,
     /// A built PDF or an open PDF file, to show as slides.
     pub has_pdf: bool,
@@ -35,13 +45,51 @@ pub struct MenuState {
 }
 
 pub fn set_menus(state: &MenuState, cx: &mut App) {
-    cx.set_menus(menus(state));
-    let menus = menus(state).into_iter().map(Menu::owned).collect();
+    cx.set_menus(native(state, cx));
+    let menus = with_keys(menus(state), cx);
+    let menus = menus.into_iter().map(Menu::owned).collect();
     cx.update_global(|global: &mut GlobalState, _| global.set_app_menus(menus));
+}
+
+/// The menus as the system gets them.
+pub fn native(state: &MenuState, cx: &App) -> Vec<Menu> {
+    let mut menus = with_keys(menus(state), cx);
+    if cfg!(target_os = "macos") {
+        shut_off(&mut menus);
+    }
+    menus
+}
+
+/// macOS does not look at whether an item is disabled, only at whether its
+/// command has a listener where the focus is, and a text field always listens
+/// to these. So they get a command that nothing listens to.
+fn shut_off(menus: &mut [Menu]) {
+    for item in menus.iter_mut().flat_map(|it| &mut it.items) {
+        if let MenuItem::Action {
+            action,
+            disabled: true,
+            ..
+        } = item
+            && let Some(unavailable) = shortcuts::Unavailable::instead_of(action.as_ref())
+        {
+            *action = Box::new(unavailable);
+        }
+    }
+}
+
+/// Shortcuts of several keys go behind the title.
+fn with_keys(mut menus: Vec<Menu>, cx: &App) -> Vec<Menu> {
+    for item in menus.iter_mut().flat_map(|it| &mut it.items) {
+        if let MenuItem::Action { name, action, .. } = item {
+            *name = shortcuts::label(name, action.as_ref(), cx).into();
+        }
+    }
+    menus
 }
 
 fn menus(state: &MenuState) -> Vec<Menu> {
     let line = MenuItem::separator;
+    let edit = state.edit;
     let document = |item: MenuItem| item.disabled(!state.has_document);
     let preview = |item: MenuItem| item.disabled(!state.has_preview);
     let folder = |item: MenuItem| item.disabled(!state.has_folder);
@@ -97,11 +145,11 @@ fn menus(state: &MenuState) -> Vec<Menu> {
     menus.extend([
         Menu::new(tr!("File")).items(file),
         Menu::new(tr!("Edit")).items([
-            document(MenuItem::os_action(tr!("Undo"), Undo, OsAction::Undo)),
-            document(MenuItem::os_action(tr!("Redo"), Redo, OsAction::Redo)),
+            MenuItem::os_action(tr!("Undo"), Undo, OsAction::Undo).disabled(!edit.can_undo),
+            MenuItem::os_action(tr!("Redo"), Redo, OsAction::Redo).disabled(!edit.can_redo),
             line(),
-            document(MenuItem::os_action(tr!("Cut"), Cut, OsAction::Cut)),
-            document(MenuItem::os_action(tr!("Copy"), Copy, OsAction::Copy)),
+            MenuItem::os_action(tr!("Cut"), Cut, OsAction::Cut).disabled(!edit.can_cut),
+            MenuItem::os_action(tr!("Copy"), Copy, OsAction::Copy).disabled(!edit.can_copy),
             document(MenuItem::os_action(tr!("Paste"), Paste, OsAction::Paste)),
             document(MenuItem::os_action(
                 tr!("Select All"),

@@ -28,6 +28,7 @@ use ream_creators::{
     Creator as _, Language, imports,
     page::{self, Font, Line, PageDesign, Paper, Spacing, TitlePage},
 };
+use ream_project::{TextFile, encoding::read_text};
 use ream_typeset::{pdf::render_pages, typst::Compiler};
 
 use super::{
@@ -39,12 +40,12 @@ use crate::preview::to_image;
 
 const PREVIEW_DELAY: Duration = Duration::from_millis(300);
 /// The colours headings can have, and none.
-const COLORS: [Option<&str>; 5] = [
-    None,
-    Some("1F4E79"),
-    Some("2E7D32"),
-    Some("A4262C"),
-    Some("595959"),
+const COLORS: [(&str, Option<&str>); 5] = [
+    (tr_mark!("Black"), None),
+    (tr_mark!("Blue"), Some("1F4E79")),
+    (tr_mark!("Green"), Some("2E7D32")),
+    (tr_mark!("Red"), Some("A4262C")),
+    (tr_mark!("Grey"), Some("595959")),
 ];
 
 /// A header or footer: what goes left, in the middle and right.
@@ -312,7 +313,13 @@ impl Render for PageCreator {
                     .items_center()
                     .gap_1()
                     .child(div().text_xs().text_color(muted).child(name))
-                    .child(div().w(px(52.)).child(Input::new(field).small())),
+                    .child(
+                        div().w(px(52.)).child(
+                            Input::new(field)
+                                .aria_label(format!("{}: {name}", tr!("Margins (cm)")))
+                                .small(),
+                        ),
+                    ),
             );
         }
         let mut fonts = group(border);
@@ -360,13 +367,20 @@ impl Render for PageCreator {
         }
         let line = |name: &'static str, fields: &LineFields| {
             let mut out = row(name);
-            for field in &fields.0 {
-                out = out.child(div().w(px(118.)).child(Input::new(field).small()));
+            let places = [tr!("Left"), tr!("Middle"), tr!("Right")];
+            for (place, field) in places.into_iter().zip(&fields.0) {
+                out = out.child(
+                    div().w(px(118.)).child(
+                        Input::new(field)
+                            .aria_label(format!("{name}: {place}"))
+                            .small(),
+                    ),
+                );
             }
             out
         };
         let mut colors = group(border);
-        for (index, color) in COLORS.into_iter().enumerate() {
+        for (index, (name, color)) in COLORS.into_iter().enumerate() {
             let selected = self.heading_color.as_deref() == color;
             let swatch = match color {
                 Some(hex) => div()
@@ -377,6 +391,7 @@ impl Render for PageCreator {
             };
             colors = colors.child(
                 Button::new(("heading-color", index))
+                    .accessibility_label(ream_i18n::text(name))
                     .small()
                     .outline()
                     .child(swatch)
@@ -421,7 +436,11 @@ impl Render for PageCreator {
                         .into_iter()
                         .zip(&self.title_page)
                         .map(|(name, field)| {
-                            row(name).child(div().flex_1().child(Input::new(field).small()))
+                            row(name).child(
+                                div()
+                                    .flex_1()
+                                    .child(Input::new(field).aria_label(name).small()),
+                            )
                         }),
                 )
             });
@@ -570,7 +589,7 @@ impl Workspace {
             }
         };
         let file = design_file(&main, language);
-        let design = fs::read_to_string(&file)
+        let design = read_text(&file)
             .ok()
             .and_then(|it| ream_creators::open(&it).ok())
             .filter(|it| it.kind == PageDesign::KIND)
@@ -593,7 +612,7 @@ impl Workspace {
             .into_iter()
             .find(|it| is_same_file(&it.path, path))
             .map(|it| it.text)
-            .or_else(|| fs::read_to_string(path).ok())
+            .or_else(|| read_text(path).ok())
             .unwrap_or_default()
     }
 
@@ -684,14 +703,17 @@ impl Workspace {
         let language = creator_language(main).context("not a document")?;
         let file = design_file(main, language);
         if !is_sure
-            && let Ok(old) = fs::read_to_string(&file)
+            && let Ok(old) = read_text(&file)
             && ream_creators::open(&old).is_ok_and(|it| it.is_changed_by_hand)
         {
             return Err(ChangedByHand.into());
         }
         let written = ream_creators::write(design, language, "packages.typ")?;
         fs::create_dir_all(file.parent().context("no folder")?)?;
-        fs::write(&file, &written.text)?;
+        let encoding = self.encoding_of(main, cx);
+        let encoding = encoding.filter(|_| language == Language::Latex);
+        let text_file = TextFile::missing(file).in_encoding(encoding);
+        text_file.save(&written.text)?;
 
         let texts = self.project_texts(cx);
         let main_text = texts
@@ -703,7 +725,7 @@ impl Workspace {
         let mut new = page::use_in_main(&main_text.text, language, &path, design);
         if language == Language::Latex {
             let folder = main.parent().unwrap_or(main).to_path_buf();
-            let read = |name: &str| fs::read_to_string(folder.join(name)).ok();
+            let read = |name: &str| read_text(&folder.join(name)).ok();
             let plan = imports::latex::plan(&new, &written.code.needs, &read);
             new = imports::latex::apply(&new, &plan);
         }
@@ -799,7 +821,7 @@ mod tests {
                 spacing: Spacing::ALL[index],
                 header: header.clone(),
                 sans_headings: index > 0,
-                heading_color: COLORS[index + 1].map(str::to_owned),
+                heading_color: COLORS[index + 1].1.map(str::to_owned),
                 title_page: (index != 2).then(TitlePage::default),
                 ..PageDesign::default()
             };

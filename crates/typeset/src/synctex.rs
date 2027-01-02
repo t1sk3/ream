@@ -154,14 +154,38 @@ impl Links {
         Some((&self.files[&file], line))
     }
 
+    /// The rows with text of a line, or else of the next one that is in the
+    /// document.
+    pub fn rows_of(&self, is_file: impl Fn(&Path) -> bool, line: usize) -> Vec<RowPlace> {
+        let numbers = self.numbers(is_file);
+        let marks = |row: &Row| {
+            let marks = row.marks.iter().filter(|mark| numbers.contains(&mark.0));
+            marks.map(|mark| mark.1).collect::<Vec<_>>()
+        };
+        let rows = self.rows.iter().filter(|row| row.has_size());
+        let rows: Vec<_> = rows.map(|row| (row, marks(row))).collect();
+        let all = rows.iter().flat_map(|(_, lines)| lines);
+        let Some(nearest) = all.min_by_key(|it| (**it < line, it.abs_diff(line))) else {
+            return Vec::new();
+        };
+        rows.iter()
+            .filter(|(_, lines)| lines.contains(nearest))
+            .map(|(row, _)| RowPlace {
+                page: row.page,
+                top: row.top,
+                bottom: row.bottom,
+            })
+            .collect()
+    }
+
+    fn numbers(&self, is_file: impl Fn(&Path) -> bool) -> Vec<u32> {
+        let files = self.files.iter().filter(|(_, path)| is_file(path));
+        files.map(|(number, _)| *number).collect()
+    }
+
     /// Where a line ended up, or else the next one that is in the document.
     pub fn spot_of(&self, is_file: impl Fn(&Path) -> bool, line: usize) -> Option<Spot> {
-        let numbers: Vec<_> = self
-            .files
-            .iter()
-            .filter(|(_, path)| is_file(path))
-            .map(|(number, _)| *number)
-            .collect();
+        let numbers = self.numbers(is_file);
         let marks = self.rows.iter().filter(|row| row.has_size());
         let marks = marks.flat_map(|row| row.marks.iter().map(move |mark| (row, mark)));
         let (row, mark) = marks
@@ -174,6 +198,13 @@ impl Links {
             y: row.baseline as f32,
         })
     }
+}
+
+/// Where a row is on the pages.
+pub(crate) struct RowPlace {
+    pub page: usize,
+    pub top: f64,
+    pub bottom: f64,
 }
 
 struct Record {
@@ -249,5 +280,14 @@ mod tests {
         assert_eq!(find(4), (100, 200));
         assert_eq!(find(99), (289, 200));
         assert!(links.spot_of(|_| false, 3).is_none());
+
+        let tops = |line| {
+            let rows = links.rows_of(|path| path.ends_with("main.tex"), line);
+            let tops = rows.iter().map(|row| row.top.round() as i32);
+            tops.collect::<Vec<_>>()
+        };
+        assert_eq!(tops(3), [90]);
+        assert_eq!(tops(4), [190]);
+        assert!(links.rows_of(|_| false, 3).is_empty());
     }
 }

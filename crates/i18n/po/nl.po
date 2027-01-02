@@ -25,6 +25,16 @@ msgid_plural "{n} more lines are not shown"
 msgstr[0] "Nog {n} regel wordt niet getoond"
 msgstr[1] "Nog {n} regels worden niet getoond"
 
+#: crates/app/src/chat/login.rs
+#, ream-format
+msgid "Ream does not run this login: {error}"
+msgstr "Ream voert deze aanmelding niet uit: {error}"
+
+#: crates/app/src/chat/login.rs
+#, ream-format
+msgid "Ream could not open a terminal: {error}"
+msgstr "Ream kon geen terminal openen: {error}"
+
 #: crates/app/src/chat.rs
 msgid "Ask or describe a change"
 msgstr "Vraag iets of beschrijf een wijziging"
@@ -159,6 +169,39 @@ msgstr "Naamloos"
 #: crates/app/src/chat.rs
 msgid "Try again"
 msgstr "Opnieuw proberen"
+
+#: crates/app/src/chat/login.rs
+#, ream-format
+msgid "{agent} needs you to log in. If no button here works, log in with its own program in a terminal, then try again."
+msgstr "Je moet inloggen bij {agent}. Werkt geen knop hier, log dan in met het eigen programma in een terminal, en probeer het opnieuw."
+
+#: crates/app/src/chat/login.rs
+msgid "Shows the command first, and then opens a terminal."
+msgstr "Toont eerst de opdracht en opent daarna een terminal."
+
+#: crates/app/src/chat/login.rs
+msgid "Log in there. When that is done, choose \"Try again\"."
+msgstr "Log daar in. Kies daarna \"Opnieuw proberen\"."
+
+#: crates/app/src/chat/login.rs
+msgid "This login needs a terminal. Ream opens one with the command below, which comes in part from the agent. Run it only if you trust the agent."
+msgstr "Dit inloggen heeft een terminal nodig. Ream opent er een met de opdracht hieronder, die deels van de agent komt. Voer die alleen uit als je de agent vertrouwt."
+
+#: crates/app/src/chat/login.rs
+msgid "This login needs a terminal, and Ream knows none here. Open one yourself and paste the command below, which comes in part from the agent. Run it only if you trust the agent."
+msgstr "Dit inloggen heeft een terminal nodig, en Ream kent er hier geen. Open er zelf een en plak de opdracht hieronder, die deels van de agent komt. Voer die alleen uit als je de agent vertrouwt."
+
+#: crates/app/src/chat/login.rs
+msgid "Run in a terminal"
+msgstr "Uitvoeren in een terminal"
+
+#: crates/app/src/chat/login.rs
+msgid "Copy command"
+msgstr "Opdracht kopiëren"
+
+#: crates/app/src/chat/login.rs
+msgid "Back"
+msgstr "Terug"
 
 #: crates/app/src/chat.rs crates/app/src/workspace/git_panel.rs
 msgid "Undone"
@@ -779,6 +822,25 @@ msgstr "Vorig deel van het venster"
 msgid "Preview failed: {error}"
 msgstr "Voorbeeld mislukt: {error}"
 
+#: crates/app/src/preview/reading.rs
+msgid "There is no text on this page, only a picture or nothing"
+msgstr "Op deze pagina staat geen tekst, alleen een afbeelding of niets"
+
+#: crates/app/src/preview/reading.rs
+#, ream-format
+msgid "Formula: {formula}"
+msgstr "Formule: {formula}"
+
+#: crates/app/src/preview.rs
+#, ream-format
+msgid "Page {number} of {count}"
+msgstr "Pagina {number} van {count}"
+
+#: crates/app/src/preview.rs
+#, ream-format
+msgid "Preview, pages: {count}"
+msgstr "Voorbeeld, pagina's: {count}"
+
 #: crates/app/src/preview.rs
 msgid "This text is not in the preview"
 msgstr "Deze tekst staat niet in het voorbeeld"
@@ -975,6 +1037,21 @@ msgid "Comment…"
 msgstr "Opmerking…"
 
 #: crates/app/src/shortcuts.rs
+#, ream-format
+msgid "Several keys after each other start with {key} or a function key."
+msgstr "Meerdere toetsen na elkaar beginnen met {key} of een functietoets."
+
+#: crates/app/src/shortcuts.rs
+#, ream-format
+msgid "A shortcut has at most {most} keys."
+msgstr "Een sneltoets heeft hoogstens {most} toetsen."
+
+#: crates/app/src/shortcuts.rs
+#, ream-format
+msgid "{keys} is needed for writing."
+msgstr "{keys} is nodig om te schrijven."
+
+#: crates/app/src/shortcuts.rs
 msgid "Command"
 msgstr "Command"
 
@@ -994,6 +1071,10 @@ msgstr "Spelling en grammatica"
 #: crates/app/src/spelling.rs
 msgid "LanguageTool checks the grammar in many more languages. Run it on this computer and Ream finds it, or give the address of a server that you trust: your text then goes there."
 msgstr "LanguageTool controleert de grammatica in veel meer talen. Draai het op deze computer en Ream vindt het, of geef het adres van een server die je vertrouwt: je tekst gaat dan daarheen."
+
+#: crates/app/src/spelling.rs
+msgid "Address of a LanguageTool server"
+msgstr "Adres van een LanguageTool-server"
 
 #: crates/app/src/spelling.rs
 msgid "Find it on this computer"
@@ -1158,6 +1239,80 @@ msgstr "Met adressen, een onderwerp en een datum"
 #: crates/app/src/templates.rs
 msgid "Your Name"
 msgstr "Je naam"
+
+#: crates/app/src/terminal.rs
+msgid "the path of the program has characters that cannot be shown"
+msgstr "het pad van het programma heeft tekens die niet te tonen zijn"
+
+#: crates/app/src/terminal.rs
+msgid "the command has characters that cannot be shown"
+msgstr "de opdracht heeft tekens die niet te tonen zijn"
+
+#: crates/app/src/terminal.rs
+msgid "the command sets a variable with a name that is not allowed"
+msgstr "de opdracht zet een variabele met een naam die niet mag"
+
+#: crates/app/src/terminal.rs
+msgid "the command is too long to look over"
+msgstr "de opdracht is te lang om na te kijken"
+
+#: crates/app/src/terminal.rs
+msgid "It is finished. Press Enter to close this window."
+msgstr "Het is klaar. Druk op Enter om dit venster te sluiten."
+
+#: crates/app/src/terminal.rs
+msgid "It ended with an error. Press Enter to close this window."
+msgstr "Het eindigde met een fout. Druk op Enter om dit venster te sluiten."
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "{file}, line {line}: {problem}"
+msgstr "{file}, regel {line}: {problem}"
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "{file}: {problem}"
+msgstr "{file}: {problem}"
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "another theme is also called \"{name}\""
+msgstr "een ander thema heet ook \"{name}\""
+
+#: crates/app/src/themes/own.rs
+msgid "this is a link or a folder, not a file"
+msgstr "dit is een koppeling of een map, geen bestand"
+
+#: crates/app/src/themes/own.rs
+msgid "this file is too large for a theme"
+msgstr "dit bestand is te groot voor een thema"
+
+#: crates/app/src/themes/own.rs
+msgid "this is not text in UTF-8"
+msgstr "dit is geen tekst in UTF-8"
+
+#: crates/app/src/themes/own.rs
+msgid "this is not right in JSON; look for a missing comma, quote or bracket here or in the line above"
+msgstr "dit klopt niet in JSON; zoek een ontbrekende komma, aanhalingsteken of haakje hier of in de regel erboven"
+
+#: crates/app/src/themes/own.rs
+msgid "a text between quotes"
+msgstr "een tekst tussen aanhalingstekens"
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "the name must have between 1 and {count} characters on one line"
+msgstr "de naam moet 1 tot {count} tekens op één regel hebben"
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "\"{color}\" is not a colour; write it as #1f6fa8"
+msgstr "\"{color}\" is geen kleur; schrijf het als #1f6fa8"
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "there is no colour called \"{name}\" here; there are {names}"
+msgstr "er is hier geen kleur met de naam \"{name}\"; er zijn {names}"
 
 #: crates/app/src/tools.rs
 #, ream-format
@@ -1487,8 +1642,21 @@ msgid "The compiler cannot read this format"
 msgstr "De compiler kan dit formaat niet lezen"
 
 #: crates/app/src/vim.rs
+msgid "The macro was stopped: it goes on for too long"
+msgstr "De macro is gestopt: hij gaat te lang door"
+
+#: crates/app/src/vim.rs
 msgid "You can only view this file"
 msgstr "Je kunt dit bestand alleen bekijken"
+
+#: crates/app/src/vim.rs
+msgid "There is no macro in this register"
+msgstr "In dit register staat geen macro"
+
+#: crates/app/src/vim.rs
+#, ream-format
+msgid "The mark {name} is not set"
+msgstr "De markering {name} is niet gezet"
 
 #: crates/app/src/vim.rs
 msgid "Nothing to paste"
@@ -1517,8 +1685,79 @@ msgid "Not a command here: {name}"
 msgstr "Hier geen opdracht: {name}"
 
 #: crates/app/src/vim.rs
+msgid "This pattern takes too long here"
+msgstr "Dit patroon duurt hier te lang"
+
+#: crates/app/src/vim.rs
 msgid "This is not a valid pattern"
 msgstr "Dit is geen geldig patroon"
+
+#: crates/app/src/vim/mapping.rs
+msgid "A mapping in your vimrc stands for itself"
+msgstr "Een toewijzing in je vimrc staat voor zichzelf"
+
+#: crates/app/src/vim/rc.rs
+msgid "There are too many mappings"
+msgstr "Er zijn te veel toewijzingen"
+
+#: crates/app/src/vim/rc.rs
+#, ream-format
+msgid "Ream does not know {command} here. It reads only mappings, mapleader and set."
+msgstr "Ream kent {command} hier niet. Het leest alleen toewijzingen, mapleader en set."
+
+#: crates/app/src/vim/rc.rs
+msgid "A mapping needs the keys, a space, and what they stand for"
+msgstr "Een toewijzing heeft de toetsen nodig, een spatie, en waar ze voor staan"
+
+#: crates/app/src/vim/rc.rs
+msgid "In insert mode, several keys can only be letters and signs"
+msgstr "In de invoegmodus kunnen meerdere toetsen alleen letters en tekens zijn"
+
+#: crates/app/src/vim/rc.rs
+#, ream-format
+msgid "Write {name} for this sign: {sign}"
+msgstr "Schrijf {name} voor dit teken: {sign}"
+
+#: crates/app/src/vim/rc.rs
+#, ream-format
+msgid "Ream does not know the key {name}"
+msgstr "Ream kent de toets {name} niet"
+
+#: crates/app/src/vim/rc.rs
+#, ream-format
+msgid "Only this can be set with let: {example}"
+msgstr "Alleen dit kan met let: {example}"
+
+#: crates/app/src/vim/rc.rs
+#, ream-format
+msgid "Ream does not know the option {name}"
+msgstr "Ream kent de optie {name} niet"
+
+#: crates/app/src/vim/rc.rs
+#, ream-format
+msgid "{name} is a number from {least} to {most}"
+msgstr "{name} is een getal van {least} tot en met {most}"
+
+#: crates/app/src/vimrc.rs
+#, ream-format
+msgid "Your vimrc: {problem}"
+msgstr "Je vimrc: {problem}"
+
+#: crates/app/src/vimrc.rs
+#, ream-format
+msgid "Your vimrc: {problem} (and {n} more, see the settings)"
+msgid_plural "Your vimrc: {problem} (and {n} more, see the settings)"
+msgstr[0] "Je vimrc: {problem} (en nog {n}, zie de instellingen)"
+msgstr[1] "Je vimrc: {problem} (en nog {n}, zie de instellingen)"
+
+#: crates/app/src/vimrc.rs
+#, ream-format
+msgid "line {line}: {problem}"
+msgstr "regel {line}: {problem}"
+
+#: crates/app/src/vimrc.rs
+msgid "Your own keys for Vim keys in Ream. Take the quote away to use a line."
+msgstr "Eigen toetsen voor de Vim-toetsen in Ream. Haal het aanhalingsteken weg om een regel te gebruiken."
 
 #: crates/app/src/workspace/agent.rs
 msgid "Open a folder first. An agent works on a whole project."
@@ -1657,6 +1896,10 @@ msgstr "Grijs"
 #: crates/app/src/workspace/diagram_creator.rs
 msgid "Text of the shape or arrow; formulas go between $ signs"
 msgstr "Tekst van de vorm of pijl; formules staan tussen $-tekens"
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Text of the shape or arrow"
+msgstr "Tekst van de vorm of pijl"
 
 #: crates/app/src/workspace/diagram_creator.rs
 msgid "Such as “How a request is handled”"
@@ -1799,6 +2042,14 @@ msgid "Distances"
 msgstr "Afstanden"
 
 #: crates/app/src/workspace/diagram_creator.rs
+msgid "Distance across, in cm"
+msgstr "Afstand opzij, in cm"
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Distance down, in cm"
+msgstr "Afstand omlaag, in cm"
+
+#: crates/app/src/workspace/diagram_creator.rs
 msgid "cm across,"
 msgstr "cm opzij,"
 
@@ -1835,6 +2086,16 @@ msgstr "Vergelijking bewerken…"
 msgid "Nothing here was made with one of Ream's creators"
 msgstr "Niets hier is gemaakt met een van de makers van Ream"
 
+#: crates/app/src/workspace/encodings.rs
+#, ream-format
+msgid "{file} is not in UTF-8. Ream reads and saves it as {encoding}."
+msgstr "{file} is geen UTF-8. Ream leest en bewaart het als {encoding}."
+
+#: crates/app/src/workspace/encodings.rs
+#, ream-format
+msgid "{encoding}: convert to UTF-8…"
+msgstr "{encoding}: omzetten naar UTF-8…"
+
 #: crates/app/src/workspace/equation_creator.rs
 msgid "Such as eq:energy"
 msgstr "Zoals vgl:energie"
@@ -1862,6 +2123,14 @@ msgstr "Bewerkingen en meer"
 #: crates/app/src/workspace/equation_creator.rs
 msgid "Matrix"
 msgstr "Matrix"
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Rows"
+msgstr "Rijen"
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Columns"
+msgstr "Kolommen"
 
 #: crates/app/src/workspace/equation_creator.rs
 msgid "Put in"
@@ -1919,6 +2188,20 @@ msgstr "Tekst op de afbeelding"
 #: crates/app/src/workspace/figure_creator.rs
 msgid "Its own caption"
 msgstr "Eigen bijschrift"
+
+#: crates/app/src/workspace/figure_creator.rs
+#, ream-format
+msgid "Caption of picture {number}"
+msgstr "Bijschrift van afbeelding {number}"
+
+#: crates/app/src/workspace/figure_creator.rs
+#, ream-format
+msgid "Label of picture {number}"
+msgstr "Label van afbeelding {number}"
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Width in % of the text"
+msgstr "Breedte in % van de tekst"
 
 #: crates/app/src/workspace/figure_creator.rs
 #, ream-format
@@ -2013,6 +2296,10 @@ msgid "Not possible: {error}"
 msgstr "Niet mogelijk: {error}"
 
 #: crates/app/src/workspace/files.rs
+msgid "Name"
+msgstr "Naam"
+
+#: crates/app/src/workspace/files.rs
 msgid "you can only view this project"
 msgstr "je kunt dit project alleen bekijken"
 
@@ -2029,6 +2316,32 @@ msgstr "Kan {name} niet daarheen verplaatsen: {error}"
 #: crates/app/src/workspace/files.rs crates/app/src/workspace/insert_files.rs crates/app/src/workspace/rename.rs
 msgid "You can only view this project"
 msgstr "Je kunt dit project alleen bekijken"
+
+#: crates/app/src/workspace/encodings.rs
+#, ream-format
+msgid "Ream writes these files again as UTF-8, with the same letters: {files}."
+msgstr "Ream schrijft deze bestanden opnieuw als UTF-8, met dezelfde letters: {files}."
+
+#: crates/app/src/workspace/encodings.rs
+#, ream-format
+msgid "These files name the old encoding, as the option latin1 of inputenc does, and will name utf8 instead: {files}."
+msgstr "Deze bestanden noemen de oude codering, zoals de optie latin1 van inputenc, en noemen straks utf8: {files}."
+
+#: crates/app/src/workspace/encodings.rs
+msgid "What is not saved yet is saved too."
+msgstr "Wat nog niet is opgeslagen, wordt ook opgeslagen."
+
+#: crates/app/src/workspace/encodings.rs
+msgid "Convert to UTF-8?"
+msgstr "Omzetten naar UTF-8?"
+
+#: crates/app/src/workspace/encodings.rs
+msgid "Convert"
+msgstr "Omzetten"
+
+#: crates/app/src/workspace/encodings.rs
+msgid "Converted to UTF-8"
+msgstr "Omgezet naar UTF-8"
 
 #: crates/app/src/workspace/files.rs
 #, ream-format
@@ -2218,6 +2531,10 @@ msgid "To keep a copy online, make an empty repository there, for example on Git
 msgstr "Om online een kopie te bewaren, maak je daar een lege repository, bijvoorbeeld op GitHub, en plak je het adres hier."
 
 #: crates/app/src/workspace/git_panel.rs
+msgid "Address of the repository"
+msgstr "Adres van de repository"
+
+#: crates/app/src/workspace/git_panel.rs
 msgid "Push"
 msgstr "Pushen"
 
@@ -2339,6 +2656,13 @@ msgstr "Regelnummer"
 msgid "Go to line"
 msgstr "Ga naar regel"
 
+#: crates/app/src/workspace/news.rs
+#, ream-format
+msgid "{n} problem. {first}"
+msgid_plural "{n} problems. {first}"
+msgstr[0] "{n} probleem. {first}"
+msgstr[1] "{n} problemen. {first}"
+
 #: crates/app/src/workspace/go_to.rs
 msgid "No problems"
 msgstr "Geen problemen"
@@ -2373,6 +2697,10 @@ msgstr "Kan het bestandsvenster niet tonen: {error}"
 #: crates/app/src/workspace/history.rs
 msgid "Such as “Sent to my supervisor”"
 msgstr "Zoals “Naar mijn begeleider gestuurd”"
+
+#: crates/app/src/workspace/history.rs
+msgid "Name of the version"
+msgstr "Naam van de versie"
 
 #: crates/app/src/workspace/history.rs
 #, ream-format
@@ -3061,6 +3389,14 @@ msgid "from x ="
 msgstr "van x ="
 
 #: crates/app/src/workspace/plot_creator.rs
+msgid "First x"
+msgstr "Eerste x"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Last x"
+msgstr "Laatste x"
+
+#: crates/app/src/workspace/plot_creator.rs
 msgid "to"
 msgstr "tot"
 
@@ -3097,6 +3433,14 @@ msgid "thickness"
 msgstr "dikte"
 
 #: crates/app/src/workspace/plot_creator.rs
+msgid "Size of the marks"
+msgstr "Grootte van de markeringen"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Thickness of the line"
+msgstr "Dikte van de lijn"
+
+#: crates/app/src/workspace/plot_creator.rs
 msgid "Smooth"
 msgstr "Vloeiend"
 
@@ -3131,6 +3475,30 @@ msgstr "x van"
 #: crates/app/src/workspace/plot_creator.rs
 msgid "y from"
 msgstr "y van"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Lowest x"
+msgstr "Laagste x"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Highest x"
+msgstr "Hoogste x"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Lowest y"
+msgstr "Laagste y"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Highest y"
+msgstr "Hoogste y"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Width in cm"
+msgstr "Breedte in cm"
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Height in cm"
+msgstr "Hoogte in cm"
 
 #: crates/app/src/workspace/plot_creator.rs
 msgid "Logarithmic x"
@@ -3182,6 +3550,33 @@ msgid "Menus and windows change at once; some messages already shown stay as the
 msgstr "Menu's en vensters veranderen meteen; sommige berichten die al getoond zijn blijven zoals ze waren."
 
 #: crates/app/src/workspace/preferences.rs
+#, ream-format
+msgid "{names} now has no shortcut."
+msgid_plural "These now have no shortcut: {names}."
+msgstr[0] "{names} heeft nu geen sneltoets."
+msgstr[1] "Deze hebben nu geen sneltoets: {names}."
+
+#: crates/app/src/workspace/preferences.rs
+#, ream-format
+msgid "These are the keys of: {names}. Saving takes them away there."
+msgstr "Dit zijn de toetsen van: {names}. Bewaren haalt ze daar weg."
+
+#: crates/app/src/workspace/preferences.rs
+#, ream-format
+msgid "The first keys are the shortcut of: {names}. Saving takes it away there."
+msgstr "De eerste toetsen zijn de sneltoets van: {names}. Bewaren haalt die daar weg."
+
+#: crates/app/src/workspace/preferences.rs
+#, ream-format
+msgid "Longer shortcuts start with these keys: {names}. Saving takes them away there."
+msgstr "Langere sneltoetsen beginnen met deze toetsen: {names}. Bewaren haalt ze daar weg."
+
+#: crates/app/src/workspace.rs
+#, ream-format
+msgid "{keys}, and then? Escape stops."
+msgstr "{keys}, en dan? Escape stopt."
+
+#: crates/app/src/workspace/preferences.rs
 msgid "Press the keys…"
 msgstr "Druk op de toetsen…"
 
@@ -3199,8 +3594,8 @@ msgid "Shortcuts"
 msgstr "Sneltoetsen"
 
 #: crates/app/src/workspace/preferences.rs
-msgid "Click a shortcut and press the new keys. Escape keeps the old ones."
-msgstr "Klik op een sneltoets en druk op de nieuwe toetsen. Escape houdt de oude."
+msgid "Click a shortcut and press the new keys, one or several after each other. Enter saves them, Backspace takes back the last one, and Escape keeps the old ones."
+msgstr "Klik op een sneltoets en druk op de nieuwe toetsen, een of meer na elkaar. Enter bewaart ze, Backspace neemt de laatste terug en Escape houdt de oude."
 
 #: crates/app/src/workspace/preferences.rs
 msgid "Usual"
@@ -3267,8 +3662,41 @@ msgid "Vim keys"
 msgstr "Vim-toetsen"
 
 #: crates/app/src/workspace/preferences.rs
+msgid "A file with keys and options of your own, for Vim keys. It cannot run programs."
+msgstr "Een bestand met eigen toetsen en opties, voor de Vim-toetsen. Het kan geen programma's starten."
+
+#: crates/app/src/workspace/preferences.rs
+#, ream-format
+msgid "Ream leaves out {problems}"
+msgstr "Ream slaat over: {problems}"
+
+#: crates/app/src/workspace/preferences.rs
 msgid "Edit text as in Vim, with normal, insert and visual mode."
 msgstr "Tekst bewerken zoals in Vim, met normale, invoeg- en visuele modus."
+
+#: crates/app/src/workspace/preferences.rs
+msgid "⌘+click"
+msgstr "⌘+klik"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Ctrl+click"
+msgstr "Ctrl+klik"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Jump between text and preview"
+msgstr "Springen tussen tekst en voorbeeld"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Double-click"
+msgstr "Dubbelklik"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "No click"
+msgstr "Geen klik"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "The click that shows the text in the preview, and the other way round. A double-click in the preview also goes to the text, unless you choose \"No click\"."
+msgstr "De klik die de tekst in het voorbeeld toont, en andersom. Een dubbelklik in het voorbeeld gaat ook naar de tekst, tenzij je \"Geen klik\" kiest."
 
 #: crates/app/src/workspace/preferences.rs
 msgid "Show the outline"
@@ -3536,6 +3964,10 @@ msgid "A server of your own, such as a Raspberry Pi, keeps projects available wh
 msgstr "Een eigen server, zoals een Raspberry Pi, houdt projecten beschikbaar als er niemand online is. Draai ream-node erop en plak de code die het toont."
 
 #: crates/app/src/workspace/server.rs
+msgid "Code of the server"
+msgstr "Code van de server"
+
+#: crates/app/src/workspace/server.rs
 msgid "Removing…"
 msgstr "Verwijderen…"
 
@@ -3681,6 +4113,14 @@ msgid "Use your own relay…"
 msgstr "Je eigen relay gebruiken…"
 
 #: crates/app/src/workspace/sharing.rs
+msgid "Address of your own relay"
+msgstr "Adres van je eigen relay"
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Invite"
+msgstr "Uitnodiging"
+
+#: crates/app/src/workspace/sharing.rs
 #, ream-format
 msgid "Or join someone. The copy goes into {folder}, unless you have one from before."
 msgstr "Of doe mee met iemand. De kopie komt in {folder}, tenzij je er al een hebt van eerder."
@@ -3729,10 +4169,6 @@ msgstr "Je hebt een kopie van het project en bewerkt het samen."
 #: crates/app/src/workspace/sharing.rs
 msgid "New invite"
 msgstr "Nieuwe uitnodiging"
-
-#: crates/app/src/workspace/sharing.rs
-msgid "The invite you sent stops working. Those already in stay"
-msgstr "De uitnodiging die je stuurde werkt niet meer. Wie al binnen is, blijft"
 
 #: crates/app/src/workspace/sharing.rs
 msgid "Decline"
@@ -3850,6 +4286,16 @@ msgstr "Rechts"
 #: crates/app/src/workspace/table_creator.rs
 msgid "At the point"
 msgstr "Op de komma"
+
+#: crates/app/src/workspace/table_creator.rs
+#, ream-format
+msgid "Width of column {column}"
+msgstr "Breedte van kolom {column}"
+
+#: crates/app/src/workspace/table_creator.rs
+#, ream-format
+msgid "Row {row}, column {column}"
+msgstr "Rij {row}, kolom {column}"
 
 #: crates/app/src/workspace/table_creator.rs
 msgid "Alignment of this column. Click to change it. “At the point” lines numbers up at their decimal point."
@@ -4121,6 +4567,11 @@ msgstr "Niet opgeslagen: dat bestand is open in een ander tabblad"
 msgid "Another program changed {name}."
 msgstr "Een ander programma heeft {name} gewijzigd."
 
+#: crates/app/src/workspace/encodings.rs
+#, ream-format
+msgid "{file} is in the encoding {name}, which Ream does not know"
+msgstr "{file} is in de codering {name}, die Ream niet kent"
+
 #: crates/app/src/workspace.rs
 msgid "Saving replaces that version with yours."
 msgstr "Opslaan vervangt die versie door de jouwe."
@@ -4235,6 +4686,22 @@ msgstr "Donkere modus"
 #: crates/app/src/workspace.rs
 msgid "Open folder"
 msgstr "Map openen"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Files with colours, one for each theme. A changed file shows at once."
+msgstr "Bestanden met kleuren, één per thema. Een gewijzigd bestand is meteen te zien."
+
+#. {n} is the number.
+#: crates/app/src/workspace/preferences.rs
+#, ream-format
+msgid "{n} more file has a mistake."
+msgid_plural "{n} more files have mistakes."
+msgstr[0] "Nog {n} bestand heeft een fout."
+msgstr[1] "Nog {n} bestanden hebben een fout."
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Your own themes"
+msgstr "Je eigen thema's"
 
 #: crates/app/src/workspace.rs
 msgid "Build now. Not needed: the preview follows while you type."
@@ -4822,6 +5289,11 @@ msgstr "Vietnamees"
 msgid "Welsh"
 msgstr "Welsh"
 
+#: crates/project/src/encoding.rs
+#, ream-format
+msgid "The file is in {encoding}, which does not have: {letters}. Convert it to UTF-8, or leave them out."
+msgstr "Het bestand is in {encoding}, dat deze tekens niet heeft: {letters}. Zet het om naar UTF-8, of laat ze weg."
+
 #: crates/project/src/history.rs
 #, ream-format
 msgid "Before going back to “{name}”"
@@ -5054,11 +5526,35 @@ msgstr "Typst is mislukt"
 msgid "Someone with Ream {theirs} tried to join. This session needs Ream {mine}."
 msgstr "Iemand met Ream {theirs} probeerde mee te doen. Deze sessie heeft Ream {mine} nodig."
 
+msgid "Someone with Ream {theirs} tried to join, which cannot share with this Ream {mine}. Install Ream {theirs} to let them in."
+msgstr "Iemand met Ream {theirs} probeerde mee te doen, en dat kan niet delen met deze Ream {mine}. Installeer Ream {theirs} om die persoon toe te laten."
+
+msgid "Someone has Ream {theirs}, and this Ream {mine} cannot read what they changed. Install Ream {theirs} to get it."
+msgstr "Iemand heeft Ream {theirs}, en deze Ream {mine} kan niet lezen wat diegene heeft gewijzigd. Installeer Ream {theirs} om het te krijgen."
+
+msgid "Someone with Ream {theirs} has the project open too, but cannot connect to this Ream {mine}. Install Ream {theirs} to see each other."
+msgstr "Iemand met Ream {theirs} heeft het project ook open, maar kan geen verbinding maken met deze Ream {mine}. Installeer Ream {theirs} om elkaar te zien."
+
+msgid "Someone with Ream {theirs} has the project open too, but cannot connect to this Ream {mine}. They need Ream {mine} to see each other."
+msgstr "Iemand met Ream {theirs} heeft het project ook open, maar kan geen verbinding maken met deze Ream {mine}. Die persoon heeft Ream {mine} nodig om elkaar te zien."
+
 msgid "Copied {files} into {folder}, as documents only read files inside the project"
 msgstr "{files} gekopieerd naar {folder}, want documenten lezen alleen bestanden in het project"
 
 msgid "Not converted: {error}"
 msgstr "Niet omgezet: {error}"
+
+#. {n} is the number.
+#: crates/app/src/workspace/encodings.rs
+#, ream-format
+msgid "and {n} more"
+msgid_plural "and {n} more"
+msgstr[0] "en nog {n}"
+msgstr[1] "en nog {n}"
+
+#: crates/app/src/workspace/encodings.rs
+msgid "save your document first"
+msgstr "sla eerst je document op"
 
 msgid "{file} is not UTF-8, so Ream read it as Windows-1252. Typst can only read UTF-8."
 msgstr "{file} is geen UTF-8, dus Ream las het als Windows-1252. Typst kan alleen UTF-8 lezen."
@@ -5560,3 +6056,239 @@ msgstr "Gekopieerd"
 #: crates/app/src/workspace/report_window.rs
 msgid "Looking up the versions of programs…"
 msgstr "De versies van programma's worden opgezocht…"
+
+#: crates/app/src/workspace/update_notice.rs
+msgid "Update it with your system"
+msgstr "Bijwerken met je systeem"
+
+#: crates/app/src/workspace/update_notice.rs
+msgid "It comes with the updates of your system. Click to copy the command for a terminal: {command}"
+msgstr "Het komt met de updates van je systeem. Klik om de opdracht voor een terminal te kopiëren: {command}"
+
+#: crates/app/src/workspace/update_popup.rs
+msgid "Close. The notice in the status bar stays"
+msgstr "Sluiten. De melding in de statusbalk blijft"
+
+#: crates/app/src/workspace/update_popup.rs
+msgid "You have {version}. Ream can update itself."
+msgstr "Je hebt {version}. Ream kan zichzelf bijwerken."
+
+#: crates/app/src/workspace/update_popup.rs
+msgid "You have {version}. The new one comes with the updates of your system."
+msgstr "Je hebt {version}. De nieuwe komt met de updates van je systeem."
+
+#: crates/app/src/workspace/update_popup.rs
+msgid "You have {version}. Download the new one from its page, and install it as before."
+msgstr "Je hebt {version}. Download de nieuwe van de pagina ervan en installeer die zoals eerder."
+
+#: crates/app/src/workspace/update_popup.rs
+msgid "Open its page"
+msgstr "De pagina openen"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Show a popup for a new version"
+msgstr "Een pop-up tonen bij een nieuwe versie"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Once for each version, when nothing else is open. Without it, only the status bar says so."
+msgstr "Eén keer per versie, als er niets anders open is. Zonder deze pop-up meldt alleen de statusbalk het."
+
+#: crates/app/src/workspace/sharing.rs
+msgid "The invite you sent stops working for good. Those already in stay, and need the new one to come back"
+msgstr "De uitnodiging die je stuurde werkt voorgoed niet meer. Wie al binnen is blijft, en heeft de nieuwe nodig om terug te komen"
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Send this invite only to people you trust: they can read and change every file. It contains the network address of this computer."
+msgstr "Stuur deze uitnodiging alleen naar mensen die je vertrouwt: ze kunnen elk bestand lezen en wijzigen. Hij bevat het netwerkadres van deze computer."
+
+#: crates/app/src/session.rs
+msgid "Another session of yours is open. Friends and people with an earlier invite only find you in that one."
+msgstr "Er is een andere sessie van jou open. Vrienden en mensen met een eerdere uitnodiging vinden je alleen in die."
+
+#: crates/app/src/session/guests.rs
+msgid "Ream cannot write down who may come back: {error}"
+msgstr "Ream kan niet opslaan wie mag terugkomen: {error}"
+
+#: crates/app/src/workspace/guests.rs
+msgid "Who can come back later"
+msgstr "Wie later kan terugkomen"
+
+#: crates/app/src/workspace/guests.rs
+msgid "Everyone with the invite"
+msgstr "Iedereen met de uitnodiging"
+
+#: crates/app/src/workspace/guests.rs
+msgid "Only friends"
+msgstr "Alleen vrienden"
+
+#: crates/app/src/workspace/guests.rs
+msgid "Nobody"
+msgstr "Niemand"
+
+#: crates/app/src/workspace/guests.rs
+msgid "The invite stays valid, also the next time you share this project. Whoever you let in before comes in without asking you, and may do what they could do before. You are asked about everyone else."
+msgstr "De uitnodiging blijft geldig, ook als je dit project een volgende keer deelt. Wie je al eens binnenliet, komt binnen zonder dat je iets gevraagd wordt, en mag wat die eerder mocht. Over alle anderen wordt het je gevraagd."
+
+#: crates/app/src/workspace/guests.rs
+msgid "The invite ends with this session. Friends whom you let in before come in without asking you, and may do what they could do before. You are asked about everyone else."
+msgstr "De uitnodiging eindigt met deze sessie. Vrienden die je al eens binnenliet, komen binnen zonder dat je iets gevraagd wordt, en mogen wat ze eerder mochten. Over alle anderen wordt het je gevraagd."
+
+#: crates/app/src/workspace/guests.rs
+msgid "The invite ends with this session, and you are asked about everyone who joins."
+msgstr "De uitnodiging eindigt met deze sessie, en over iedereen die meedoet wordt het je gevraagd."
+
+#: crates/app/src/workspace/guests.rs
+msgid "not here, may come back to view"
+msgstr "niet hier, mag terugkomen om te bekijken"
+
+#: crates/app/src/workspace/guests.rs
+msgid "not here, may come back to edit"
+msgstr "niet hier, mag terugkomen om te bewerken"
+
+#: crates/app/src/session.rs
+msgid "Another project of yours is shared now, so this one is not"
+msgstr "Er wordt nu een ander project van jou gedeeld, dus dit niet"
+
+#: crates/app/src/workspace/again.rs
+msgid "This project is not shared again: {error}"
+msgstr "Dit project wordt niet opnieuw gedeeld: {error}"
+
+#: crates/app/src/workspace/again.rs
+msgid "This project is shared again, as last time. Stop sharing in the status bar ends that."
+msgstr "Dit project wordt weer gedeeld, zoals de vorige keer. Stoppen met delen in de statusbalk beëindigt dat."
+
+#: crates/app/src/workspace/again.rs
+msgid "Not shared at the moment"
+msgstr "Nu niet gedeeld"
+
+#: crates/app/src/workspace/again.rs
+msgid "Nobody can join any more, until you share the project again"
+msgstr "Niemand kan nog meedoen, tot je het project weer deelt"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Share projects again when they are opened"
+msgstr "Projecten weer delen als ze worden geopend"
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Only projects that you shared yourself and did not stop sharing. Each project can be left out under Work Together…"
+msgstr "Alleen projecten die je zelf deelde en waarvan je het delen niet stopte. Elk project kan worden uitgezonderd onder Samenwerken…"
+
+#: crates/app/src/workspace/guests.rs
+msgid "Share this project again when I open it"
+msgstr "Dit project weer delen als ik het open"
+
+#: crates/app/src/workspace/guests.rs
+msgid "The settings turn this off for all projects."
+msgstr "De instellingen zetten dit uit voor alle projecten."
+
+#: crates/app/src/workspace/guests.rs
+msgid "Closing the project or Ream only pauses. Stop sharing ends it."
+msgstr "Het project of Ream sluiten is alleen een pauze. Stoppen met delen beëindigt het."
+
+#: crates/collab/src/network.rs
+msgid "The host shares another project now"
+msgstr "De host deelt nu een ander project"
+
+#: crates/collab/src/network.rs
+msgid "The host stopped sharing the project"
+msgstr "De host deelt het project niet meer"
+
+#: crates/collab/src/network.rs
+msgid "The host removed you from the session"
+msgstr "De host heeft je uit de sessie verwijderd"
+
+#: crates/app/src/session/members.rs
+msgid "Ream goes on with another copy of this project"
+msgstr "Ream gaat verder met een andere kopie van dit project"
+
+#: crates/app/src/session.rs
+msgid "Another session of yours is open, so this project has to wait"
+msgstr "Er is nog een sessie van jou open, dus dit project moet wachten"
+
+#: crates/app/src/session.rs
+msgid "Ream does not know this copy of the project any more. Join again"
+msgstr "Ream kent deze kopie van het project niet meer. Doe opnieuw mee"
+
+#: crates/app/src/workspace/server.rs
+msgid "{reason}. Ream does not look for the host any more."
+msgstr "{reason}. Ream zoekt de host niet meer."
+
+#: crates/app/src/workspace/server.rs
+msgid "Waiting for the host. You can go on, and what you change is merged later. ({reason})"
+msgstr "Wachten op de host. Je kunt verdergaan; wat je verandert, wordt later samengevoegd. ({reason})"
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Connected again. Changes made apart were merged."
+msgstr "Weer verbonden. Wat apart is veranderd, is samengevoegd."
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Looking for the host…"
+msgstr "De host zoeken…"
+
+#: crates/app/src/workspace/waiting.rs
+msgid "Ream cannot go on with this shared project: {error}"
+msgstr "Ream kan niet verdergaan met dit gedeelde project: {error}"
+
+#: crates/app/src/workspace/waiting.rs
+msgid "Waiting for the host, last changes {time}"
+msgstr "Wachten op de host, laatste wijzigingen {time}"
+
+#: crates/app/src/workspace/waiting.rs
+msgid "Waiting for the host"
+msgstr "Wachten op de host"
+
+#: crates/app/src/workspace/waiting.rs
+msgid "Look now"
+msgstr "Nu kijken"
+
+#: crates/app/src/workspace/waiting.rs
+msgid "Look whether the host is there"
+msgstr "Kijken of de host er is"
+
+#: crates/app/src/workspace/waiting.rs
+msgid "This is your copy of a project that someone else shares. Ream looks now and then whether they have it open. The last changes of the others came {time}."
+msgstr "Dit is jouw kopie van een project dat iemand anders deelt. Ream kijkt af en toe of die het open heeft. De laatste wijzigingen van de anderen kwamen {time}."
+
+#: crates/app/src/workspace/waiting.rs
+msgid "This is your copy of a project that someone else shares. The last changes of the others came {time}."
+msgstr "Dit is jouw kopie van een project dat iemand anders deelt. De laatste wijzigingen van de anderen kwamen {time}."
+
+#: crates/app/src/workspace/waiting.rs
+msgid "Go on with this project when I open it"
+msgstr "Verdergaan met dit project als ik het open"
+
+#: crates/app/src/workspace/waiting.rs
+msgid "Leave the project"
+msgstr "Het project verlaten"
+
+#: crates/app/src/workspace/waiting.rs
+msgid "Ream does not go on with it. You keep your copy"
+msgstr "Ream gaat er niet mee verder. Je houdt je kopie"
+
+#: crates/app/src/workspace/waiting.rs
+msgid "Closing the project or Ream only pauses. Leave ends it."
+msgstr "Het project of Ream sluiten is alleen een pauze. Verlaten beëindigt het."
+
+#: crates/app/src/workspace/sharing.rs
+msgid "A build that may run programs did not stop"
+msgstr "Een build die programma's mag starten, stopte niet"
+
+#: crates/app/src/workspace/settings_trouble.rs
+msgid "The settings file was damaged. Show the old one"
+msgstr "Het instellingenbestand was beschadigd. Toon het oude"
+
+#: crates/app/src/workspace/settings_trouble.rs
+msgid "Ream went on without it. The old one is {file}"
+msgstr "Ream ging zonder dit bestand verder. Het oude is {file}"
+
+#: crates/app/src/workspace/settings_trouble.rs
+msgid "The settings cannot be read"
+msgstr "De instellingen kunnen niet worden gelezen"
+
+#: crates/app/src/workspace/settings_trouble.rs
+msgid "The settings are not saved"
+msgstr "De instellingen zijn niet opgeslagen"
+
+#: crates/app/src/workspace/settings_trouble.rs
+msgid "{error}. Ream tries again when you change a setting"
+msgstr "{error}. Ream probeert het opnieuw als je een instelling wijzigt"

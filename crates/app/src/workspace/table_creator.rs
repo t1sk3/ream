@@ -35,6 +35,7 @@ use ream_creators::{
     plot::Plot,
     table::{Align, Fill, FromSheet, Lines, Place, Span, Table},
 };
+use ream_project::{TextFile, encoding::read_text};
 use ream_typeset::{pdf::render_pages, typst::Compiler};
 
 use super::{
@@ -774,7 +775,13 @@ impl TableCreator {
                         .gap_2()
                         .child(sheets)
                         .child(tr!("Cells"))
-                        .child(div().w(px(140.)).child(Input::new(&sheet.cells).small()))
+                        .child(
+                            div().w(px(140.)).child(
+                                Input::new(&sheet.cells)
+                                    .aria_label(tr!("Cells"))
+                                    .small(),
+                            ),
+                        )
                         .child(decimal),
                 )
                 .child(div().text_color(cx.theme().muted_foreground).child(tr!(
@@ -929,11 +936,8 @@ enum Followed {
 }
 
 /// Writes `file` again if its table is linked to one of `changed`.
-fn follow_linked(file: &Path, changed: &[PathBuf]) -> Result<Followed> {
-    let Ok(text) = fs::read_to_string(file) else {
-        return Ok(Followed::NotLinked);
-    };
-    let Ok(opened) = ream_creators::open(&text) else {
+fn follow_linked(file: &TextFile, text: &str, changed: &[PathBuf]) -> Result<Followed> {
+    let Ok(opened) = ream_creators::open(text) else {
         return Ok(Followed::NotLinked);
     };
     let Ok(mut table) = opened.model::<Table>() else {
@@ -942,7 +946,7 @@ fn follow_linked(file: &Path, changed: &[PathBuf]) -> Result<Followed> {
     if table.source.is_empty() {
         return Ok(Followed::NotLinked);
     }
-    let folder = file.parent().unwrap_or(Path::new(""));
+    let folder = file.path().parent().unwrap_or(Path::new(""));
     let source = folder.join(&table.source);
     let source = source.canonicalize().unwrap_or(source);
     let mut is_changed = changed.contains(&source);
@@ -974,7 +978,7 @@ fn follow_linked(file: &Path, changed: &[PathBuf]) -> Result<Followed> {
     table.rows = rows;
     table.delimiter = delimiter;
     let written = ream_creators::write(&table, opened.language, "../packages.typ")?;
-    fs::write(file, written.text)?;
+    file.save(&written.text)?;
     Ok(Followed::Written)
 }
 
@@ -1142,7 +1146,11 @@ impl Render for TableCreator {
                 .items_center()
                 .gap_2()
                 .child(div().w(px(80.)).text_sm().child(name))
-                .child(div().flex_1().child(Input::new(input).small()))
+                .child(
+                    div()
+                        .flex_1()
+                        .child(Input::new(input).aria_label(name).small()),
+                )
         };
 
         div()
@@ -1311,7 +1319,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let opened = fs::read_to_string(&file)
+        let opened = read_text(&file)
             .map_err(anyhow::Error::from)
             .and_then(|text| ream_creators::open(&text));
         let opened =
@@ -1500,7 +1508,10 @@ impl Workspace {
         };
         let mut busy = Vec::new();
         for file in super::unneeded::created_files(&folder) {
-            match follow_linked(&file, &changed) {
+            let Ok((text_file, text)) = self.open_text(&file, cx) else {
+                continue;
+            };
+            match follow_linked(&text_file, &text, &changed) {
                 Ok(Followed::Written | Followed::NotLinked) => {}
                 Ok(Followed::ChangedByHand) => {
                     self.status = tr!(
@@ -1699,7 +1710,7 @@ impl Workspace {
                 .iter()
                 .find(|it| it.path == path)
                 .map(|it| it.text.clone())
-                .or_else(|| fs::read_to_string(&path).ok())
+                .or_else(|| read_text(&path).ok())
         };
         let plan = imports::latex::plan(&main_text.text, needs, &read);
         Some((main_text.clone(), plan))
@@ -2001,8 +2012,13 @@ impl TableCreator {
                 .on_click(cx.listener(move |this, _, _, cx| this.cycle_align(column, cx)))
         });
         let aligns: Vec<_> = aligns.collect();
-        let widths: Vec<_> = (self.widths.iter())
-            .map(|input| div().w(px(CELL)).child(Input::new(input).small()))
+        let widths: Vec<_> = (self.widths.iter().enumerate())
+            .map(|(column, input)| {
+                let label = tr!("Width of column {column}", column = column + 1);
+                div()
+                    .w(px(CELL))
+                    .child(Input::new(input).aria_label(label).small())
+            })
             .collect();
         let layout = self.layout();
         let accent = theme.primary;
@@ -2041,6 +2057,11 @@ impl TableCreator {
                     .when(is_covered, |it| it.opacity(0.4))
                     .child(
                         Input::new(input)
+                            .aria_label(tr!(
+                                "Row {row}, column {column}",
+                                row = index + 1,
+                                column = column + 1
+                            ))
                             .appearance(false)
                             .disabled(is_covered || is_linked),
                     )

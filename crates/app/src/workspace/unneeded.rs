@@ -18,6 +18,7 @@ use gpui_kit::{
     div, px,
 };
 use ream_creators::{Language, Need, imports};
+use ream_project::encoding::read_text;
 
 use super::Workspace;
 use crate::chat::changes::{compare, render_changes};
@@ -46,7 +47,7 @@ impl Workspace {
         let folder = self.folder.as_ref()?;
         let needs: Vec<Need> = created_files(folder)
             .iter()
-            .filter_map(|it| fs::read_to_string(it).ok())
+            .filter_map(|it| read_text(it).ok())
             .filter_map(|it| ream_creators::open(&it).ok())
             .flat_map(|it| it.needs)
             .collect();

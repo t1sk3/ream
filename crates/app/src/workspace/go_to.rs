@@ -62,20 +62,29 @@ impl Workspace {
         let document = document.read(cx);
         let here = (document.place(), document.editor.read(cx).caret(cx).1);
         let preview = preview.read(cx);
-        let places = preview.problems.iter().filter_map(|it| it.place.clone());
-        let mut places: Vec<_> = places.map(|it| (preview.path_of(&it), it)).collect();
-        places.sort_by(|(file, a), (other, b)| (file, a.line).cmp(&(other, b.line)));
+        let problems = preview.problems.clone();
+        let placed = problems.iter();
+        let placed = placed.filter_map(|it| Some((it.place.clone()?, super::news::label(it))));
+        let mut places: Vec<_> = placed
+            .map(|(place, label)| (preview.path_of(&place), place, label))
+            .collect();
+        places.sort_by(|(file, a, _), (other, b, _)| (file, a.line).cmp(&(other, b.line)));
         let is_after =
-            |(file, place): &(_, ream_typeset::Place)| (file, place.line) > (&here.0, here.1);
+            |(file, place, _): &(_, ream_typeset::Place, _)| (file, place.line) > (&here.0, here.1);
         let is_before =
-            |(file, place): &(_, ream_typeset::Place)| (file, place.line) < (&here.0, here.1);
+            |(file, place, _): &(_, ream_typeset::Place, _)| (file, place.line) < (&here.0, here.1);
         let found = if next {
             places.iter().find(|it| is_after(it)).or(places.first())
         } else {
             places.iter().rfind(|it| is_before(it)).or(places.last())
         };
         match found.cloned() {
-            Some((path, place)) => self.open_place(&path, &place, window, cx),
+            Some((path, place, label)) => {
+                self.open_place(&path, &place, window, cx);
+                // The caret goes there, which does not say what is wrong.
+                self.news.say_one(label, &problems);
+                cx.notify();
+            }
             None => {
                 self.status = tr!("No problems").into();
                 cx.notify();

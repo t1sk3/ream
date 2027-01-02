@@ -291,6 +291,84 @@ fn jumps_between_source_and_pages() {
     }
 }
 
+/// A paragraph on one line of the source, long enough for two pages, with
+/// words that look different on the page.
+fn long_line() -> String {
+    let mut line = String::from("Start of it. ");
+    for number in 1..=70 {
+        line += &format!(
+            "The efficient caf\\'e number {number} has \\emph{{extraordinarily}} na\\\"ive flavour. "
+        );
+    }
+    line + "The sum $x^2 + \\alpha$ ends it."
+}
+
+#[test]
+#[ignore = "needs LaTeX"]
+fn jumps_to_the_exact_word_in_a_long_line() {
+    for engine in engines() {
+        for fonts in ["", "\\usepackage[T1]{fontenc}\n"] {
+            let folder = tempfile::tempdir().unwrap();
+            let folder = folder.path().canonicalize().unwrap();
+            let main = folder.join("main.tex");
+            let line = long_line();
+            let head = format!(
+                "\\documentclass{{article}}\n{fonts}\\setlength{{\\textwidth}}{{8cm}}\n\\begin{{document}}\nBefore.\n\n"
+            );
+            let text = format!("{head}{line}\n\nAfter.\n\\end{{document}}\n");
+            fs::write(&main, &text).unwrap();
+            let builder = allow_tectonic(Builder::new(&folder, &main).unwrap(), &engine);
+            let output = builder.build(&engine, &Cancel::default()).unwrap().unwrap();
+            let pdf = std::sync::Arc::new(output.pdf.expect("a document"));
+            let document = ream_typeset::pdf::Document::open(pdf).unwrap();
+            let line = head.matches('\n').count() + 1;
+
+            // Some words are broken at the end of a row.
+            let pages = [0, 1].map(|page| document.words(page));
+            assert!(pages.iter().flatten().any(|it| it.parts.len() == 2));
+
+            let mut spots = Vec::new();
+            for number in (1..=70).step_by(3) {
+                let start = text.find(&format!("number {number} ")).unwrap();
+                let sentence = &text[start..];
+                for word in ["number", "has", "extraordinarily", "na\\\"ive", "flavour"] {
+                    let at = start + sentence.find(word).unwrap();
+                    let spot = builder.word_spot_of(&document, &main, &text, (at + 1, line));
+                    let spot = spot.unwrap().unwrap();
+                    // And back, from inside the word.
+                    let inside = ream_typeset::Spot {
+                        x: spot.x + 2.,
+                        y: spot.y - 2.,
+                        ..spot
+                    };
+                    let Some(Target::Source(place)) = builder.target_at(inside).unwrap() else {
+                        panic!("no source");
+                    };
+                    let word_there = document.word_at(inside).unwrap();
+                    let back = word_there.find_in(&text, place.line);
+                    assert_eq!(back, Some(at), "{word} {number} {fonts}");
+                    spots.push((spot.page, spot.y));
+                }
+            }
+            // In the order of reading, over many rows and both pages.
+            assert!(spots.is_sorted_by(|a, b| a.partial_cmp(b).unwrap().is_le()));
+            assert_eq!((spots[0].0, spots.last().unwrap().0), (0, 1));
+            spots.dedup();
+            assert!(spots.len() > 30, "{}", spots.len());
+
+            // A formula leads to its row, and a text without words to its line.
+            let at = text.find("alpha").unwrap();
+            let spot = builder.word_spot_of(&document, &main, &text, (at, line));
+            let last = spots.last().unwrap();
+            let spot = spot.unwrap().unwrap();
+            // An exponent stands a little above it.
+            assert!(spot.page == 1 && spot.y > last.1 - 6., "{spot:?} {last:?}");
+            let spot = builder.word_spot_of(&document, &main, "", (0, line));
+            assert_eq!(spot.unwrap(), builder.spot_of(&main, line).unwrap());
+        }
+    }
+}
+
 #[test]
 #[ignore = "needs LaTeX"]
 fn builds_a_text_without_a_file() {
@@ -741,4 +819,45 @@ fn latex_examples_build() {
         built += 1;
     }
     assert!(built >= 2, "only {built} examples");
+}
+
+#[test]
+#[ignore = "needs LaTeX"]
+fn builds_a_main_file_in_an_older_encoding() {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path().canonicalize().unwrap();
+    let main = root.join("main.tex");
+    let text = "\\documentclass{article}\n\\usepackage[latin1]{inputenc}\n\\usepackage[T1]{fontenc}\n\
+                \\begin{document}\nCafé, größer\n\\end{document}\n";
+    let latin1 = |text: &str| -> Vec<u8> { text.chars().map(|it| it as u8).collect() };
+    fs::write(&main, latin1(text)).unwrap();
+    let builder = Builder::new(&root, &main).unwrap();
+    let engine = Engine::Latexmk(None);
+    let cancel = Cancel::default();
+    let output = builder.build(&engine, &cancel).unwrap().unwrap();
+    assert!(output.pdf.is_some(), "{:?}", output.problems);
+    // Jumps go by lines, whatever the bytes in them.
+    let spot = builder.spot_of(&main, 5).unwrap().unwrap();
+    let Some(Target::Source(source)) = builder.target_at(spot).unwrap() else {
+        panic!("no source");
+    };
+    assert_eq!((source.file, source.line), (main.clone(), 5));
+
+    // Text that is not saved yet gets the same encoding. In UTF-8, LaTeX
+    // would find a letter that Latin-1 does not have, or show two wrong ones.
+    let encoding = ream_project::OldEncoding::WINDOWS_1252;
+    builder.set_encodings([(main.clone(), encoding)].into());
+    let changed = text.replace("Café", "\\ifnum`é=233 \\else\\undefinedthing\\fi Café");
+    let open = vec![(main.clone(), changed)];
+    let output = builder.build_open(&engine, &open, &cancel);
+    let output = output.unwrap().unwrap();
+    assert!(
+        output.problems.iter().all(|it| !it.is_error),
+        "{:?}",
+        output.problems
+    );
+    // A letter that it lacks is an error that says so.
+    let open = vec![(main.clone(), text.replace("Café", "→"))];
+    let error = builder.build_open(&engine, &open, &cancel).err().unwrap();
+    assert!(format!("{error:#}").contains('→'), "{error:#}");
 }

@@ -169,7 +169,7 @@ impl Chats {
                     .hover(|tab| tab.bg(theme.accent))
                     .children(mark.map(|color| div().flex_none().size_2().rounded_full().bg(color)))
                     .child(div().min_w_0().truncate().child(chat.title()))
-                    .on_click(cx.listener(move |this, _, window, cx| {
+                    .on_press(cx.listener(move |this, _, window, cx| {
                         this.active = index;
                         window.focus(&this.focus_handle(cx), cx);
                         cx.notify();

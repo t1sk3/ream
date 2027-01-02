@@ -16,12 +16,14 @@ mod problem;
 mod process;
 pub mod sandbox;
 pub mod scratch;
+mod spoken;
 pub mod svg;
 mod synctex;
 pub mod template;
 pub mod typst;
 pub mod typst_program;
+pub mod words;
 
 pub use packages::{Downloaded, downloaded, downloading, remove as remove_package};
 pub use problem::{Output, Place, Problem, Spot, Target, missing_font};
-pub use process::stop_all;
+pub use process::{stop_all, wait_for_cancelled};

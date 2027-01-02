@@ -16,14 +16,17 @@ use std::{
 };
 
 use anyhow::{Context as _, Result};
+use ream_project::OldEncoding;
 
 pub use crate::process::Cancel;
 use crate::{
     Output, Place, Problem, Spot, Target,
     mirror::Mirror,
+    pdf::Document,
     process::run,
     sandbox::{self, Places, Strength},
-    synctex::Links,
+    synctex::{Links, RowPlace},
+    words::Asked,
 };
 
 /// What builds the documents.
@@ -68,6 +71,8 @@ pub struct Builder {
     /// For a text without a file: where it pretends to be, and the folder its
     /// text is written into before each build, as LaTeX only reads files.
     unsaved: Option<(PathBuf, tempfile::TempDir)>,
+    /// Those of open documents that are not in UTF-8.
+    encodings: Mutex<HashMap<PathBuf, OldEncoding>>,
 }
 
 /// What a build may let the document do, which all mean that it can reach
@@ -150,6 +155,7 @@ impl Builder {
             must_run: AtomicBool::new(false),
             sandboxed: AtomicBool::new(true),
             unsaved: None,
+            encodings: Mutex::default(),
         })
     }
 
@@ -163,6 +169,12 @@ impl Builder {
         let mut builder = Self::new(scratch.path(), &main)?;
         builder.unsaved = Some((place.to_path_buf(), scratch));
         Ok(builder)
+    }
+
+    /// Which open documents are not in UTF-8. LaTeX gets their unsaved text in
+    /// the encoding of their files.
+    pub fn set_encodings(&self, encodings: HashMap<PathBuf, OldEncoding>) {
+        *self.encodings.lock().expect("encodings lock") = encodings;
     }
 
     /// What the following builds may let the document do.
@@ -201,14 +213,22 @@ impl Builder {
             fs::write(&self.main, text.map_or("", |(_, text)| text.as_str()))?;
             return self.build(engine, cancel);
         }
-        let unsaved: HashMap<PathBuf, &str> = open
-            .iter()
-            .filter_map(|(path, text)| {
-                let inside = path.strip_prefix(&self.root).ok()?;
-                let disk = fs::read(path).ok()?;
-                (disk != text.as_bytes()).then(|| (inside.to_path_buf(), text.as_str()))
-            })
-            .collect();
+        let encodings = self.encodings.lock().expect("encodings lock").clone();
+        let mut unsaved = HashMap::new();
+        for (path, text) in open {
+            let Ok(inside) = path.strip_prefix(&self.root) else {
+                continue;
+            };
+            let bytes = match encodings.get(path) {
+                Some(encoding) => encoding
+                    .encode(text)
+                    .with_context(|| inside.display().to_string())?,
+                None => text.as_bytes().into(),
+            };
+            if fs::read(path).is_ok_and(|disk| disk != *bytes) {
+                unsaved.insert(inside.to_path_buf(), bytes);
+            }
+        }
         if unsaved.is_empty() {
             return self.build(engine, cancel);
         }
@@ -239,8 +259,9 @@ impl Builder {
 
     /// Builds `main`, which is the main file or its copy in the mirror.
     fn build_at(&self, main: &Path, engine: &Engine, cancel: &Cancel) -> Result<Option<Output>> {
-        let source = fs::read_to_string(main)?;
-        let chosen = chosen_program(&source);
+        // It may be in an older encoding. What is looked for has plain letters.
+        let source = fs::read(main)?;
+        let chosen = chosen_program(&String::from_utf8_lossy(&source));
         let mut program = chosen
             .or(*self.needed.lock().expect("program lock"))
             .or_else(|| configured_program(self.main.parent()?))
@@ -707,6 +728,49 @@ impl Builder {
     pub fn spot_of(&self, file: &Path, line: usize) -> Result<Option<Spot>> {
         let is_file = |path: &Path| self.resolve(path).is_ok_and(|path| path == file);
         Ok(self.links()?.spot_of(is_file, line))
+    }
+
+    /// Like [`Self::spot_of`] for the word at an offset in the text of the
+    /// file: the row where it is in `document`, the last good one. If the word
+    /// is not there as it is written, it is the place of the line.
+    pub fn word_spot_of(
+        &self,
+        document: &Document,
+        file: &Path,
+        text: &str,
+        (offset, line): (usize, usize),
+    ) -> Result<Option<Spot>> {
+        /// Of a line on more pages, such as a slide with steps.
+        const PAGES: usize = 10;
+        let is_file = |path: &Path| self.resolve(path).is_ok_and(|path| path == file);
+        let links = self.links()?;
+        let rows = links.rows_of(is_file, line);
+        let mut pages: Vec<_> = rows.iter().map(|row| row.page).collect();
+        pages.sort_unstable();
+        pages.dedup();
+        pages.truncate(PAGES);
+        let words = || {
+            let asked = Asked::new(text, offset, line)?;
+            let (places, words): (Vec<_>, Vec<_>) = pages
+                .iter()
+                .flat_map(|page| document.words(*page).into_iter().map(|it| (*page, it)))
+                .filter_map(|(page, word)| Some(((page, *word.parts.first()?), word.plain)))
+                .unzip();
+            let found = asked.find_in(&words, |index| {
+                let (page, part) = places[index];
+                let is_in = |row: &RowPlace| {
+                    row.page == page && (row.top - 1. ..=row.bottom + 1.).contains(&part.baseline)
+                };
+                usize::from(!rows.iter().any(is_in))
+            })?;
+            let (page, part) = places[found];
+            Some(Spot {
+                page,
+                x: part.left as f32,
+                y: part.baseline as f32,
+            })
+        };
+        Ok(words().or_else(|| links.spot_of(is_file, line)))
     }
 
     /// Files are recorded as `/folder/./main.tex`. A text without a file is

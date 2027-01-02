@@ -14,16 +14,19 @@ use std::{
 
 use anyhow::{Context as _, Result, ensure};
 use loro::VersionVector;
-use ream_project::{Entry, TextFile, manage, scan};
+use ream_project::{Entry, TextFile, encoding::is_latex, manage, scan};
 use sha2::{Digest as _, Sha256};
 
 use crate::{
     FileId, Message, ProjectId, SharedText,
     memory::{self, Memory, Saved, SavedContent, SavedFile},
+    renames::{FolderRename, Renames, bring_rest, seen_on_disk},
 };
 
 /// Larger files are left out. They are more likely results than sources.
 const MAX_FILE: u64 = 40_000_000;
+/// Names of a file to remember, while renames of folders cross.
+const MAX_BEFORE: usize = 8;
 
 pub(crate) type Hash = [u8; 32];
 
@@ -87,6 +90,8 @@ struct Offline {
     folders: BTreeSet<String>,
     seen_folders: BTreeSet<String>,
     renamed: Vec<FileId>,
+    /// Folders that the user renamed meanwhile.
+    renamed_folders: Vec<FolderRename>,
     news: Vec<Message>,
 }
 
@@ -191,6 +196,15 @@ pub struct SharedProject {
     leftovers: BTreeSet<PathBuf>,
     /// What this guest told the host, until the host confirms it.
     unconfirmed: Unconfirmed,
+    /// Folders that were renamed, also in earlier sessions, for those who
+    /// were not there.
+    renames: Renames,
+    /// Where files were before others moved them, until it is known whether
+    /// their folder was renamed.
+    came_from: BTreeMap<FileId, Vec<String>>,
+    /// Folders that others took away, but that are still here, because of
+    /// files that are not shared.
+    left: BTreeSet<String>,
     /// Gets rid of a file that someone else deleted.
     pub discard: fn(&Path) -> io::Result<()>,
 }
@@ -249,6 +263,7 @@ impl SharedProject {
         let memory = memory.context("this project is in use already")?;
         let saved = memory.load().context("the project cannot be read")?;
         this.id = saved.project;
+        this.renames = Renames::from_all(saved.renames);
         for SavedFile { id, path, content } in saved.files {
             let place = root.join(&path);
             let content = match content {
@@ -290,14 +305,9 @@ impl SharedProject {
         if let Some((memory, saved)) = store.and_then(|it| memory::find(it, id)) {
             let mut this = Self::empty(saved.root.clone());
             this.id = id;
-            let (base, folders) = this.restore(saved, &[])?;
+            this.offline = Some(this.restore(saved, &[])?);
             this.memory = Some(memory);
             this.is_old = true;
-            this.offline = Some(Offline {
-                base,
-                folders,
-                ..Offline::default()
-            });
             return Ok(this);
         }
         let mut this = Self::empty(new_folder()?);
@@ -324,6 +334,7 @@ impl SharedProject {
         let mut this = Self::empty(saved.root.clone());
         this.id = id;
         (this.is_old, this.is_viewer) = (true, true);
+        this.renames = Renames::from_all(saved.renames);
         let mut offline = Offline::default();
         for SavedFile { id, path, content } in saved.files {
             if this.check_folders(&path).is_err() {
@@ -394,12 +405,9 @@ impl SharedProject {
     }
 
     /// Goes on with the files from last time, and finds out what happened to
-    /// them. Returns what they were like.
-    fn restore(
-        &mut self,
-        saved: Saved,
-        open: &[(PathBuf, Vec<u8>)],
-    ) -> Result<(BTreeMap<FileId, Base>, BTreeSet<String>)> {
+    /// them. Returns what they were like, and which folders were renamed.
+    fn restore(&mut self, saved: Saved, open: &[(PathBuf, Vec<u8>)]) -> Result<Offline> {
+        self.renames = Renames::from_all(saved.renames);
         let mut base = BTreeMap::new();
         let mut folders = BTreeSet::new();
         let mut disk: BTreeMap<String, PathBuf> = self.files_on_disk().into_iter().collect();
@@ -440,6 +448,13 @@ impl SharedProject {
                     let stamp = stamp_of(&place);
                     let Ok(now) = fs::read(&place) else { continue };
                     let hash = hash_of(&now);
+                    if hash != was && is_latex(&place) && is_text(&now) {
+                        // It was in an older encoding, and converted since.
+                        // As a new file it is a text, instead of the old one.
+                        let content = BaseContent::Binary(was);
+                        base.insert(id, Base { path, content });
+                        continue;
+                    }
                     (Content::Binary { hash, stamp }, BaseContent::Binary(was))
                 }
                 SavedContent::Folder => continue,
@@ -480,7 +495,20 @@ impl SharedProject {
             }
             base.insert(id, Base { path, content: was });
         }
-        Ok((base, folders))
+        let moves = base.iter().filter_map(|(id, was)| {
+            let now = self.files.get(id)?;
+            Some((*id, was.path.as_str(), now.path.as_str()))
+        });
+        let renamed = seen_on_disk(&self.root, moves);
+        for rename in &renamed {
+            self.renames.add(rename.clone());
+        }
+        Ok(Offline {
+            base,
+            folders,
+            renamed_folders: renamed,
+            ..Offline::default()
+        })
     }
 
     /// Remembers this copy for the next session. `clean` if this one is over
@@ -525,6 +553,7 @@ impl SharedProject {
             root: self.root.clone(),
             clean,
             files,
+            renames: self.renames.all().to_vec(),
         })
     }
 
@@ -542,6 +571,9 @@ impl SharedProject {
             folders: BTreeSet::new(),
             leftovers: BTreeSet::new(),
             unconfirmed: Unconfirmed::default(),
+            renames: Renames::default(),
+            came_from: BTreeMap::new(),
+            left: BTreeSet::new(),
             discard: manage::move_to_trash,
         }
     }
@@ -642,7 +674,18 @@ impl SharedProject {
                 is_there: true,
             });
         }
+        for rename in self.renames.all() {
+            messages.push(Message::FolderMoved(rename.clone()));
+        }
         Ok(messages)
+    }
+
+    /// All files, and where they are.
+    pub fn places(&self) -> Vec<(FileId, PathBuf)> {
+        let files = self.files.iter();
+        files
+            .map(|(id, it)| (*id, self.root.join(&it.path)))
+            .collect()
     }
 
     /// The other files, to be read without holding up the interface.
@@ -674,6 +717,11 @@ impl SharedProject {
     /// Applies what someone else did. Other messages than those about files
     /// do nothing.
     pub fn take(&mut self, message: Message) -> Result<Taken> {
+        if let (Message::FolderMoved(rename), Some(_)) = (&message, &self.offline) {
+            // What it is about may still have to arrive.
+            self.renames.add(rename.clone());
+            return Ok(Taken::default());
+        }
         if let Message::Folder {
             path,
             is_there: true,
@@ -782,6 +830,7 @@ impl SharedProject {
     /// know yet.
     pub fn arrived(&mut self) -> Result<Vec<Message>> {
         let mut news = Vec::new();
+        let mut renamed_folders = Vec::new();
         if let Some(offline) = self.offline.take() {
             for (id, base) in &offline.base {
                 let Some(file) = self.files.get(id).filter(|_| !offline.seen.contains(id)) else {
@@ -806,6 +855,13 @@ impl SharedProject {
                     self.take_folder(path.clone(), false)?;
                 }
             }
+            self.bring_what_stayed(None);
+            renamed_folders = offline.renamed_folders;
+            // Others may have renamed the file as well, and then theirs counts.
+            for rename in &mut renamed_folders {
+                rename.files.retain(|it| offline.renamed.contains(it));
+            }
+            renamed_folders.retain(|it| !it.files.is_empty());
             news = offline.news;
             for id in offline.renamed {
                 if let Some(file) = self.files.get(&id) {
@@ -814,6 +870,7 @@ impl SharedProject {
                 }
             }
         }
+        news.extend(renamed_folders.into_iter().map(Message::FolderMoved));
         self.write_files(&BTreeSet::new())?;
         if self.is_viewer {
             news.clear();
@@ -841,6 +898,7 @@ impl SharedProject {
             Message::Moved { id, path } => self.take_move(id, &path),
             Message::Removed { id } => self.take_removal(id),
             Message::Folder { path, is_there } => self.take_folder(path, is_there),
+            Message::FolderMoved(rename) => self.take_folder_move(rename),
             _ => Ok(Taken::default()),
         }
     }
@@ -993,6 +1051,12 @@ impl SharedProject {
             }
             // Now that the file is no longer counted there.
             self.tidy_folders(&from);
+            if old.contains('/') {
+                let before = self.came_from.entry(id).or_default();
+                before.push(old);
+                let extra = before.len().saturating_sub(MAX_BEFORE);
+                before.drain(..extra);
+            }
             taken.changes.push(Change::Moved { from, to });
         }
         if self.is_host {
@@ -1002,6 +1066,71 @@ impl SharedProject {
             taken.reply.push(message);
         }
         Ok(taken)
+    }
+
+    /// Someone renamed a folder whose shared files have moved already.
+    fn take_folder_move(&mut self, rename: FolderRename) -> Result<Taken> {
+        let mut taken = Taken::default();
+        ensure!(
+            self.renames.add(rename.clone()),
+            "someone sent an unsafe folder name"
+        );
+        taken.changes = self.bring_what_stayed(Some(&rename));
+        if self.is_host {
+            // The sender needs it too: others may have renamed it meanwhile.
+            let message = Message::FolderMoved(rename);
+            taken.relay.push(message.clone());
+            taken.reply.push(message);
+        }
+        Ok(taken)
+    }
+
+    /// Takes along what is not shared in folders that others renamed, which
+    /// is known by the files and folders that they moved. After the message
+    /// about one, only what it is about needs a look.
+    fn bring_what_stayed(&mut self, about: Option<&FolderRename>) -> Vec<Change> {
+        let mut pairs = Vec::new();
+        self.came_from.retain(|id, before| {
+            let Some(file) = self.files.get(id) else {
+                return false;
+            };
+            if about.is_some_and(|it| it.files.binary_search(id).is_err()) {
+                return true;
+            }
+            let found = before.iter().rev();
+            let found: Vec<_> = found
+                .flat_map(|old| self.renames.of_file(*id, old, &file.path))
+                .collect();
+            let is_known = !found.is_empty();
+            pairs.extend(found);
+            !is_known
+        });
+        self.left.retain(|old| {
+            let found = self.renames.of_folder(old, &|it| self.folders.contains(it));
+            let is_known = !found.is_empty();
+            pairs.extend(found);
+            !is_known
+        });
+        // Those inside others first.
+        pairs.sort_by_key(|(from, _)| std::cmp::Reverse(from.matches('/').count()));
+        let mut seen = BTreeSet::new();
+        let mut changes = Vec::new();
+        for (from, to) in pairs {
+            let place = self.root.join(&from);
+            if !seen.insert((from.clone(), to.clone())) || self.is_in_use(&place) {
+                continue;
+            }
+            // Deleted ones that are still here must not look like new files.
+            let stays = |it: &Path| self.leftovers.iter().any(|gone| gone.starts_with(it));
+            let moved = bring_rest(&self.root, &from, &to, &stays);
+            changes.extend(
+                moved
+                    .into_iter()
+                    .map(|(from, to)| Change::Moved { from, to }),
+            );
+            self.tidy_folders(&place.join("gone"));
+        }
+        changes
     }
 
     fn take_removal(&mut self, id: FileId) -> Result<Taken> {
@@ -1070,6 +1199,8 @@ impl SharedProject {
         });
         // A file can be in its own way.
         if holder == Some(id) {
+            // Its folder is another one if only the case of that changes.
+            fs::create_dir_all(place.parent().context("no folder")?)?;
             return Ok(path.to_string());
         }
         if holder.is_none() && !is_taken {
@@ -1148,6 +1279,7 @@ impl SharedProject {
                 return Ok(taken);
             }
             fs::create_dir_all(&place)?;
+            self.left.remove(&path);
             if self.folders.insert(path.clone()) {
                 taken.changes.push(Change::Files);
             }
@@ -1156,6 +1288,8 @@ impl SharedProject {
             if !self.is_in_use(&place) && remove_empty(&place).is_ok() {
                 self.tidy_folders(&place);
                 taken.changes.push(Change::Removed(place));
+            } else if place.is_dir() {
+                self.left.insert(path.clone());
             }
         }
         if self.is_host {
@@ -1178,7 +1312,13 @@ impl SharedProject {
     /// Returns what the others have to know.
     pub fn moved(&mut self, old: &Path, new: &Path) -> Vec<Message> {
         let mut messages = self.left_empty(old);
-        for (path, is_there) in self.folders_in(old) {
+        let folders = self.folders_in(old);
+        let files = self.ids_in(old);
+        // Nobody else knows of a folder with nothing shared in it, and they
+        // do not have to.
+        let rename = (new.is_dir() && !(folders.is_empty() && files.is_empty()))
+            .then(|| (self.name_of(old), self.name_of(new)));
+        for (path, is_there) in folders {
             let place = self.root.join(&path);
             let rest = place.strip_prefix(old).unwrap_or(Path::new(""));
             let to = if rest.as_os_str().is_empty() {
@@ -1196,7 +1336,8 @@ impl SharedProject {
                 });
             }
         }
-        for id in self.ids_in(old) {
+        for id in &files {
+            let id = *id;
             let Some(from) = self.location(id) else {
                 continue;
             };
@@ -1220,6 +1361,12 @@ impl SharedProject {
                     messages.push(Message::Removed { id });
                 }
             }
+        }
+        if let Some((Some(from), Some(to))) = rename
+            && let Some(rename) = FolderRename::new(&from, &to, files)
+        {
+            self.renames.add(rename.clone());
+            messages.push(Message::FolderMoved(rename));
         }
         self.telling(messages)
     }
@@ -1439,6 +1586,7 @@ impl SharedProject {
                 messages.push(Message::Folder { path, is_there });
             }
         }
+        let mut moves = Vec::new();
         for (path, place) in self.files_on_disk() {
             if known.contains(&path) || self.leftovers.contains(&place) {
                 continue;
@@ -1454,7 +1602,8 @@ impl SharedProject {
             if let Some(at) = renamed {
                 let id = missing.remove(at);
                 if let Some(file) = self.files.get_mut(&id) {
-                    file.path.clone_from(&path);
+                    let old = std::mem::replace(&mut file.path, path.clone());
+                    moves.push((id, old, path.clone()));
                 }
                 messages.push(Message::Moved { id, path });
                 continue;
@@ -1478,6 +1627,11 @@ impl SharedProject {
         for id in missing {
             self.files.remove(&id);
             messages.push(Message::Removed { id });
+        }
+        let moves = moves.iter().map(|(id, old, new)| (*id, &**old, &**new));
+        for rename in seen_on_disk(&self.root, moves) {
+            self.renames.add(rename.clone());
+            messages.push(Message::FolderMoved(rename));
         }
         Ok(self.telling(messages))
     }
@@ -1539,6 +1693,10 @@ fn read(file: &Path) -> Result<Option<(Content, Vec<u8>)>> {
         let hash = hash_of(&bytes);
         (Content::Binary { hash, stamp }, bytes)
     }))
+}
+
+pub(crate) fn is_text(bytes: &[u8]) -> bool {
+    str::from_utf8(bytes).is_ok() && !bytes.contains(&0)
 }
 
 /// Also renames `a.tex` to `A.tex` on disks where those are the same name. Some
@@ -1637,6 +1795,8 @@ mod tests {
             assert!(!is_safe_path(path), "{path:?}");
         }
     }
+
+    mod folders;
 
     const NONE: BTreeSet<FileId> = BTreeSet::new();
 
@@ -1744,6 +1904,14 @@ mod tests {
 
         /// Delivers everything and returns the files, which all must agree on.
         fn settle(&mut self) -> Vec<(String, String)> {
+            let states = self.arrive();
+            assert_eq!(states[0], states[1]);
+            assert_eq!(states[0], states[2]);
+            states[0].clone()
+        }
+
+        /// Delivers everything and returns the files of each.
+        fn arrive(&mut self) -> Vec<Vec<(String, String)>> {
             while !self.to_host.is_empty() || self.to_guest.iter().any(|it| !it.is_empty()) {
                 for who in 0..3 {
                     self.deliver_one(who);
@@ -1759,10 +1927,7 @@ mod tests {
                 state.extend(folders.map(|(name, _)| (format!("{name}/"), String::new())));
                 state
             };
-            let states: Vec<_> = self.copies.iter_mut().map(state).collect();
-            assert_eq!(states[0], states[1]);
-            assert_eq!(states[0], states[2]);
-            states[0].clone()
+            self.copies.iter_mut().map(state).collect()
         }
     }
 
@@ -2084,7 +2249,8 @@ mod tests {
             files(&[("e/f/a.tex", "d/f/a.tex"), ("m.tex", "m.tex")])
         );
         // Hidden files that nobody else could see are kept, and only here.
-        assert!(trio.file(0, "d/f/.notes").exists());
+        assert!(trio.file(0, "e/f/.notes").exists());
+        assert!(!trio.file(0, "d").exists());
         assert!(trio.file(0, "g/.mine").exists());
         for (who, name) in [(1, "d"), (1, "g"), (2, "d"), (2, "g")] {
             assert!(!trio.file(who, name).exists());
@@ -2298,6 +2464,29 @@ mod tests {
         ];
         assert_eq!(pair.meet(true), files(&expected));
         assert_eq!(pair.meet(true), files(&expected));
+    }
+
+    #[test]
+    fn a_file_converted_between_sessions_is_a_text() {
+        for (who, clean) in [(0, true), (1, true), (0, false), (1, false)] {
+            let pair = Pair::new();
+            fs::write(pair.file(0, "a.tex"), b"caf\xe9\n").unwrap();
+            fs::write(pair.file(0, "b.tex"), b"\xe9\n").unwrap();
+            pair.meet(clean);
+            assert_eq!(fs::read(pair.file(1, "a.tex")).unwrap(), b"caf\xe9\n");
+            fs::write(pair.file(who, "a.tex"), "caf\u{e9}\n").unwrap();
+            let state = pair.meet(true);
+            assert_eq!(state[0], ("a.tex".into(), "caf\u{e9}\n".into()));
+            assert_eq!(state.len(), 2, "{state:?}");
+            // The other one is still as it was.
+            assert_eq!(fs::read(pair.file(1, "b.tex")).unwrap(), b"\xe9\n");
+            // What both write is combined, as only texts are.
+            fs::write(pair.file(0, "a.tex"), "zero\ncaf\u{e9}\n").unwrap();
+            fs::write(pair.file(1, "a.tex"), "caf\u{e9}\ntwo\n").unwrap();
+            let state = pair.meet(true);
+            assert_eq!(state[0].1, "zero\ncaf\u{e9}\ntwo\n");
+            assert_eq!(state.len(), 2, "{state:?}");
+        }
     }
 
     #[test]

@@ -8,13 +8,26 @@ use gpui_kit::{
 
 use super::*;
 use crate::session::{Session, Stage};
+use crate::settings::JumpClick;
 use crate::{document::Backups, key, shared_editor::About};
 use ream_collab::comments::State;
 use ream_collab::{
     Caret, Event, FileId, Invites, Manage, Message, Person, REFUSED, Remark, Role, SharedProject,
     SharedText,
 };
-use ream_project::{Recovery, TextEdit};
+use ream_project::{Recovery, TextEdit, TextFile};
+
+mod again;
+mod edit_menu;
+mod encodings;
+mod exact_word;
+mod guests;
+mod key_sequences;
+mod saving;
+mod screen_reader;
+mod settings_trouble;
+mod versions;
+mod waiting;
 
 struct Fixture {
     folder: tempfile::TempDir,
@@ -1660,79 +1673,271 @@ fn included_files_open_on_a_click(cx: &mut TestAppContext) {
     assert!(status.contains("gone.tex"), "{status}");
 }
 
-/// Presses the left button on a line of the open document, from 1.
-fn click_line(fixture: &Fixture, line: usize, with_ctrl: bool, cx: &mut TestAppContext) {
+/// Presses and releases the left button `count` times.
+fn press_mouse(
+    fixture: &Fixture,
+    position: gpui_kit::Point<gpui_kit::Pixels>,
+    count: usize,
+    modifiers: Modifiers,
+    cx: &mut TestAppContext,
+) {
+    for click_count in 1..=count {
+        cx.update_window(fixture.window, |_, window, cx| {
+            for event in [
+                PlatformInput::MouseDown(MouseDownEvent {
+                    button: MouseButton::Left,
+                    position,
+                    modifiers,
+                    click_count,
+                    ..Default::default()
+                }),
+                PlatformInput::MouseUp(MouseUpEvent {
+                    button: MouseButton::Left,
+                    position,
+                    modifiers,
+                    click_count,
+                }),
+            ] {
+                window.dispatch_event(event, cx);
+            }
+        })
+        .unwrap();
+        cx.run_until_parked();
+    }
+}
+
+fn ctrl(cx: &mut TestAppContext) -> Modifiers {
+    cx.update(|cx| Modifiers::secondary_key(cx))
+}
+
+/// Clicks on a line of the open document, from 1.
+fn click_line(
+    fixture: &Fixture,
+    line: usize,
+    count: usize,
+    modifiers: Modifiers,
+    cx: &mut TestAppContext,
+) {
     let editor = fixture.workspace.read_with(cx, |this, cx| {
         this.active_document().unwrap().read(cx).editor.clone()
     });
-    cx.update_window(fixture.window, |_, window, cx| {
-        window.render_frame(cx);
-        let modifiers = if with_ctrl {
-            Modifiers::secondary_key(cx)
-        } else {
-            Modifiers::none()
-        };
-        let position = editor.read(cx).position_of_line(line, cx);
-        for event in [
-            PlatformInput::MouseDown(MouseDownEvent {
-                button: MouseButton::Left,
-                position,
-                modifiers,
-                click_count: 1,
-                ..Default::default()
-            }),
-            PlatformInput::MouseUp(MouseUpEvent {
-                button: MouseButton::Left,
-                position,
-                modifiers,
-                click_count: 1,
-            }),
-        ] {
-            window.dispatch_event(event, cx);
-        }
+    let position = cx
+        .update_window(fixture.window, |_, window, cx| {
+            window.render_frame(cx);
+            editor.read(cx).position_of_line(line, cx)
+        })
+        .unwrap();
+    press_mouse(fixture, position, count, modifiers, cx);
+}
+
+fn marked_page(fixture: &Fixture, cx: &mut TestAppContext) -> Option<usize> {
+    fixture.update(cx, |this, _, cx| {
+        this.active_preview(cx).unwrap().read(cx).marker_page()
     })
-    .unwrap();
+}
+
+fn shown_title(fixture: &Fixture, cx: &mut TestAppContext) -> String {
+    fixture.update(cx, |this, _, cx| {
+        this.active_document().unwrap().read(cx).title().to_string()
+    })
+}
+
+/// The line of the caret, from 1.
+fn caret_line(fixture: &Fixture, cx: &mut TestAppContext) -> usize {
+    fixture.update(cx, |this, _, cx| {
+        let document = this.active_document().unwrap().read(cx);
+        document.editor.read(cx).caret(cx).1
+    })
+}
+
+/// Lets the mark of the last jump go.
+fn forget_mark(fixture: &Fixture, cx: &mut TestAppContext) {
+    cx.executor().advance_clock(Duration::from_secs(2));
     cx.run_until_parked();
+    assert_eq!(marked_page(fixture, cx), None);
 }
 
 #[gpui_kit::test]
-fn a_click_with_ctrl_shows_the_place_in_the_preview(cx: &mut TestAppContext) {
+fn the_chosen_click_shows_the_place_in_the_preview(cx: &mut TestAppContext) {
+    let text = "= First\n#pagebreak()\nMiddle\n#pagebreak()\nLast";
+    let fixture = Fixture::new(&[("main.typ", text)], cx);
+    fixture.open("main.typ", cx);
+    fixture.finish_build(cx);
+    let (none, ctrl) = (Modifiers::none(), ctrl(cx));
+    assert_eq!(Settings::default().jump_click, JumpClick::Ctrl);
+    for (choice, by_double, by_ctrl) in [
+        (JumpClick::Double, Some(2), None),
+        (JumpClick::Ctrl, None, Some(2)),
+        (JumpClick::None, None, None),
+    ] {
+        cx.update(|cx| cx.global_mut::<Settings>().jump_click = choice);
+        click_line(&fixture, 5, 1, none, cx);
+        assert_eq!(marked_page(&fixture, cx), None, "{choice:?}");
+        click_line(&fixture, 5, 2, none, cx);
+        assert_eq!(marked_page(&fixture, cx), by_double, "{choice:?}");
+        forget_mark(&fixture, cx);
+        click_line(&fixture, 5, 1, ctrl, cx);
+        assert_eq!(marked_page(&fixture, cx), by_ctrl, "{choice:?}");
+        // The caret goes along.
+        assert_eq!(caret_line(&fixture, cx), 5);
+        forget_mark(&fixture, cx);
+        // These add carets or select.
+        for held in [Modifiers::alt(), Modifiers::shift()] {
+            click_line(&fixture, 5, 2, held, cx);
+            click_line(&fixture, 5, 1, held | ctrl, cx);
+            assert_eq!(marked_page(&fixture, cx), None, "{choice:?}");
+        }
+        fixture.press("escape", cx);
+    }
+}
+
+#[gpui_kit::test]
+fn a_double_click_still_selects_the_word(cx: &mut TestAppContext) {
+    // Long enough to reach the middle of the pane, where the tests click.
+    let line = "word ".repeat(60);
+    for vim in [false, true] {
+        let mut settings = Settings::default();
+        settings.vim = vim;
+        settings.jump_click = JumpClick::Double;
+        let fixture = Fixture::with_settings(settings, &[("main.typ", &line)], cx);
+        fixture.open("main.typ", cx);
+        fixture.finish_build(cx);
+        click_line(&fixture, 1, 2, Modifiers::none(), cx);
+        assert_eq!(marked_page(&fixture, cx), Some(0));
+        // The focus stays in the text: the keys change the word.
+        fixture.press(if vim { "d" } else { "backspace" }, cx);
+        let text = fixture.update(cx, |this, _, cx| {
+            this.active_document()
+                .unwrap()
+                .read(cx)
+                .editor
+                .read(cx)
+                .text()
+        });
+        assert!(text.len() < line.len(), "vim: {vim}");
+        assert!(text.contains("word  word"), "vim: {vim}, {text}");
+    }
+}
+
+#[gpui_kit::test]
+fn line_numbers_do_not_lead_to_the_preview(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("main.typ", "One")], cx);
+    cx.update(|cx| cx.global_mut::<Settings>().jump_click = JumpClick::Double);
+    fixture.open("main.typ", cx);
+    fixture.finish_build(cx);
+    let place = fixture.update(cx, |this, _, cx| {
+        let editor = this.active_document().unwrap().read(cx).editor.clone();
+        let editor = editor.read(cx);
+        let mut place = editor.position_of_line(1, cx);
+        place.x = editor.bounds(cx).left() + px(4.);
+        place
+    });
+    press_mouse(&fixture, place, 2, Modifiers::none(), cx);
+    assert_eq!(marked_page(&fixture, cx), None);
+}
+
+#[gpui_kit::test]
+fn a_click_with_ctrl_opens_an_included_file(cx: &mut TestAppContext) {
     let main = "= First\n#pagebreak()\n#include \"part.typ\"\n= Last";
     let files = [
         ("main.typ", main),
         ("part.typ", "Inner\n#pagebreak()\nDeep"),
     ];
     let fixture = Fixture::new(&files, cx);
+    let ctrl = ctrl(cx);
+    for choice in [JumpClick::Double, JumpClick::Ctrl, JumpClick::None] {
+        cx.update(|cx| cx.global_mut::<Settings>().jump_click = choice);
+        fixture.open("main.typ", cx);
+        fixture.finish_build(cx);
+        click_line(&fixture, 3, 1, ctrl, cx);
+        assert_eq!(shown_title(&fixture, cx), "part.typ", "{choice:?}");
+    }
+    // From there the same preview shows the place.
+    cx.update(|cx| cx.global_mut::<Settings>().jump_click = JumpClick::Double);
+    fixture.finish_build(cx);
+    click_line(&fixture, 1, 2, Modifiers::none(), cx);
+    assert_eq!(marked_page(&fixture, cx), Some(1));
+}
+
+#[gpui_kit::test]
+fn the_chosen_click_in_the_preview_leads_to_the_text(cx: &mut TestAppContext) {
+    let text = "Start\n\n#link(<end>)[Further]\n#pagebreak()\nLast <end>";
+    let fixture = Fixture::new(&[("main.typ", text)], cx);
     fixture.open("main.typ", cx);
     fixture.finish_build(cx);
-    let marked = |cx: &mut TestAppContext| {
+    // Where a word is in the window.
+    let place_of = |word: &str, cx: &mut TestAppContext| {
+        let at = text.find(word).unwrap();
+        fixture.update(cx, |this, window, cx| {
+            let editor = this.active_document().unwrap().read(cx).editor.clone();
+            editor.update(cx, |it, cx| it.go_to_offset(at, window, cx));
+            this.show_in_preview(cx);
+        });
+        let place = fixture.update(cx, |this, _, cx| {
+            this.active_preview(cx).unwrap().read(cx).marker_position()
+        });
+        forget_mark(&fixture, cx);
+        place.unwrap()
+    };
+    let (none, ctrl) = (Modifiers::none(), ctrl(cx));
+    for (choice, by_double, by_ctrl) in [
+        (JumpClick::Double, true, false),
+        // A double-click in the preview works as well.
+        (JumpClick::Ctrl, true, true),
+        (JumpClick::None, false, false),
+    ] {
+        cx.update(|cx| cx.global_mut::<Settings>().jump_click = choice);
+        for (count, held, jumps) in [(2, none, by_double), (1, ctrl, by_ctrl)] {
+            let start = place_of("Start", cx);
+            fixture.update(cx, |this, window, cx| {
+                let editor = this.active_document().unwrap().read(cx).editor.clone();
+                editor.update(cx, |it, cx| it.go_to_line(5, window, cx));
+            });
+            press_mouse(&fixture, start, count, held, cx);
+            let line = if jumps { 1 } else { 5 };
+            assert_eq!(caret_line(&fixture, cx), line, "{choice:?}, {count}");
+            // Links can be followed all the same.
+            let link = place_of("Further", cx);
+            press_mouse(&fixture, link, count, held, cx);
+            assert_eq!(marked_page(&fixture, cx), Some(1), "{choice:?}, {count}");
+            forget_mark(&fixture, cx);
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn a_double_click_with_no_place_to_go_to_is_quiet(cx: &mut TestAppContext) {
+    let wanted = "[versions]\ntypst = \"0.1.0\"\n";
+    let files = [
+        ("a.typ", "Hello"),
+        ("ream.toml", wanted),
+        ("b.tex", "Hello"),
+        ("c.txt", "Hello"),
+    ];
+    let fixture = Fixture::new(&files, cx);
+    cx.update(|cx| cx.global_mut::<Settings>().jump_click = JumpClick::Double);
+    let said = |cx: &mut TestAppContext| {
         fixture.update(cx, |this, _, cx| {
-            let preview = this.active_preview(cx).unwrap();
-            preview.read(cx).marker_page()
+            let preview = this.active_preview(cx);
+            let preview = preview.map(|it| it.read(cx).status.to_string());
+            (this.status.to_string(), preview)
         })
     };
-    let title = |cx: &mut TestAppContext| {
-        fixture.update(cx, |this, _, cx| {
-            this.active_document().unwrap().read(cx).title().to_string()
-        })
-    };
-    click_line(&fixture, 4, false, cx);
-    assert_eq!(marked(cx), None);
-    click_line(&fixture, 4, true, cx);
-    assert_eq!(marked(cx), Some(2));
-    // The caret goes along.
-    let caret = fixture.update(cx, |this, _, cx| {
-        let document = this.active_document().unwrap().read(cx);
-        document.editor.read(cx).caret(cx).1
-    });
-    assert_eq!(caret, 4);
-    // A line that includes a file still opens it, and from there the same
-    // preview shows the place.
-    click_line(&fixture, 3, true, cx);
-    assert_eq!(title(cx), "part.typ");
-    fixture.finish_build(cx);
-    click_line(&fixture, 1, true, cx);
-    assert_eq!(marked(cx), Some(1));
+    // A Typst that cannot jump, no build yet, and no preview.
+    for name in ["a.typ", "b.tex", "c.txt"] {
+        fixture.open(name, cx);
+        fixture.finish_build(cx);
+        fixture.update(cx, |this, _, _| this.status = "Saved".into());
+        let before = said(cx);
+        click_line(&fixture, 1, 2, Modifiers::none(), cx);
+        assert_eq!(said(cx), before, "{name}");
+    }
+    // Asked for by name, it says why.
+    fixture.open("a.typ", cx);
+    fixture.update(cx, |this, _, cx| this.show_in_preview(cx));
+    let (_, preview) = said(cx);
+    let preview = preview.unwrap();
+    assert!(preview.starts_with("Cannot jump"), "{preview}");
 }
 
 #[gpui_kit::test]
@@ -2373,6 +2578,7 @@ fn shortcuts_can_be_changed(cx: &mut TestAppContext) {
     let record = |name: &'static str, keys: &str, cx: &mut TestAppContext| {
         preferences.update(cx, |it, _| it.record(name));
         fixture.press(keys, cx);
+        fixture.press("enter", cx);
         preferences.read_with(cx, |it, _| it.note().unwrap_or_default().to_string())
     };
     // Only writes.
@@ -2704,6 +2910,7 @@ fn a_project_on_a_server_is_found_again(cx: &mut TestAppContext) {
     fixture.update(cx, |this, window, cx| {
         this.use_session(session.clone(), window, cx);
     });
+    session.update(cx, |it, _| it.be_refused());
     end(REFUSED, cx);
     fixture.update(cx, |this, _, cx| {
         assert!(this.render_returning(cx).is_none());
@@ -2964,6 +3171,10 @@ fn a_newer_version_is_offered_until_skipped(cx: &mut TestAppContext) {
             assets: Vec::new(),
         });
         assert!(this.render_update_offer(cx).is_some());
+        // Where the system updates it.
+        this.updated_by = Some(ream_toolchain::repository::PackageManager::Dnf);
+        assert!(this.render_update_offer(cx).is_some());
+        this.updated_by = None;
         // Where Ream updates itself, and while it does.
         this.updates_itself = true;
         assert!(this.render_update_offer(cx).is_some());
@@ -4877,6 +5088,58 @@ fn a_document_that_is_not_slides_asks_before_it_is_presented(cx: &mut TestAppCon
     fixture.update(cx, |this, window, cx| this.present(Mode::Talk, window, cx));
     assert!(!cx.has_pending_prompt());
     assert_eq!(cx.windows().len(), before + 1);
+}
+
+#[gpui_kit::test]
+fn quitting_works_while_a_dialog_is_open(cx: &mut TestAppContext) {
+    let fixture = Fixture::new(&[("a.txt", "a")], cx);
+    fixture.open("a.txt", cx);
+    fixture.type_text("x", cx);
+    let windows = cx.windows().len();
+    cx.dispatch_action(fixture.window, ShowAbout);
+    cx.run_until_parked();
+    cx.update_window(fixture.window, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.has_active_dialog(cx));
+        // What macOS asks to know whether the menu item is grey.
+        assert!(window.is_action_available(&Quit, cx));
+    })
+    .unwrap();
+    // It asks about unsaved changes, once.
+    fixture.press(key!("q"), cx);
+    cx.simulate_prompt_answer("Cancel");
+    cx.run_until_parked();
+    assert!(!cx.has_pending_prompt());
+    assert_eq!(cx.windows().len(), windows);
+    fixture.press(key!("q"), cx);
+    cx.simulate_prompt_answer("Discard");
+    cx.run_until_parked();
+    assert_eq!(cx.windows().len(), windows - 1);
+    assert_eq!(fixture.disk("a.txt"), "a");
+}
+
+#[gpui_kit::test]
+fn quitting_ends_a_talk(cx: &mut TestAppContext) {
+    let slides = "#set page(paper: \"presentation-16-9\")\nHello";
+    let fixture = Fixture::new(&[("talk.typ", slides)], cx);
+    let before = cx.windows().len();
+    fixture.open("talk.typ", cx);
+    fixture.finish_build(cx);
+    fixture.update(cx, |this, window, cx| this.present(Mode::Talk, window, cx));
+    assert_eq!(cx.windows().len(), before + 1);
+    let talk = *cx.windows().last().unwrap();
+    // Not while Ream asks about changes, nor when the answer is to go on.
+    fixture.type_text("x", cx);
+    cx.simulate_keystrokes(talk, key!("q"));
+    cx.run_until_parked();
+    cx.simulate_prompt_answer("Cancel");
+    cx.run_until_parked();
+    assert_eq!(cx.windows().len(), before + 1);
+    cx.simulate_keystrokes(talk, key!("q"));
+    cx.run_until_parked();
+    cx.simulate_prompt_answer("Discard");
+    cx.run_until_parked();
+    assert_eq!(cx.windows().len(), before - 1);
 }
 
 #[gpui_kit::test]

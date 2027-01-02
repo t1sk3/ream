@@ -32,6 +32,7 @@ use ream_creators::{
     Creator as _, Language,
     slides::{ACCENT, Deck, FOLDER, Layout, Slide},
 };
+use ream_project::encoding::read_text;
 use ream_typeset::{pdf::Document as Pdf, typst::Compiler};
 
 use super::{
@@ -48,7 +49,13 @@ use crate::{
 const PREVIEW_DELAY: Duration = Duration::from_millis(300);
 /// A PDF file shown as slides is read whole, up to this size.
 const MAX_PDF: u64 = 300 * 1024 * 1024;
-const ACCENTS: [&str; 5] = [ACCENT, "2E7D32", "A4262C", "6A1B9A", "333333"];
+const ACCENTS: [(&str, &str); 5] = [
+    (tr_mark!("Blue"), ACCENT),
+    (tr_mark!("Green"), "2E7D32"),
+    (tr_mark!("Red"), "A4262C"),
+    (tr_mark!("Purple"), "6A1B9A"),
+    (tr_mark!("Grey"), "333333"),
+];
 
 /// The fields of one slide.
 struct Row {
@@ -385,7 +392,11 @@ impl Render for SlideCreator {
                 .items_center()
                 .gap_2()
                 .child(div().w(px(90.)).text_sm().child(name))
-                .child(div().flex_1().child(Input::new(input).small()))
+                .child(
+                    div()
+                        .flex_1()
+                        .child(Input::new(input).aria_label(name).small()),
+                )
         };
         let label = |name: &'static str| div().text_sm().child(name);
 
@@ -494,9 +505,10 @@ impl Render for SlideCreator {
             match row.layout {
                 Layout::Title => {
                     let mut accents = group(border);
-                    for (index, hex) in ACCENTS.into_iter().enumerate() {
+                    for (index, (name, hex)) in ACCENTS.into_iter().enumerate() {
                         accents = accents.child(
                             Button::new(("accent", index))
+                                .accessibility_label(ream_i18n::text(name))
                                 .small()
                                 .outline()
                                 .child(
@@ -533,11 +545,16 @@ impl Render for SlideCreator {
                         let text = div()
                             .flex()
                             .gap_2()
-                            .child(div().flex_1().child(Textarea::new(&row.text)))
-                            .children(
-                                (layout == Layout::Columns)
-                                    .then(|| div().flex_1().child(Textarea::new(&row.right))),
-                            );
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .child(Textarea::new(&row.text).aria_label(tr!("Text"))),
+                            )
+                            .children((layout == Layout::Columns).then(|| {
+                                div().flex_1().child(
+                                    Textarea::new(&row.right).aria_label(tr!("The right column")),
+                                )
+                            }));
                         editor = editor.child(text);
                     }
                     if layout == Layout::Picture {
@@ -578,7 +595,7 @@ impl Render for SlideCreator {
             }
             editor = editor
                 .child(label(tr!("Notes")))
-                .child(Textarea::new(&row.notes));
+                .child(Textarea::new(&row.notes).aria_label(tr!("Notes")));
         }
 
         let preview = div()
@@ -706,7 +723,7 @@ impl Workspace {
             let text = if Some(main.as_path()) == document.path() {
                 document.text(cx)
             } else {
-                fs::read_to_string(&main).unwrap_or_default()
+                read_text(&main).unwrap_or_default()
             };
             if !text.contains("{beamer}") {
                 self.status = tr!(
@@ -888,7 +905,7 @@ fn notes_of(main_text: &str, main: &Path) -> Option<Vec<String>> {
         if path.extension().is_none() {
             path.set_extension("tex");
         }
-        let opened = ream_creators::open(&fs::read_to_string(path).ok()?).ok()?;
+        let opened = ream_creators::open(&read_text(&path).ok()?).ok()?;
         opened.model::<Deck>().ok()
     });
     let deck = decks.next()?;

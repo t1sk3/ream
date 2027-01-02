@@ -8,7 +8,6 @@ use std::{
 use gpui_kit::{App, AppContext as _, Context, Entity, Focusable as _, Task, Window};
 use image::{ExtendedColorType, ImageEncoder as _, codecs::png::PngEncoder};
 use ream_agents::tools::{Answer, LogKind, Look, MAX_TEXT_PAGES, Request, Sight};
-use ream_project::TextFile;
 
 use super::Workspace;
 use crate::{chat::Chat, chats::Chats, document::Document, preview::Preview};
@@ -121,7 +120,7 @@ impl Workspace {
         if !fs::metadata(path)?.is_file() {
             return Err(io::Error::other("this is not a file"));
         }
-        Ok(TextFile::open(path)?.1)
+        Ok(self.open_text(path, cx)?.1)
     }
 
     /// Replaces `old`, which the user has seen, by `new`. Fails if the file has
@@ -146,7 +145,7 @@ impl Workspace {
                 document.write(new, window, cx)
             })?;
         } else if let Some(old) = old {
-            let (file, text) = TextFile::open(path)?;
+            let (file, text) = self.open_text(path, cx)?;
             if text != old {
                 return Err(outdated());
             }
@@ -158,7 +157,7 @@ impl Workspace {
             if let Some(folder) = path.parent() {
                 fs::create_dir_all(folder)?;
             }
-            TextFile::missing(path.to_path_buf()).save(new)?;
+            self.new_text(path.to_path_buf(), cx).save(new)?;
         }
         self.agent_changed_files(window, cx);
         Ok(())
@@ -183,7 +182,7 @@ impl Workspace {
         }
         let now = match self.document_at(path, cx) {
             Some(document) => document.read(cx).text(cx),
-            None => TextFile::open(path)?.1,
+            None => self.open_text(path, cx)?.1,
         };
         if now != made {
             return Err(io::Error::other("the file has changed in the meantime"));

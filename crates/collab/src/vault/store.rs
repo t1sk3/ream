@@ -2,7 +2,8 @@
 //! program shares, or a server. Nothing there can be read without the key.
 
 use std::{
-    fs, io,
+    fs,
+    io::{self, Write as _},
     path::{Path, PathBuf},
 };
 
@@ -47,8 +48,25 @@ impl FolderStore {
         anyhow::ensure!(is_plain(name), "bad name");
         fs::create_dir_all(folder)?;
         let hidden = folder.join(format!(".{name}.part"));
-        fs::write(&hidden, bytes)?;
+        write_through(fs::File::create(&hidden)?, bytes)?;
         fs::rename(&hidden, folder.join(name)).context("cannot add to the mailbox")
+    }
+}
+
+/// Writes all of it, also through the power going out: a rename may reach the
+/// disk before the content does. Some network folders cannot promise that.
+pub(super) fn write_through(mut file: fs::File, bytes: &[u8]) -> io::Result<()> {
+    file.write_all(bytes)?;
+    match file.sync_all() {
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::Unsupported | io::ErrorKind::InvalidInput
+            ) =>
+        {
+            Ok(())
+        }
+        result => result,
     }
 }
 

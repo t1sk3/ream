@@ -23,6 +23,8 @@ pub struct SharedText {
     undo: UndoManager,
     /// Whether the next change is a step of its own for undoing.
     starts_step: bool,
+    /// All changes are one step now.
+    is_grouping: bool,
     deltas: Arc<Mutex<Vec<Vec<TextDelta>>>>,
     _subscription: Subscription,
 }
@@ -63,6 +65,7 @@ impl SharedText {
             text,
             undo,
             starts_step: false,
+            is_grouping: false,
             deltas,
             _subscription: subscription,
         })
@@ -76,6 +79,21 @@ impl SharedText {
     /// follows them.
     pub fn start_undo_step(&mut self) {
         self.starts_step = true;
+    }
+
+    /// All changes from now on are undone together, until
+    /// [`Self::end_undo_group`]. If others change the text in between, it
+    /// becomes two steps.
+    pub fn start_undo_group(&mut self) {
+        if !self.is_grouping {
+            self.is_grouping = self.undo.group_start().is_ok();
+        }
+    }
+
+    pub fn end_undo_group(&mut self) {
+        if std::mem::take(&mut self.is_grouping) {
+            self.undo.group_end();
+        }
     }
 
     /// Records edits the local user already made in the editor.
@@ -114,16 +132,59 @@ impl SharedText {
         Ok(true)
     }
 
+    /// Like [`Self::replace`], when whoever made `new` may have had the older
+    /// `version` before them, and not what came since. Returns the version
+    /// that `new` is.
+    pub fn replace_since(&mut self, version: &VersionVector, new: &str) -> Result<VersionVector> {
+        let edit_from = |old: &str| TextEdit::new(0..old.len(), new).trimmed(old);
+        let edit = edit_from(&self.text());
+        if edit.is_empty() || *version == self.version() {
+            self.replace(new)?;
+            return Ok(self.version());
+        }
+        let frontiers = self.doc.vv_to_frontiers(version);
+        let mut old = Self::attach(self.doc.fork_at(&frontiers)?)?;
+        // They may have had the newest after all: then it is a smaller step
+        // from there, which takes nothing away.
+        let from_old = edit_from(&old.text());
+        let is_from_newest = edit.range.is_empty()
+            && edit.new_text.len() < from_old.range.len() + from_old.new_text.len();
+        if is_from_newest {
+            self.replace(new)?;
+            return Ok(self.version());
+        }
+        old.replace(new)?;
+        self.import(&old.updates_since(version)?)?;
+        Ok(old.version())
+    }
+
     /// Merges a peer's update and returns the edits the editor must mirror.
     pub fn import(&mut self, update: &[u8]) -> Result<Vec<TextEdit>> {
-        self.capture(|this| {
+        let edits = self.capture(|this| {
             this.doc.import(update).context("merging an update")?;
             Ok(())
-        })
+        });
+        // That ended the group.
+        if self.is_grouping {
+            self.end_undo_group();
+            self.start_undo_group();
+        }
+        edits
+    }
+
+    /// Whether there is a local change to undo. It may turn out to change
+    /// nothing, if others took its text away.
+    pub fn can_undo(&self) -> bool {
+        self.undo.can_undo()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        self.undo.can_redo()
     }
 
     /// Reverts the last local change and returns the edits to mirror.
     pub fn undo(&mut self) -> Result<Vec<TextEdit>> {
+        self.end_undo_group();
         self.capture(|this| {
             this.undo.undo()?;
             Ok(())
@@ -131,6 +192,7 @@ impl SharedText {
     }
 
     pub fn redo(&mut self) -> Result<Vec<TextEdit>> {
+        self.end_undo_group();
         self.capture(|this| {
             this.undo.redo()?;
             Ok(())
@@ -188,6 +250,12 @@ impl SharedText {
     pub fn updates_since(&self, version: &VersionVector) -> Result<Vec<u8>> {
         Ok(self.doc.export(ExportMode::updates(version))?)
     }
+}
+
+/// The version that someone has with this update. An update that comes before
+/// those which it builds on waits in memory, and is in no snapshot.
+pub(crate) fn end_of(update: &[u8]) -> Result<VersionVector> {
+    Ok(LoroDoc::decode_import_blob_meta(update, false)?.partial_end_vv)
 }
 
 /// Combines two versions that were made from the same text.

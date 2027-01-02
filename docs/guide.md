@@ -11,7 +11,26 @@ Ream is an editor for LaTeX and Typst. It shows the document beside its text, bu
 
 ### Linux
 
-Each release has these packages, for x86-64 and for ARM (aarch64), which run on RHEL 9, Ubuntu 22.04, Debian 12 and anything newer:
+Ream has a repository of its own for apt and dnf, for x86-64 and for ARM (aarch64), on RHEL 9, Ubuntu 22.04, Debian 12 and anything newer. Add it once, and new versions come with the updates of your system.
+
+On Ubuntu, Debian, Mint and Pop!_OS:
+
+```sh
+sudo wget -O /etc/apt/sources.list.d/ream.sources https://t1sk3.github.io/ream/ream.sources
+sudo apt update
+sudo apt install ream
+```
+
+On Fedora, RHEL, Rocky and Alma:
+
+```sh
+sudo curl -fsSL -o /etc/yum.repos.d/ream.repo https://t1sk3.github.io/ream/ream.repo
+sudo dnf install ream
+```
+
+dnf asks once whether to accept the key "Ream packages". The server is the package `ream-node` there. If you installed Ream from a downloaded `.deb` or `.rpm` before, do the same: it continues from the version you have. The repository keeps the newest two or three versions. To remove it, delete the file that you added.
+
+Without the repository, each release has these files:
 
 | File | For | Install with |
 | --- | --- | --- |
@@ -24,19 +43,27 @@ The server, `ream-node`, is a package of its own as `.rpm` and `.deb`, and comes
 
 ### macOS and Windows
 
-On macOS, open `Ream-….dmg` and drag Ream to Applications. It is not signed with a paid certificate, so macOS refuses to open it the first time. Try once, then open System Settings, choose "Privacy & Security", scroll down to "Security" and click "Open Anyway". `.tex`, `.typ` and folders can then be opened with Ream from the Finder.
+On macOS with [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask t1sk3/tap/ream
+```
+
+Since version 6, Homebrew asks for trust in what comes from others than itself. Installing with this full name trusts Ream, and nothing else from there. `brew upgrade` brings new versions, and Ream can also update itself; the two do not get in each other's way. macOS refuses to open Ream the first time, as described below, and may do so again after `brew upgrade`.
+
+Without Homebrew, open `Ream-….dmg` and drag Ream to Applications. It is not signed with a paid certificate, so macOS refuses to open it the first time. Try once, then open System Settings, choose "Privacy & Security", scroll down to "Security" and click "Open Anyway". `.tex`, `.typ` and folders can then be opened with Ream from the Finder.
 
 On Windows, run `Ream-…-windows-x86_64-setup.exe`, or on a computer with an ARM processor, such as a Surface Pro X or a Copilot+ PC, `Ream-…-windows-aarch64-setup.exe`. It installs for your account without administrator rights, unless you choose all users, and can make Ream the program that opens `.typ` files and offer it for `.tex` files. Windows warns about an unknown publisher first: choose "More info", then "Run anyway".
 
 ### Updates
 
-Ream asks GitHub at each start whether a newer version is out and says so in the status bar; "Updates" in the settings turns that off. The version you have is at the top of that page, and under *Help → About Ream*, or *Ream → About Ream* on macOS.
+Ream asks GitHub at each start whether a newer version is out and says so in the status bar; "Look for new versions" on the page *Updates* of the settings turns that off. A popup in the corner tells it too, once for each version and only when nothing else is open; closing it leaves the notice in the status bar. "Not this version" removes both until a later version is out. To have only the notice, turn off "Show a popup for a new version" on the same page. The version you have is at the top of that page, and under *Help → About Ream*, or *Ream → About Ream* on macOS.
 
 Installed from the AppImage, the tarball, the disk image on macOS or the installer on Windows, Ream can update itself: click "Update and Restart" beside the notice. It downloads the new version, checks that it was signed with Ream's key, and puts it in place; "Restart Now" then closes Ream, asking about unsaved changes, and starts the new version. On Windows the installer of the new version runs without questions after Ream has closed, and starts it. A file whose signature does not match is refused with "Not updated" and the reason, and nothing changes. The AppImage and the tarball must be in a folder you can write to, such as your home folder; a tarball in `/usr/local` is updated by hand. Versions before 0.10.0, and on Windows before 0.10.1, cannot update themselves: install a newer one by hand. In 0.10.0 and 0.10.1 "Restart Now" does nothing: close Ream yourself, and the new version starts.
 
-The `.rpm`, the `.deb` and the `PKGBUILD` are updated by downloading the new version from the [releases](https://github.com/t1sk3/ream/releases) and installing it as before.
+With the [repository for apt or dnf](#linux), Ream is updated with the rest of your system: `sudo apt update && sudo apt upgrade`, or `sudo dnf upgrade`. The notice in Ream then has the button "Update it with your system", which copies the command for a terminal. A new version can be in the repository some minutes later than Ream tells of it. Restart Ream after the update.
 
-There is no package repository for Ream, so the system's package manager does not hear of new versions; Ream's own notice is what tells you, also for the `.rpm` and the `.deb`. Before 0.8.1, Ream from these packages did not ask GitHub at all.
+Without it, the `.rpm`, the `.deb` and the `PKGBUILD` are updated by downloading the new version from the [releases](https://github.com/t1sk3/ream/releases) and installing it as before. The system's package manager does not hear of new versions then; Ream's own notice is what tells you. Before 0.8.1, Ream from these packages did not ask GitHub at all.
 
 ## First steps
 
@@ -45,6 +72,10 @@ Never used Typst or LaTeX? [Your first document](how-to/first-document.md) takes
 Ream starts with its logo, a button for a new document and the projects you opened last. A project is a folder: open one with *File → Open Folder…*, or a single file with *File → Open File…*. *File → Open Recent* lists the folders you opened before; *Clear Recent* empties the list. Opening another folder closes the files of the one that was open, after asking whether to save changes; files from outside it stay open. A new document saved while no folder is open makes its folder the project. Ream keeps the list of files on the left, the text in the middle and the document on the right.
 
 *File → New* opens a new Typst document; the first one on the start page shows what Ream can do. To start in LaTeX instead, choose *New documents: LaTeX* in the settings, or use *Or in LaTeX* on the start page or *File → New LaTeX Document*: it opens a short LaTeX document with a title and a first section. New documents in both languages are on A4 paper with margins of 2 cm, narrower than either language would choose by itself, so that there is more room for text; the line at the top of the document sets them, and you can change it. *File → New from Template…* makes a project in a new folder: a paper, a thesis, a letter or slides, in LaTeX or Typst. Typst documents follow your typing. LaTeX documents are built when you save, with Ctrl+S, and the build includes what you changed in other open files without saving them; a new one that has not been saved yet is built whenever you stop typing for a moment. With several files, Ream finds the main file by itself (see [Using Ream](#using-ream) if it picks the wrong one).
+
+Saving changes only what you changed: lines that stayed the same keep their line ending, also in a file that has both those of Windows and those of Linux and macOS. New lines get the ending that most lines of the file have. The old file, also one that *File → Save As…* replaces, stays as it is until the new one is complete, so a full disk or a crash does not cost you the file.
+
+LaTeX files in an older encoding, such as Latin-1, open too. Ream says which encoding it took, keeps it when you save, and converts the project to UTF-8 only when you ask for it: see [older files that are not in UTF-8](how-to/latex.md#older-files-that-are-not-in-utf-8).
 
 When another program changes a file of the project, such as another editor, a script that draws a figure, or Stata writing a table or a PDF graph, Ream builds again by itself, and open files show the change unless you have edited them here too.
 
@@ -59,8 +90,9 @@ Settings are under *File → Settings…*, or Ctrl+, (*Ream → Settings…* on 
 | Ctrl+O, Ctrl+Shift+O | Open a file, open a folder |
 | Ctrl+S | Save; also builds LaTeX |
 | Ctrl+Shift+J | Show the text at the caret in the preview |
-| Ctrl+click in the text | Show that place in the preview, or open the file that the line includes |
-| Double-click in the preview | Go to the source, or follow a link |
+| Ctrl+click in the text | Show that place in the preview |
+| Double-click or Ctrl+click in the preview | Go to the source, or follow a link |
+| Ctrl+click on an `\include`, `\input` or `#include` line | Open that file |
 | Ctrl+Space | Show completions |
 | Tab, Shift+Tab | Take a suggestion, then go to the next or previous place to fill in |
 | Ctrl+/ | Make the selected lines comments, or text again |
@@ -82,7 +114,7 @@ Settings are under *File → Settings…*, or Ctrl+, (*Ream → Settings…* on 
 | Ctrl+Shift+N | Start a project from a template |
 | Ctrl+Shift+Y | Insert a symbol or a part of a formula |
 | Ctrl+Shift+E, Ctrl+Shift+T | Insert an equation, insert a table |
-| F8, Shift+F8 | Go to the next or previous problem |
+| F8, Shift+F8 | Go to the next or previous problem. A screen reader then says what it is, and it also says a new problem by itself, after a short pause |
 | F6, Shift+F6 | Next or previous part of the window, such as from the text to the preview. Tab goes on from there |
 | Ctrl+Tab, Ctrl+Shift+Tab | Next or previous tab |
 | Ctrl+E | Export the preview as PDF |
@@ -103,11 +135,13 @@ Settings are under *File → Settings…*, or Ctrl+, (*Ream → Settings…* on 
 
 "Versions with Git" in the View menu shows what changed since the last commit, also in documents that are not saved yet, and commits, pushes and pulls. It uses the Git that is installed, with your keys and settings. "History" lists the latest commits: "Uncommit" takes away the newest one while it is not pushed, and keeps its changes in the files; "Revert" makes a new commit that takes an older or pushed one back. The branch button lists the branches, switches to one, and starts a new one from where you are. The File menu also exports the pages as PNG or SVG, and prints the document: choose the printer, the number of copies, which pages and whether to use both sides of the paper. On Linux and macOS this goes through CUPS, which both have; printers are set up in the settings of the system. On Windows, the document goes to the program that prints PDF files there, or opens in your PDF reader to print it from there.
 
-The menu bar holds all commands. Settings are in its View and File menus, such as following the system theme and saving automatically. Spelling is checked in the language that the document states, with `#set text(lang: "nl")` in Typst or babel and polyglossia in LaTeX. Ream offers to download the dictionary; "Spelling and Grammar…" in the Tools menu has all languages and sets the one for documents that state none. Parts in another language are checked in that one, if its dictionary is there: `\foreignlanguage{german}{…}`, `\begin{otherlanguage}{german}`, `\selectlanguage` and polyglossia's `\textgerman{…}` in LaTeX, and `#text(lang: "de")[…]` or a later `#set text(lang: "de")` in Typst. Right-click a marked word for suggestions. In English, the grammar is checked too, on your own computer; point at a green line to read what may be wrong. For other languages, Ream can use [LanguageTool](https://languagetool.org/dev): start its server on your computer, or its Docker image, and choose "Find it on this computer" in "Spelling and Grammar…". You can also give the address of another LanguageTool server; your text then goes there, so choose only one you trust. Ream never sends your text anywhere without that. The status bar counts the words, without formulas, code and comments.
+The menu bar holds all commands. Settings are in its View and File menus, such as following the system theme and saving automatically. Besides the themes of Ream, you can use [colour themes of your own](how-to/themes.md), from a file. Spelling is checked in the language that the document states, with `#set text(lang: "nl")` in Typst or babel and polyglossia in LaTeX. Ream offers to download the dictionary; "Spelling and Grammar…" in the Tools menu has all languages and sets the one for documents that state none. Parts in another language are checked in that one, if its dictionary is there: `\foreignlanguage{german}{…}`, `\begin{otherlanguage}{german}`, `\selectlanguage` and polyglossia's `\textgerman{…}` in LaTeX, and `#text(lang: "de")[…]` or a later `#set text(lang: "de")` in Typst. Right-click a marked word for suggestions. In English, the grammar is checked too, on your own computer; point at a green line to read what may be wrong. For other languages, Ream can use [LanguageTool](https://languagetool.org/dev): start its server on your computer, or its Docker image, and choose "Find it on this computer" in "Spelling and Grammar…". You can also give the address of another LanguageTool server; your text then goes there, so choose only one you trust. Ream never sends your text anywhere without that. The status bar counts the words, without formulas, code and comments.
 
-"Vim keys" in the settings, under Writing, edits the text as in Vim. Normal mode takes Ctrl+D, U, F, B and R for itself; in insert mode all shortcuts work as usual. `"+y` and `"+p` use the clipboard. Macros, marks and block selection are missing.
+Every shortcut can be changed in the settings, under Shortcuts, also to several keys after each other, such as Ctrl+K and then D. While Ream waits for the next key, the bar at the bottom shows the ones so far, and Escape stops. The settings say which other command loses its keys before you save. See [keys of your own](how-to/keys.md).
 
-Everything works without a mouse: F6 goes around the parts of the window, Tab to the next thing in it, and Enter or Space presses it. Screen readers get names for all of it, but none has been tried with Ream yet.
+"Vim keys" in the settings, under Writing, edits the text as in Vim. Normal mode takes Ctrl+D, U, F, B, R and V for itself; in insert mode all shortcuts work as usual. `"+y` and `"+p` use the clipboard. Macros, marks from `a` to `z`, blocks with Ctrl+V and replace mode are there too. Searches take patterns, in the way of the regex library of Rust and not quite that of Vim. A vimrc with keys and a few options of your own opens from the settings; it cannot run programs. See [Vim keys](how-to/vim.md).
+
+Everything works without a mouse: F6 goes around the parts of the window, Tab to the next thing in it, and Enter or Space presses it. Screen readers get names for nearly all of it, and the text of the pages in the preview, paragraph by paragraph. This was tried with Orca on Linux, not yet with VoiceOver and NVDA. See [using Ream with a screen reader](how-to/screen-reader.md) for the keys and the limits.
 
 "Citation from Zotero…" in the Insert menu needs a running Zotero with "Allow other applications on this computer to communicate with Zotero" turned on, in its settings under Advanced. The source is copied into the project's bibliography, so others do not need Zotero.
 
@@ -117,11 +151,17 @@ Everything works without a mouse: F6 goes around the parts of the window, Tab to
 
 The outline below the files shows the headings of the whole document. In LaTeX, commands that the document defines itself count too: after `\newcommand{\mysection}[1]{\section{#1}\label{sec:#1}}`, `\mysection{Results}` is a heading with the label `sec:Results`, and after `\newcommand{\secref}[1]{Section~\ref{sec:#1}}`, `\secref{` suggests the labels that start with `sec:`. Renaming such a label (F2) changes these places as well.
 
-Parts of a document, such as chapters, show the preview of the main file that includes them, with `\include` or `\input` in LaTeX and `#include` in Typst. If Ream picks the wrong one, right-click the main file in the file tree and choose "Main file"; `% !TEX root = ../thesis.tex` at the top of a LaTeX part works too. Ctrl+click (⌘+click on macOS) on an `\include`, `\input` or `#include` line opens that file; the mouse pointer becomes a hand over such a line while you hold Ctrl. Anywhere else in the text, it shows that place in the preview, in LaTeX as it was last built. A table, diagram or other file that Ream made opens in its window.
+Parts of a document, such as chapters, show the preview of the main file that includes them, with `\include` or `\input` in LaTeX and `#include` in Typst. If Ream picks the wrong one, right-click the main file in the file tree and choose "Main file"; `% !TEX root = ../thesis.tex` at the top of a LaTeX part works too. Ctrl+click (⌘+click on macOS) on an `\include`, `\input` or `#include` line opens that file; the mouse pointer becomes a hand over such a line while you hold Ctrl. A table, diagram or other file that Ream made opens in its window.
+
+Ctrl+click (⌘+click on macOS) anywhere else in the text shows that place in the preview, in LaTeX as it was last built. In the preview, Ctrl+click or a double-click goes to the text. To use a double-click for both instead, or no click at all, change *Jump between text and preview* under *Settings → Writing*. Whatever you choose, Ctrl+click still opens included files, and both clicks still follow links in the preview of a Typst document. If a double-click has no place to go to, nothing happens; *Document → Show in Preview* (Ctrl+Shift+J) says why the place cannot be shown. Jumping does not work when the project asks for another version of Typst than the one in Ream.
+
+In LaTeX, SyncTeX tells Ream the line, and Ream then looks for the word itself, by the words around it. So a paragraph on one long line leads to the right row, also on the next page, and a word that occurs several times leads to the right one. Accents, ligatures such as "ffi" and words broken at the end of a row are recognised. What the source does not contain as it is printed cannot be found this way: formulas, the text of your own commands, numbers and references. A click on those in the preview goes to the start of the line or to a word close by, and from the text the preview shows a word beside them, or else the start of the line. After you change the text, the lines can be off until the next build.
 
 The buttons above the file tree create files and folders; right-click an entry to rename it or move it to the trash. Drag a file or folder onto another folder, or onto a file in it, to move it there; onto the empty space below the list, it moves to the top of the project. Open documents go along. The tree follows what other programs do in the folder as it happens, such as the PDF that a build makes, and the Git panel follows commits and branches made in a terminal.
 
-Settings are in `ream/settings.json` in your configuration folder (`~/.config` on Linux).
+Settings are in `ream/settings.json` in your configuration folder (`~/.config` on Linux). When more than one Ream runs, each writes only what you change in it, and the last one counts where both change the same setting. A Ream that is open keeps looking as it does; it shows the settings of the other one when it starts again. One counts sooner: if you turn off *Share projects again when they are opened* in one, the other does not share the next project that you open there either.
+
+If the file is damaged, Ream makes a new one and says so in the status bar. *The settings file was damaged. Show the old one* opens the folder with the old file, which is called `settings.json.bad`. If the settings cannot be saved, for example because the disk is full, the status bar says that too, and the next change of a setting saves them all.
 
 Ream completes common commands, and the labels, sources and files of your project, by itself. Better completion and help on hover come from [tinymist](https://github.com/Myriad-Dreamin/tinymist) (Typst) and [texlab](https://github.com/latex-lsp/texlab) (LaTeX). Download them under "Programs…" in the Tools menu, along with [Tectonic](https://tectonic-typesetting.github.io), which builds LaTeX if you have no LaTeX installed, and the Biber that Tectonic needs for `biblatex` (not for Linux on ARM; on Windows on ARM, Tectonic and Biber are the programs for x86-64, which Windows runs through its emulation; Fedora, RHEL and Arch Linux also need their package `libxcrypt-compat`). Node and uv are there too, for AI agents that need them. Ream also finds them on your `PATH`.
 
@@ -140,17 +180,17 @@ Typst packages are downloaded when a document imports them, into the same folder
 
 ### Working together
 
-Open a folder and choose "Work Together…" in the Tools menu, or the button with two people. Sharing creates an invite to send to people you trust: everyone you let in can read and change every file of the project. They paste it in the same place, and you decide who comes in. If an invite reached someone it should not have, "New invite" replaces it: the old one stops working, and those already in stay. Everyone then types in the same files and sees where the others are.
+Open a folder and choose "Work Together…" in the Tools menu, or the button with two people. Sharing creates an invite to send to people you trust: everyone you let in can read and change every file of the project. They paste it in the same place, and you decide who comes in. If an invite reached someone it should not have, "New invite" replaces it: the old one stops working, and those already in stay. The invite stays valid when you share the project again, and whoever you let in before then comes in without asking you; "Who can come back later" in the same window changes that. Everyone then types in the same files and sees where the others are.
 
 The status bar has a coloured circle with an initial for each of the others, in the colour of their caret. Hold the mouse on it to see which file they are in, and click it to go to their place. With more than eight others, the rest are counted; "Work Together…" lists everyone.
 
-When someone asks to join, you can also let them in only to view. They see everything and can chat, but change nothing; you can change this during the session. "Follow" takes you wherever someone goes, until you type, click or scroll in the text yourself. "Chat" in the status bar is for writing to everyone in the session; it is not saved. Everyone in a session needs the same version of Ream; if the versions differ, both are told which version is needed.
+When someone asks to join, you can also let them in only to view. They see everything and can chat, but change nothing; you can change this during the session. "Follow" takes you wherever someone goes, until you type, click or scroll in the text yourself. "Chat" in the status bar is for writing to everyone in the session; it is not saved. It is best if everyone in a session has the same version of Ream; if two versions cannot share, both are told which version is needed.
 
 Others can change a shared project, so its LaTeX documents cannot run programs, use the project's `latexmkrc` or build with LuaLaTeX or Tectonic, which can write any of your files; an installed LaTeX, such as TeX Live, still builds them, unless the project asks for a version of Tectonic. A project stays shared after the session, also without a connection, and so do projects on a server or in a shared folder. To allow one of these for a project whose people you trust, use *Settings → Running programs*; they are off again the next time, unless you choose "Keep for this project". Projects that you downloaded count as your own, where LuaLaTeX and Tectonic are allowed unless you turn them off there. On Linux and macOS, LaTeX builds also run in a sandbox of the system, which keeps them from writing outside the project and TeX's own folders, and in shared projects from reading your home folder; where it is strong enough, LuaLaTeX and Tectonic build shared projects without being allowed. *Settings → Running programs* says whether your computer has it; see [security](security.md).
 
 Select some text, right-click it and choose *Comment…* to comment on it, also without a session. The comment appears when the mouse is on the text, and the Comments panel lists all of them. Comments are kept in the project, in `.ream/comments.json`. In a session everyone sees them at once, and people who only view can comment as well. On your own server and through a shared folder they travel with the changes.
 
-There is no server: guests connect to your computer, directly or through a public relay that cannot read along. If you run an [iroh relay](https://docs.iroh.computer/concepts/relays) yourself, choose *Use your own relay…* before sharing; the invite then tells your guests to use it as well. People you work with often can become *friends*: once you have added each other during a session, you can ask to join while the other one shares, without an invite. For this, Ream keeps a secret key on your computer. While you share, anyone who knows your public key, such as people you have worked with, can look up how to reach you; they still need your approval. The session lasts until you stop sharing, and guests keep their copy of the project. Everyone can go on alone; share the folder again, and those who join with the new invite have their changes merged into their old copy and yours. The invite contains your network address, so do not post it in public. While a session runs, files are saved automatically.
+There is no server: guests connect to your computer, directly or through a public relay that cannot read along. If you run an [iroh relay](https://docs.iroh.computer/concepts/relays) yourself, choose *Use your own relay…* before sharing; the invite then tells your guests to use it as well. People you work with often can become *friends*: once you have added each other during a session, you can ask to join while the other one shares, without an invite. For this, Ream keeps a secret key on your computer. While you share, anyone who knows your public key, such as people you have worked with, can look up how to reach you; they still need your approval the first time. Opening a project that you shared shares it again, until you choose *Stop sharing*; closing it only pauses. [Opening a shared project](how-to/working-live.md#opening-a-shared-project) says how to turn that off. Guests keep their copy of the project. Everyone can go on alone; while guests have their copy open, Ream looks now and then whether the host is back, and then merges the changes that were made apart. [Opening a project that you joined](how-to/working-live.md#opening-a-project-that-you-joined) says how that works and how to turn it off. The invite contains your network address, so do not post it in public. While a session runs, files are saved automatically.
 
 ### Your own server
 
@@ -190,7 +230,7 @@ If a document asks for a font that you do not have, the message has a button tha
 
 ### AI chat
 
-Open a folder, then the robot button at the top right. "Get agents…" there, or "AI Agents…" in the Tools menu, installs agents such as Claude, Devin and Codex from the [public registry](https://agentclientprotocol.com) of the protocol. Some need Node, a few Python; Ream downloads its own Node or uv, which installs those in Python, if you have none, and keeps its Node up with Node's security releases. Agents on your `PATH` are listed as well. Each agent uses its own login. Add others in the settings file:
+Open a folder, then the robot button at the top right. "Get agents…" there, or "AI Agents…" in the Tools menu, installs agents such as Claude, Devin and Codex from the [public registry](https://agentclientprotocol.com) of the protocol. Some need Node, a few Python; Ream downloads its own Node or uv, which installs those in Python, if you have none, and keeps its Node up with Node's security releases. Agents on your `PATH` are listed as well. Each agent uses its own login; if that needs a terminal, Ream [shows the command and opens one](how-to/ai-agents.md#log-in). Add others in the settings file:
 
 ```json
 "agents": [{ "name": "My agent", "program": "/path/to/agent", "arguments": ["--acp"] }]

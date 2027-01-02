@@ -27,6 +27,53 @@ msgid_plural "{n} more lines are not shown"
 msgstr[0] ""
 msgstr[1] ""
 
+#: crates/app/src/chat/login.rs
+#, ream-format
+msgid "Ream does not run this login: {error}"
+msgstr ""
+
+#: crates/app/src/chat/login.rs
+#, ream-format
+msgid "Ream could not open a terminal: {error}"
+msgstr ""
+
+#: crates/app/src/chat/login.rs
+msgid "Try again"
+msgstr ""
+
+#: crates/app/src/chat/login.rs
+#, ream-format
+msgid "{agent} needs you to log in. If no button here works, log in with its own program in a terminal, then try again."
+msgstr ""
+
+#: crates/app/src/chat/login.rs
+msgid "Shows the command first, and then opens a terminal."
+msgstr ""
+
+#: crates/app/src/chat/login.rs
+msgid "Log in there. When that is done, choose \"Try again\"."
+msgstr ""
+
+#: crates/app/src/chat/login.rs
+msgid "This login needs a terminal. Ream opens one with the command below, which comes in part from the agent. Run it only if you trust the agent."
+msgstr ""
+
+#: crates/app/src/chat/login.rs
+msgid "This login needs a terminal, and Ream knows none here. Open one yourself and paste the command below, which comes in part from the agent. Run it only if you trust the agent."
+msgstr ""
+
+#: crates/app/src/chat/login.rs
+msgid "Run in a terminal"
+msgstr ""
+
+#: crates/app/src/chat/login.rs
+msgid "Copy command"
+msgstr ""
+
+#: crates/app/src/chat/login.rs
+msgid "Back"
+msgstr ""
+
 #: crates/app/src/chat.rs
 msgid "Ask or describe a change"
 msgstr ""
@@ -77,7 +124,7 @@ msgstr ""
 msgid "Goes with the next message"
 msgstr ""
 
-#: crates/app/src/chat.rs crates/app/src/spelling.rs crates/app/src/tools.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/friends.rs crates/app/src/workspace/history.rs crates/app/src/workspace/library.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/preferences.rs crates/app/src/workspace/sharing.rs
+#: crates/app/src/chat.rs crates/app/src/spelling.rs crates/app/src/tools.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/friends.rs crates/app/src/workspace/guests.rs crates/app/src/workspace/history.rs crates/app/src/workspace/library.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/preferences.rs crates/app/src/workspace/sharing.rs
 msgid "Remove"
 msgstr ""
 
@@ -156,10 +203,6 @@ msgstr ""
 
 #: crates/app/src/chat.rs crates/app/src/document.rs crates/app/src/workspace/start.rs
 msgid "Untitled"
-msgstr ""
-
-#: crates/app/src/chat.rs
-msgid "Try again"
 msgstr ""
 
 #: crates/app/src/chat.rs crates/app/src/workspace/git_panel.rs
@@ -264,11 +307,11 @@ msgstr ""
 msgid "No results"
 msgstr ""
 
-#: crates/app/src/component_texts.rs
+#: crates/app/src/component_texts.rs crates/app/src/workspace.rs
 msgid "OK"
 msgstr ""
 
-#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/files.rs crates/app/src/workspace/listing_creator.rs crates/app/src/workspace/new_source.rs crates/app/src/workspace/page_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/printing.rs crates/app/src/workspace/report_window.rs crates/app/src/workspace/slide_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace.rs crates/app/src/workspace/comments.rs crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/encodings.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/files.rs crates/app/src/workspace/listing_creator.rs crates/app/src/workspace/new_source.rs crates/app/src/workspace/page_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/printing.rs crates/app/src/workspace/report_window.rs crates/app/src/workspace/slide_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Cancel"
 msgstr ""
 
@@ -360,17 +403,17 @@ msgstr ""
 msgid "Restore"
 msgstr ""
 
-#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace/about.rs crates/app/src/workspace/history.rs
+#: crates/app/src/component_texts.rs crates/app/src/tools.rs crates/app/src/workspace/about.rs crates/app/src/workspace/history.rs crates/app/src/workspace/settings_trouble.rs
 msgid "Close"
+msgstr ""
+
+#: crates/app/src/document.rs
+msgid "the document has no file yet"
 msgstr ""
 
 #: crates/app/src/document.rs
 #, ream-format
 msgid "Untitled {number}"
-msgstr ""
-
-#: crates/app/src/document.rs
-msgid "the document has no file yet"
 msgstr ""
 
 #: crates/app/src/logo.rs
@@ -391,6 +434,10 @@ msgstr ""
 
 #: crates/app/src/main.rs
 msgid "no data folder"
+msgstr ""
+
+#: crates/app/src/menu_bar.rs crates/app/src/workspace/panes.rs
+msgid "Menus"
 msgstr ""
 
 #: crates/app/src/menus.rs crates/app/src/workspace/about.rs
@@ -517,7 +564,7 @@ msgstr ""
 msgid "Underline"
 msgstr ""
 
-#: crates/app/src/menus.rs
+#: crates/app/src/menus.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/plot_creator.rs
 msgid "Formula"
 msgstr ""
 
@@ -840,6 +887,15 @@ msgstr ""
 msgid "Ream: Rehearsal"
 msgstr ""
 
+#: crates/app/src/preview/reading.rs
+msgid "There is no text on this page, only a picture or nothing"
+msgstr ""
+
+#: crates/app/src/preview/reading.rs
+#, ream-format
+msgid "Formula: {formula}"
+msgstr ""
+
 #: crates/app/src/preview.rs
 #, ream-format
 msgid "Preview failed: {error}"
@@ -882,6 +938,16 @@ msgstr ""
 
 #: crates/app/src/preview.rs
 msgid "latexmkrc allowed"
+msgstr ""
+
+#: crates/app/src/preview.rs
+#, ream-format
+msgid "Page {number} of {count}"
+msgstr ""
+
+#: crates/app/src/preview.rs
+#, ream-format
+msgid "Preview, pages: {count}"
 msgstr ""
 
 #: crates/app/src/print.rs
@@ -997,8 +1063,33 @@ msgstr ""
 msgid "The connection could not be made safe"
 msgstr ""
 
+#: crates/app/src/session/guests.rs
+#, ream-format
+msgid "Ream cannot write down who may come back: {error}"
+msgstr ""
+
+#: crates/app/src/session/members.rs crates/collab/src/network.rs
+msgid "The host shares another project now"
+msgstr ""
+
+#: crates/app/src/session/members.rs
+msgid "Ream goes on with another copy of this project"
+msgstr ""
+
 #: crates/app/src/session.rs
 msgid "The server gave no useful answer"
+msgstr ""
+
+#: crates/app/src/session.rs
+msgid "Another project of yours is shared now, so this one is not"
+msgstr ""
+
+#: crates/app/src/session.rs
+msgid "Another session of yours is open, so this project has to wait"
+msgstr ""
+
+#: crates/app/src/session.rs
+msgid "Another session of yours is open. Friends and people with an earlier invite only find you in that one."
 msgstr ""
 
 #: crates/app/src/session.rs
@@ -1011,8 +1102,7 @@ msgid "Cannot send the project: {error}"
 msgstr ""
 
 #: crates/app/src/session.rs
-#, ream-format
-msgid "Someone with Ream {theirs} tried to join. This session needs Ream {mine}."
+msgid "Ream does not know this copy of the project any more. Join again"
 msgstr ""
 
 #: crates/app/src/session.rs
@@ -1037,7 +1127,7 @@ msgstr ""
 msgid "This Is Right"
 msgstr ""
 
-#: crates/app/src/shared_editor.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/panes.rs crates/app/src/workspace/preferences.rs
+#: crates/app/src/shared_editor.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/panes.rs crates/app/src/workspace/preferences.rs crates/app/src/workspace/slide_creator.rs
 msgid "Text"
 msgstr ""
 
@@ -1058,6 +1148,21 @@ msgstr ""
 msgid "Hold {key} or Alt too, or use a function key."
 msgstr ""
 
+#: crates/app/src/shortcuts.rs
+#, ream-format
+msgid "Several keys after each other start with {key} or a function key."
+msgstr ""
+
+#: crates/app/src/shortcuts.rs
+#, ream-format
+msgid "A shortcut has at most {most} keys."
+msgstr ""
+
+#: crates/app/src/shortcuts.rs
+#, ream-format
+msgid "{keys} is needed for writing."
+msgstr ""
+
 #: crates/app/src/spelling.rs
 msgid "Spelling and grammar"
 msgstr ""
@@ -1068,6 +1173,10 @@ msgstr ""
 
 #: crates/app/src/spelling.rs
 msgid "Find it on this computer"
+msgstr ""
+
+#: crates/app/src/spelling.rs
+msgid "Address of a LanguageTool server"
 msgstr ""
 
 #: crates/app/src/spelling.rs crates/app/src/workspace/library.rs crates/app/src/workspace/server.rs
@@ -1087,7 +1196,7 @@ msgstr ""
 msgid "Stop using it"
 msgstr ""
 
-#: crates/app/src/spelling.rs crates/app/src/workspace.rs crates/app/src/workspace/fonts_offer.rs
+#: crates/app/src/spelling.rs crates/app/src/workspace/fonts_offer.rs crates/app/src/workspace/update_notice.rs
 msgid "Downloading…"
 msgstr ""
 
@@ -1228,6 +1337,80 @@ msgstr ""
 
 #: crates/app/src/templates.rs
 msgid "Your Name"
+msgstr ""
+
+#: crates/app/src/terminal.rs
+msgid "the path of the program has characters that cannot be shown"
+msgstr ""
+
+#: crates/app/src/terminal.rs
+msgid "the command has characters that cannot be shown"
+msgstr ""
+
+#: crates/app/src/terminal.rs
+msgid "the command sets a variable with a name that is not allowed"
+msgstr ""
+
+#: crates/app/src/terminal.rs
+msgid "the command is too long to look over"
+msgstr ""
+
+#: crates/app/src/terminal.rs
+msgid "It is finished. Press Enter to close this window."
+msgstr ""
+
+#: crates/app/src/terminal.rs
+msgid "It ended with an error. Press Enter to close this window."
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "{file}, line {line}: {problem}"
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "{file}: {problem}"
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "another theme is also called \"{name}\""
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+msgid "this is a link or a folder, not a file"
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+msgid "this file is too large for a theme"
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+msgid "this is not text in UTF-8"
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+msgid "this is not right in JSON; look for a missing comma, quote or bracket here or in the line above"
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+msgid "a text between quotes"
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "the name must have between 1 and {count} characters on one line"
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "\"{color}\" is not a colour; write it as #1f6fa8"
+msgstr ""
+
+#: crates/app/src/themes/own.rs
+#, ream-format
+msgid "there is no colour called \"{name}\" here; there are {names}"
 msgstr ""
 
 #: crates/app/src/tools.rs
@@ -1566,8 +1749,67 @@ msgstr ""
 msgid "The compiler cannot read this format"
 msgstr ""
 
+#: crates/app/src/vim/mapping.rs
+msgid "A mapping in your vimrc stands for itself"
+msgstr ""
+
+#: crates/app/src/vim/rc.rs
+msgid "There are too many mappings"
+msgstr ""
+
+#: crates/app/src/vim/rc.rs
+#, ream-format
+msgid "Ream does not know {command} here. It reads only mappings, mapleader and set."
+msgstr ""
+
+#: crates/app/src/vim/rc.rs
+msgid "A mapping needs the keys, a space, and what they stand for"
+msgstr ""
+
+#: crates/app/src/vim/rc.rs
+msgid "In insert mode, several keys can only be letters and signs"
+msgstr ""
+
+#: crates/app/src/vim/rc.rs
+#, ream-format
+msgid "Write {name} for this sign: {sign}"
+msgstr ""
+
+#: crates/app/src/vim/rc.rs
+#, ream-format
+msgid "Ream does not know the key {name}"
+msgstr ""
+
+#: crates/app/src/vim/rc.rs
+#, ream-format
+msgid "Only this can be set with let: {example}"
+msgstr ""
+
+#: crates/app/src/vim/rc.rs
+#, ream-format
+msgid "Ream does not know the option {name}"
+msgstr ""
+
+#: crates/app/src/vim/rc.rs
+#, ream-format
+msgid "{name} is a number from {least} to {most}"
+msgstr ""
+
+#: crates/app/src/vim.rs
+msgid "The macro was stopped: it goes on for too long"
+msgstr ""
+
 #: crates/app/src/vim.rs
 msgid "You can only view this file"
+msgstr ""
+
+#: crates/app/src/vim.rs
+msgid "There is no macro in this register"
+msgstr ""
+
+#: crates/app/src/vim.rs
+#, ream-format
+msgid "The mark {name} is not set"
 msgstr ""
 
 #: crates/app/src/vim.rs
@@ -1575,8 +1817,16 @@ msgid "Nothing to paste"
 msgstr ""
 
 #: crates/app/src/vim.rs
+msgid "This is not a valid pattern"
+msgstr ""
+
+#: crates/app/src/vim.rs
 #, ream-format
 msgid "Not found: {what}"
+msgstr ""
+
+#: crates/app/src/vim.rs
+msgid "This pattern takes too long here"
 msgstr ""
 
 #: crates/app/src/vim.rs
@@ -1596,8 +1846,26 @@ msgstr[1] ""
 msgid "Not a command here: {name}"
 msgstr ""
 
-#: crates/app/src/vim.rs
-msgid "This is not a valid pattern"
+#: crates/app/src/vimrc.rs
+#, ream-format
+msgid "Your vimrc: {problem}"
+msgstr ""
+
+#. {n} is the number.
+#: crates/app/src/vimrc.rs
+#, ream-format
+msgid "Your vimrc: {problem} (and {n} more, see the settings)"
+msgid_plural "Your vimrc: {problem} (and {n} more, see the settings)"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/app/src/vimrc.rs
+#, ream-format
+msgid "line {line}: {problem}"
+msgstr ""
+
+#: crates/app/src/vimrc.rs
+msgid "Your own keys for Vim keys in Ream. Take the quote away to use a line."
 msgstr ""
 
 #: crates/app/src/workbook.rs
@@ -1622,6 +1890,39 @@ msgstr ""
 #: crates/app/src/workbook.rs
 #, ream-format
 msgid "Unpacked it would be larger than {size} MB, too large to read"
+msgstr ""
+
+#: crates/app/src/workspace/again.rs
+#, ream-format
+msgid "This project is not shared again: {error}"
+msgstr ""
+
+#: crates/app/src/workspace/again.rs
+msgid "This project is shared again, as last time. Stop sharing in the status bar ends that."
+msgstr ""
+
+#: crates/app/src/workspace/again.rs
+msgid "Server not reached"
+msgstr ""
+
+#: crates/app/src/workspace/again.rs
+msgid "Not shared at the moment"
+msgstr ""
+
+#: crates/app/src/workspace/again.rs
+msgid "Ream keeps trying. Click to try now."
+msgstr ""
+
+#: crates/app/src/workspace/again.rs crates/app/src/workspace/sharing.rs
+msgid "The session ended. Everyone keeps their copy."
+msgstr ""
+
+#: crates/app/src/workspace/again.rs crates/app/src/workspace/sharing.rs
+msgid "Stop sharing"
+msgstr ""
+
+#: crates/app/src/workspace/again.rs
+msgid "Nobody can join any more, until you share the project again"
 msgstr ""
 
 #: crates/app/src/workspace/agent.rs
@@ -1747,19 +2048,19 @@ msgstr ""
 msgid "Yellow"
 msgstr ""
 
-#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/page_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/slide_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Green"
 msgstr ""
 
-#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/page_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/slide_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Blue"
 msgstr ""
 
-#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/page_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/slide_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Red"
 msgstr ""
 
-#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/page_creator.rs crates/app/src/workspace/slide_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Grey"
 msgstr ""
 
@@ -1779,11 +2080,15 @@ msgstr ""
 msgid "Start from:"
 msgstr ""
 
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Text of the shape or arrow"
+msgstr ""
+
 #: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/listing_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Caption"
 msgstr ""
 
-#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/listing_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
+#: crates/app/src/workspace/diagram_creator.rs crates/app/src/workspace/equation_creator.rs crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/listing_creator.rs crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Label"
 msgstr ""
 
@@ -1792,7 +2097,15 @@ msgid "Distances"
 msgstr ""
 
 #: crates/app/src/workspace/diagram_creator.rs
+msgid "Distance across, in cm"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
 msgid "cm across,"
+msgstr ""
+
+#: crates/app/src/workspace/diagram_creator.rs
+msgid "Distance down, in cm"
 msgstr ""
 
 #: crates/app/src/workspace/diagram_creator.rs
@@ -1949,6 +2262,73 @@ msgstr ""
 msgid "Nothing here was made with one of Ream's creators"
 msgstr ""
 
+#: crates/app/src/workspace/encodings.rs
+#, ream-format
+msgid "{file} is not in UTF-8. Ream reads and saves it as {encoding}."
+msgstr ""
+
+#: crates/app/src/workspace/encodings.rs
+#, ream-format
+msgid "{encoding}: convert to UTF-8…"
+msgstr ""
+
+#: crates/app/src/workspace/encodings.rs crates/app/src/workspace/files.rs crates/app/src/workspace/insert_files.rs crates/app/src/workspace/rename.rs
+msgid "You can only view this project"
+msgstr ""
+
+#: crates/app/src/workspace/encodings.rs
+#, ream-format
+msgid "Ream writes these files again as UTF-8, with the same letters: {files}."
+msgstr ""
+
+#: crates/app/src/workspace/encodings.rs
+#, ream-format
+msgid "These files name the old encoding, as the option latin1 of inputenc does, and will name utf8 instead: {files}."
+msgstr ""
+
+#: crates/app/src/workspace/encodings.rs
+msgid "What is not saved yet is saved too."
+msgstr ""
+
+#: crates/app/src/workspace/encodings.rs
+msgid "Convert to UTF-8?"
+msgstr ""
+
+#: crates/app/src/workspace/encodings.rs
+msgid "Convert"
+msgstr ""
+
+#: crates/app/src/workspace/encodings.rs
+msgid "Converted to UTF-8"
+msgstr ""
+
+#: crates/app/src/workspace/encodings.rs crates/app/src/workspace/table_creator.rs
+#, ream-format
+msgid "Not converted: {error}"
+msgstr ""
+
+#. {n} is the number.
+#: crates/app/src/workspace/encodings.rs
+#, ream-format
+msgid "and {n} more"
+msgid_plural "and {n} more"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/app/src/workspace/encodings.rs
+msgid "save your document first"
+msgstr ""
+
+#: crates/app/src/workspace.rs crates/app/src/workspace/encodings.rs
+#, ream-format
+msgid "Another program changed {name}."
+msgstr ""
+
+#: crates/app/src/workspace/encodings.rs
+#, ream-format
+msgid "{file} is in the encoding {name}, which Ream does not know"
+msgstr ""
+
 #: crates/app/src/workspace/equation_creator.rs
 msgid "Such as eq:energy"
 msgstr ""
@@ -1975,6 +2355,14 @@ msgstr ""
 
 #: crates/app/src/workspace/equation_creator.rs
 msgid "Matrix"
+msgstr ""
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Rows"
+msgstr ""
+
+#: crates/app/src/workspace/equation_creator.rs
+msgid "Columns"
 msgstr ""
 
 #: crates/app/src/workspace/equation_creator.rs
@@ -2056,6 +2444,16 @@ msgid "Remove the picture"
 msgstr ""
 
 #: crates/app/src/workspace/figure_creator.rs
+#, ream-format
+msgid "Caption of picture {number}"
+msgstr ""
+
+#: crates/app/src/workspace/figure_creator.rs
+#, ream-format
+msgid "Label of picture {number}"
+msgstr ""
+
+#: crates/app/src/workspace/figure_creator.rs
 msgid "Arrow"
 msgstr ""
 
@@ -2077,6 +2475,10 @@ msgstr ""
 
 #: crates/app/src/workspace/figure_creator.rs crates/app/src/workspace/table_creator.rs
 msgid "Width"
+msgstr ""
+
+#: crates/app/src/workspace/figure_creator.rs
+msgid "Width in % of the text"
 msgstr ""
 
 #: crates/app/src/workspace/figure_creator.rs
@@ -2127,6 +2529,10 @@ msgid "Not possible: {error}"
 msgstr ""
 
 #: crates/app/src/workspace/files.rs
+msgid "Name"
+msgstr ""
+
+#: crates/app/src/workspace/files.rs
 msgid "you can only view this project"
 msgstr ""
 
@@ -2138,10 +2544,6 @@ msgstr ""
 #: crates/app/src/workspace/files.rs
 #, ream-format
 msgid "Cannot move {name} there: {error}"
-msgstr ""
-
-#: crates/app/src/workspace/files.rs crates/app/src/workspace/insert_files.rs crates/app/src/workspace/rename.rs
-msgid "You can only view this project"
 msgstr ""
 
 #: crates/app/src/workspace/files.rs
@@ -2265,7 +2667,7 @@ msgstr ""
 msgid "There is no text to compare in this file."
 msgstr ""
 
-#: crates/app/src/workspace/git_panel.rs
+#: crates/app/src/workspace/git_panel.rs crates/app/src/workspace/preferences.rs
 msgid "Open"
 msgstr ""
 
@@ -2329,6 +2731,10 @@ msgstr ""
 
 #: crates/app/src/workspace/git_panel.rs
 msgid "To keep a copy online, make an empty repository there, for example on GitHub, and paste its address."
+msgstr ""
+
+#: crates/app/src/workspace/git_panel.rs
+msgid "Address of the repository"
 msgstr ""
 
 #: crates/app/src/workspace/git_panel.rs
@@ -2453,8 +2859,56 @@ msgstr ""
 msgid "Go to line"
 msgstr ""
 
-#: crates/app/src/workspace/go_to.rs
+#: crates/app/src/workspace/go_to.rs crates/app/src/workspace/news.rs
 msgid "No problems"
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "The invite stays valid, also the next time you share this project. Whoever you let in before comes in without asking you, and may do what they could do before. You are asked about everyone else."
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "The invite ends with this session. Friends whom you let in before come in without asking you, and may do what they could do before. You are asked about everyone else."
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "The invite ends with this session, and you are asked about everyone who joins."
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "Everyone with the invite"
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "Only friends"
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "Nobody"
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "Who can come back later"
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "Share this project again when I open it"
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "The settings turn this off for all projects."
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "Closing the project or Ream only pauses. Stop sharing ends it."
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "not here, may come back to view"
+msgstr ""
+
+#: crates/app/src/workspace/guests.rs
+msgid "not here, may come back to edit"
 msgstr ""
 
 #: crates/app/src/workspace/history.rs
@@ -2547,6 +3001,10 @@ msgstr ""
 
 #: crates/app/src/workspace/history.rs
 msgid "Keep a version before big changes, to compare with it or go back to it later. Ream also keeps one by itself when you open a project that has changed for a day. Versions are kept in the project, in .ream/history."
+msgstr ""
+
+#: crates/app/src/workspace/history.rs
+msgid "Name of the version"
 msgstr ""
 
 #: crates/app/src/workspace/history.rs
@@ -3059,6 +3517,22 @@ msgstr ""
 msgid "Add and cite"
 msgstr ""
 
+#. {n} is the number.
+#: crates/app/src/workspace/news.rs
+#, ream-format
+msgid "{n} problem. {first}"
+msgid_plural "{n} problems. {first}"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/app/src/workspace/news.rs
+msgid "Error"
+msgstr ""
+
+#: crates/app/src/workspace/news.rs
+msgid "Warning"
+msgstr ""
+
 #: crates/app/src/workspace/outline.rs
 #, ream-format
 msgid "{selected} of {all} word"
@@ -3259,10 +3733,6 @@ msgstr ""
 msgid "Open files and tools"
 msgstr ""
 
-#: crates/app/src/workspace/panes.rs
-msgid "Menus"
-msgstr ""
-
 #: crates/app/src/workspace/picker.rs
 msgid "This only works in LaTeX and Typst documents that you can change"
 msgstr ""
@@ -3312,7 +3782,7 @@ msgstr ""
 msgid "Orange"
 msgstr ""
 
-#: crates/app/src/workspace/plot_creator.rs
+#: crates/app/src/workspace/plot_creator.rs crates/app/src/workspace/slide_creator.rs
 msgid "Purple"
 msgstr ""
 
@@ -3402,7 +3872,15 @@ msgid "from x ="
 msgstr ""
 
 #: crates/app/src/workspace/plot_creator.rs
+msgid "First x"
+msgstr ""
+
+#: crates/app/src/workspace/plot_creator.rs
 msgid "to"
+msgstr ""
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Last x"
 msgstr ""
 
 #: crates/app/src/workspace/plot_creator.rs
@@ -3434,7 +3912,15 @@ msgid "size"
 msgstr ""
 
 #: crates/app/src/workspace/plot_creator.rs
+msgid "Size of the marks"
+msgstr ""
+
+#: crates/app/src/workspace/plot_creator.rs
 msgid "thickness"
+msgstr ""
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Thickness of the line"
 msgstr ""
 
 #: crates/app/src/workspace/plot_creator.rs
@@ -3470,7 +3956,23 @@ msgid "x from"
 msgstr ""
 
 #: crates/app/src/workspace/plot_creator.rs
+msgid "Lowest x"
+msgstr ""
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Highest x"
+msgstr ""
+
+#: crates/app/src/workspace/plot_creator.rs
 msgid "y from"
+msgstr ""
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Lowest y"
+msgstr ""
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Highest y"
 msgstr ""
 
 #: crates/app/src/workspace/plot_creator.rs
@@ -3486,7 +3988,15 @@ msgid "Size"
 msgstr ""
 
 #: crates/app/src/workspace/plot_creator.rs
+msgid "Width in cm"
+msgstr ""
+
+#: crates/app/src/workspace/plot_creator.rs
 msgid "cm wide,"
+msgstr ""
+
+#: crates/app/src/workspace/plot_creator.rs
+msgid "Height in cm"
 msgstr ""
 
 #: crates/app/src/workspace/plot_creator.rs
@@ -3506,8 +4016,33 @@ msgstr ""
 msgid "Plot"
 msgstr ""
 
+#: crates/app/src/workspace.rs crates/app/src/workspace/preferences.rs crates/app/src/workspace/table_creator.rs
+#, ream-format
+msgid "Cannot open {path}: {error}"
+msgstr ""
+
 #: crates/app/src/workspace/preferences.rs
 msgid "Settings"
+msgstr ""
+
+#: crates/app/src/workspace.rs crates/app/src/workspace/preferences.rs
+msgid "Open folder"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Files with colours, one for each theme. A changed file shows at once."
+msgstr ""
+
+#. {n} is the number.
+#: crates/app/src/workspace/preferences.rs
+#, ream-format
+msgid "{n} more file has a mistake."
+msgid_plural "{n} more files have mistakes."
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Your own themes"
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
@@ -3520,6 +4055,28 @@ msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
 msgid "Menus and windows change at once; some messages already shown stay as they were."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+#, ream-format
+msgid "{names} now has no shortcut."
+msgid_plural "These now have no shortcut: {names}."
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/app/src/workspace/preferences.rs
+#, ream-format
+msgid "These are the keys of: {names}. Saving takes them away there."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+#, ream-format
+msgid "The first keys are the shortcut of: {names}. Saving takes it away there."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+#, ream-format
+msgid "Longer shortcuts start with these keys: {names}. Saving takes them away there."
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
@@ -3540,19 +4097,11 @@ msgid "Shortcuts"
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
-msgid "Click a shortcut and press the new keys. Escape keeps the old ones."
-msgstr ""
-
-#: crates/app/src/workspace/preferences.rs
-msgid "Usual"
+msgid "Click a shortcut and press the new keys, one or several after each other. Enter saves them, Backspace takes back the last one, and Escape keeps the old ones."
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
 msgid "Appearance"
-msgstr ""
-
-#: crates/app/src/workspace/preferences.rs
-msgid "Colours"
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
@@ -3564,11 +4113,19 @@ msgid "Dark theme"
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
-msgid "Dim pages in dark mode"
+msgid "Font of the source text"
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
-msgid "Font of the source text"
+msgid "Usual"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Colours"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Dim pages in dark mode"
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
@@ -3581,6 +4138,23 @@ msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
 msgid "Makes menus, buttons and lists larger too."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "A file with keys and options of your own, for Vim keys. It cannot run programs."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+#, ream-format
+msgid "Ream leaves out {problems}"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "⌘+click"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Ctrl+click"
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
@@ -3609,6 +4183,22 @@ msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
 msgid "Edit text as in Vim, with normal, insert and visual mode."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Jump between text and preview"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Double-click"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "No click"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "The click that shows the text in the preview, and the other way round. A double-click in the preview also goes to the text, unless you choose \"No click\"."
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
@@ -3744,6 +4334,14 @@ msgid "Look for new versions"
 msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
+msgid "Show a popup for a new version"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Once for each version, when nothing else is open. Without it, only the status bar says so."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
 #, ream-format
 msgid "This is Ream {version}."
 msgstr ""
@@ -3766,6 +4364,14 @@ msgstr ""
 
 #: crates/app/src/workspace/preferences.rs
 msgid "The address of your own relay, for projects that you share. Leave it empty to use public ones."
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Share projects again when they are opened"
+msgstr ""
+
+#: crates/app/src/workspace/preferences.rs
+msgid "Only projects that you shared yourself and did not stop sharing. Each project can be left out under Work Together…"
 msgstr ""
 
 #: crates/app/src/workspace/printing.rs
@@ -3923,15 +4529,17 @@ msgid "Cannot go to the server: {error}"
 msgstr ""
 
 #: crates/app/src/workspace/server.rs
+#, ream-format
+msgid "{reason}. Ream does not look for the host any more."
+msgstr ""
+
+#: crates/app/src/workspace/server.rs
+#, ream-format
+msgid "Waiting for the host. You can go on, and what you change is merged later. ({reason})"
+msgstr ""
+
+#: crates/app/src/workspace/server.rs
 msgid "The server cannot be reached. You can go on, and what you change is merged later."
-msgstr ""
-
-#: crates/app/src/workspace/server.rs
-msgid "Server not reached"
-msgstr ""
-
-#: crates/app/src/workspace/server.rs
-msgid "Ream keeps trying. Click to try now."
 msgstr ""
 
 #: crates/app/src/workspace/server.rs
@@ -3984,6 +4592,10 @@ msgid "A server of your own, such as a Raspberry Pi, keeps projects available wh
 msgstr ""
 
 #: crates/app/src/workspace/server.rs
+msgid "Code of the server"
+msgstr ""
+
+#: crates/app/src/workspace/server.rs
 msgid "Removing…"
 msgstr ""
 
@@ -4024,9 +4636,39 @@ msgstr ""
 msgid "Chat"
 msgstr ""
 
+#: crates/app/src/workspace/settings_trouble.rs
+msgid "The settings file was damaged. Show the old one"
+msgstr ""
+
+#: crates/app/src/workspace/settings_trouble.rs
+#, ream-format
+msgid "Ream went on without it. The old one is {file}"
+msgstr ""
+
+#: crates/app/src/workspace/settings_trouble.rs
+msgid "The settings cannot be read"
+msgstr ""
+
+#: crates/app/src/workspace/settings_trouble.rs
+msgid "The settings are not saved"
+msgstr ""
+
+#: crates/app/src/workspace/settings_trouble.rs
+#, ream-format
+msgid "{error}. Ream tries again when you change a setting"
+msgstr ""
+
+#: crates/app/src/workspace/sharing.rs
+msgid "A build that may run programs did not stop"
+msgstr ""
+
 #: crates/app/src/workspace/sharing.rs
 #, ream-format
 msgid "Someone deleted {name}. It is in your trash."
+msgstr ""
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Connected again. Changes made apart were merged."
 msgstr ""
 
 #: crates/app/src/workspace/sharing.rs
@@ -4048,10 +4690,6 @@ msgid "The session ended"
 msgstr ""
 
 #: crates/app/src/workspace/sharing.rs
-msgid "The session ended. Everyone keeps their copy."
-msgstr ""
-
-#: crates/app/src/workspace/sharing.rs
 #, ream-format
 msgid "This file is not shared: {error}"
 msgstr ""
@@ -4067,6 +4705,10 @@ msgstr ""
 
 #: crates/app/src/workspace.rs crates/app/src/workspace/sharing.rs
 msgid "Work together"
+msgstr ""
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Looking for the host…"
 msgstr ""
 
 #: crates/app/src/workspace/sharing.rs
@@ -4135,12 +4777,20 @@ msgid "Your own iroh relay, for connections that cannot be direct. Leave it empt
 msgstr ""
 
 #: crates/app/src/workspace/sharing.rs
+msgid "Address of your own relay"
+msgstr ""
+
+#: crates/app/src/workspace/sharing.rs
 msgid "Use your own relay…"
 msgstr ""
 
 #: crates/app/src/workspace/sharing.rs
 #, ream-format
 msgid "Or join someone. The copy goes into {folder}, unless you have one from before."
+msgstr ""
+
+#: crates/app/src/workspace/sharing.rs
+msgid "Invite"
 msgstr ""
 
 #: crates/app/src/workspace/sharing.rs
@@ -4168,6 +4818,10 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: crates/app/src/workspace/sharing.rs
+msgid "Send this invite only to people you trust: they can read and change every file. It contains the network address of this computer."
+msgstr ""
+
+#: crates/app/src/workspace/sharing.rs
 #, ream-format
 msgid "This is a new invite ({number}), and the one before no longer works. Those already in stay."
 msgstr ""
@@ -4189,7 +4843,7 @@ msgid "New invite"
 msgstr ""
 
 #: crates/app/src/workspace/sharing.rs
-msgid "The invite you sent stops working. Those already in stay"
+msgid "The invite you sent stops working for good. Those already in stay, and need the new one to come back"
 msgstr ""
 
 #: crates/app/src/workspace/sharing.rs
@@ -4206,10 +4860,6 @@ msgstr ""
 
 #: crates/app/src/workspace/sharing.rs
 msgid "Let in"
-msgstr ""
-
-#: crates/app/src/workspace/sharing.rs
-msgid "Stop sharing"
 msgstr ""
 
 #: crates/app/src/workspace/sharing.rs
@@ -4423,11 +5073,6 @@ msgid "Values only: a formula shows the value that was saved last. Number format
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
-#, ream-format
-msgid "Not converted: {error}"
-msgstr ""
-
-#: crates/app/src/workspace/table_creator.rs
 msgid "Nothing imported: it has no sheets"
 msgstr ""
 
@@ -4464,11 +5109,6 @@ msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
 msgid "Tables can only go into LaTeX and Typst documents"
-msgstr ""
-
-#: crates/app/src/workspace.rs crates/app/src/workspace/table_creator.rs
-#, ream-format
-msgid "Cannot open {path}: {error}"
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
@@ -4583,6 +5223,16 @@ msgid "Alignment of this column. Click to change it. “At the point” lines nu
 msgstr ""
 
 #: crates/app/src/workspace/table_creator.rs
+#, ream-format
+msgid "Width of column {column}"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
+#, ream-format
+msgid "Row {row}, column {column}"
+msgstr ""
+
+#: crates/app/src/workspace/table_creator.rs
 msgid "Align"
 msgstr ""
 
@@ -4603,9 +5253,123 @@ msgstr ""
 msgid "Remove them"
 msgstr ""
 
+#: crates/app/src/workspace/update_notice.rs
+msgid "Update and Restart"
+msgstr ""
+
+#: crates/app/src/workspace/update_notice.rs
+msgid "Downloads it, checks that it was signed by Ream, and puts it in place"
+msgstr ""
+
+#: crates/app/src/workspace/update_notice.rs
+msgid "Restart Now"
+msgstr ""
+
+#: crates/app/src/workspace/update_notice.rs
+msgid "The new version starts when Ream quits"
+msgstr ""
+
+#: crates/app/src/workspace/update_notice.rs
+#, ream-format
+msgid "Not updated: {error}"
+msgstr ""
+
+#: crates/app/src/workspace/update_notice.rs
+msgid "Update it with your system"
+msgstr ""
+
+#: crates/app/src/workspace/update_notice.rs
+#, ream-format
+msgid "It comes with the updates of your system. Click to copy the command for a terminal: {command}"
+msgstr ""
+
+#: crates/app/src/workspace.rs crates/app/src/workspace/update_popup.rs
+#, ream-format
+msgid "Ream {version} is out"
+msgstr ""
+
+#: crates/app/src/workspace/update_popup.rs
+msgid "Close. The notice in the status bar stays"
+msgstr ""
+
+#: crates/app/src/workspace/update_popup.rs
+#, ream-format
+msgid "You have {version}. Ream can update itself."
+msgstr ""
+
+#: crates/app/src/workspace/update_popup.rs
+#, ream-format
+msgid "You have {version}. The new one comes with the updates of your system."
+msgstr ""
+
+#: crates/app/src/workspace/update_popup.rs
+#, ream-format
+msgid "You have {version}. Download the new one from its page, and install it as before."
+msgstr ""
+
+#: crates/app/src/workspace/update_popup.rs
+msgid "Open its page"
+msgstr ""
+
+#: crates/app/src/workspace.rs crates/app/src/workspace/update_popup.rs
+msgid "Opens its page, with what changed and the files to download"
+msgstr ""
+
+#: crates/app/src/workspace.rs crates/app/src/workspace/update_popup.rs
+msgid "Not this version"
+msgstr ""
+
 #: crates/app/src/workspace.rs crates/app/src/workspace/viewers.rs
 #, ream-format
 msgid "Close {title}"
+msgstr ""
+
+#: crates/app/src/workspace/waiting.rs
+#, ream-format
+msgid "Ream cannot go on with this shared project: {error}"
+msgstr ""
+
+#: crates/app/src/workspace/waiting.rs
+#, ream-format
+msgid "Waiting for the host, last changes {time}"
+msgstr ""
+
+#: crates/app/src/workspace/waiting.rs
+msgid "Waiting for the host"
+msgstr ""
+
+#: crates/app/src/workspace/waiting.rs
+msgid "Look now"
+msgstr ""
+
+#: crates/app/src/workspace/waiting.rs
+msgid "Look whether the host is there"
+msgstr ""
+
+#: crates/app/src/workspace/waiting.rs
+#, ream-format
+msgid "This is your copy of a project that someone else shares. Ream looks now and then whether they have it open. The last changes of the others came {time}."
+msgstr ""
+
+#: crates/app/src/workspace/waiting.rs
+#, ream-format
+msgid "This is your copy of a project that someone else shares. The last changes of the others came {time}."
+msgstr ""
+
+#: crates/app/src/workspace/waiting.rs
+msgid "Go on with this project when I open it"
+msgstr ""
+
+#: crates/app/src/workspace/waiting.rs
+msgid "Leave the project"
+msgstr ""
+
+#: crates/app/src/workspace/waiting.rs
+msgid "Ream does not go on with it. You keep your copy"
+msgstr ""
+
+#: crates/app/src/workspace/waiting.rs
+msgid "Closing the project or Ream only pauses. Leave ends it."
 msgstr ""
 
 #: crates/app/src/workspace.rs
@@ -4649,40 +5413,6 @@ msgid "Do not offer this again. It stays available in Tools"
 msgstr ""
 
 #: crates/app/src/workspace.rs
-#, ream-format
-msgid "Ream {version} is out"
-msgstr ""
-
-#: crates/app/src/workspace.rs
-msgid "Opens its page, with what changed and the files to download"
-msgstr ""
-
-#: crates/app/src/workspace.rs
-msgid "Not this version"
-msgstr ""
-
-#: crates/app/src/workspace.rs
-msgid "Update and Restart"
-msgstr ""
-
-#: crates/app/src/workspace.rs
-msgid "Downloads it, checks that it was signed by Ream, and puts it in place"
-msgstr ""
-
-#: crates/app/src/workspace.rs
-msgid "Restart Now"
-msgstr ""
-
-#: crates/app/src/workspace.rs
-msgid "The new version starts when Ream quits"
-msgstr ""
-
-#: crates/app/src/workspace.rs
-#, ream-format
-msgid "Not updated: {error}"
-msgstr ""
-
-#: crates/app/src/workspace.rs
 msgid "Ream ran into an error last time. Report it…"
 msgstr ""
 
@@ -4709,6 +5439,11 @@ msgstr ""
 
 #: crates/app/src/workspace.rs
 msgid "Do not check spelling. It stays available in Tools"
+msgstr ""
+
+#: crates/app/src/workspace.rs
+#, ream-format
+msgid "{keys}, and then? Escape stops."
 msgstr ""
 
 #: crates/app/src/workspace.rs
@@ -4744,11 +5479,6 @@ msgstr ""
 
 #: crates/app/src/workspace.rs
 msgid "Not saved: that file is open in another tab"
-msgstr ""
-
-#: crates/app/src/workspace.rs
-#, ream-format
-msgid "Another program changed {name}."
 msgstr ""
 
 #: crates/app/src/workspace.rs
@@ -4863,10 +5593,6 @@ msgid "Dark mode"
 msgstr ""
 
 #: crates/app/src/workspace.rs
-msgid "Open folder"
-msgstr ""
-
-#: crates/app/src/workspace.rs
 msgid "Build now. Not needed: the preview follows while you type."
 msgstr ""
 
@@ -4880,14 +5606,6 @@ msgstr ""
 
 #: crates/app/src/workspace.rs
 msgid "Export PDF"
-msgstr ""
-
-#: crates/app/src/workspace.rs
-msgid "Error"
-msgstr ""
-
-#: crates/app/src/workspace.rs
-msgid "Warning"
 msgstr ""
 
 #: crates/app/src/workspace.rs
@@ -4980,6 +5698,22 @@ msgid "The host did not let you in"
 msgstr ""
 
 #: crates/collab/src/network.rs
+msgid "Too many people are waiting to join"
+msgstr ""
+
+#: crates/collab/src/network.rs
+msgid "The host ended the session"
+msgstr ""
+
+#: crates/collab/src/network.rs
+msgid "The host stopped sharing the project"
+msgstr ""
+
+#: crates/collab/src/network.rs
+msgid "The host removed you from the session"
+msgstr ""
+
+#: crates/collab/src/network.rs
 #, ream-format
 msgid "The relay {relay} cannot be reached"
 msgstr ""
@@ -4990,14 +5724,6 @@ msgstr ""
 
 #: crates/collab/src/network.rs
 msgid "They do not have you as a friend yet. Ask them for an invite"
-msgstr ""
-
-#: crates/collab/src/network.rs
-msgid "Too many people are waiting to join"
-msgstr ""
-
-#: crates/collab/src/network.rs
-msgid "The host ended the session"
 msgstr ""
 
 #: crates/collab/src/network.rs
@@ -5049,6 +5775,31 @@ msgstr ""
 
 #: crates/collab/src/node.rs
 msgid "The server gave no answer"
+msgstr ""
+
+#: crates/collab/src/version.rs
+#, ream-format
+msgid "Someone with Ream {theirs} tried to join, which cannot share with this Ream {mine}. Install Ream {theirs} to let them in."
+msgstr ""
+
+#: crates/collab/src/version.rs
+#, ream-format
+msgid "Someone with Ream {theirs} tried to join. This session needs Ream {mine}."
+msgstr ""
+
+#: crates/collab/src/version.rs
+#, ream-format
+msgid "Someone has Ream {theirs}, and this Ream {mine} cannot read what they changed. Install Ream {theirs} to get it."
+msgstr ""
+
+#: crates/collab/src/version.rs
+#, ream-format
+msgid "Someone with Ream {theirs} has the project open too, but cannot connect to this Ream {mine}. Install Ream {theirs} to see each other."
+msgstr ""
+
+#: crates/collab/src/version.rs
+#, ream-format
+msgid "Someone with Ream {theirs} has the project open too, but cannot connect to this Ream {mine}. They need Ream {mine} to see each other."
 msgstr ""
 
 #: crates/creators/src/diagram.rs crates/creators/src/figure.rs crates/creators/src/listing.rs crates/creators/src/plot.rs crates/creators/src/table.rs
@@ -5513,6 +6264,11 @@ msgstr ""
 
 #: crates/language/src/spelling.rs
 msgid "Welsh"
+msgstr ""
+
+#: crates/project/src/encoding.rs
+#, ream-format
+msgid "The file is in {encoding}, which does not have: {letters}. Convert it to UTF-8, or leave them out."
 msgstr ""
 
 #: crates/project/src/history.rs

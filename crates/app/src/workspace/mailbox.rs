@@ -27,6 +27,7 @@ use ream_collab::{
         FolderStore, Invitation, Key, Store, Synced, Vault, mailbox_in,
         nearby::{Nearby, NearbyEvent, nearby},
     },
+    version,
 };
 use serde::{Deserialize, Serialize};
 
@@ -115,6 +116,8 @@ pub(super) struct Sealed {
     /// Another sync is wanted when this one is done.
     again: bool,
     state: State,
+    /// The newer Ream that some changes need, which was said already.
+    needs: Option<String>,
     /// Others who have it open, when the project wants that.
     nearby: Option<(Nearby, [Task<()>; 2])>,
     /// Changes that they passed on, for the next sync.
@@ -312,6 +315,7 @@ impl Workspace {
         vault: Option<Vault>,
         cx: &mut Context<Self>,
     ) {
+        self.prefer_utf8(cx);
         let invite = vault.as_ref().and_then(|it| invite_of(it, &project));
         let access = vault.as_ref().map(|it| it.keys().newest().access());
         let store = access.and_then(|it| project.store(it).ok());
@@ -333,6 +337,8 @@ impl Workspace {
         });
         let wants_nearby = project.nearby;
         Self::mark_shared(&project.folder, cx);
+        // It reaches the others in this way now, not in two.
+        crate::session::stop_sharing(&self.sharing.store, &project.folder);
         self.sharing.sealed = Some(Sealed {
             project,
             store,
@@ -341,6 +347,7 @@ impl Workspace {
             invite,
             again: false,
             state: State::Syncing,
+            needs: None,
             nearby: None,
             arrived: Vec::new(),
             people: 0,
@@ -411,6 +418,9 @@ impl Workspace {
                                 };
                                 talk.update(cx, |it, cx| it.hear(remark, cx));
                             }
+                        }
+                        NearbyEvent::OtherVersion(theirs) => {
+                            this.status = version::cannot_connect(&theirs).into();
                         }
                         NearbyEvent::Left(writer) => {
                             if let Some(talk) = &sealed.talk {
@@ -593,7 +603,14 @@ impl Workspace {
         sealed.vault = Some(vault);
         match result {
             Ok(mut synced) => {
-                sealed.state = State::Synced;
+                sealed.state = match (&synced.needs, synced.problem.take()) {
+                    (_, Some(problem)) => State::Failed(problem),
+                    (Some(theirs), None) => State::Failed(version::cannot_read(theirs)),
+                    (None, None) => State::Synced,
+                };
+                let is_news = sealed.needs != synced.needs;
+                sealed.needs = synced.needs.take();
+                let needs = sealed.needs.clone().filter(|_| is_news);
                 if let (Some((nearby, _)), Some((name, change))) =
                     (&sealed.nearby, synced.sent_change.take())
                 {
@@ -604,6 +621,10 @@ impl Workspace {
                 }
                 if !synced.comments.is_empty() {
                     self.take_comments(synced.comments, cx);
+                }
+                // Once, and after what else arrived.
+                if let Some(theirs) = needs {
+                    self.status = version::cannot_read(&theirs).into();
                 }
             }
             Err(error) => sealed.state = State::Failed(format!("{error:#}")),

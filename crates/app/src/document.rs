@@ -9,7 +9,7 @@ use gpui_kit::{
     Window,
 };
 use ream_collab::{SharedText, merge_texts};
-use ream_project::{Recovery, TextFile, Unsaved};
+use ream_project::{OldEncoding, Recovery, TextFile, Unsaved};
 
 use crate::{
     languages::language_of,
@@ -94,7 +94,7 @@ impl Document {
     /// is on disk.
     pub fn restore(id: u64, unsaved: Unsaved, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let Unsaved { path, saved, text } = unsaved;
-        let mut this = match path.as_deref().map(TextFile::open) {
+        let mut this = match path.as_deref().map(|it| TextFile::open_any(it, None)) {
             Some(Ok((file, disk))) => Self::open(file, disk, window, cx),
             _ => {
                 let language = match path.as_deref() {
@@ -160,6 +160,45 @@ impl Document {
         self.file.as_ref().map(TextFile::path)
     }
 
+    /// The older encoding that the file is in, or `None` for UTF-8.
+    pub fn encoding(&self) -> Option<OldEncoding> {
+        self.file.as_ref()?.encoding()
+    }
+
+    /// Whether saving writes UTF-8. A file with only plain letters is UTF-8
+    /// already, so from now on it does for that one.
+    pub fn prefer_utf8(&mut self) -> bool {
+        self.file.as_mut().is_none_or(TextFile::prefer_utf8)
+    }
+
+    /// Saves the file as UTF-8, now and from now on. `new` is the text that it
+    /// gets, if that has to change along. The editor follows once the file is
+    /// written: what changes in the editor is only in [`Self::text`] later.
+    pub fn convert_to_utf8(
+        &mut self,
+        new: Option<&str>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> io::Result<()> {
+        let Some(file) = self.file.clone() else {
+            return Err(io::Error::other(tr!("the document has no file yet")));
+        };
+        let file = file.in_encoding(None);
+        let text = new.map_or_else(|| self.text(cx), str::to_string);
+        file.save(&text)?;
+        self.file = Some(file);
+        self.saved = text;
+        self.dirty = false;
+        self.deleted = false;
+        self.forget_backup(cx);
+        if let Some(new) = new {
+            self.editor
+                .update(cx, |editor, cx| editor.change_lines(new, window, cx));
+        }
+        cx.notify();
+        Ok(())
+    }
+
     /// Where the file is. Documents without one pretend to be somewhere, for
     /// the compiler.
     pub fn place(&self) -> PathBuf {
@@ -203,11 +242,24 @@ impl Document {
         self.editor.read(cx).text()
     }
 
-    pub fn set_file(&mut self, file: TextFile, cx: &mut Context<Self>) {
+    /// Writes the text to another file, for [`Self::set_file`]. This stays the
+    /// document of the file that it has now.
+    pub fn write_to(&self, path: &Path, cx: &App) -> io::Result<(TextFile, String)> {
+        let text = self.text(cx);
+        let file = TextFile::save_as(path, self.file.as_ref(), &text)?;
+        Ok((file, text))
+    }
+
+    /// Gives the document another file, which holds `saved`.
+    pub fn set_file(&mut self, file: TextFile, saved: String, cx: &mut Context<Self>) {
         let language = language_of(file.path());
         self.file = Some(file);
-        self.saved = String::new();
-        self.dirty = true;
+        self.dirty = self.text(cx) != saved;
+        self.saved = saved;
+        self.deleted = false;
+        if !self.dirty {
+            self.forget_backup(cx);
+        }
         self.name_editor(cx);
         self.editor
             .update(cx, |editor, cx| editor.set_language(language, cx));

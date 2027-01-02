@@ -1,7 +1,9 @@
 //! What the keys of a command mean.
 
 use super::{
-    Mode, control,
+    Mode,
+    block::BlockSize,
+    control, marks,
     places::{Motion, Object},
 };
 
@@ -26,6 +28,8 @@ pub enum Target {
     Motion(Motion),
     /// And whether what is around it belongs to it.
     Object(Object, bool),
+    /// From the caret on.
+    Block(BlockSize),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,6 +51,14 @@ pub enum What {
     Operate(Operator, Target),
     Object(Object, bool),
     Insert(Place),
+    /// In front of a block or behind it. When it is repeated, of this size
+    /// from the caret on.
+    InsertAtBlock {
+        behind: bool,
+        size: Option<BlockSize>,
+    },
+    /// Replace mode.
+    Overwrite,
     Put {
         before: bool,
     },
@@ -58,6 +70,14 @@ pub enum What {
     Repeat,
     Visual(Mode),
     Swap,
+    SwapColumns,
+    /// Everything from the start of a block to the end of its lines.
+    ToLineEnds(Operator),
+    Mark(char),
+    /// Keep the next keys in a register.
+    Record(char),
+    /// `None` is the last one.
+    Play(Option<char>),
     Prompt(char),
 }
 
@@ -67,6 +87,8 @@ impl What {
             self,
             Self::Operate(..)
                 | Self::Insert(_)
+                | Self::InsertAtBlock { .. }
+                | Self::Overwrite
                 | Self::Put { .. }
                 | Self::Replace(_)
                 | Self::FlipCase
@@ -84,7 +106,11 @@ pub struct Action {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Stop {
-    /// The command is not complete.
+    /// There is no command yet, at most a count and a register.
+    Command,
+    /// There is an operator, but not what it works on.
+    Motion,
+    /// The command is not complete in another way.
     More,
     Bad,
 }
@@ -113,7 +139,8 @@ impl Keys<'_> {
     }
 }
 
-pub fn parse(typed: &[char], is_visual: bool) -> Result<Action, Stop> {
+pub fn parse(typed: &[char], mode: Mode) -> Result<Action, Stop> {
+    let is_visual = mode.is_visual();
     let mut keys = Keys(typed);
     let mut register = '"';
     let mut count = keys.count();
@@ -128,7 +155,7 @@ pub fn parse(typed: &[char], is_visual: bool) -> Result<Action, Stop> {
         }
         count = times(count, keys.count());
     }
-    let first = keys.next()?;
+    let first = keys.next().map_err(|_| Stop::Command)?;
     let what = match operator(first, &mut keys)? {
         Some((operator, name)) => {
             if is_visual {
@@ -138,6 +165,7 @@ pub fn parse(typed: &[char], is_visual: bool) -> Result<Action, Stop> {
                 What::Operate(operator, target(name, &mut keys)?)
             }
         }
+        None if mode == Mode::VisualBlock => in_block(first, &mut keys)?,
         None if is_visual => in_visual(first, &mut keys)?,
         None => in_normal(first, &mut keys)?,
     };
@@ -180,7 +208,7 @@ fn operator(first: char, keys: &mut Keys) -> Result<Option<(Operator, char)>, St
 }
 
 fn target(name: char, keys: &mut Keys) -> Result<Target, Stop> {
-    let first = keys.next()?;
+    let first = keys.next().map_err(|_| Stop::Motion)?;
     if first == name {
         return Ok(Target::Lines);
     }
@@ -236,6 +264,17 @@ fn motion(first: char, keys: &mut Keys) -> Result<Option<Motion>, Stop> {
         },
         ';' => Motion::FindAgain { reverse: false },
         ',' => Motion::FindAgain { reverse: true },
+        '\'' | '`' => {
+            let name = keys.next()?;
+            let is_known = marks::is_name(name) || matches!(name, '\'' | '`' | '<' | '>' | '.');
+            if !is_known {
+                return Err(Stop::Bad);
+            }
+            Motion::Mark {
+                name,
+                line: first == '\'',
+            }
+        }
         '%' => Motion::Partner,
         'n' => Motion::SearchAgain { reverse: false },
         'N' => Motion::SearchAgain { reverse: true },
@@ -261,7 +300,21 @@ fn motion(first: char, keys: &mut Keys) -> Result<Option<Motion>, Stop> {
 
 /// What works with and without a selection.
 fn in_both(first: char, keys: &mut Keys) -> Result<What, Stop> {
+    const BLOCK: char = control('v');
     Ok(match first {
+        BLOCK => What::Visual(Mode::VisualBlock),
+        'm' => What::Mark(
+            Some(keys.next()?)
+                .filter(|it| marks::is_name(*it))
+                .ok_or(Stop::Bad)?,
+        ),
+        'q' => What::Record(Some(keys.next()?).filter(is_register).ok_or(Stop::Bad)?),
+        '@' => What::Play(match keys.next()? {
+            '@' => None,
+            '*' => Some('+'),
+            it if is_register(&it) || it == '+' => Some(it),
+            _ => return Err(Stop::Bad),
+        }),
         'g' if matches!(keys.0.first(), Some('j' | 'k')) => What::Rows(keys.next()? == 'j'),
         'z' => match keys.next()? {
             'z' | '.' | 't' | 'b' => What::Center,
@@ -276,6 +329,23 @@ fn in_both(first: char, keys: &mut Keys) -> Result<What, Stop> {
         'V' => What::Visual(Mode::VisualLine),
         ':' | '/' | '?' => What::Prompt(first),
         _ => What::Move(motion(first, keys)?.ok_or(Stop::Bad)?),
+    })
+}
+
+fn is_register(name: &char) -> bool {
+    name.is_ascii_alphanumeric() || *name == '"'
+}
+
+fn in_block(first: char, keys: &mut Keys) -> Result<What, Stop> {
+    Ok(match first {
+        'I' | 'A' => What::InsertAtBlock {
+            behind: first == 'A',
+            size: None,
+        },
+        'O' => What::SwapColumns,
+        'C' => What::ToLineEnds(Operator::Change),
+        'D' => What::ToLineEnds(Operator::Delete),
+        _ => in_visual(first, keys)?,
     })
 }
 
@@ -311,6 +381,7 @@ fn in_normal(first: char, keys: &mut Keys) -> Result<What, Stop> {
         'A' => What::Insert(Place::LineEnd),
         'o' => What::Insert(Place::Below),
         'O' => What::Insert(Place::Above),
+        'R' => What::Overwrite,
         '~' => What::FlipCase,
         'u' => What::Undo,
         REDO => What::Redo,
