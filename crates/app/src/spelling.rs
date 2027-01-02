@@ -322,10 +322,11 @@ impl SpellingDialog {
                             })),
                     )
                     .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .child(Input::new(&self.address).small()),
+                        div().flex_1().min_w_0().child(
+                            Input::new(&self.address)
+                                .aria_label(tr!("Address of a LanguageTool server"))
+                                .small(),
+                        ),
                     )
                     .child(
                         Button::new("languagetool-use")

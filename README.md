@@ -32,9 +32,10 @@ Ream is for students who write a paper or a thesis and cannot pay for services s
 
 | | |
 |---|---|
-| ✍️ **Write with the document beside you** | Typst follows your typing; LaTeX builds when you save. Double-click in the preview to jump to the text, and back. Errors are marked in the text. |
+| ✍️ **Write with the document beside you** | Typst follows your typing; LaTeX builds when you save. Ctrl+click (⌘+click on macOS) in the text to see that place in the preview, and double-click in the preview to go to the text. Errors are marked in the text. |
 | 📦 **LaTeX without installing LaTeX** | Ream uses the TeX on your computer if there is one, or downloads Tectonic or TeX Live for you, with the packages and fonts a document needs. |
-| 🧭 **Help for long documents** | Completion, an outline, spelling and grammar in many languages, citations from your bibliography or Zotero, symbols, and templates for papers, theses, letters and slides. Vim keys for those who want them. |
+| 📝 **Lecture notes that keep up** | A notebook with a folder per course, a new note with two keys, short codes for formulas, and blocks for definitions, questions and to-dos. [Taking notes in a lecture](docs/how-to/taking-notes.md) shows how. |
+| 🧭 **Help for long documents** | Completion, an outline, spelling and grammar in many languages, citations from your bibliography or Zotero, symbols, and templates for papers, theses, lecture notes, letters and slides. Vim keys for those who want them. |
 | 🤝 **Work together, straight between computers** | Like a game with friends: send an invite, and others edit with you live, with their own carets and a chat. No account and no company server in between. A server of your own, even a Raspberry Pi, can keep a project available. |
 | 💾 **Never lose work** | Unsaved text survives a crash, the history keeps named versions of the whole project, and Git is built in for those who use it. |
 | 🤖 **AI agents, only if you want them** | Claude, Codex, Devin and others, through the [Agent Client Protocol](https://agentclientprotocol.com). They can read the finished PDF, and you see each change before it is made. Nothing about AI runs unless you install an agent. |
@@ -56,14 +57,14 @@ Tables, diagrams, plots and figures have their own editors. Ream writes the LaTe
 
 | System | Get |
 |---|---|
-| **Fedora, RHEL 9 and up** | `.rpm` |
-| **Ubuntu 22.04, Debian 12 and up** | `.deb` |
+| **Fedora, RHEL 9 and up** | `dnf`, or the `.rpm` |
+| **Ubuntu 22.04, Debian 12 and up** | `apt`, or the `.deb` |
 | **Arch Linux** | `PKGBUILD` (not on the AUR yet) |
 | **Other Linux** | AppImage or `.tar.gz` |
-| **macOS** (Intel and Apple chips) | `.dmg` |
+| **macOS** (Intel and Apple chips) | `brew install --cask t1sk3/tap/ream`, or the `.dmg` |
 | **Windows** | installer `.exe` or `.zip` |
 
-Everything is on the [latest release](https://github.com/t1sk3/ream/releases/latest), for x86-64 and, on Linux and Windows, for ARM too. The [user guide](docs/guide.md) shows how to install and use Ream, and the [how-to guides](docs/how-to/README.md) help step by step: a first document, a thesis, tables, diagrams, plots, figures, code and algorithms, slides, page design, sources, tables and graphs from Stata and Excel, LaTeX, moving from Overleaf, working together, your own server, AI agents and Git.
+The [user guide](docs/guide.md#installing) has the lines for `apt` and `dnf`. All files are on the [latest release](https://github.com/t1sk3/ream/releases/latest), for x86-64 and, on Linux and Windows, for ARM too. The [user guide](docs/guide.md) shows how to install and use Ream, and the [how-to guides](docs/how-to/README.md) help step by step: a first document, a thesis, tables, diagrams, plots, figures, code and algorithms, slides, page design, sources, tables and graphs from Stata and Excel, LaTeX, moving from Overleaf, working together, your own server, AI agents and Git.
 
 The programs are not signed with a paid certificate, so macOS and Windows warn before opening them the first time. The guide shows how to open them anyway.
 

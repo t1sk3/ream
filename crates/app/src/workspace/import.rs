@@ -5,7 +5,6 @@ use std::{fs, path::PathBuf};
 use anyhow::{Context as _, Result, bail};
 use gpui_kit::{AppContext as _, Context, PathPromptOptions, Window};
 use ream_language::bibliography::{self, Added, Entry};
-use ream_project::TextFile;
 use ream_toolchain::zotero;
 
 use super::{
@@ -198,7 +197,7 @@ impl Workspace {
                     let new = named.first().cloned();
                     let path = new.unwrap_or_else(|| main_folder.join(NEW_FILE));
                     ProjectText {
-                        found: Found::Closed(TextFile::missing(path.clone())),
+                        found: Found::Closed(self.new_text(path.clone(), cx)),
                         path,
                         language: "bibtex",
                         text: String::new(),

@@ -21,21 +21,26 @@ impl Stops {
         self.0.clear();
     }
 
-    /// Starts with text that was put at `offset`. Returns the first place.
+    /// Starts with text that was put at one or more offsets, each with its
+    /// places. Those of all texts are filled in together. Returns the first.
     pub fn start(
         &mut self,
-        offset: usize,
-        stops: &[Vec<Range<usize>>],
+        texts: &[(usize, &[Vec<Range<usize>>])],
         is_block: bool,
     ) -> Option<Vec<Range<usize>>> {
         if is_block {
             // Tab indents in there, so it should not lead out.
             self.clear();
         }
-        let move_by = |it: &Range<usize>| it.start + offset..it.end + offset;
-        let stops: Vec<Vec<_>> = stops
-            .iter()
-            .map(|it| it.iter().map(move_by).collect())
+        let count = texts.iter().map(|it| it.1.len()).min().unwrap_or(0);
+        let stops: Vec<Vec<_>> = (0..count)
+            .map(|index| {
+                let places = texts.iter().flat_map(|(offset, stops)| {
+                    let places = stops[index].iter();
+                    places.map(move |it| it.start + offset..it.end + offset)
+                });
+                places.collect()
+            })
             .collect();
         let first = stops.first()?.clone();
         if stops.len() > 1 {
@@ -104,7 +109,7 @@ mod tests {
         // `frac{}{}` at 10
         let mut stops = Stops::default();
         let places = [vec![5..5], vec![7..7], vec![8..8]];
-        assert_eq!(stops.start(10, &places, false), Some(vec![15..15]));
+        assert_eq!(stops.start(&[(10, &places)], false), Some(vec![15..15]));
         stops.follow(&TextEdit::new(15..15, "abc"));
         stops.follow(&TextEdit::new(0..0, "!"));
         assert_eq!(stops.step(19, false), Some(vec![21..21]));
@@ -112,7 +117,7 @@ mod tests {
         // One inside of it.
         stops.follow(&TextEdit::new(19..19, "sqrt{}"));
         assert_eq!(
-            stops.start(19, &[vec![5..5], vec![6..6]], false),
+            stops.start(&[(19, &[vec![5..5], vec![6..6]])], false),
             Some(vec![24..24])
         );
         assert_eq!(stops.step(24, false), Some(vec![25..25]));
@@ -121,8 +126,13 @@ mod tests {
         assert_eq!(stops.step(28, false), None);
 
         // Elsewhere, Tab is Tab.
-        stops.start(0, &places, false);
+        stops.start(&[(0, &places)], false);
         assert_eq!(stops.step(50, false), None);
         assert_eq!(stops.step(5, false), None);
+
+        // The same at two places.
+        let first = stops.start(&[(0, &places), (20, &places)], false);
+        assert_eq!(first, Some(vec![5..5, 25..25]));
+        assert_eq!(stops.step(25, false), Some(vec![7..7, 27..27]));
     }
 }

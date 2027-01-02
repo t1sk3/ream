@@ -85,6 +85,18 @@ impl Target {
         })
     }
 
+    /// The same for a picture from the clipboard, in a folder that goes away.
+    /// Windows gives screenshots as a bitmap of many megabytes. Only the PNG
+    /// that the document can use goes into the project, not the bitmap too.
+    pub fn prepare_pasted(&self, file: &Path) -> Result<Option<String>> {
+        let kind = Kind::of(file);
+        match conversion(kind, self.language) {
+            // The drawing in an SVG can still be changed, unlike its PDF.
+            Some("png") => self.prepare(&convert(file, kind, "png")?),
+            _ => self.prepare(file),
+        }
+    }
+
     fn picture(&self, path: &str) -> String {
         if self.language == "typst" {
             format!("#image({})", quote(path))
@@ -262,6 +274,22 @@ mod tests {
                 .unwrap(),
             "#image(\"../Images/p.png\")"
         );
+        // A pasted bitmap leaves only the PNG, and only once.
+        picture.save(outside.join("picture.bmp")).unwrap();
+        for _ in 0..2 {
+            for (language, code) in [
+                (
+                    latex,
+                    "\\includegraphics[width=\\linewidth]{Images/picture.png}",
+                ),
+                (typst, "#image(\"Images/picture.png\")"),
+            ] {
+                let pasted = target(language).prepare_pasted(&outside.join("picture.bmp"));
+                assert_eq!(pasted.unwrap().unwrap(), code);
+            }
+        }
+        let images = fs::read_dir(project.join("Images")).unwrap();
+        assert_eq!(images.count(), 3);
         fs::write(outside.join("bad.svg"), "no").unwrap();
         assert!(target(latex).prepare(&outside.join("bad.svg")).is_err());
     }

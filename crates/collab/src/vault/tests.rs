@@ -5,15 +5,15 @@ use tempfile::TempDir;
 use super::*;
 
 /// People who exchange changes through one folder.
-struct Mailbox {
-    store: TempDir,
-    folders: Vec<TempDir>,
-    states: TempDir,
-    vaults: Vec<Vault>,
+pub(super) struct Mailbox {
+    pub(super) store: TempDir,
+    pub(super) folders: Vec<TempDir>,
+    pub(super) states: TempDir,
+    pub(super) vaults: Vec<Vault>,
 }
 
 impl Mailbox {
-    fn new(people: usize, files: &[(&str, &[u8])]) -> Self {
+    pub(super) fn new(people: usize, files: &[(&str, &[u8])]) -> Self {
         let store = tempfile::tempdir().unwrap();
         let states = tempfile::tempdir().unwrap();
         let folders: Vec<_> = (0..people).map(|_| tempfile::tempdir().unwrap()).collect();
@@ -42,9 +42,13 @@ impl Mailbox {
         }
     }
 
-    fn sync(&mut self, who: usize) -> Synced {
+    pub(super) fn sync(&mut self, who: usize) -> Synced {
         let store = FolderStore::new(self.store.path());
-        let synced = self.vaults[who].sync(&store).unwrap();
+        self.sync_with(who, &store).unwrap()
+    }
+
+    pub(super) fn sync_with(&mut self, who: usize, store: &dyn Store) -> Result<Synced> {
+        let synced = self.vaults[who].sync(store)?;
         // As the editor does.
         if !synced.comments.is_empty() {
             let root = self.folders[who].path();
@@ -52,11 +56,18 @@ impl Mailbox {
             comments.merge(synced.comments.clone());
             comments.save(root).unwrap();
         }
-        synced
+        Ok(synced)
+    }
+
+    /// Starts Ream again for one of them.
+    pub(super) fn restart(&mut self, who: usize) {
+        let state = self.states.path().join(format!("{who}"));
+        self.vaults[who] = Vault::open(&state).unwrap();
+        self.vaults[who].discard = |path| fs::remove_file(path);
     }
 
     /// Until nothing changes any more.
-    fn sync_all(&mut self) {
+    pub(super) fn sync_all(&mut self) {
         for _ in 0..3 {
             for who in 0..self.vaults.len() {
                 self.sync(who);
@@ -64,17 +75,17 @@ impl Mailbox {
         }
     }
 
-    fn path(&self, who: usize, name: &str) -> PathBuf {
+    pub(super) fn path(&self, who: usize, name: &str) -> PathBuf {
         self.folders[who].path().join(name)
     }
 
-    fn write(&self, who: usize, name: &str, content: &str) {
+    pub(super) fn write(&self, who: usize, name: &str, content: &str) {
         let place = self.path(who, name);
         fs::create_dir_all(place.parent().unwrap()).unwrap();
         fs::write(place, content).unwrap();
     }
 
-    fn files(&self, who: usize) -> BTreeMap<String, String> {
+    pub(super) fn files(&self, who: usize) -> BTreeMap<String, String> {
         let root = self.folders[who].path();
         let mut files = BTreeMap::new();
         let mut folders = vec![root.to_path_buf()];
@@ -93,7 +104,7 @@ impl Mailbox {
         files
     }
 
-    fn all_same(&self) -> BTreeMap<String, String> {
+    pub(super) fn all_same(&self) -> BTreeMap<String, String> {
         let first = self.files(0);
         for who in 1..self.vaults.len() {
             assert_eq!(self.files(who), first, "copy {who}");
@@ -102,7 +113,7 @@ impl Mailbox {
     }
 }
 
-fn map(files: &[(&str, &str)]) -> BTreeMap<String, String> {
+pub(super) fn map(files: &[(&str, &str)]) -> BTreeMap<String, String> {
     files
         .iter()
         .map(|(a, b)| (a.to_string(), b.to_string()))
@@ -158,6 +169,54 @@ fn changes_meet_in_a_mailbox() {
     let files = mailbox.all_same();
     assert!(!files.contains_key("fig/b.png"));
     assert!(!mailbox.path(0, "fig").exists());
+}
+
+#[test]
+fn files_in_older_encodings_travel_as_they_are() {
+    let old = b"\\usepackage[latin1]{inputenc}\r\ncaf\xe9\n";
+    let mut mailbox = Mailbox::new(3, &[("main.tex", old), ("plain.tex", b"plain\n")]);
+    mailbox.sync_all();
+    let read = |mailbox: &Mailbox, name| {
+        let of = |who| fs::read(mailbox.path(who, name)).unwrap();
+        assert!((1..3).all(|who| of(who) == of(0)), "{name}");
+        of(0)
+    };
+    assert_eq!(read(&mailbox, "main.tex"), old);
+
+    // Saved again in the same encoding, and another gets its first such letter.
+    fs::write(mailbox.path(1, "main.tex"), [old, &b"\xfc\n"[..]].concat()).unwrap();
+    fs::write(mailbox.path(2, "plain.tex"), b"plain \xe9\n").unwrap();
+    mailbox.sync_all();
+    assert_eq!(read(&mailbox, "main.tex"), [old, &b"\xfc\n"[..]].concat());
+    assert_eq!(read(&mailbox, "plain.tex"), b"plain \xe9\n");
+
+    // Once converted, it is a text like any other, also after a restart.
+    mailbox.write(1, "main.tex", "one\ncaf\u{e9}\ntwo\n");
+    mailbox.sync_all();
+    mailbox.restart(0);
+    mailbox.write(0, "main.tex", "zero\none\ncaf\u{e9}\ntwo\n");
+    mailbox.write(2, "main.tex", "one\ncaf\u{e9}\ntwo\nthree\n");
+    mailbox.sync_all();
+    let files = mailbox.all_same();
+    assert_eq!(files["main.tex"], "zero\none\ncaf\u{e9}\ntwo\nthree\n");
+    assert_eq!(files.len(), 2, "{files:?}");
+}
+
+#[test]
+fn converting_goes_before_what_someone_else_saves_meanwhile() {
+    let mut mailbox = Mailbox::new(2, &[("main.tex", b"caf\xe9\n")]);
+    mailbox.sync_all();
+    mailbox.write(0, "main.tex", "caf\u{e9}\n");
+    fs::write(mailbox.path(1, "main.tex"), b"caf\xe9 au lait\n").unwrap();
+    // To the trash, as this one is not overwritten.
+    mailbox.vaults[1].discard = |place| fs::rename(place, place.with_extension("trash"));
+    mailbox.sync(0);
+    mailbox.sync(1);
+    let trash = mailbox.path(1, "main.trash");
+    assert_eq!(fs::read(&trash).unwrap(), b"caf\xe9 au lait\n");
+    fs::remove_file(trash).unwrap();
+    mailbox.sync_all();
+    assert_eq!(mailbox.all_same(), map(&[("main.tex", "caf\u{e9}\n")]));
 }
 
 #[test]
@@ -455,4 +514,150 @@ fn links_lead_nowhere() {
         fs::read_to_string(mailbox.path(1, "main.typ")).unwrap(),
         "b"
     );
+}
+
+#[test]
+fn hidden_files_go_along_with_a_folder() {
+    let mut mailbox = Mailbox::new(3, &[("parts/in/a.typ", b"a"), ("parts/b.png", b"\0b")]);
+    mailbox.sync_all();
+    for who in 0..3 {
+        mailbox.write(who, "parts/.gitignore", &format!("{who}"));
+        mailbox.write(who, "parts/in/.notes", &format!("{who}"));
+    }
+    let rename = |mailbox: &Mailbox, who: usize, from: &str, to: &str| {
+        fs::rename(mailbox.path(who, from), mailbox.path(who, to)).unwrap();
+    };
+    rename(&mailbox, 0, "parts", "chapters");
+    mailbox.sync(0);
+    // The last one was away for both.
+    mailbox.sync(1);
+    rename(&mailbox, 1, "chapters/in", "chapters/out");
+    mailbox.sync_all();
+    for who in 0..3 {
+        let expected = [
+            ("chapters/.gitignore", who.to_string()),
+            ("chapters/b.png", "\0b".into()),
+            ("chapters/out/.notes", who.to_string()),
+            ("chapters/out/a.typ", "a".into()),
+        ];
+        let expected = expected.map(|(name, it)| (name.to_string(), it));
+        assert_eq!(mailbox.files(who), expected.into());
+        assert!(!mailbox.path(who, "parts").exists());
+    }
+
+    // Two at once: the hidden files are where the others are.
+    rename(&mailbox, 0, "chapters", "one");
+    rename(&mailbox, 1, "chapters", "two");
+    mailbox.sync_all();
+    for who in 0..3 {
+        let files = mailbox.files(who);
+        let folders: BTreeSet<_> = files.keys().map(|it| it.split('/').next()).collect();
+        assert_eq!((files.len(), folders.len()), (4, 1), "{files:?}");
+    }
+}
+
+#[test]
+fn hidden_files_stay_when_single_files_move_or_something_is_in_the_way() {
+    let mut mailbox = Mailbox::new(2, &[("a/x.typ", b"x"), ("b/y.typ", b"y")]);
+    mailbox.sync_all();
+    mailbox.write(1, "a/.mine", "a");
+    mailbox.write(1, "b/.mine", "b");
+    mailbox.write(1, "c/.mine", "c");
+    // The folder is still there, so it was not renamed.
+    fs::rename(mailbox.path(0, "a/x.typ"), mailbox.path(0, "b/x.typ")).unwrap();
+    mailbox.sync_all();
+    assert_eq!(mailbox.files(1)["a/.mine"], "a");
+    fs::rename(mailbox.path(0, "b"), mailbox.path(0, "c")).unwrap();
+    mailbox.sync_all();
+    let files = mailbox.files(1);
+    assert_eq!((&*files["b/.mine"], &*files["c/.mine"]), ("b", "c"));
+    assert_eq!((&*files["c/x.typ"], &*files["c/y.typ"]), ("x", "y"));
+}
+
+/// Puts a change in the mailbox as another Ream would write it.
+fn leave_change(mailbox: &Mailbox, name: &str, plain: &[u8]) {
+    let sealed = mailbox.vaults[0].keys().newest().seal(plain).unwrap();
+    FolderStore::new(mailbox.store.path())
+        .add_change(name, &sealed)
+        .unwrap();
+}
+
+/// Takes a new change of the first person out of the mailbox: its name, what
+/// was sealed, and what a Ream from before 0.11 would have sealed.
+fn change_of_first(mailbox: &mut Mailbox, content: &str) -> (String, Vec<u8>, Vec<u8>) {
+    mailbox.write(0, "main.typ", content);
+    let (name, sealed) = mailbox.sync(0).sent_change.unwrap();
+    let plain = mailbox.vaults[0].keys().open(&sealed).unwrap();
+    fs::remove_file(mailbox.store.path().join("changes").join(&name)).unwrap();
+    // This is also how those read it.
+    let change = postcard::from_bytes::<Change>(&plain).unwrap();
+    assert!(!change.texts.is_empty());
+    (name, plain, postcard::to_stdvec(&change).unwrap())
+}
+
+#[test]
+fn changes_of_a_newer_ream_wait_until_this_one_is_new_enough() {
+    let mut mailbox = Mailbox::new(2, &[("main.typ", b"one")]);
+    mailbox.sync_all();
+    let (name, _, unsigned) = change_of_first(&mut mailbox, "one two");
+    // One that looks readable but says that it is not, and two that are not.
+    let others = ["00000000000000aa-00000001", "00000000000000aa-00000002"];
+    let ahead = writer::sign_as(unsigned.clone(), u8::MAX, "99.1.2");
+    leave_change(&mailbox, &name, &ahead);
+    let nonsense = |format, ream| writer::sign_as(vec![0xff; 40], format, ream);
+    leave_change(&mailbox, others[0], &nonsense(u8::MAX, "98.0.0"));
+    leave_change(&mailbox, others[1], &nonsense(1, "99.0.0"));
+
+    // What we save still goes out, and it is said each time.
+    mailbox.write(1, "bo.typ", "from Bo");
+    let synced = mailbox.sync(1);
+    assert!(synced.sent);
+    assert_eq!(synced.needs.as_deref(), Some("99.1.2"));
+    assert_eq!(mailbox.sync(1).needs.as_deref(), Some("99.1.2"));
+    assert_eq!(mailbox.files(1)["main.typ"], "one");
+    assert!(crate::version::cannot_read("99.1.2").contains("Install Ream 99.1.2"));
+
+    // After an update, Ream looks at them again, and can read them.
+    let mut updated = Vault::open(&mailbox.states.path().join("1")).unwrap();
+    updated.discard = |path| fs::remove_file(path);
+    mailbox.vaults[1] = updated;
+    leave_change(&mailbox, &name, &unsigned);
+    for name in others {
+        let change = postcard::to_stdvec(&Change::default()).unwrap();
+        leave_change(&mailbox, name, &change);
+    }
+    assert_eq!(mailbox.sync(1).needs, None);
+    assert_eq!(mailbox.files(1)["main.typ"], "one two");
+}
+
+#[test]
+fn older_and_newer_versions_share_a_folder() {
+    let mut mailbox = Mailbox::new(2, &[("main.typ", b"one")]);
+    mailbox.sync_all();
+    // Ours is that of an older one, and something behind it.
+    let (name, signed, unsigned) = change_of_first(&mut mailbox, "one two");
+    assert!(signed.len() > unsigned.len() && signed.starts_with(&unsigned));
+    // Theirs do not say which version they are from.
+    leave_change(&mailbox, &name, &unsigned);
+    assert_eq!(mailbox.sync(1).needs, None);
+    assert_eq!(mailbox.files(1)["main.typ"], "one two");
+    // A newer Ream that writes changes in the same way is no problem.
+    let (name, _, unsigned) = change_of_first(&mut mailbox, "one two three");
+    leave_change(&mailbox, &name, &writer::sign_as(unsigned, 1, "99.0.0"));
+    assert_eq!(mailbox.sync(1).needs, None);
+    assert_eq!(mailbox.files(1)["main.typ"], "one two three");
+}
+
+#[test]
+fn the_mark_of_a_version_is_read_with_care() {
+    let ream = |plain: &[u8]| Writer::of(plain).and_then(Writer::newer);
+    let of = |version: &str| writer::sign_as(b"change".to_vec(), 1, version);
+    assert_eq!(ream(&of("99.0.0")).as_deref(), Some("99.0.0"));
+    assert_eq!(ream(&of("0.8.1")), None);
+    assert!(Writer::of(&of("Visit example.org")).is_none());
+    assert!(Writer::of(b"change").is_none());
+    // A length of more than there is.
+    let mut mark = writer::sign_as(Vec::new(), 1, "");
+    mark[0] = 200;
+    assert!(Writer::of(&mark).is_none());
 }

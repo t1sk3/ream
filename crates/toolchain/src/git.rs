@@ -172,14 +172,18 @@ impl Git {
             if text.contains(&0) {
                 return Ok(String::new());
             }
-            let text = String::from_utf8_lossy(&text);
-            return Ok(text.lines().map(|it| format!("+{it}\n")).collect());
+            return Ok(text_of(&text)
+                .lines()
+                .map(|it| format!("+{it}\n"))
+                .collect());
         }
         let mut arguments = vec!["diff", "HEAD", "--no-ext-diff", "--no-textconv"];
         arguments.extend(["--no-color", "--find-renames", "--relative", "--"]);
         arguments.extend(change.from.as_deref());
         arguments.push(&change.path);
-        let patch = self.run(&arguments, b"")?;
+        let output = self.try_run(&arguments, b"")?;
+        ensure!(output.status.success(), "{}", problem(&output));
+        let patch = text_of(&output.stdout);
         // Up to the first place, it only repeats the names.
         Ok(patch
             .find("\n@@")
@@ -394,6 +398,17 @@ impl Git {
     }
 }
 
+/// Lines that are not UTF-8 are taken to be Latin-1, as in older LaTeX files.
+fn text_of(bytes: &[u8]) -> String {
+    let lines = bytes.split_inclusive(|it| *it == b'\n');
+    lines
+        .map(|line| match str::from_utf8(line) {
+            Ok(line) => line.to_string(),
+            Err(_) => line.iter().copied().map(char::from).collect(),
+        })
+        .collect()
+}
+
 /// Why it failed, in few words.
 fn problem(output: &Output) -> String {
     let text = String::from_utf8_lossy(&output.stderr);
@@ -503,6 +518,23 @@ mod tests {
     fn commit_all(git: &Git, message: &str) -> Result<()> {
         let status = git.status()?.unwrap();
         git.commit(&status.changes, message, status.is_merging)
+    }
+
+    #[test]
+    fn older_encodings_show_their_letters() {
+        let folder = tempfile::tempdir().unwrap();
+        let git = project(folder.path(), "a");
+        git.init().unwrap();
+        git.set_user("Ada", "ada@example.com").unwrap();
+        let file = git.folder.join("main.tex");
+        fs::write(&file, b"caf\xe9\n").unwrap();
+        let status = git.status().unwrap().unwrap();
+        assert_eq!(git.diff(&status.changes[0], false).unwrap(), "+café\n");
+        commit_all(&git, "One").unwrap();
+        fs::write(&file, "café\n").unwrap();
+        let status = git.status().unwrap().unwrap();
+        let patch = git.diff(&status.changes[0], true).unwrap();
+        assert!(patch.contains("-café\n+café\n"), "{patch}");
     }
 
     #[test]

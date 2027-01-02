@@ -54,6 +54,35 @@ fn the_text_of_a_page_can_be_read() {
 }
 
 #[test]
+fn words_have_places_on_the_page() {
+    let pdf = std::fs::read(fixtures().join("sample.pdf")).unwrap();
+    let document = ream_typeset::pdf::Document::open(std::sync::Arc::new(pdf)).unwrap();
+    let words = document.words(0);
+    let texts: Vec<_> = words.iter().map(|it| it.plain.text.as_str()).collect();
+    let all = texts.join(" ");
+    assert!(all.starts_with("sample paper "), "{all}");
+    assert!(
+        all.contains("ligatures fi ffl accents e u o l dashes and small caps"),
+        "{all}"
+    );
+    let source =
+        "Ligatures fi ffl, accents \\'e \\\"u \\o{} \\l, dashes -- ---, and \\textsc{Small Caps}.";
+    let index = texts.iter().position(|it| *it == "dashes").unwrap();
+    let part = words[index].parts[0];
+    let spot = |x: f64, y: f64| Spot {
+        page: 0,
+        x: x as f32,
+        y: y as f32,
+    };
+    let middle = (part.left + part.right) / 2.;
+    let clicked = document.word_at(spot(middle, part.baseline - 2.)).unwrap();
+    assert_eq!(clicked.find_in(source, 1), source.find("dashes"));
+    // Not in the margin, nor on a page that is not there.
+    assert_eq!(document.word_at(spot(5., part.baseline)), None);
+    assert!(document.words(1).is_empty());
+}
+
+#[test]
 fn unreadable_pdfs_are_errors() {
     assert!(render_pages(b"not a pdf".to_vec(), 1.0).is_err());
 }
@@ -150,4 +179,67 @@ fn typst_packages_are_downloaded() {
     );
     let output = compile("#import \"@preview/cetz:99.0.0\"");
     assert_eq!(output.problems[0].place.clone().unwrap().line, 1);
+}
+
+fn paragraphs(pdf: Vec<u8>, page: usize) -> Vec<String> {
+    let document = ream_typeset::pdf::Document::open(std::sync::Arc::new(pdf)).unwrap();
+    let paragraphs = document.paragraphs(page).unwrap();
+    let text = paragraphs.into_iter().map(|it| {
+        if it.is_formula {
+            format!("Formula: {}", it.text)
+        } else {
+            it.text
+        }
+    });
+    text.collect()
+}
+
+#[test]
+fn text_is_read_in_paragraphs_with_whole_words() {
+    let text = r#"#set page(width: 7cm, height: auto)
+#set text(lang: "en", hyphenate: true)
+#set par(justify: true)
+= The office
+Internationalization of characteristically incomprehensible representations necessitates hyphenation, efficiently.
+
+A naïve café, where $a^2 + b_i = c$ is in the text.
+$ x = (-b plus.minus sqrt(b^2 - 4 a c)) / (2 a) $
+The end.
+- First
+- Second
+#pagebreak()
+#rect()"#;
+    let pdf = compile(text).pdf.unwrap();
+    let read = paragraphs(pdf.clone(), 0);
+    assert_eq!(
+        read,
+        [
+            "The office",
+            "Internationalization of characteristically incomprehensible representations \
+             necessitates hyphenation, efficiently.",
+            "A naïve café, where a^2 + b_i = c is in the text.",
+            "Formula: x = −b ± √ b^2 − 4ac 2a",
+            "The end.",
+            "• First",
+            "• Second",
+        ]
+    );
+    assert_eq!(paragraphs(pdf, 1), [""; 0]);
+}
+
+#[test]
+fn a_latex_pdf_is_read_in_paragraphs() {
+    let pdf = std::fs::read(fixtures().join("sample.pdf")).unwrap();
+    let read = paragraphs(pdf, 0);
+    let has = |text: &str| assert!(read.iter().any(|it| it == text), "{text}: {read:#?}");
+    has("Sample paper");
+    has("Ligatures fi ffl, accents é ü ø ł, dashes – —, and Small Caps.");
+    has("One 1.0 2.5");
+    has("1 A footnote with a link.");
+    let formulas: Vec<_> = read
+        .iter()
+        .filter(|it| it.starts_with("Formula: "))
+        .collect();
+    // Two rows, however many pieces they are drawn in.
+    assert_eq!(formulas.len(), 2, "{read:#?}");
 }

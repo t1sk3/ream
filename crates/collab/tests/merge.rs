@@ -154,3 +154,68 @@ fn two_versions_of_a_text_become_one() {
     let merged = ream_collab::merge_texts("one two", "zero one two", "one two three");
     assert_eq!(merged.unwrap(), "zero one two three");
 }
+
+#[test]
+fn a_group_is_undone_at_once() {
+    let mut doc = SharedText::new("abc").unwrap();
+    doc.start_undo_group();
+    // Once more changes nothing.
+    doc.start_undo_group();
+    doc.start_undo_step();
+    doc.apply_local(&[TextEdit::new(0..1, "")]).unwrap();
+    doc.start_undo_step();
+    doc.apply_local(&[TextEdit::new(2..2, "d")]).unwrap();
+    doc.end_undo_group();
+    doc.start_undo_step();
+    doc.apply_local(&[TextEdit::new(0..0, "x")]).unwrap();
+    assert_eq!(doc.text(), "xbcd");
+    doc.undo().unwrap();
+    assert_eq!(doc.text(), "bcd");
+    doc.undo().unwrap();
+    assert_eq!(doc.text(), "abc");
+    doc.redo().unwrap();
+    assert_eq!(doc.text(), "bcd");
+}
+
+#[test]
+fn others_split_a_group() {
+    let mut mine = SharedText::new("abc").unwrap();
+    let mut theirs = SharedText::from_snapshot(&mine.snapshot().unwrap()).unwrap();
+    mine.start_undo_group();
+    mine.apply_local(&[TextEdit::new(0..1, "x")]).unwrap();
+    theirs
+        .apply_local(&[TextEdit::new(1..1, "THEIRS")])
+        .unwrap();
+    mine.import(&theirs.snapshot().unwrap()).unwrap();
+    let end = mine.text().len();
+    mine.apply_local(&[TextEdit::new(end..end, "!")]).unwrap();
+    mine.apply_local(&[TextEdit::new(end..end, "?")]).unwrap();
+    // Undoing in the middle of a group ends it.
+    mine.undo().unwrap();
+    assert_eq!(mine.text(), "xTHEIRSbc");
+    mine.undo().unwrap();
+    assert_eq!(mine.text(), "aTHEIRSbc");
+}
+
+#[test]
+fn only_own_changes_can_be_undone() {
+    let can = |it: &Peer| (it.doc.can_undo(), it.doc.can_redo());
+    let first = SharedText::new("text").unwrap();
+    let snapshot = first.snapshot().unwrap();
+    let [mut alice, mut bob] = [0, 1].map(|_| Peer::join(&snapshot));
+    assert_eq!(can(&alice), (false, false));
+
+    bob.edit(TextEdit::new(0..0, "his "));
+    alice.pull(&bob);
+    assert_eq!(can(&alice), (false, false));
+    assert_eq!(can(&bob), (true, false));
+
+    alice.edit(TextEdit::new(0..0, "her "));
+    assert_eq!(can(&alice), (true, false));
+    let edits = alice.doc.undo().unwrap();
+    alice.mirror(&edits);
+    assert_eq!(can(&alice), (false, true));
+    let edits = alice.doc.redo().unwrap();
+    alice.mirror(&edits);
+    assert_eq!(can(&alice), (true, false));
+}

@@ -4,7 +4,6 @@
 //! them editable.
 
 use std::{
-    fs,
     ops::Range,
     path::{Path, PathBuf},
     rc::Rc,
@@ -23,6 +22,7 @@ use ream_creators::{
     plot::Plot, slides::Deck, table::Table,
 };
 use ream_language::formulas::formula_at;
+use ream_project::encoding::read_text;
 
 use super::{CreatedKind, Workspace, table_creator::creator_language};
 use crate::{document::Document, languages::language_of};
@@ -53,7 +53,7 @@ pub(super) type HereCache = Option<((EntityId, usize), Option<Here>)>;
 
 /// The kind of a file that a creator made, by what the file says.
 pub(super) fn kind_of_created(file: &Path) -> Option<CreatedKind> {
-    let text = fs::read_to_string(file).ok()?;
+    let text = read_text(file).ok()?;
     kind_of(&ream_creators::open(&text).ok()?)
 }
 
@@ -130,7 +130,8 @@ impl Workspace {
         caret: usize,
         cx: &App,
     ) -> Option<Here> {
-        let caret = caret.min(text.len());
+        // While someone types, the caret may be a step ahead of the text.
+        let caret = text.floor_char_boundary(caret);
         for block in ream_creators::inline_blocks(text) {
             if block.contains(&caret)
                 && let Ok(opened) = ream_creators::open_inline(&text[block.clone()])

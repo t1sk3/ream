@@ -4,12 +4,18 @@
 extern crate ream_i18n;
 
 pub mod bibliography;
+pub mod blocks;
 mod builtin;
 pub mod format;
 pub mod formulas;
 pub mod grammar;
+mod latex;
+pub mod lists;
 pub mod names;
+pub mod notebook;
+pub mod place;
 pub mod prose;
+pub mod short_codes;
 mod snippet;
 pub mod source;
 pub mod spelling;

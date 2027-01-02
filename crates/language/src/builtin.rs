@@ -9,6 +9,7 @@ use std::{
 };
 
 use lsp_types::{CompletionItem, CompletionItemKind, CompletionTextEdit, Range, TextEdit};
+use ream_project::encoding::read_text;
 
 use crate::{
     MAX_COMPLETIONS, Snippet,
@@ -285,7 +286,7 @@ impl Builtin {
         let files = self.files(endings).into_iter();
         files
             .filter(|it| fs::metadata(it).is_ok_and(|it| it.len() < MAX_SOURCE))
-            .filter_map(|it| fs::read_to_string(it).ok())
+            .filter_map(|it| read_text(&it).ok())
             .collect()
     }
 

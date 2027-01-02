@@ -1,6 +1,6 @@
 //! What the start page remembers between frames.
 
-use std::time::{SystemTime, UNIX_EPOCH};
+use crate::dates::Date;
 
 const KEYS: [&str; 10] = [
     "up", "up", "down", "down", "left", "right", "left", "right", "b", "a",
@@ -45,7 +45,7 @@ impl StartPage {
 }
 
 /// A line for the day that Ream 1.0 came out, on that day of each year.
-pub(super) fn day_note((year, month, day): (i64, u32, u32)) -> Option<String> {
+pub(super) fn day_note((year, month, day): Date) -> Option<String> {
     if (month, day) != (12, 21) || year < 2026 {
         return None;
     }
@@ -57,32 +57,6 @@ pub(super) fn day_note((year, month, day): (i64, u32, u32)) -> Option<String> {
             "Happy birthday, Ream! {n} years old today."
         ),
     })
-}
-
-/// The date in UTC as year, month and day.
-pub(super) fn today() -> (i64, u32, u32) {
-    let seconds = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |it| it.as_secs());
-    date_of((seconds / 86_400) as i64)
-}
-
-/// From days since 1970, after Howard Hinnant's `civil_from_days`.
-fn date_of(days: i64) -> (i64, u32, u32) {
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let of_era = z.rem_euclid(146_097);
-    let year_of_era = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
-    let of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let shifted = (5 * of_year + 2) / 153;
-    let day = (of_year - (153 * shifted + 2) / 5 + 1) as u32;
-    let month = if shifted < 10 {
-        shifted + 3
-    } else {
-        shifted - 9
-    } as u32;
-    let year = year_of_era + era * 400 + i64::from(month <= 2);
-    (year, month, day)
 }
 
 /// A whole document of exactly one ream of paper.
@@ -144,14 +118,6 @@ mod tests {
         assert!(text[..caret].ends_with("\\section{Introduction}\n"));
         assert!(text[caret..].starts_with("\n\n\\end{document}"));
         assert!(latex_document("").0.contains("\\author{}"));
-    }
-
-    #[test]
-    fn dates_are_counted_from_1970() {
-        assert_eq!(date_of(0), (1970, 1, 1));
-        assert_eq!(date_of(11_016), (2000, 2, 29));
-        assert_eq!(date_of(20_808), (2026, 12, 21));
-        assert_eq!(date_of(20_819), (2027, 1, 1));
     }
 
     #[test]

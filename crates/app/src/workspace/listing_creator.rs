@@ -203,7 +203,11 @@ impl Render for ListingCreator {
                 .gap_2()
                 .flex_1()
                 .child(div().w(px(80.)).text_sm().child(name))
-                .child(div().flex_1().child(Input::new(input).small()))
+                .child(
+                    div()
+                        .flex_1()
+                        .child(Input::new(input).aria_label(name).small()),
+                )
         };
         let kinds = group(border)
             .child(
@@ -259,9 +263,21 @@ impl Render for ListingCreator {
                     })),
             )
             .child(div().text_sm().child(tr!("First line")))
-            .child(div().w(px(60.)).child(Input::new(&self.first).small()))
+            .child(
+                div().w(px(60.)).child(
+                    Input::new(&self.first)
+                        .aria_label(tr!("First line"))
+                        .small(),
+                ),
+            )
             .child(div().text_sm().child(tr!("Marked lines")))
-            .child(div().w(px(140.)).child(Input::new(&self.marked).small()));
+            .child(
+                div().w(px(140.)).child(
+                    Input::new(&self.marked)
+                        .aria_label(tr!("Marked lines"))
+                        .small(),
+                ),
+            );
         let hint = match self.kind {
             Kind::Code => tr!("The code is shown as it is, coloured by its language."),
             Kind::Algorithm => tr!(

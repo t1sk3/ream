@@ -1,12 +1,16 @@
 //! The dialog with all settings.
 
+use std::rc::Rc;
+
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, IntoElement, Keystroke, ParentElement as _, Render,
-    SharedString, Styled as _, Subscription, WeakEntity, Window,
+    Anchor, AnyElement, App, AppContext as _, Context, InteractiveElement as _, IntoElement,
+    Keystroke, ParentElement as _, Render, SharedString, Styled as _, Subscription, WeakEntity,
+    Window,
     component::{
         ActiveTheme as _, Selectable as _, Sizable as _, ThemeMode, WindowExt as _,
         button::{Button, ButtonVariants as _},
         label::Label,
+        menu::{DropdownMenu as _, PopupMenuItem},
         setting::{
             NumberFieldOptions, SettingField, SettingGroup, SettingItem, SettingPage,
             Settings as SettingsView,
@@ -19,18 +23,23 @@ use gpui_kit::{
 
 use ream_typeset::sandbox::Strength;
 
-use super::Workspace;
+use super::{Workspace, own_codes::OwnCodes};
 use crate::{
+    access::ListButton,
     menus::{Command, MenuState, commands},
     settings::{
-        Appearance, INTERFACE_SIZE, INTERFACE_SIZES, NewDocuments, Settings, TEXT_SIZE, TEXT_SIZES,
-        apply_appearance,
+        Appearance, INTERFACE_SIZE, INTERFACE_SIZES, JumpClick, NewDocuments, Settings, TEXT_SIZE,
+        TEXT_SIZES, apply_appearance,
     },
-    shortcuts,
+    shortcuts::{self, Clash},
     spelling::{self, Spelling},
-    themes,
+    themes::{self, OwnThemes},
     tools::Tools,
+    vimrc,
 };
+
+/// Where the keys of the settings work.
+pub const KEY_CONTEXT: &str = "Preferences";
 
 pub(super) struct Preferences {
     workspace: WeakEntity<Workspace>,
@@ -39,14 +48,43 @@ pub(super) struct Preferences {
     commands: Vec<Command>,
     /// The command that gets the next keys.
     recording: Option<&'static str>,
+    /// Those that it has so far.
+    pressed: Vec<Keystroke>,
     /// What to say about a command.
     note: Option<(&'static str, SharedString)>,
+    own_codes: OwnCodes,
     _subscription: Subscription,
 }
 
 impl Workspace {
+    fn open_vimrc(
+        &mut self,
+        created: std::io::Result<std::path::PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match created {
+            Ok(path) => {
+                self.open_path(&path, window, cx);
+            }
+            Err(error) => {
+                self.status = tr!(
+                    "Cannot open {path}: {error}",
+                    path = "vimrc",
+                    error = crate::problem::explain(&error)
+                )
+                .into();
+                cx.notify();
+            }
+        }
+    }
+
     pub(super) fn open_preferences(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let workspace = cx.weak_entity();
+        // In case the system did not tell about changes.
+        themes::own::look_again(cx).detach();
+        // Another Ream may have added short codes.
+        Settings::look_again(cx);
         let view = cx.new(|cx| Preferences::new(workspace, cx));
         window.open_dialog(cx, move |dialog, window, _| {
             let room = window.viewport_size();
@@ -55,6 +93,7 @@ impl Workspace {
                 .w((room.width - px(40.)).min(px(860.)))
                 .child(
                     div()
+                        .key_context(KEY_CONTEXT)
                         .h((room.height - px(200.)).clamp(px(200.), px(560.)))
                         .child(view.clone()),
                 )
@@ -73,7 +112,49 @@ fn show_appearance(cx: &mut App) {
     });
 }
 
-/// A choice from names.
+/// Ream's themes, those from files, and the chosen one if its file is gone or
+/// has a mistake, so that the choice does not look empty.
+fn theme_names(mode: ThemeMode, chosen: &str, cx: &App) -> Vec<SharedString> {
+    let mut names = themes::names(mode);
+    names.extend(OwnThemes::names(mode, cx));
+    if !chosen.is_empty() && !names.iter().any(|it| it == chosen) {
+        names.push(chosen.to_owned().into());
+    }
+    names
+}
+
+/// Where the user's own themes are, and what is wrong with them.
+fn own_themes(cx: &App) -> SettingItem {
+    /// More would push everything else away.
+    const SHOWN: usize = 5;
+    let field = SettingField::<SharedString>::render(|_, _, _| {
+        Button::new("theme-folder")
+            .small()
+            .label(tr!("Open folder"))
+            .on_click(|_, _, cx| {
+                if let Some(folder) = OwnThemes::folder(cx) {
+                    // It may have been removed.
+                    std::fs::create_dir_all(&folder).ok();
+                    cx.open_with_system(&folder);
+                }
+            })
+    });
+    let mistakes = OwnThemes::mistakes(cx);
+    let mut lines = vec![
+        tr!("Files with colours, one for each theme. A changed file shows at once.").to_owned(),
+    ];
+    lines.extend(mistakes.iter().take(SHOWN).map(ToString::to_string));
+    let more = mistakes.len().saturating_sub(SHOWN);
+    if more > 0 {
+        lines.push(trn!(
+            more,
+            "{n} more file has a mistake.",
+            "{n} more files have mistakes."
+        ));
+    }
+    SettingItem::new(tr!("Your own themes"), field).description(lines.join("\n"))
+}
+
 /// The language of Ream itself, once there is more than English.
 fn interface_language() -> Option<SettingItem> {
     let languages = ream_i18n::languages();
@@ -89,31 +170,54 @@ fn interface_language() -> Option<SettingItem> {
             .into_iter()
             .map(|it| (it.code.into(), it.name.into())),
     );
-    let field = choice(
+    let item = choice(
+        tr!("Language of Ream"),
         options,
         |it| it.language.clone().into(),
         |it, value| it.language = value,
     );
-    Some(
-        SettingItem::new(tr!("Language of Ream"), field).description(tr!(
-            "Menus and windows change at once; some messages already shown stay as they were."
-        )),
-    )
+    Some(item.description(tr!(
+        "Menus and windows change at once; some messages already shown stay as they were."
+    )))
 }
 
+/// A setting that is one of these values, each with its name.
 fn choice(
+    title: &'static str,
     options: Vec<(SharedString, SharedString)>,
     get: fn(&Settings) -> SharedString,
     set: fn(&mut Settings, String),
-) -> SettingField<SharedString> {
-    SettingField::scrollable_dropdown(
-        options,
-        move |cx| get(cx.global::<Settings>()),
-        move |value, cx| {
-            Settings::update(cx, |it| set(it, value.to_string()));
-            show_appearance(cx);
-        },
-    )
+) -> SettingItem {
+    let options = Rc::new(options);
+    // As the list of the library, which a screen reader cannot open.
+    let field = SettingField::<SharedString>::render(move |_, window, cx| {
+        let chosen = get(cx.global::<Settings>());
+        let name = options.iter().find(|it| it.0 == chosen);
+        let name = name.map_or(chosen.clone(), |it| it.1.clone());
+        let focus = window.use_keyed_state(title, cx, |_, cx| cx.focus_handle());
+        let focus = focus.read(cx).clone();
+        let options = options.clone();
+        let button = Button::new("choice")
+            .outline()
+            .dropdown_caret(true)
+            .accessibility_label(format!("{title}: {name}"))
+            .label(name);
+        ListButton::new(button, focus).dropdown_menu_with_anchor(
+            Anchor::TopRight,
+            move |menu, _, _| {
+                let items = options.iter().cloned();
+                let menu = items.fold(menu, |menu, (value, name)| {
+                    let item = PopupMenuItem::new(name).checked(value == chosen);
+                    menu.item(item.on_click(move |_, _, cx| {
+                        Settings::update(cx, |it| set(it, value.to_string()));
+                        show_appearance(cx);
+                    }))
+                });
+                menu.scrollable(true)
+            },
+        )
+    });
+    SettingItem::new(title, field)
 }
 
 fn size(
@@ -167,6 +271,9 @@ impl Preferences {
         // Whether LaTeX is in the folder that is typed.
         cx.observe(&Tools::shared(cx), |_, _, cx| cx.notify())
             .detach();
+        cx.observe_global::<OwnThemes>(|_, cx| cx.notify()).detach();
+        // The window for a short code is another one.
+        cx.observe_global::<Settings>(|_, cx| cx.notify()).detach();
         let mut fonts = cx.text_system().all_font_names();
         fonts.retain(|it| is_for_code(it));
         fonts.sort();
@@ -176,7 +283,9 @@ impl Preferences {
             fonts: fonts.into_iter().map(Into::into).collect(),
             commands: commands(&MenuState::default()),
             recording: None,
+            pressed: Vec::new(),
             note: None,
+            own_codes: OwnCodes::default(),
             _subscription: subscription,
         }
     }
@@ -187,13 +296,58 @@ impl Preferences {
         command.map_or(name.to_string(), |it| it.title.clone())
     }
 
+    fn titles_of(&self, names: impl IntoIterator<Item = &'static str>) -> (usize, String) {
+        let titles: Vec<_> = names.into_iter().map(|it| self.title_of(it)).collect();
+        (titles.len(), titles.join(", "))
+    }
+
     /// What to say after commands lost their keys.
     fn lost(&self, others: &[&'static str]) -> Option<SharedString> {
-        let others: Vec<_> = others.iter().map(|it| self.title_of(it)).collect();
-        let is_one = others.len() == 1;
-        let has = if is_one { "has" } else { "have" };
-        (!others.is_empty())
-            .then(|| format!("{} now {has} no shortcut.", others.join(" and ")).into())
+        let (count, names) = self.titles_of(others.iter().copied());
+        (count > 0).then(|| {
+            trn!(
+                count,
+                "{names} now has no shortcut.",
+                "These now have no shortcut: {names}.",
+                names = names
+            )
+            .into()
+        })
+    }
+
+    /// What saving these keys takes from other commands.
+    fn warning(&self, name: &str, keys: &[Keystroke], cx: &App) -> String {
+        let clashes = shortcuts::clashes(keys, name, cx);
+        let titles = |kind| {
+            let names = clashes.iter().filter(|it| it.1 == kind).map(|it| it.0);
+            Some(self.titles_of(names).1).filter(|it| !it.is_empty())
+        };
+        let mut warnings = Vec::new();
+        if let Some(names) = titles(Clash::Same) {
+            warnings.push(tr!(
+                "These are the keys of: {names}. Saving takes them away there.",
+                names = names
+            ));
+        }
+        if let Some(names) = titles(Clash::Beginning) {
+            warnings.push(tr!(
+                "The first keys are the shortcut of: {names}. Saving takes it away there.",
+                names = names
+            ));
+        }
+        if let Some(names) = titles(Clash::Longer) {
+            warnings.push(tr!(
+                "Longer shortcuts start with these keys: {names}. Saving takes them away there.",
+                names = names
+            ));
+        }
+        warnings.join(" ")
+    }
+
+    fn start_recording(&mut self, name: Option<&'static str>) {
+        self.recording = name;
+        self.pressed.clear();
+        self.note = None;
     }
 
     /// The next keys, if we are waiting for some.
@@ -203,20 +357,46 @@ impl Preferences {
         if keys.is_modifier_key() {
             return;
         }
-        if keys.key == "escape" && !keys.modifiers.modified() {
-            self.recording = None;
-        } else {
-            match shortcuts::set(name, keys, cx) {
-                Ok(others) => {
-                    self.recording = None;
-                    self.note = self.lost(&others).map(|it| (name, it));
-                }
-                // Wait for better ones.
-                Err(problem) => self.note = Some((name, problem)),
+        let is_plain = !keys.modifiers.modified();
+        match keys.key.as_str() {
+            "escape" if is_plain => self.start_recording(None),
+            "enter" if is_plain => self.save_recorded(cx),
+            "backspace" if is_plain => {
+                self.pressed.pop();
+                self.show_warning(name, cx);
             }
-            self.keys_changed(cx);
+            _ => {
+                self.pressed.push(keys.clone());
+                match shortcuts::problem(&self.pressed, cx) {
+                    // Wait for better ones.
+                    Some(problem) => {
+                        self.pressed.pop();
+                        self.note = Some((name, problem));
+                    }
+                    None => self.show_warning(name, cx),
+                }
+            }
         }
         cx.notify();
+    }
+
+    fn show_warning(&mut self, name: &'static str, cx: &App) {
+        let warning = self.warning(name, &self.pressed, cx);
+        self.note = (!warning.is_empty()).then(|| (name, warning.into()));
+    }
+
+    fn save_recorded(&mut self, cx: &mut Context<Self>) {
+        let Some(name) = self.recording.filter(|_| !self.pressed.is_empty()) else {
+            return;
+        };
+        let keys = std::mem::take(&mut self.pressed);
+        self.recording = None;
+        self.note = match shortcuts::set(name, &keys, cx) {
+            Ok(others) => self.lost(&others),
+            Err(problem) => Some(problem),
+        }
+        .map(|it| (name, it));
+        self.keys_changed(cx);
     }
 
     fn keys_changed(&self, cx: &mut Context<Self>) {
@@ -234,7 +414,11 @@ impl Preferences {
         let keys = shortcuts::keys_of(name, cx);
         let is_recording = self.recording == Some(name);
         let label = if is_recording {
-            tr!("Press the keys…").to_string()
+            if self.pressed.is_empty() {
+                tr!("Press the keys…").to_string()
+            } else {
+                format!("{} …", shortcuts::display(&self.pressed))
+            }
         } else if keys.is_empty() {
             tr!("None").into()
         } else {
@@ -249,8 +433,13 @@ impl Preferences {
             .accessibility_label(tr!("Shortcut of {command}", command = self.title_of(name)))
             .on_click(move |_, _, cx| {
                 this.update(cx, |this, cx| {
-                    this.note = None;
-                    this.recording = (this.recording != Some(name)).then_some(name);
+                    if this.recording != Some(name) {
+                        this.start_recording(Some(name));
+                    } else if this.pressed.is_empty() {
+                        this.start_recording(None);
+                    } else {
+                        this.save_recorded(cx);
+                    }
                     cx.notify();
                 });
             });
@@ -261,7 +450,7 @@ impl Preferences {
             .label(tr!("Remove"))
             .on_click(move |_, _, cx| {
                 this.update(cx, |this, cx| {
-                    (this.recording, this.note) = (None, None);
+                    this.start_recording(None);
                     shortcuts::clear(name, cx);
                     this.keys_changed(cx);
                 });
@@ -291,7 +480,7 @@ impl Preferences {
                 move |_, cx| {
                     reset.update(cx, |this, cx| {
                         let others = shortcuts::reset(name, cx);
-                        this.recording = None;
+                        this.start_recording(None);
                         this.note = this.lost(&others).map(|it| (name, it));
                         this.keys_changed(cx);
                     });
@@ -313,31 +502,31 @@ impl Preferences {
         }
         SettingPage::new(tr!("Shortcuts"))
             .description(tr!(
-                "Click a shortcut and press the new keys. Escape keeps the old ones."
+                "Click a shortcut and press the new keys, one or several after each other. Enter \
+                 saves them, Backspace takes back the last one, and Escape keeps the old ones."
             ))
             .groups(groups.into_iter().map(|it| it.1))
     }
 
-    fn appearance_page(&self) -> SettingPage {
-        let mode = SettingField::dropdown(
+    fn appearance_page(&self, cx: &App) -> SettingPage {
+        let mode = choice(
+            tr!("Appearance"),
             vec![
                 ("system".into(), tr!("Same as system").into()),
                 ("light".into(), tr!("Light").into()),
                 ("dark".into(), tr!("Dark").into()),
             ],
-            |cx| match cx.global::<Settings>().appearance {
+            |it| match it.appearance {
                 Appearance::System => "system".into(),
                 Appearance::Light => "light".into(),
                 Appearance::Dark => "dark".into(),
             },
-            |value, cx| {
-                let appearance = match value.as_ref() {
+            |it, value| {
+                it.appearance = match value.as_str() {
                     "light" => Appearance::Light,
                     "dark" => Appearance::Dark,
                     _ => Appearance::System,
                 };
-                Settings::update(cx, |it| it.appearance = appearance);
-                show_appearance(cx);
             },
         );
         let with_usual = |usual: &'static str, names: Vec<SharedString>| {
@@ -345,17 +534,27 @@ impl Preferences {
             options.extend(names.into_iter().map(|it| (it.clone(), it)));
             options
         };
+        let settings = cx.global::<Settings>();
         let light = choice(
-            with_usual("Ream Light", themes::names(ThemeMode::Light)),
+            tr!("Light theme"),
+            with_usual(
+                "Ream Light",
+                theme_names(ThemeMode::Light, &settings.light_theme, cx),
+            ),
             |it| it.light_theme.clone().into(),
             |it, value| it.light_theme = value,
         );
         let dark = choice(
-            with_usual("Ream Dark", themes::names(ThemeMode::Dark)),
+            tr!("Dark theme"),
+            with_usual(
+                "Ream Dark",
+                theme_names(ThemeMode::Dark, &settings.dark_theme, cx),
+            ),
             |it| it.dark_theme.clone().into(),
             |it, value| it.dark_theme = value,
         );
         let font = choice(
+            tr!("Font of the source text"),
             with_usual(tr!("Usual"), self.fonts.clone()),
             |it| it.font.clone().into(),
             |it, value| it.font = value,
@@ -363,16 +562,17 @@ impl Preferences {
         SettingPage::new(tr!("Appearance"))
             .default_open(true)
             .group(SettingGroup::new().title(tr!("Colours")).items([
-                SettingItem::new(tr!("Appearance"), mode),
-                SettingItem::new(tr!("Light theme"), light),
-                SettingItem::new(tr!("Dark theme"), dark),
+                mode,
+                light,
+                dark,
+                own_themes(cx),
                 SettingItem::new(tr!("Dim pages in dark mode"), {
                     switch(|it| &mut it.dim_pages, false, |cx| cx.refresh_windows())
                 }),
             ]))
             .group(
                 SettingGroup::new().title(tr!("Text")).items([
-                    SettingItem::new(tr!("Font of the source text"), font),
+                    font,
                     SettingItem::new(
                         tr!("Size of the source text"),
                         size(TEXT_SIZES, TEXT_SIZE, |it| &mut it.text_size),
@@ -386,7 +586,37 @@ impl Preferences {
             )
     }
 
-    fn writing_page(&self) -> SettingPage {
+    /// The file with the user's own keys for Vim.
+    fn vimrc_item(&self, cx: &App) -> SettingItem {
+        let workspace = self.workspace.clone();
+        let field = SettingField::<SharedString>::render(move |_, _, _| {
+            let workspace = workspace.clone();
+            Button::new("vimrc")
+                .small()
+                .label(tr!("Open"))
+                .on_click(move |_, window, cx| {
+                    window.close_dialog(cx);
+                    let created = vimrc::create(cx);
+                    workspace
+                        .update(cx, |it, cx| it.open_vimrc(created, window, cx))
+                        .ok();
+                })
+        });
+        let about =
+            tr!("A file with keys and options of your own, for Vim keys. It cannot run programs.");
+        let problems = vimrc::problems(cx);
+        let about = if problems.is_empty() {
+            about.to_string()
+        } else {
+            // A long file by mistake would fill the window.
+            let shown: Vec<_> = problems.into_iter().take(10).collect();
+            let problems = tr!("Ream leaves out {problems}", problems = shown.join("; "));
+            format!("{about} {problems}")
+        };
+        SettingItem::new("vimrc", field).description(about)
+    }
+
+    fn writing_page(&self, cx: &App) -> SettingPage {
         let workspace = self.workspace.clone();
         let dictionaries = {
             let workspace = workspace.clone();
@@ -404,6 +634,11 @@ impl Preferences {
             })
         };
         let look_again = |cx: &mut App| Spelling::shared(cx).update(cx, |_, cx| cx.notify());
+        let ctrl_click = if cfg!(target_os = "macos") {
+            tr!("⌘+click")
+        } else {
+            tr!("Ctrl+click")
+        };
         SettingPage::new(tr!("Writing"))
             .group(
                 SettingGroup::new().title(tr!("Files")).items([
@@ -420,35 +655,65 @@ impl Preferences {
                         ),
                     )
                     .description(tr!("Shortly after every change.")),
-                    SettingItem::new(
+                    choice(
                         tr!("New documents"),
-                        choice(
-                            vec![
-                                ("typst".into(), "Typst".into()),
-                                ("latex".into(), "LaTeX".into()),
-                            ],
-                            |it| match it.new_documents {
-                                NewDocuments::Typst => "typst".into(),
-                                NewDocuments::Latex => "latex".into(),
-                            },
-                            |it, value| {
-                                it.new_documents = if value == "latex" {
-                                    NewDocuments::Latex
-                                } else {
-                                    NewDocuments::Typst
-                                }
-                            },
-                        ),
+                        vec![
+                            ("typst".into(), "Typst".into()),
+                            ("latex".into(), "LaTeX".into()),
+                        ],
+                        |it| match it.new_documents {
+                            NewDocuments::Typst => "typst".into(),
+                            NewDocuments::Latex => "latex".into(),
+                        },
+                        |it, value| {
+                            it.new_documents = if value == "latex" {
+                                NewDocuments::Latex
+                            } else {
+                                NewDocuments::Typst
+                            }
+                        },
                     )
                     .description(tr!(
                         "What New document starts with. The start page offers the other one too."
                     )),
                     SettingItem::new(
                         tr!("Vim keys"),
-                        switch(|it| &mut it.vim, false, |cx| cx.refresh_windows()),
+                        switch(
+                            |it| &mut it.vim,
+                            false,
+                            |cx| {
+                                // Its mistakes show right below.
+                                vimrc::news(cx);
+                                cx.refresh_windows();
+                            },
+                        ),
                     )
                     .description(tr!(
                         "Edit text as in Vim, with normal, insert and visual mode."
+                    )),
+                    self.vimrc_item(cx),
+                    choice(
+                        tr!("Jump between text and preview"),
+                        vec![
+                            ("ctrl".into(), ctrl_click.into()),
+                            ("double".into(), tr!("Double-click").into()),
+                            ("none".into(), tr!("No click").into()),
+                        ],
+                        |it| match it.jump_click {
+                            JumpClick::Double => "double".into(),
+                            JumpClick::Ctrl => "ctrl".into(),
+                            JumpClick::None => "none".into(),
+                        },
+                        |it, value| {
+                            it.jump_click = match value.as_str() {
+                                "double" => JumpClick::Double,
+                                "none" => JumpClick::None,
+                                _ => JumpClick::Ctrl,
+                            }
+                        },
+                    )
+                    .description(tr!(
+                        "The click that shows the text in the preview, and the other way round. A double-click in the preview also goes to the text, unless you choose \"No click\"."
                     )),
                     SettingItem::new(
                         tr!("Show the outline"),
@@ -669,12 +934,21 @@ impl Preferences {
             tr!("Look for new versions"),
             switch(|it| &mut it.no_updates, true, |_| {}),
         );
+        let popup = SettingItem::new(
+            tr!("Show a popup for a new version"),
+            switch(|it| &mut it.no_update_popup, true, |_| {}),
+        );
+        let once = tr!(
+            "Once for each version, when nothing else is open. Without it, only the status bar \
+             says so."
+        );
         // A description without a title is not shown.
         let version = tr!("This is Ream {version}.", version = super::about::VERSION);
         SettingPage::new(tr!("Updates")).group(
             SettingGroup::new()
                 .title(version)
-                .item(look.description(about)),
+                .item(look.description(about))
+                .item(popup.description(once)),
         )
     }
 
@@ -702,6 +976,14 @@ impl Preferences {
                     "The address of your own relay, for projects that you share. Leave it empty \
                      to use public ones."
                 )),
+                SettingItem::new(
+                    tr!("Share projects again when they are opened"),
+                    switch(|it| &mut it.no_sharing_again, true, |_| {}),
+                )
+                .description(tr!(
+                    "Only projects that you shared yourself and did not stop sharing. Each \
+                     project can be left out under Work Together…"
+                )),
             ]),
         )
     }
@@ -722,9 +1004,16 @@ fn switch(
     )
 }
 
+impl AsMut<OwnCodes> for Preferences {
+    fn as_mut(&mut self) -> &mut OwnCodes {
+        &mut self.own_codes
+    }
+}
+
 impl Render for Preferences {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let shortcuts = self.shortcuts_page(cx);
+        let short_codes = self.own_codes.page(cx.entity(), cx);
         div()
             .size_full()
             .rounded(cx.theme().radius)
@@ -735,9 +1024,10 @@ impl Render for Preferences {
                 SettingsView::new("settings")
                     .sidebar_width(px(200.))
                     .pages([
-                        self.appearance_page(),
-                        self.writing_page(),
+                        self.appearance_page(cx),
+                        self.writing_page(cx),
                         shortcuts,
+                        short_codes,
                         Self::sharing_page(),
                         self.programs_page(cx),
                         Self::updates_page(),
@@ -752,8 +1042,12 @@ impl Preferences {
         self.programs_page(cx)
     }
 
+    pub(super) fn short_codes(this: &gpui_kit::Entity<Self>, cx: &App) -> SettingPage {
+        this.read(cx).own_codes.page(this.clone(), cx)
+    }
+
     pub(super) fn record(&mut self, name: &'static str) {
-        self.recording = Some(name);
+        self.start_recording(Some(name));
     }
 
     pub(super) fn note(&self) -> Option<&str> {

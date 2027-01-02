@@ -1,7 +1,5 @@
 //! Projects on a server, which are there when nobody else is.
 
-use std::time::Duration;
-
 use anyhow::{Context as _, Result};
 use gpui_kit::{
     AppContext as _, ClipboardItem, Context, Entity, IntoElement, ParentElement as _, SharedString,
@@ -14,36 +12,20 @@ use gpui_kit::{
     div,
 };
 use ream_collab::{
-    REFUSED, Reach,
+    Reach,
     node::{Kept, Reply, Request, ask, is_code},
     relay_address,
 };
 
 use super::{
     Workspace,
+    again::{Return, Way},
     sharing::{SharingPanel, Start},
 };
 use crate::{
-    session::{Door, Session},
+    session::{Door, Expected, Session},
     settings::{ServerProject, Settings},
 };
-
-/// How long to wait before looking for a lost server again.
-const FIRST_PAUSE: Duration = Duration::from_secs(5);
-const LONGEST_PAUSE: Duration = Duration::from_secs(300);
-
-/// The open folder belongs to a server, and goes back to it by itself.
-pub(super) struct Return {
-    /// Before the next attempt, if this one fails too.
-    pause: Duration,
-    waiting: Option<Task<()>>,
-}
-
-impl Return {
-    pub fn stop_waiting(&mut self) {
-        self.waiting = None;
-    }
-}
 
 fn reach(cx: &gpui_kit::App) -> Result<Reach> {
     if cfg!(test) {
@@ -89,11 +71,17 @@ impl Workspace {
             return;
         };
         remember(kept.invite.clone(), folder, cx);
-        self.return_to_server(window, cx);
+        self.return_to_server(false, window, cx);
     }
 
     /// Joins again if the open folder is a copy of a project on a server.
-    pub(super) fn return_to_server(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// `is_again` after a connection was lost, when the user is at work in it.
+    pub(super) fn return_to_server(
+        &mut self,
+        is_again: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Settings {
             server_projects,
             name,
@@ -107,11 +95,16 @@ impl Workspace {
             return;
         };
         let name = name.clone();
-        self.sharing.returning.get_or_insert(Return {
-            pause: FIRST_PAUSE,
-            waiting: None,
+        self.sharing
+            .returning
+            .get_or_insert_with(|| Return::new(Way::Server));
+        let expected = self.folder.clone().filter(|_| is_again);
+        let expected = expected.map(|root| Expected {
+            root,
+            project: None,
         });
-        if let Err(error) = self.join_project(&door, &name, window, cx) {
+        let setup = self.setup(&name, is_again);
+        if let Err(error) = self.join_with(&door, setup, expected, window, cx) {
             self.sharing.returning = None;
             self.status = tr!(
                 "Cannot go to the server: {error}",
@@ -125,28 +118,41 @@ impl Workspace {
     /// After the connection to a server was lost, or if there was none.
     pub(super) fn come_back_later(
         &mut self,
-        reason: &str,
+        is_refused: bool,
+        (reason, before): (&SharedString, SharedString),
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(returning) = &mut self.sharing.returning else {
-            return;
-        };
-        if reason == ream_i18n::text(REFUSED) {
-            self.sharing.returning = None;
+        if is_refused {
+            let returning = self.sharing.returning.take();
+            if returning.is_some_and(|it| it.way == Way::Joined) {
+                self.status = tr!(
+                    "{reason}. Ream does not look for the host any more.",
+                    reason = reason.trim_end_matches('.')
+                )
+                .into();
+            }
             return;
         }
-        let pause = returning.pause;
-        returning.pause = (pause * 2).min(LONGEST_PAUSE);
-        returning.waiting = Some(cx.spawn_in(window, async move |this, cx| {
-            cx.background_executor().timer(pause).await;
-            this.update_in(cx, |this, window, cx| {
-                if this.sharing.session.is_none() {
-                    this.return_to_server(window, cx);
-                }
-            })
-            .ok();
-        }));
+        match self.try_later(window, cx) {
+            Some(Way::Server) => {}
+            Some(Way::Joined) => {
+                // Once is enough while Ream looks again and again.
+                let returning = self.sharing.returning.as_mut();
+                self.status = if returning.is_some_and(|it| it.tells(reason)) {
+                    tr!(
+                        "Waiting for the host. You can go on, and what you change is merged \
+                         later. ({reason})",
+                        reason = reason
+                    )
+                    .into()
+                } else {
+                    before
+                };
+                return;
+            }
+            _ => return,
+        }
         self.status = tr!(
             "The server cannot be reached. You can go on, and what you change is \
                        merged later."
@@ -165,23 +171,7 @@ impl Workspace {
         };
         let (invite, root) = (invite.to_string(), root.to_path_buf());
         remember(invite, root, cx);
-        self.sharing.returning = Some(Return {
-            pause: FIRST_PAUSE,
-            waiting: None,
-        });
-    }
-
-    /// Instead of the people, while there is no connection.
-    pub(super) fn render_returning(&self, cx: &mut Context<Self>) -> Option<Button> {
-        self.sharing.returning.as_ref()?.waiting.as_ref()?;
-        Some(
-            Button::new("people")
-                .xsmall()
-                .ghost()
-                .label(tr!("Server not reached"))
-                .tooltip(tr!("Ream keeps trying. Click to try now."))
-                .on_click(cx.listener(|this, _, window, cx| this.return_to_server(window, cx))),
-        )
+        self.sharing.returning = Some(Return::new(Way::Server));
     }
 }
 
@@ -348,7 +338,12 @@ impl SharingPanel {
             div()
                 .flex()
                 .gap_2()
-                .child(div().flex_1().child(Input::new(&self.server.code)))
+                .child(
+                    div().flex_1().child(
+                        Input::new(&self.server.code)
+                            .aria_label(tr!("Code of the server")),
+                    ),
+                )
                 .child(
                     Button::new("use-server")
                         .label(tr!("Use"))

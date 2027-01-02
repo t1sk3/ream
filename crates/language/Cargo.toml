@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 ream-i18n.workspace = true
+ream-project.workspace = true
 anyhow.workspace = true
 futures-channel.workspace = true
 harper-core.workspace = true

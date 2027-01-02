@@ -6,12 +6,24 @@ use gpui_kit::{
     component::GlobalState,
 };
 
-use crate::{settings::Appearance, shared_editor as ed, workspace as ws};
+use ream_language::blocks::Block;
+
+use crate::{settings::Appearance, shared_editor as ed, shortcuts, workspace as ws};
+
+/// What can be done with the text that has the focus.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct EditState {
+    pub can_undo: bool,
+    pub can_redo: bool,
+    pub can_cut: bool,
+    pub can_copy: bool,
+}
 
 /// What decides which items are available and checked.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct MenuState {
     pub has_document: bool,
+    pub edit: EditState,
     pub has_preview: bool,
     /// A built PDF or an open PDF file, to show as slides.
     pub has_pdf: bool,
@@ -24,6 +36,9 @@ pub struct MenuState {
     pub shows_git: bool,
     pub shows_log: bool,
     pub shows_outline: bool,
+    /// A LaTeX document in a project, which may consist of notes.
+    pub has_notes: bool,
+    pub builds_one_note: bool,
     pub fits: bool,
     pub autosave: bool,
     pub dim_pages: bool,
@@ -35,13 +50,82 @@ pub struct MenuState {
 }
 
 pub fn set_menus(state: &MenuState, cx: &mut App) {
-    cx.set_menus(menus(state));
-    let menus = menus(state).into_iter().map(Menu::owned).collect();
+    cx.set_menus(native(state, cx));
+    let menus = with_keys(menus(state), cx);
+    let menus = menus.into_iter().map(Menu::owned).collect();
     cx.update_global(|global: &mut GlobalState, _| global.set_app_menus(menus));
+}
+
+/// The menus as the system gets them.
+pub fn native(state: &MenuState, cx: &App) -> Vec<Menu> {
+    let mut menus = with_keys(menus(state), cx);
+    if cfg!(target_os = "macos") {
+        shut_off(&mut menus);
+    }
+    menus
+}
+
+/// macOS does not look at whether an item is disabled, only at whether its
+/// command has a listener where the focus is, and a text field always listens
+/// to these. So they get a command that nothing listens to.
+fn shut_off(menus: &mut [Menu]) {
+    for item in menus.iter_mut().flat_map(|it| &mut it.items) {
+        if let MenuItem::Action {
+            action,
+            disabled: true,
+            ..
+        } = item
+            && let Some(unavailable) = shortcuts::Unavailable::instead_of(action.as_ref())
+        {
+            *action = Box::new(unavailable);
+        }
+    }
+}
+
+/// Shortcuts of several keys go behind the title.
+fn with_keys(mut menus: Vec<Menu>, cx: &App) -> Vec<Menu> {
+    menus.iter_mut().for_each(|it| add_keys(it, cx));
+    menus
+}
+
+fn add_keys(menu: &mut Menu, cx: &App) {
+    for item in &mut menu.items {
+        match item {
+            MenuItem::Action { name, action, .. } => {
+                *name = shortcuts::label(name, action.as_ref(), cx).into();
+            }
+            MenuItem::Submenu(menu) => add_keys(menu, cx),
+            _ => {}
+        }
+    }
+}
+
+/// Inserts a block of notes.
+fn insert(block: Block) -> Box<dyn Action> {
+    match block {
+        Block::Definition => Box::new(ws::InsertDefinition),
+        Block::Theorem => Box::new(ws::InsertTheorem),
+        Block::Example => Box::new(ws::InsertExample),
+        Block::Question => Box::new(ws::InsertQuestion),
+        Block::Todo => Box::new(ws::InsertTodo),
+        Block::Summary => Box::new(ws::InsertSummary),
+    }
+}
+
+fn insert_blocks(state: &MenuState) -> Menu {
+    let item = |block: Block| MenuItem::Action {
+        name: block.word().into(),
+        action: insert(block),
+        os_action: None,
+        checked: false,
+        disabled: !state.has_document,
+    };
+    Menu::new(tr!("Block for Notes")).items(Block::ALL.map(item))
 }
 
 fn menus(state: &MenuState) -> Vec<Menu> {
     let line = MenuItem::separator;
+    let edit = state.edit;
     let document = |item: MenuItem| item.disabled(!state.has_document);
     let preview = |item: MenuItem| item.disabled(!state.has_preview);
     let folder = |item: MenuItem| item.disabled(!state.has_folder);
@@ -62,6 +146,7 @@ fn menus(state: &MenuState) -> Vec<Menu> {
         MenuItem::action(tr!("New Typst Document"), ws::NewTypstDocument),
         MenuItem::action(tr!("New LaTeX Document"), ws::NewLatexDocument),
         MenuItem::action(tr!("New from Template…"), ws::NewFromTemplate),
+        folder(MenuItem::action(tr!("New Note…"), ws::NewNote)),
         MenuItem::action(tr!("Open File…"), ws::OpenFile),
         MenuItem::action(tr!("Open Folder…"), ws::OpenFolder),
         MenuItem::submenu(Menu::new(tr!("Open Recent")).items(open_recent(state))),
@@ -97,11 +182,11 @@ fn menus(state: &MenuState) -> Vec<Menu> {
     menus.extend([
         Menu::new(tr!("File")).items(file),
         Menu::new(tr!("Edit")).items([
-            document(MenuItem::os_action(tr!("Undo"), Undo, OsAction::Undo)),
-            document(MenuItem::os_action(tr!("Redo"), Redo, OsAction::Redo)),
+            MenuItem::os_action(tr!("Undo"), Undo, OsAction::Undo).disabled(!edit.can_undo),
+            MenuItem::os_action(tr!("Redo"), Redo, OsAction::Redo).disabled(!edit.can_redo),
             line(),
-            document(MenuItem::os_action(tr!("Cut"), Cut, OsAction::Cut)),
-            document(MenuItem::os_action(tr!("Copy"), Copy, OsAction::Copy)),
+            MenuItem::os_action(tr!("Cut"), Cut, OsAction::Cut).disabled(!edit.can_cut),
+            MenuItem::os_action(tr!("Copy"), Copy, OsAction::Copy).disabled(!edit.can_copy),
             document(MenuItem::os_action(tr!("Paste"), Paste, OsAction::Paste)),
             document(MenuItem::os_action(
                 tr!("Select All"),
@@ -149,6 +234,8 @@ fn menus(state: &MenuState) -> Vec<Menu> {
                 ws::InsertSymbol,
             )),
             document(MenuItem::action(tr!("Equation…"), ws::InsertEquation)),
+            document(MenuItem::action(tr!("Short Code…"), ws::InsertShortCode)),
+            MenuItem::submenu(insert_blocks(state)),
             document(MenuItem::action(tr!("Table…"), ws::InsertTable)),
             document(MenuItem::action(tr!("Diagram…"), ws::InsertDiagram)),
             document(MenuItem::action(tr!("Plot…"), ws::InsertPlot)),
@@ -215,6 +302,9 @@ fn menus(state: &MenuState) -> Vec<Menu> {
         ]),
         Menu::new(tr!("Document")).items([
             preview(MenuItem::action(tr!("Build Now"), ws::BuildNow)),
+            MenuItem::action(tr!("Build Only the Open Note"), ws::ToggleOneNote)
+                .checked(state.has_notes && state.builds_one_note)
+                .disabled(!state.has_notes),
             preview(MenuItem::action(tr!("Show in Preview"), ws::ShowInPreview)),
             MenuItem::action(tr!("Present Slides"), ws::Present).disabled(!state.has_pdf),
             MenuItem::action(tr!("Rehearse Slides"), ws::Rehearse).disabled(!state.has_pdf),
@@ -324,6 +414,11 @@ pub fn commands(state: &MenuState) -> Vec<Command> {
                 (tr!("New Line Below"), Box::new(ed::InsertLineBelow)),
                 (tr!("Show Suggestions"), Box::new(ShowCompletions)),
             ],
+            // From the submenu.
+            "Insert" => {
+                let blocks = Block::ALL.into_iter();
+                blocks.map(|it| (it.word(), insert(it))).collect()
+            }
             "View" => vec![
                 (
                     tr!("Switch Between Light and Dark"),
@@ -342,7 +437,7 @@ pub fn commands(state: &MenuState) -> Vec<Command> {
             title: title.into(),
             action,
             is_on: false,
-            is_available: state.has_document || name != "Edit",
+            is_available: state.has_document || name == "View",
         }));
     }
     commands

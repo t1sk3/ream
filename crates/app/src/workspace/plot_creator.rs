@@ -581,11 +581,23 @@ impl PlotCreator {
             Data::Formula { .. } => {
                 data = data
                     .child(div().text_xs().text_color(muted).child("y ="))
-                    .child(div().w(px(220.)).child(Input::new(&row.formula).small()))
+                    .child(
+                        div()
+                            .w(px(220.))
+                            .child(Input::new(&row.formula).aria_label(tr!("Formula")).small()),
+                    )
                     .child(div().text_xs().text_color(muted).child(tr!("from x =")))
-                    .child(div().w(px(56.)).child(Input::new(&row.from).small()))
+                    .child(
+                        div()
+                            .w(px(56.))
+                            .child(Input::new(&row.from).aria_label(tr!("First x")).small()),
+                    )
                     .child(div().text_xs().text_color(muted).child(tr!("to")))
-                    .child(div().w(px(56.)).child(Input::new(&row.to).small()));
+                    .child(
+                        div()
+                            .w(px(56.))
+                            .child(Input::new(&row.to).aria_label(tr!("Last x")).small()),
+                    );
             }
             Data::File {
                 path, x, y, error, ..
@@ -667,7 +679,11 @@ impl PlotCreator {
         if row.series.kind == Kind::Histogram {
             more = more
                 .child(div().text_xs().text_color(muted).child(tr!("Bins")))
-                .child(div().w(px(56.)).child(Input::new(&row.bins).small()));
+                .child(
+                    div()
+                        .w(px(56.))
+                        .child(Input::new(&row.bins).aria_label(tr!("Bins")).small()),
+                );
         }
         if self.advanced {
             for (name, color) in COLORS {
@@ -721,7 +737,13 @@ impl PlotCreator {
                         }))
                 }))
                 .child(div().text_xs().text_color(muted).child(tr!("size")))
-                .child(div().w(px(64.)).child(Input::new(&row.mark_size).small()))
+                .child(
+                    div().w(px(64.)).child(
+                        Input::new(&row.mark_size)
+                            .aria_label(tr!("Size of the marks"))
+                            .small(),
+                    ),
+                )
                 .child(div().text_xs().text_color(muted).child("pt"));
             look = look.child(marks);
         }
@@ -742,7 +764,13 @@ impl PlotCreator {
                     }))
                 }))
                 .child(div().text_xs().text_color(muted).child(tr!("thickness")))
-                .child(div().w(px(64.)).child(Input::new(&row.line_width).small()))
+                .child(
+                    div().w(px(64.)).child(
+                        Input::new(&row.line_width)
+                            .aria_label(tr!("Thickness of the line"))
+                            .small(),
+                    ),
+                )
                 .child(div().text_xs().text_color(muted).child("pt"))
                 .child(
                     small(SharedString::from(format!("smooth-{id}")), tr!("Smooth"))
@@ -776,7 +804,13 @@ impl PlotCreator {
                     .gap_1()
                     .children(kinds)
                     .child(div().flex_1())
-                    .child(div().w(px(180.)).child(Input::new(&row.label).small()))
+                    .child(
+                        div().w(px(180.)).child(
+                            Input::new(&row.label)
+                                .aria_label(tr!("Name in the legend"))
+                                .small(),
+                        ),
+                    )
                     .child(
                         small(SharedString::from(format!("remove-{id}")), tr!("Remove"))
                             .icon(IconName::Trash)
@@ -815,17 +849,32 @@ impl Render for PlotCreator {
                 .gap_2()
                 .flex_1()
                 .child(div().w(px(80.)).text_sm().child(name))
-                .child(div().flex_1().child(Input::new(input).small()))
+                .child(
+                    div()
+                        .flex_1()
+                        .child(Input::new(input).aria_label(name).small()),
+                )
         };
-        let pair = |name: &'static str, a: &Entity<InputState>, b: &Entity<InputState>| {
+        let pair = |name: &'static str,
+                    ends: [&'static str; 2],
+                    a: &Entity<InputState>,
+                    b: &Entity<InputState>| {
             div()
                 .flex()
                 .items_center()
                 .gap_1()
                 .child(div().w(px(80.)).text_sm().child(name))
-                .child(div().w(px(70.)).child(Input::new(a).small()))
+                .child(
+                    div()
+                        .w(px(70.))
+                        .child(Input::new(a).aria_label(ends[0]).small()),
+                )
                 .child(div().text_xs().text_color(muted).child("–"))
-                .child(div().w(px(70.)).child(Input::new(b).small()))
+                .child(
+                    div()
+                        .w(px(70.))
+                        .child(Input::new(b).aria_label(ends[1]).small()),
+                )
         };
         div()
             .flex()
@@ -878,8 +927,18 @@ impl Render for PlotCreator {
                         .flex_wrap()
                         .items_center()
                         .gap_2()
-                        .child(pair(tr!("x from"), &self.x_min, &self.x_max))
-                        .child(pair(tr!("y from"), &self.y_min, &self.y_max))
+                        .child(pair(
+                            tr!("x from"),
+                            [tr!("Lowest x"), tr!("Highest x")],
+                            &self.x_min,
+                            &self.x_max,
+                        ))
+                        .child(pair(
+                            tr!("y from"),
+                            [tr!("Lowest y"), tr!("Highest y")],
+                            &self.y_min,
+                            &self.y_max,
+                        ))
                         .child(
                             small("x-log", tr!("Logarithmic x"))
                                 .selected(self.x_log)
@@ -903,9 +962,21 @@ impl Render for PlotCreator {
                         .items_center()
                         .gap_1()
                         .child(div().w(px(80.)).text_sm().child(tr!("Size")))
-                        .child(div().w(px(70.)).child(Input::new(&self.width).small()))
+                        .child(
+                            div().w(px(70.)).child(
+                                Input::new(&self.width)
+                                    .aria_label(tr!("Width in cm"))
+                                    .small(),
+                            ),
+                        )
                         .child(div().text_xs().text_color(muted).child(tr!("cm wide,")))
-                        .child(div().w(px(70.)).child(Input::new(&self.height).small()))
+                        .child(
+                            div().w(px(70.)).child(
+                                Input::new(&self.height)
+                                    .aria_label(tr!("Height in cm"))
+                                    .small(),
+                            ),
+                        )
                         .child(div().text_xs().text_color(muted).child(tr!("cm high"))),
                 )
             })

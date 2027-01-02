@@ -6,6 +6,7 @@ use std::{
 };
 
 use anyhow::{Context as _, Result};
+pub use ream_collab::write_secret;
 use ream_collab::{PersonKey, ProjectId, Remark, Role, Secret, new_secret};
 use serde::{Deserialize, Serialize};
 
@@ -195,26 +196,6 @@ fn id_from(name: &str) -> Option<ProjectId> {
         .map(|at| u8::from_str_radix(name.get(at..at + 2)?, 16).ok())
         .collect();
     bytes?.try_into().ok()
-}
-
-/// In one step, and only for the user of the server.
-pub fn write_secret(path: &Path, content: &[u8]) -> Result<()> {
-    use io::Write as _;
-    let new = path.with_extension("new");
-    let mut options = fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt as _;
-        options.mode(0o600);
-    }
-    let write = || {
-        let mut file = options.open(&new)?;
-        file.write_all(content)?;
-        file.sync_all()?;
-        fs::rename(&new, path)
-    };
-    write().with_context(|| path.display().to_string())
 }
 
 /// Puts a file that someone deleted beside the project, from `files` to

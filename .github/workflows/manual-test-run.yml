@@ -11,6 +11,7 @@ on:
           - release
           - working-together
           - creators-and-slides
+          - writing-and-keys
           - systems-and-programs
       version:
         description: Version of Ream, such as 0.10.4
@@ -40,7 +41,7 @@ jobs:
           scripts/manual-test-run.sh "$PLAN" "$VERSION" "$SYSTEM" > body.md
           name=$(sed -n '1s/^# //p' "docs/testing/$PLAN.md")
           milestone=$(gh api "repos/$GITHUB_REPOSITORY/milestones?per_page=100" --jq '.[].title' \
-            | grep -Fx -- "$VERSION" || true)
+            | grep -Fx -e "$VERSION" -e "${VERSION%.0}" | head -n 1 || true)
           gh issue create \
             --title "Test run: $name, Ream $VERSION on $SYSTEM" \
             --body-file body.md \

@@ -330,8 +330,12 @@ impl Render for SourceForm {
                 .flex()
                 .items_center()
                 .gap_2()
-                .child(div().w(px(110.)).flex_none().text_sm().child(name))
-                .child(div().flex_1().child(Input::new(input).small()))
+                .child(div().w(px(110.)).flex_none().text_sm().child(name.clone()))
+                .child(
+                    div()
+                        .flex_1()
+                        .child(Input::new(input).aria_label(name).small()),
+                )
         };
         let kinds = Kind::ALL.map(|kind| {
             Button::new(SharedString::from(format!("source-kind-{kind:?}")))

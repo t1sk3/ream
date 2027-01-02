@@ -8,7 +8,6 @@ use std::{
 use gpui_kit::{App, AppContext as _, Context, Entity, Focusable as _, Task, Window};
 use image::{ExtendedColorType, ImageEncoder as _, codecs::png::PngEncoder};
 use ream_agents::tools::{Answer, LogKind, Look, MAX_TEXT_PAGES, Request, Sight};
-use ream_project::TextFile;
 
 use super::Workspace;
 use crate::{chat::Chat, chats::Chats, document::Document, preview::Preview};
@@ -121,7 +120,7 @@ impl Workspace {
         if !fs::metadata(path)?.is_file() {
             return Err(io::Error::other("this is not a file"));
         }
-        Ok(TextFile::open(path)?.1)
+        Ok(self.open_text(path, cx)?.1)
     }
 
     /// Replaces `old`, which the user has seen, by `new`. Fails if the file has
@@ -146,7 +145,7 @@ impl Workspace {
                 document.write(new, window, cx)
             })?;
         } else if let Some(old) = old {
-            let (file, text) = TextFile::open(path)?;
+            let (file, text) = self.open_text(path, cx)?;
             if text != old {
                 return Err(outdated());
             }
@@ -158,7 +157,7 @@ impl Workspace {
             if let Some(folder) = path.parent() {
                 fs::create_dir_all(folder)?;
             }
-            TextFile::missing(path.to_path_buf()).save(new)?;
+            self.new_text(path.to_path_buf(), cx).save(new)?;
         }
         self.agent_changed_files(window, cx);
         Ok(())
@@ -183,7 +182,7 @@ impl Workspace {
         }
         let now = match self.document_at(path, cx) {
             Some(document) => document.read(cx).text(cx),
-            None => TextFile::open(path)?.1,
+            None => self.open_text(path, cx)?.1,
         };
         if now != made {
             return Err(io::Error::other("the file has changed in the meantime"));
@@ -217,7 +216,13 @@ impl Workspace {
         };
         match look {
             Look::Check => {
-                let finished = preview.update(cx, |preview, _| preview.next_build());
+                let finished = preview.update(cx, |preview, _| {
+                    // A mistake may be in a note that is not open.
+                    if preview.builds_notes() {
+                        drop(preview.next_whole());
+                    }
+                    preview.next_build()
+                });
                 self.look_for_outside_changes(window, cx);
                 // Text from the disk only arrives in the documents after this.
                 let built = preview.clone();
@@ -257,6 +262,13 @@ impl Workspace {
                 let Some(document) = preview.read(cx).document() else {
                     return Task::ready(Err("The document has not been built yet".to_string()));
                 };
+                let only = preview.read(cx).only().map_or(String::new(), |note| {
+                    format!(
+                        "Only the open note {} is shown, with the numbers it has in the whole \
+                         document. Check the document to build the whole. ",
+                        note.display()
+                    )
+                });
                 cx.background_spawn(async move {
                     let pages = document.page_sizes().len();
                     let first = from.max(1);
@@ -267,7 +279,7 @@ impl Workspace {
                         .saturating_add(count.clamp(1, MAX_TEXT_PAGES))
                         .saturating_sub(1)
                         .min(pages);
-                    let mut text = format!("The PDF has {pages} pages.");
+                    let mut text = format!("{only}The PDF has {pages} pages.");
                     if last < pages {
                         text += &format!(" These are {first} to {last}.");
                     }
@@ -279,8 +291,12 @@ impl Workspace {
                 })
             }
             Look::PdfFile => {
-                let Some(pdf) = preview.read(cx).pdf.clone() else {
-                    return Task::ready(Err("The document has not been built yet".to_string()));
+                let pdf = match preview.read(cx).whole_pdf() {
+                    Some(pdf) => Task::ready(Ok(pdf)),
+                    None if preview.read(cx).builds_notes() => self.build_whole(&preview, cx),
+                    None => {
+                        return Task::ready(Err("The document has not been built yet".to_string()));
+                    }
                 };
                 let name = preview.read(cx).main().with_extension("pdf");
                 let name = name.file_name().map(|it| it.to_os_string());
@@ -289,8 +305,10 @@ impl Workspace {
                     Ok(folder) => folder,
                     Err(error) => return Task::ready(Err(error.to_string())),
                 };
-                let outdated = preview.read(cx).problems.iter().any(|it| it.is_error);
+                let outdated = !preview.read(cx).builds_notes()
+                    && preview.read(cx).problems.iter().any(|it| it.is_error);
                 cx.background_spawn(async move {
+                    let pdf = pdf.await.map_err(|error| error.to_string())?;
                     let file = folder.join(name);
                     fs::write(&file, &*pdf).map_err(|error| error.to_string())?;
                     let mut text = format!(
@@ -394,7 +412,7 @@ fn describe(preview: &Preview) -> String {
     }
     let has_errors = preview.problems.iter().any(|it| it.is_error);
     let pages = preview.page_count();
-    lines.push(if preview.pdf.is_none() {
+    lines.push(if !preview.has_pdf() {
         // Says why, for example that LaTeX is not installed.
         format!("There are no pages. {}", preview.status)
     } else if has_errors {

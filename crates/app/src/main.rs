@@ -8,11 +8,14 @@ mod chat;
 mod chats;
 mod component_texts;
 mod crash;
+mod dates;
 mod document;
+mod first_place;
 mod insert;
 mod language_server;
 mod languages;
 mod logo;
+mod menu_bar;
 mod menus;
 mod player;
 mod preview;
@@ -27,11 +30,13 @@ mod shortcuts;
 mod spelling;
 mod table;
 mod templates;
+mod terminal;
 mod text_commands;
 mod themes;
 mod tools;
 mod viewer;
 mod vim;
+mod vimrc;
 mod workbook;
 mod workspace;
 
@@ -39,11 +44,11 @@ use std::{env, io, path::PathBuf, process::ExitCode, sync::Arc, time::Duration};
 
 use futures_util::StreamExt as _;
 use gpui_kit::{
-    App, AppContext as _, KeyBinding, TaskExt as _, TitlebarOptions, WindowOptions,
+    App, AppContext as _, KeyBinding, NoAction, TaskExt as _, TitlebarOptions, WindowOptions,
     base::input::{Redo, ShowCompletions},
 };
 use ream_agents::tools::{ARGUMENT, connect};
-use ream_project::{Recovery, TextFile, Unsaved};
+use ream_project::{Recovery, Unsaved};
 
 use crate::{
     document::Backups,
@@ -56,11 +61,12 @@ use crate::{
     tools::Tools,
     workspace::{
         AddComment, BuildNow, CloseTab, ExportPdf, FitPreview, Format, GoToHeading, GoToLine,
-        InsertCitation, InsertEquation, InsertReference, InsertSymbol, InsertTable, NewDocument,
-        NewFromTemplate, NextMistake, NextPart, NextProblem, NextTab, OpenFile, OpenFolder,
-        Present, PreviousPart, PreviousProblem, PreviousTab, Print, Quit, Rename, RestartWith,
-        Save, SaveAs, ShowCommands, ShowInPreview, ShowSettings, Start, ToggleAppearance,
-        ToggleChat, ToggleGit, Workspace, ZoomIn, ZoomOut,
+        InsertCitation, InsertDefinition, InsertEquation, InsertExample, InsertQuestion,
+        InsertReference, InsertSummary, InsertSymbol, InsertTable, InsertTheorem, InsertTodo,
+        NewDocument, NewFromTemplate, NewNote, NextMistake, NextPart, NextProblem, NextTab,
+        OpenFile, OpenFolder, Present, PreviousPart, PreviousProblem, PreviousTab, Print, Quit,
+        Rename, RestartWith, Save, SaveAs, ShowCommands, ShowInPreview, ShowSettings, Start,
+        ToggleAppearance, ToggleChat, ToggleGit, Workspace, ZoomIn, ZoomOut,
     },
 };
 
@@ -106,13 +112,8 @@ fn main() -> ExitCode {
     let start = match env::args_os().nth(1).map(PathBuf::from) {
         None => Start::Welcome,
         Some(path) if path.is_dir() => Start::Folder(path),
-        Some(path) => match TextFile::open(&path) {
-            Ok((file, _)) => Start::File(file.path().to_path_buf()),
-            Err(error) => {
-                eprintln!("ream: cannot open {}: {error}", path.display());
-                return ExitCode::FAILURE;
-            }
-        },
+        // The window says so if it cannot be opened.
+        Some(path) => Start::File(path),
     };
     // Files opened from the Finder arrive this way, also while running.
     let (opened, mut to_open) = futures_channel::mpsc::unbounded::<Vec<String>>();
@@ -121,11 +122,14 @@ fn main() -> ExitCode {
         opened.unbounded_send(urls).ok();
     });
     app.run(move |cx: &mut App| {
-        let settings = Settings::load(Settings::default_path());
+        let (settings, trouble) = Settings::load(Settings::default_path());
+        cx.set_global(settings::Troubles(trouble));
         // Before any text is shown.
         ream_i18n::set_language(Some(settings.language.as_str()).filter(|it| !it.is_empty()));
         settings::follow_language();
         init(settings, cx);
+        themes::own::init(themes::own::default_folder(), cx);
+        vimrc::init(vimrc::default_path(), cx);
         if cfg!(target_os = "linux") {
             prompt::use_own_prompts(cx);
         }
@@ -176,13 +180,14 @@ fn main() -> ExitCode {
             }),
             app_id: Some("ream".into()),
             icon: window_icon(),
+            window_bounds: first_place::first_place(cx),
             ..Default::default()
         };
         let window = gpui_kit::open_window(options, cx, |window, cx| {
             cx.new(|cx| {
                 let mut workspace = Workspace::new(start, unsaved, window, cx);
                 workspace.crash = crashed;
-                workspace.look_for_updates(cx);
+                workspace.look_for_updates(window, cx);
                 workspace
             })
         });
@@ -252,10 +257,14 @@ fn init(settings: Settings, cx: &mut App) {
     Spelling::init(None, cx);
     Tools::init(None, cx);
     shortcuts::init(usual_keys(), cx);
+    // For all of Ream, not in the workspace: a dialog has the focus outside it.
+    cx.on_action(|_: &Quit, cx| workspace::quit_all(cx));
 }
 
 fn usual_keys() -> Vec<KeyBinding> {
     vec![
+        // Enter would close the window instead of pressing what has the focus.
+        KeyBinding::new("enter", NoAction {}, Some(workspace::PREFERENCES_CONTEXT)),
         KeyBinding::new(
             "tab",
             workspace::NextPlace,
@@ -310,6 +319,16 @@ fn usual_keys() -> Vec<KeyBinding> {
         KeyBinding::new(key!("u"), Underline, EDITOR),
         KeyBinding::new(key!("shift-m"), Formula, EDITOR),
         KeyBinding::new(key!("shift-z"), Redo, EDITOR),
+        // For notes. The first key is free on every system: on macOS, the one
+        // that deletes to the end of the line has Control.
+        KeyBinding::new(key!("k d"), InsertDefinition, EDITOR),
+        // T is for the to-do.
+        KeyBinding::new(key!("k h"), InsertTheorem, EDITOR),
+        KeyBinding::new(key!("k e"), InsertExample, EDITOR),
+        KeyBinding::new(key!("k q"), InsertQuestion, EDITOR),
+        KeyBinding::new(key!("k t"), InsertTodo, EDITOR),
+        KeyBinding::new(key!("k s"), InsertSummary, EDITOR),
+        KeyBinding::new(key!("k n"), NewNote, None),
         KeyBinding::new("ctrl-g", GoToLine, None),
         KeyBinding::new(key!("shift-g"), GoToHeading, None),
         KeyBinding::new(key!("shift-c"), InsertCitation, None),

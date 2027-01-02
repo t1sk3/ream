@@ -5,33 +5,40 @@ use gpui_kit::{
     App, AppContext as _, Bounds, ClipboardEntry, ContentMask, Context, DragMoveEvent, Entity,
     EventEmitter, ExternalPaths, FocusHandle, Focusable, Hsla, Image, InteractiveElement as _,
     IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement as _, Pixels, Point,
-    Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, TextAlign,
-    TextRun, Window,
+    Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task,
+    TextAlign, TextRun, Window,
     base::input::{
-        Diagnostic, DiagnosticSeverity, Enter, Escape, IndentInline, InputEditsEvent,
-        OutdentInline, Paste, Position, RangeDecoration, RangeDecorationCollection,
+        Diagnostic, DiagnosticSeverity, Enter, Escape, IndentInline, InputEditsEvent, MoveDown,
+        MoveUp, OutdentInline, Paste, Position, RangeDecoration, RangeDecorationCollection,
         RangeDecorationStyle, Redo, RopeExt as _, TextDecoration, TextDecorationCollection, Undo,
         highlight_characters,
     },
     canvas,
     component::{
         ActiveTheme as _, Theme,
-        input::{Editor, EditorState, default_context_menu},
+        input::{Editor, EditorState, InputHitArea, default_context_menu},
     },
     div, fill, point,
     prelude::FluentBuilder as _,
     px, size, white,
 };
 use ream_collab::SharedText;
-use ream_language::{Builtin, Snippet};
+use ream_language::{
+    Builtin, Snippet,
+    blocks::{Blocks, Placed},
+    place,
+    short_codes::{Expansion, expand},
+};
 use ream_project::TextEdit;
-use ream_typeset::Problem;
+use ream_typeset::{Problem, words::Clicked};
 use similar::{DiffTag, TextDiff};
 
-use crate::vim::Vim;
+use crate::vim::{Mode, Vim};
 use crate::{
     language_server::{LanguageFeatures, Offered},
     languages::bibtex,
+    settings::{JumpClick, Settings},
+    shortcuts,
     text_commands::{self, Change, Selection},
     workspace::{AddComment, EditIncluded, Editable, comment_color},
 };
@@ -85,8 +92,13 @@ pub struct Dropped(pub Vec<PathBuf>);
 /// line, which the workspace opens.
 pub struct Followed(pub String);
 
-/// Text was clicked to see it in the preview: its offset, and its line from 1.
-pub struct Located(pub usize, pub usize);
+/// Text was clicked to see it in the preview.
+pub struct Located {
+    /// Its offset, and its line from 1.
+    pub place: (usize, usize),
+    /// The click also selects a word, so it may not be meant to go anywhere.
+    pub is_double: bool,
+}
 
 /// A picture came from the clipboard.
 pub struct PastedPicture(pub Image);
@@ -132,6 +144,8 @@ pub struct SharedEditor {
     pub name: SharedString,
     /// What a creator of Ream can edit again at an offset, for the menu.
     pub editable: Option<Editable>,
+    /// Which blocks for notes the document has, for short codes.
+    pub blocks: Option<FindBlocks>,
     /// Replayed edits whose editor events have not come back yet. The editor
     /// sends one event for each.
     replayed: usize,
@@ -155,12 +169,21 @@ pub struct SharedEditor {
     /// What suggestions left to fill in.
     stops: Stops,
     offered: Offered,
+    /// The user went to another suggestion than the first, so wants one.
+    seeks_suggestion: bool,
     builtin: Option<Builtin>,
     mistakes: Mistakes,
     vim: Vim,
+    /// Edits by Vim whose editor events have not come back yet.
+    by_vim: usize,
+    /// Until keys do what they can without the ones that could follow.
+    vim_wait: Option<Task<()>>,
     _keys: Subscription,
     _subscriptions: [Subscription; 3],
 }
+
+/// Which blocks a document has at an offset of its text.
+pub type FindBlocks = Rc<dyn Fn(&str, usize, &App) -> Blocks>;
 
 /// Undoes or redoes something.
 type Step = fn(&mut SharedText) -> Result<Vec<TextEdit>>;
@@ -214,6 +237,7 @@ impl SharedEditor {
             doc,
             name: tr!("Text").into(),
             editable: None,
+            blocks: None,
             replayed: 0,
             waiting: Vec::new(),
             peers: Vec::new(),
@@ -228,9 +252,12 @@ impl SharedEditor {
             on_link: false,
             stops: Stops::default(),
             offered: Offered::default(),
+            seeks_suggestion: false,
             builtin: None,
             mistakes,
             vim: Vim::default(),
+            by_vim: 0,
+            vim_wait: None,
             _keys: Self::listen_for_vim(window, cx),
             _subscriptions: subscriptions,
         };
@@ -250,6 +277,25 @@ impl SharedEditor {
 
     pub fn text(&self) -> String {
         self.doc.text()
+    }
+
+    /// Asks for the place in the preview, if this is the click for it.
+    fn locate(&self, event: &MouseDownEvent, cx: &mut Context<Self>) {
+        let click = JumpClick::of(event, cx);
+        let is_wanted = click != JumpClick::None && click == cx.global::<Settings>().jump_click;
+        // With these, a click adds carets or selects.
+        if !is_wanted || event.modifiers.alt || event.modifiers.shift {
+            return;
+        }
+        let hit = self.state.read(cx).hit_test(event.position);
+        // Not beside the text, such as on the line numbers.
+        if !hit.is_some_and(|it| matches!(it.area, InputHitArea::Text { .. })) {
+            return;
+        }
+        cx.emit(Located {
+            place: self.place_at(event.position, cx),
+            is_double: click == JumpClick::Double,
+        });
     }
 
     /// The offset under the mouse, and its line from 1.
@@ -481,6 +527,36 @@ impl SharedEditor {
         self.language == "latex" && self.command(close, window, cx)
     }
 
+    /// What Enter does besides starting a line. Returns whether there was
+    /// anything.
+    fn enter(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let state = self.state.read(cx);
+        // Not in the search bar, and not to take a suggestion.
+        if !state.focus_handle(cx).is_focused(window) || state.completion_menu_state().open {
+            return false;
+        }
+        if self.close_environment(window, cx) {
+            return true;
+        }
+        let language = self.language;
+        let mut is_long = false;
+        let has_changed = self.command(
+            |text, selections| {
+                let change = text_commands::go_on_with_lists(text, selections, language)?;
+                is_long = change.edits.len() > 1;
+                Some(change)
+            },
+            window,
+            cx,
+        );
+        if is_long {
+            // The edits reach the document after this update.
+            self.doc.start_undo_group();
+            cx.defer_in(window, |this, _, _| this.end_step());
+        }
+        has_changed
+    }
+
     /// Puts the caret at the start of a line, counted from 1.
     pub fn go_to_line(&mut self, line: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.state.update(cx, |state, cx| {
@@ -500,6 +576,19 @@ impl SharedEditor {
     pub fn go_to_offset(&mut self, offset: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.show_offset(offset, window, cx);
         self.state.update(cx, |state, cx| state.focus(window, cx));
+    }
+
+    /// Goes to a word clicked in the preview, if it is near this line.
+    pub fn go_to_word(
+        &mut self,
+        word: &Clicked,
+        line: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(offset) = word.find_in(&self.text(), line) {
+            self.go_to_offset(offset, window, cx);
+        }
     }
 
     /// Moves the caret and scrolls to it, and leaves the focus where it is.
@@ -538,6 +627,15 @@ impl SharedEditor {
                 marks.push(
                     Diagnostic::new(start..end, problem.message.clone()).with_severity(severity),
                 );
+            }
+            // The library only looks again when the mouse moves. The box of a
+            // problem that is still there stays, so that it does not flicker.
+            let is_gone = state
+                .diagnostic_popover()
+                .zip(state.diagnostics())
+                .is_some_and(|(open, marks)| !marks.iter().any(|it| *it == *open));
+            if is_gone {
+                state.clear_diagnostic_popover(cx);
             }
             cx.notify();
         });
@@ -588,6 +686,13 @@ impl SharedEditor {
             range.start
         };
         (anchor, head)
+    }
+
+    #[cfg(test)]
+    pub fn set_carets(&mut self, places: &[usize], cx: &mut Context<Self>) {
+        let places = places.iter().map(|it| (*it..*it, false)).collect();
+        self.state
+            .update(cx, |state, cx| state.set_selections(places, cx));
     }
 
     #[cfg(test)]
@@ -710,11 +815,16 @@ impl SharedEditor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // The marks go with every change, until the next check.
+        self.state
+            .update(cx, |state, cx| state.clear_diagnostic_popover(cx));
         if self.replayed > 0 {
             self.replayed -= 1;
             return;
         }
+        self.seeks_suggestion = false;
         let mut taken = None;
+        let mut closer = None;
         for (edit, after) in event.edits() {
             let edit = TextEdit::new(
                 edit.start_byte..edit.old_end_byte,
@@ -722,6 +832,7 @@ impl SharedEditor {
             );
             let snippet = self.offered.take(&edit.new_text);
             taken = snippet.map(|it| (edit.range.clone(), it));
+            closer = self.unwanted_closer(&edit, cx);
             if let Err(error) = self.record(edit) {
                 // Only possible if the editor and the document disagree.
                 eprintln!("ream: lost an edit: {error:#}");
@@ -737,7 +848,31 @@ impl SharedEditor {
         cx.notify();
         if let Some((range, snippet)) = taken {
             self.fill_in(range, &snippet, window, cx);
+        } else if let Some(closer) = closer {
+            let edit = TextEdit::new(closer, "");
+            self.state
+                .update(cx, |state, cx| apply_edit(state, &edit, window, cx));
         }
+    }
+
+    /// The bracket that the editor puts behind one that is typed, if that is
+    /// the wrong one: `\[` ends in `\]`, and `\{` in `\}`. One types those, and
+    /// the bracket alone would stay behind as a mistake.
+    fn unwanted_closer(&self, edit: &TextEdit, cx: &App) -> Option<Range<usize>> {
+        let start = edit.range.start;
+        let is_pair = edit.range.is_empty() && matches!(&*edit.new_text, "()" | "[]" | "{}");
+        // Behind pasted text, the caret is elsewhere.
+        if !is_pair
+            || !matches!(self.language, "latex" | "typst")
+            || self.state.read(cx).cursor() != start + 1
+        {
+            return None;
+        }
+        let text = self.doc.text();
+        let before = text.get(..start)?;
+        let signs = before.len() - before.trim_end_matches('\\').len();
+        // `\\[2pt]` starts a line.
+        (signs % 2 == 1).then_some(start + 1..start + 2)
     }
 
     /// Takes pictures and files from the clipboard. Returns whether there was
@@ -785,12 +920,130 @@ impl SharedEditor {
         let line = &text[text[..range.start].rfind('\n').map_or(0, |it| it + 1)..range.start];
         let indent = &line[..line.len() - line.trim_start().len()];
         let snippet = Snippet::parse_indented(code, indent);
-        self.replace_range(range.clone(), &snippet.text, window, cx);
+        self.put_in(vec![form(range, snippet)], window, cx);
         self.state.update(cx, |state, cx| state.focus(window, cx));
-        cx.defer_in(window, move |this, window, cx| {
-            // Once the editor has reported the new text.
-            this.fill_in(range, &snippet, window, cx);
+    }
+
+    /// The carets and selections that blocks of notes go to, in order.
+    pub fn places_for_blocks(&self, cx: &App) -> Vec<Range<usize>> {
+        let state = self.state.read(cx);
+        let mut places: Vec<_> = state.selections().into_iter().map(|it| it.0).collect();
+        places.sort_by_key(|it| it.start);
+        if cx.global::<Settings>().vim && self.vim.mode() != Mode::Insert {
+            // The caret is on a letter there, and not between two.
+            let text = state.text().to_string();
+            for place in places.iter_mut().filter(|it| it.start == it.end) {
+                let end = text_commands::line_at(&text, place.start).end;
+                *place = end..end;
+            }
+        }
+        places.dedup();
+        places
+    }
+
+    /// Puts blocks of notes in the text. One can type in them at once, also
+    /// with Vim keys.
+    pub fn insert_blocks(
+        &mut self,
+        blocks: Vec<Placed>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.read_only {
+            return;
+        }
+        self.state.update(cx, |state, cx| {
+            state.dismiss_lsp_overlays(cx);
+            state.focus(window, cx);
         });
+        self.put_in(blocks, window, cx);
+        // Once the caret is in its place.
+        cx.defer_in(window, |this, window, cx| this.start_typing(window, cx));
+    }
+
+    /// Makes the edits of each form, in one step for undoing, and goes to the
+    /// first places to fill in. The forms are in order.
+    fn put_in(&mut self, forms: Vec<Placed>, window: &mut Window, cx: &mut Context<Self>) {
+        self.doc.start_undo_group();
+        let mut starts = Vec::new();
+        let mut grown = 0;
+        for form in &forms {
+            let start = form.edits.first().map_or(0, |it| it.range.start);
+            starts.push(start.saturating_add_signed(grown));
+            for edit in &form.edits {
+                grown += edit.new_text.len() as isize - edit.range.len() as isize;
+            }
+        }
+        self.state.update(cx, |state, cx| {
+            // From the back, so that the places of the others stay right.
+            for edit in forms.iter().flat_map(|it| &it.edits).rev() {
+                apply_edit(state, edit, window, cx);
+            }
+            let ends = starts.iter().zip(&forms).map(|(start, form)| {
+                let end = start + form.snippet.text.len();
+                (end..end, false)
+            });
+            state.set_selections(ends.collect(), cx);
+        });
+        // Once the editor has reported the new text.
+        cx.defer_in(window, move |this, window, cx| {
+            this.end_step();
+            // What is filled in is undone before the code is.
+            this.doc.start_undo_step();
+            let texts = starts.iter().zip(&forms);
+            let texts: Vec<_> = texts
+                .map(|(start, form)| (*start, &form.snippet.stops[..]))
+                .collect();
+            let is_block = forms.iter().any(|it| it.snippet.text.contains('\n'));
+            if let Some(places) = this.stops.start(&texts, is_block) {
+                this.go_to_places(places, window, cx);
+            }
+        });
+    }
+
+    /// Expands the short code before each caret. Returns whether there was the
+    /// same one before all of them.
+    fn expand(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let state = self.state.read(cx);
+        // Not in the search bar, and not where keys are commands of Vim.
+        if !state.focus_handle(cx).is_focused(window) || self.commands_text(cx) {
+            return false;
+        }
+        let mut selections = state.selections();
+        if selections.iter().any(|(it, _)| !it.is_empty()) {
+            return false;
+        }
+        selections.sort_by_key(|(it, _)| it.start);
+        let text = self.doc.text();
+        let codes = Settings::all_short_codes(cx);
+        let mut forms = Vec::new();
+        let mut code = None;
+        for (caret, _) in selections {
+            let at = caret.start;
+            let blocks = || match &self.blocks {
+                Some(find) => find(&text, at, cx),
+                None => Blocks::default(),
+            };
+            let found = expand(&codes, &text, at, self.language, blocks);
+            let Some(Expansion {
+                range,
+                short,
+                source,
+            }) = found
+            else {
+                return false;
+            };
+            if *code.get_or_insert(short) != short {
+                return false;
+            }
+            let line = &text[text[..range.start].rfind('\n').map_or(0, |it| it + 1)..range.start];
+            let indent = &line[..line.len() - line.trim_start().len()];
+            forms.push(form(range, Snippet::parse_indented(&source, indent)));
+        }
+        self.state
+            .update(cx, |state, cx| state.dismiss_lsp_overlays(cx));
+        self.put_in(forms, window, cx);
+        true
     }
 
     /// Goes to the first place of a suggestion that just replaced `range`,
@@ -833,9 +1086,13 @@ impl SharedEditor {
             });
         }
         let is_block = snippet.text.contains('\n');
-        if let Some(places) = self.stops.start(start, &snippet.stops, is_block) {
+        if let Some(places) = self.stops.start(&[(start, &snippet.stops)], is_block) {
             self.go_to_places(places, window, cx);
         }
+    }
+
+    fn seek_suggestion(&mut self, cx: &App) {
+        self.seeks_suggestion = self.state.read(cx).completion_menu_state().open;
     }
 
     fn go_to_places(
@@ -859,14 +1116,31 @@ impl SharedEditor {
         });
     }
 
-    /// What Tab does besides indenting: takes the suggestion, or goes to the
-    /// next place to fill in. Returns whether there was any.
+    /// What Tab does besides indenting: expands a short code, takes the
+    /// suggestion, or goes to the next place to fill in. Returns whether there
+    /// was any.
     fn tab(&mut self, back: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let state = self.state.read(cx);
         if self.read_only || state.is_composing() {
             return false;
         }
-        if !back && state.completion_menu_state().open {
+        let has_menu = state.completion_menu_state().open;
+        // What a code does should not depend on how fast the menu opens.
+        if !back && !(has_menu && self.seeks_suggestion) && self.expand(window, cx) {
+            return true;
+        }
+        if !back && has_menu {
+            // Not `xi` for `x` in a fraction.
+            let caret = self.state.read(cx).cursor();
+            if !self.seeks_suggestion
+                && place::ends_variable(&self.doc.text(), caret, self.language)
+                && let Some(places) = self.stops.step(caret, false)
+            {
+                let state = self.state.clone();
+                state.update(cx, |state, cx| state.dismiss_lsp_overlays(cx));
+                self.go_to_places(places, window, cx);
+                return true;
+            }
             let enter = Enter {
                 secondary: false,
                 shift: false,
@@ -874,7 +1148,8 @@ impl SharedEditor {
             window.dispatch_action(Box::new(enter), cx);
             return true;
         }
-        let Some(places) = self.stops.step(state.cursor(), back) else {
+        let caret = self.state.read(cx).cursor();
+        let Some(places) = self.stops.step(caret, back) else {
             return false;
         };
         self.go_to_places(places, window, cx);
@@ -882,6 +1157,8 @@ impl SharedEditor {
     }
 
     fn record(&mut self, mut edit: TextEdit) -> Result<()> {
+        let is_by_vim = self.by_vim > 0;
+        self.by_vim = self.by_vim.saturating_sub(1);
         // A finished input method composition arrives as a replacement of the
         // whole document.
         if !edit.range.is_empty() && !edit.new_text.is_empty() {
@@ -895,6 +1172,9 @@ impl SharedEditor {
             return Ok(());
         }
         self.move_peers(&edit);
+        if !is_by_vim {
+            self.vim.follow(&edit, true, || self.doc.text());
+        }
         self.doc.apply_local(&[edit])
     }
 
@@ -918,6 +1198,19 @@ impl SharedEditor {
             };
             *range = start..end.max(start);
         }
+    }
+
+    /// Whether this is the field that the text is written in.
+    pub fn is_written_in(&self, state: &Entity<EditorState>) -> bool {
+        self.state == *state
+    }
+
+    pub fn can_undo(&self) -> bool {
+        !self.read_only && self.doc.can_undo()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        !self.read_only && self.doc.can_redo()
     }
 
     fn undo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1005,6 +1298,7 @@ impl SharedEditor {
         self.replayed += edits.len();
         for edit in &edits {
             self.move_peers(edit);
+            self.vim.follow(edit, false, String::new);
         }
         self.show_peer_selections(cx);
         if !self.comments.is_empty() {
@@ -1071,10 +1365,13 @@ fn paint_name(
 /// What to change in which lines, from the first to the last. All places are
 /// those in `old`.
 fn line_edits(old: &str, new: &str) -> Vec<TextEdit> {
+    // The difference of lines would also end one at a carriage return.
+    let old_lines: Vec<_> = old.split_inclusive('\n').collect();
+    let new_lines: Vec<_> = new.split_inclusive('\n').collect();
     let difference = TextDiff::configure()
         // A rough result is better than a window that hangs.
         .timeout(Duration::from_millis(500))
-        .diff_lines(old, new);
+        .diff_slices(&old_lines, &new_lines);
     let starts = |text: &str| {
         let mut end = 0;
         let ends = text.split_inclusive('\n').map(move |line| {
@@ -1109,6 +1406,14 @@ fn line_edits(old: &str, new: &str) -> Vec<TextEdit> {
 
 fn lines_in(text: &str) -> i64 {
     text.matches('\n').count() as i64
+}
+
+/// Code in the place of a range.
+fn form(range: Range<usize>, snippet: Snippet) -> Placed {
+    Placed {
+        edits: vec![TextEdit::new(range, &*snippet.text)],
+        snippet,
+    }
 }
 
 fn apply_edit(
@@ -1172,22 +1477,21 @@ impl Render for SharedEditor {
                 if event.button == MouseButton::Right {
                     this.prepare_menu(event.position, cx);
                 }
-                if event.button == MouseButton::Left && event.modifiers.secondary(cx) {
-                    if let Some(line) = this.link_at(event.position, cx) {
-                        cx.stop_propagation();
-                        this.on_link = false;
-                        cx.emit(Followed(line));
-                    } else if event.click_count == 1
-                        // With these, a click adds carets or selects.
-                        && !event.modifiers.alt
-                        && !event.modifiers.shift
-                    {
-                        // The editor still puts the caret there.
-                        let (offset, line) = this.place_at(event.position, cx);
-                        cx.emit(Located(offset, line));
-                    }
+                if event.button == MouseButton::Left
+                    && event.modifiers.secondary(cx)
+                    && let Some(line) = this.link_at(event.position, cx)
+                {
+                    cx.stop_propagation();
+                    this.on_link = false;
+                    cx.emit(Followed(line));
                 }
             }))
+            // After the editor, which puts the caret there or selects the
+            // word, and keeps clicks on its scrollbar to itself.
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, event: &MouseDownEvent, _, cx| this.locate(event, cx)),
+            )
             .on_drag_move(
                 cx.listener(|this, event: &DragMoveEvent<ExternalPaths>, _, cx| {
                     this.drag_over(event, cx);
@@ -1220,8 +1524,7 @@ impl Render for SharedEditor {
             }))
             .capture_action(cx.listener(|this, action: &Enter, window, cx| {
                 let is_plain = !action.secondary && !action.shift;
-                let has_menu = this.state.read(cx).completion_menu_state().open;
-                if is_plain && !has_menu && this.close_environment(window, cx) {
+                if is_plain && this.enter(window, cx) {
                     cx.stop_propagation();
                 }
             }))
@@ -1235,7 +1538,10 @@ impl Render for SharedEditor {
                     cx.stop_propagation();
                 }
             }))
+            .capture_action(cx.listener(|this, _: &MoveUp, _, cx| this.seek_suggestion(cx)))
+            .capture_action(cx.listener(|this, _: &MoveDown, _, cx| this.seek_suggestion(cx)))
             .capture_action(cx.listener(|this, _: &Escape, _, cx| {
+                this.seeks_suggestion = false;
                 if !this.state.read(cx).completion_menu_state().open {
                     this.stops.clear();
                 }
@@ -1307,7 +1613,8 @@ impl Render for SharedEditor {
                         let editable = this.as_ref().and_then(|it| it.read(cx).editable.clone());
                         let found = this.and_then(|it| it.read(cx).mistakes.suggestions.clone());
                         let menu = add_suggestions(menu, found);
-                        let menu = menu.menu(tr!("Comment…"), Box::new(AddComment)).separator();
+                        let label = shortcuts::label(tr!("Comment…"), &AddComment, cx);
+                        let menu = menu.menu(label, Box::new(AddComment)).separator();
                         let (text, caret) = (state.value(), state.cursor());
                         let label = editable.and_then(|it| it(text.as_ref(), caret, cx));
                         let menu = if let Some(label) = label {
