@@ -126,6 +126,9 @@ fn an_open_main_file_names_utf8_on_disk_too(cx: &mut TestAppContext) {
     assert_eq!(fixture.text(cx), main);
     fixture.workspace.read_with(cx, |this, cx| {
         assert!(!this.active_is_dirty(cx));
+        // The preview is built from the same text.
+        let preview = this.active_preview(cx).unwrap().read(cx);
+        assert_eq!(preview.built_from[0].1, main);
     });
 }
 

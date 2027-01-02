@@ -347,7 +347,11 @@ impl Workspace {
         }
         self.follow_documents(cx);
         self.look_for_outside_changes(window, cx);
-        self.refresh_previews(true, |_| true, cx);
+        // The texts of open files follow their editors only after this, and a
+        // build takes those texts.
+        cx.defer_in(window, |this, _, cx| {
+            this.refresh_previews(true, |_| true, cx);
+        });
         result
     }
 }
